@@ -1,4 +1,5 @@
 import type { StorageAdapter } from '@mibbeacon/transport';
+import { normalizeTrapRuleActions } from '../automation/action-migration';
 
 export interface Migration {
   id: number;
@@ -349,7 +350,29 @@ export const MIGRATIONS: Migration[] = [
         ON automation_events(run_id, id);
     `,
   },
+  {
+    id: 13,
+    name: 'trap_rule_actions_v2',
+    up: `SELECT 1;`,
+  },
 ];
+
+function migrateLegacyTrapActions(db: StorageAdapter): void {
+  const rows = db.all<{ id: string; actions_json: string }>(
+    'SELECT id, actions_json FROM trap_rules',
+  );
+  for (const row of rows) {
+    try {
+      const result = normalizeTrapRuleActions(JSON.parse(row.actions_json));
+      db.run('UPDATE trap_rules SET actions_json = ? WHERE id = ?', [
+        JSON.stringify(result.actions),
+        row.id,
+      ]);
+    } catch {
+      // A duplicate v2 ID is left for the rule editor to surface; migration never drops a rule.
+    }
+  }
+}
 
 /** Apply any migrations newer than the recorded version. Idempotent. */
 export function runMigrations(db: StorageAdapter, migrations: Migration[] = MIGRATIONS): number {
@@ -363,6 +386,7 @@ export function runMigrations(db: StorageAdapter, migrations: Migration[] = MIGR
     if (m.id <= current) continue;
     db.transaction(() => {
       db.exec(m.up);
+      if (m.id === 13) migrateLegacyTrapActions(db);
       db.run('INSERT INTO schema_migrations (id, name, applied_at) VALUES (?, ?, ?)', [
         m.id,
         m.name,
