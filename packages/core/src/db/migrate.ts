@@ -382,6 +382,41 @@ export const MIGRATIONS: Migration[] = [
         ON monitoring_exports(updated_at DESC, id DESC);
     `,
   },
+  {
+    id: 16,
+    name: 'mib_workspace_documents_and_revisions',
+    up: `
+      CREATE TABLE IF NOT EXISTS mib_workspace_documents (
+        id TEXT PRIMARY KEY,
+        module_name TEXT,
+        title TEXT NOT NULL,
+        source TEXT NOT NULL CHECK (source IN ('catalog-clone', 'upload', 'blank')),
+        base_module_hash TEXT,
+        confirmed_revision INTEGER NOT NULL DEFAULT 0,
+        draft_revision INTEGER NOT NULL,
+        dirty INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS mib_workspace_documents_updated_at_idx
+        ON mib_workspace_documents(updated_at DESC, id DESC);
+
+      CREATE TABLE IF NOT EXISTS mib_workspace_revisions (
+        document_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        text_utf8 TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        origin_json TEXT NOT NULL,
+        parse_json TEXT NOT NULL,
+        operation TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY(document_id, revision),
+        FOREIGN KEY(document_id) REFERENCES mib_workspace_documents(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS mib_workspace_revisions_document_created_idx
+        ON mib_workspace_revisions(document_id, created_at DESC, revision DESC);
+    `,
+  },
 ];
 
 function migrateLegacyTrapActions(db: StorageAdapter): void {

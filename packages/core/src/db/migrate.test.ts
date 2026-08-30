@@ -38,6 +38,8 @@ describe('runMigrations', () => {
         'automation_runs',
         'automation_events',
         'monitoring_exports',
+        'mib_workspace_documents',
+        'mib_workspace_revisions',
       ]),
     );
     db.close();
@@ -65,7 +67,7 @@ describe('runMigrations', () => {
         1,
       ],
     );
-    expect(runMigrations(db)).toBe(3);
+    expect(runMigrations(db)).toBe(4);
     const readActions = () =>
       JSON.parse(
         db.get<{ actions_json: string }>('SELECT actions_json FROM trap_rules WHERE id = ?', [
@@ -79,6 +81,44 @@ describe('runMigrations', () => {
     const ids = actions.actions?.map(({ id }) => id);
     expect(runMigrations(db)).toBe(0);
     expect(readActions().actions?.map(({ id }) => id)).toEqual(ids);
+    db.close();
+  });
+
+  it('adds the workspace document and revision schema as migration 16', () => {
+    const db = nodeStorageFactory.open(':memory:');
+    expect(
+      runMigrations(
+        db,
+        MIGRATIONS.filter(({ id }) => id <= 15),
+      ),
+    ).toBe(15);
+    expect(runMigrations(db)).toBe(1);
+    expect(runMigrations(db)).toBe(0);
+
+    const documentColumns = db.all<{ name: string }>('PRAGMA table_info(mib_workspace_documents)');
+    expect(documentColumns.map(({ name }) => name)).toEqual(
+      expect.arrayContaining([
+        'module_name',
+        'source',
+        'base_module_hash',
+        'confirmed_revision',
+        'draft_revision',
+        'dirty',
+        'created_at',
+        'updated_at',
+      ]),
+    );
+    const revisionColumns = db.all<{ name: string }>('PRAGMA table_info(mib_workspace_revisions)');
+    expect(revisionColumns.map(({ name }) => name)).toEqual(
+      expect.arrayContaining([
+        'text_utf8',
+        'sha256',
+        'origin_json',
+        'parse_json',
+        'operation',
+        'created_at',
+      ]),
+    );
     db.close();
   });
 
