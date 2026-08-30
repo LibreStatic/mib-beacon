@@ -724,6 +724,8 @@ export interface PollWatch {
   operator?: '>' | '<' | '==' | '!=';
   threshold?: number;
   thresholdMode: 'value' | 'raw';
+  onEnterActions?: AutomationAction[];
+  onClearActions?: AutomationAction[];
   breaching: boolean;
   current?: PollSample;
   stats?: { min: number; max: number; avg: number };

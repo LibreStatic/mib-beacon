@@ -27,6 +27,7 @@ import { LiveMibService } from './live-mibs/service';
 import { buildEngineCapabilities } from './api/engine-api';
 import { AutomationStore } from './automation/store';
 import { renderTemplate, validateTemplate } from './automation/templates';
+import { buildWatchAutomationRuns } from './automation/watch-actions';
 
 export interface EngineOptions {
   /** SQLite file path; defaults to <dataDir>/mibbeacon.db. Pass ':memory:' for tests. */
@@ -155,6 +156,27 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
     opts.agentTester,
     opts.tools?.now,
     tracePacket,
+    (input) => {
+      const automation = buildWatchAutomationRuns(input);
+      for (const runInput of automation.runs) {
+        try {
+          const run = automationStore.enqueue(runInput);
+          bus.emit({ channel: 'automation', kind: 'queued', payload: run });
+        } catch (error) {
+          bus.emit({
+            channel: 'automation',
+            kind: 'enqueue-error',
+            payload: {
+              actionId: runInput.actionId,
+              message: error instanceof Error ? error.message : String(error),
+            },
+          });
+        }
+      }
+      for (const error of automation.errors) {
+        bus.emit({ channel: 'automation', kind: 'action-error', payload: error });
+      }
+    },
   );
   const liveMibService = new LiveMibService(db, transport.files, transport.udp, mibStore, bus, {
     resolveAgent: async (target) => (await operationAgent(target)).agent,

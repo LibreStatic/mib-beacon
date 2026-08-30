@@ -355,6 +355,14 @@ export const MIGRATIONS: Migration[] = [
     name: 'trap_rule_actions_v2',
     up: `SELECT 1;`,
   },
+  {
+    id: 14,
+    name: 'watch_transition_actions',
+    up: `
+      ALTER TABLE poll_watches ADD COLUMN on_enter_actions_json TEXT NOT NULL DEFAULT '[]';
+      ALTER TABLE poll_watches ADD COLUMN on_clear_actions_json TEXT NOT NULL DEFAULT '[]';
+    `,
+  },
 ];
 
 function migrateLegacyTrapActions(db: StorageAdapter): void {

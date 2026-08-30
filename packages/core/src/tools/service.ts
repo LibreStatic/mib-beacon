@@ -4,6 +4,7 @@ import type { DecodedVarbind, AgentSpec } from '../snmp/types';
 import type {
   DiscoveryCredential,
   DiscoveryResult,
+  AutomationAction,
   PollChart,
   PollSample,
   PollSeries,
@@ -34,6 +35,7 @@ import {
   patternHitTimes,
   validatePatternTraceWindow,
 } from './pattern-trace';
+import type { WatchActionTransition } from '../automation/watch-actions';
 
 interface PollSeriesRow {
   id: string;
@@ -91,6 +93,25 @@ interface PatternTraceEventRow {
   error_message: string | null;
 }
 
+function parseActions(serialized: string | null | undefined): AutomationAction[] {
+  if (!serialized) return [];
+  try {
+    const value = JSON.parse(serialized) as unknown;
+    return Array.isArray(value) ? (value as AutomationAction[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function validateWatchActions(actions: readonly AutomationAction[]): void {
+  const ids = new Set<string>();
+  for (const action of actions) {
+    if (!action.id.trim()) throw new Error('Watch actions require stable IDs');
+    if (ids.has(action.id)) throw new Error(`Duplicate watch action ID: ${action.id}`);
+    ids.add(action.id);
+  }
+}
+
 export class ToolService {
   readonly api: ToolsAPI;
   private readonly pollTimers = new Map<string, ReturnType<typeof setInterval>>();
@@ -110,6 +131,7 @@ export class ToolService {
     private readonly agentTester?: (agent: AgentSpec, oids: string[]) => Promise<DecodedVarbind[]>,
     private readonly now: () => number = Date.now,
     private readonly onPacket?: (event: PacketTraceEvent) => void,
+    private readonly onWatchTransition?: (input: WatchActionTransition) => void,
   ) {
     this.db.run(
       "UPDATE poll_pattern_sessions SET status='failed',operation_handle_id=NULL,updated_at=? WHERE status='running'",
@@ -424,6 +446,8 @@ export class ToolService {
         threshold: number | null;
         threshold_mode: 'value' | 'raw';
         breaching: number;
+        on_enter_actions_json: string;
+        on_clear_actions_json: string;
       }>('SELECT * FROM poll_watches ORDER BY name COLLATE NOCASE')
       .map((row) => {
         const samples = this.listSamples(row.series_id, 10_000);
@@ -445,6 +469,8 @@ export class ToolService {
           ...(row.operator ? { operator: row.operator } : {}),
           ...(row.threshold === null ? {} : { threshold: row.threshold }),
           thresholdMode: row.threshold_mode,
+          onEnterActions: parseActions(row.on_enter_actions_json),
+          onClearActions: parseActions(row.on_clear_actions_json),
           breaching: Boolean(row.breaching),
           ...(current ? { current } : {}),
           ...(stats ? { stats } : {}),
@@ -463,13 +489,19 @@ export class ToolService {
     if ((input.operator === undefined) !== (input.threshold === undefined)) {
       throw new Error('Watch threshold requires both an operator and numeric value');
     }
+    const onEnterActions = input.onEnterActions ?? [];
+    const onClearActions = input.onClearActions ?? [];
+    validateWatchActions([...onEnterActions, ...onClearActions]);
     const id = input.id ?? this.id('watch');
     const at = this.now();
     this.db.run(
-      `INSERT INTO poll_watches(id,series_id,name,operator,threshold,threshold_mode,breaching,created_at,updated_at)
-       VALUES(?,?,?,?,?,?,0,?,?) ON CONFLICT(id) DO UPDATE SET
+      `INSERT INTO poll_watches(id,series_id,name,operator,threshold,threshold_mode,breaching,
+       on_enter_actions_json,on_clear_actions_json,created_at,updated_at)
+       VALUES(?,?,?,?,?,?,0,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
        series_id=excluded.series_id,name=excluded.name,operator=excluded.operator,
-       threshold=excluded.threshold,threshold_mode=excluded.threshold_mode,updated_at=excluded.updated_at`,
+       threshold=excluded.threshold,threshold_mode=excluded.threshold_mode,
+       on_enter_actions_json=excluded.on_enter_actions_json,on_clear_actions_json=excluded.on_clear_actions_json,
+       updated_at=excluded.updated_at`,
       [
         id,
         input.seriesId,
@@ -477,6 +509,8 @@ export class ToolService {
         input.operator ?? null,
         input.threshold ?? null,
         input.thresholdMode,
+        JSON.stringify(onEnterActions),
+        JSON.stringify(onClearActions),
         at,
         at,
       ],
@@ -492,6 +526,8 @@ export class ToolService {
       threshold: number | null;
       threshold_mode: 'value' | 'raw';
       breaching: number;
+      on_enter_actions_json: string;
+      on_clear_actions_json: string;
     }>('SELECT * FROM poll_watches WHERE series_id=?', [seriesId]);
     if (!row?.operator || row.threshold === null) return;
     const candidate = row.threshold_mode === 'raw' ? Number(sample.rawValue) : sample.value;
@@ -505,6 +541,19 @@ export class ToolService {
       this.now(),
       row.id,
     ]);
+    const transition = breaching ? 'entered' : 'cleared';
+    this.onWatchTransition?.({
+      watch: {
+        id: row.id,
+        name: row.name,
+        seriesId,
+        operator: row.operator,
+        threshold: row.threshold,
+      },
+      transition,
+      sample: { sampledAt: sample.sampledAt, rawValue: sample.rawValue, value: sample.value },
+      actions: parseActions(breaching ? row.on_enter_actions_json : row.on_clear_actions_json),
+    });
     if (breaching) {
       this.bus.emit({
         channel: 'tools',
@@ -517,6 +566,12 @@ export class ToolService {
           operator: row.operator,
           threshold: row.threshold,
         },
+      });
+    } else {
+      this.bus.emit({
+        channel: 'tools',
+        kind: 'watch-clear',
+        payload: { watchId: row.id, name: row.name, seriesId, value: candidate },
       });
     }
   }

@@ -322,6 +322,14 @@ describe('tools service', () => {
       operator: '>',
       threshold: 10,
       thresholdMode: 'value',
+      onEnterActions: [{
+        id: 'watch-enter-notify', kind: 'notify',
+        titleTemplate: '{{watch.name}} entered', bodyTemplate: '{{watch.value}}',
+      }],
+      onClearActions: [{
+        id: 'watch-clear-notify', kind: 'notify',
+        titleTemplate: '{{watch.name}} cleared', bodyTemplate: '{{watch.value}}',
+      }],
     });
     const alerts: unknown[] = [];
     engine.events.subscribe('tools', (event) => {
@@ -342,6 +350,21 @@ describe('tools service', () => {
     const samples = await engine.tools.polls.samples(first.id);
     expect(samples.at(-1)?.value).toBe(31);
     expect(alerts).toHaveLength(1);
+    await expect(engine.tools.watches.list()).resolves.toEqual(
+      expect.arrayContaining([expect.objectContaining({
+        id: expect.any(String),
+        onEnterActions: [expect.objectContaining({ id: 'watch-enter-notify' })],
+        onClearActions: [expect.objectContaining({ id: 'watch-clear-notify' })],
+        breaching: true,
+      })]),
+    );
+    await expect(engine.automation.runs.list()).resolves.toEqual(
+      expect.arrayContaining([expect.objectContaining({
+        actionId: 'watch-enter-notify',
+        trigger: expect.objectContaining({ kind: 'watch-transition', transition: 'entered' }),
+        state: 'queued',
+      })]),
+    );
     expect(await engine.tools.polls.exportCsv(first.id)).toContain(
       'timestamp,raw_value,value,type',
     );
