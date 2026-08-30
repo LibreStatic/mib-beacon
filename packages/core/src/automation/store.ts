@@ -244,6 +244,46 @@ export class AutomationStore {
     return count;
   }
 
+  /**
+   * Reconcile work owned by a scheduler that is stopping. A scheduler cannot
+   * know whether an external side effect was accepted once its bounded drain
+   * window ends, so its still-running leases become uncertain via CAS.
+   */
+  reconcileLeases(owner: string, now = this.now()): number {
+    const rows = this.db.all<RunRow>(
+      `SELECT * FROM automation_runs
+       WHERE state = 'running' AND lease_owner = ?`,
+      [owner],
+    );
+    let count = 0;
+    this.db.transaction(() => {
+      for (const row of rows) {
+        const result = this.db.run(
+          `UPDATE automation_runs
+           SET state = 'uncertain', lease_owner = NULL, lease_expires_at = NULL,
+               updated_at = ?, error_code = ?, error_message = ?, revision = revision + 1
+           WHERE id = ? AND state = 'running' AND lease_owner = ? AND revision = ?`,
+          [
+            now,
+            'SCHEDULER_STOPPED',
+            'Scheduler stopped before the side-effect outcome was known.',
+            row.id,
+            owner,
+            row.revision,
+          ],
+        );
+        if (result.changes === 1) {
+          count++;
+          this.appendEvent(row.id, 'running', 'uncertain', now, {
+            code: 'SCHEDULER_STOPPED',
+            owner,
+          });
+        }
+      }
+    });
+    return count;
+  }
+
   transition(
     id: string,
     from: AutomationRunState,
