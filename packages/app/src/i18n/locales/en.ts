@@ -11,7 +11,14 @@ const catalog: MessageCatalog = {
     item_many: '{{count}} items',
     escapedValue: 'Value: {{value}}',
   },
-  settings: { language: 'Language & region', system: 'System default' },
+  settings: {
+    language: 'Language & region',
+    system: 'System default',
+    languageDescription:
+      'Choose an app language. System mode follows the host locale; Arabic also switches the document direction on web hosts.',
+    languageReady: 'Language preference ready.',
+    languageLoading: 'Loading saved language preference…',
+  },
 };
 
 export default catalog;

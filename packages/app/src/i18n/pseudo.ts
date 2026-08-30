@@ -42,6 +42,9 @@ export function pseudoCatalog(kind: 'en-XA' | 'ar-XB', catalog: MessageCatalog):
     settings: {
       language: transform(catalog.settings.language),
       system: transform(catalog.settings.system),
+      languageDescription: transform(catalog.settings.languageDescription),
+      languageReady: transform(catalog.settings.languageReady),
+      languageLoading: transform(catalog.settings.languageLoading),
     },
   };
 }

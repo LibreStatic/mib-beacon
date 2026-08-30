@@ -38,6 +38,7 @@ import type {
   SourceKind,
 } from '@mibbeacon/core/client';
 import { CapabilityGate } from '../components/CapabilityGate';
+import { createTypedTranslator, type I18nInstance } from '../i18n';
 import { DiagnosticsExport } from '../components/DiagnosticsExport';
 import { capabilityLabel, type CapabilityKey } from '../capabilities';
 import type { SupportedLocale } from '../i18n/types';
@@ -161,11 +162,13 @@ function normalizeMibWorkspaceNumber(value: string, min: number, max: number): n
 export function SettingsScreen({
   host,
   info,
+  i18n,
   onBrowseThemes,
   executeAction,
 }: {
   host?: AppHostAdapter;
   info?: EngineInfo | null;
+  i18n?: I18nInstance;
   onBrowseThemes: () => void;
   executeAction: (actionId: string) => Promise<void | boolean>;
 }) {
@@ -188,6 +191,7 @@ export function SettingsScreen({
   const densityMode = useAppStore((s) => s.densityMode);
   const localePreference = useAppStore((s) => s.localePreference);
   const localeHydrated = useAppStore((s) => s.localeHydrated);
+  const translate = useMemo(() => createTypedTranslator(i18n), [i18n]);
   const monitoringExportPreferences = useAppStore((s) => s.monitoringExportPreferences);
   const mibWorkspacePreferences = useAppStore((s) => s.mibWorkspacePreferences);
   const setMibWorkspacePreferences = useAppStore((s) => s.setMibWorkspacePreferences);
@@ -1388,10 +1392,9 @@ export function SettingsScreen({
           </View>
           <View style={styles.sectionGroup} onLayout={captureSection('language')}>
             <Card>
-              <SectionTitle>Language & region</SectionTitle>
+              <SectionTitle>{translate('settings.language')}</SectionTitle>
               <Label tone="dim" size={11}>
-                Choose an app language. System mode follows the host locale; Arabic also switches
-                the document direction on web hosts.
+                {translate('settings.languageDescription')}
               </Label>
               <Row style={styles.wrap}>
                 {LOCALE_OPTIONS.map((option) => {
@@ -1403,7 +1406,9 @@ export function SettingsScreen({
                   return (
                     <Chip
                       key={option.value}
-                      label={option.label}
+                      label={
+                        option.value === 'system' ? translate('settings.system') : option.label
+                      }
                       active={active}
                       onPress={() =>
                         useAppStore
@@ -1420,8 +1425,8 @@ export function SettingsScreen({
               </Row>
               <Label tone={localeHydrated ? 'ok' : 'dim'} size={10}>
                 {localeHydrated
-                  ? 'Language preference ready.'
-                  : 'Loading saved language preference…'}
+                  ? translate('settings.languageReady')
+                  : translate('settings.languageLoading')}
               </Label>
             </Card>
           </View>

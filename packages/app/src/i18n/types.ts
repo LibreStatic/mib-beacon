@@ -12,6 +12,9 @@ export interface MessageCatalog {
   settings: {
     language: string;
     system: string;
+    languageDescription: string;
+    languageReady: string;
+    languageLoading: string;
   };
 }
 
@@ -29,13 +32,15 @@ export const ENGLISH_CATALOG: MessageCatalog = {
   settings: {
     language: 'Language & region',
     system: 'System default',
+    languageDescription:
+      'Choose an app language. System mode follows the host locale; Arabic also switches the document direction on web hosts.',
+    languageReady: 'Language preference ready.',
+    languageLoading: 'Loading saved language preference…',
   },
 };
 
 type LeafKeys<T, Prefix extends string = ''> = {
-  [K in keyof T & string]: T[K] extends string
-    ? `${Prefix}${K}`
-    : LeafKeys<T[K], `${Prefix}${K}.`>;
+  [K in keyof T & string]: T[K] extends string ? `${Prefix}${K}` : LeafKeys<T[K], `${Prefix}${K}.`>;
 }[keyof T & string];
 
 export type MessageKey = LeafKeys<MessageCatalog>;

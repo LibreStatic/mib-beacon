@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createI18n, isRtlLocale, pseudoCatalog } from './index';
+import { createI18n, createTypedTranslator, isRtlLocale, pseudoCatalog } from './index';
 import { ENGLISH_CATALOG } from './types';
 import { expandPseudoLocale } from './pseudo';
 
@@ -23,8 +23,27 @@ describe('typed i18n core', () => {
     expect(arabic.t('common.item', { count: 3 })).toBe('3 عناصر');
   });
 
+  it('translates the bounded Settings language section and keeps Arabic RTL', async () => {
+    const spanish = await createI18n({
+      preference: { mode: 'explicit', locale: 'es' },
+      systemLocales: [],
+    });
+    const arabic = await createI18n({
+      preference: { mode: 'explicit', locale: 'ar' },
+      systemLocales: [],
+    });
+
+    expect(createTypedTranslator(spanish)('settings.language')).toBe('Idioma y región');
+    expect(createTypedTranslator(spanish)('settings.system')).toBe('Predeterminado del sistema');
+    expect(createTypedTranslator(arabic)('settings.language')).toBe('اللغة والمنطقة');
+    expect(isRtlLocale(arabic.language)).toBe(true);
+  });
+
   it('escapes interpolated values and preserves placeholders in pseudo locales', async () => {
-    const english = await createI18n({ preference: { mode: 'explicit', locale: 'en' }, systemLocales: [] });
+    const english = await createI18n({
+      preference: { mode: 'explicit', locale: 'en' },
+      systemLocales: [],
+    });
     expect(english.t('common.escapedValue', { value: '<strong>unsafe</strong>' })).toContain(
       '&lt;strong&gt;unsafe&lt;&#x2F;strong&gt;',
     );
@@ -41,7 +60,10 @@ describe('typed i18n core', () => {
   });
 
   it('fails loudly when a translation key is missing', async () => {
-    const english = await createI18n({ preference: { mode: 'explicit', locale: 'en' }, systemLocales: [] });
+    const english = await createI18n({
+      preference: { mode: 'explicit', locale: 'en' },
+      systemLocales: [],
+    });
     expect(() => english.t('missing.key')).toThrow('Missing translation key: missing.key');
   });
 });

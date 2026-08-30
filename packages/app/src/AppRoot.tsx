@@ -33,7 +33,7 @@ import type {
 } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from './engine-context';
 import { configureThemeStorage, useAppStore, type Tab } from './store';
-import { createI18n, isRtlLocale } from './i18n';
+import { createI18n, isRtlLocale, type I18nInstance } from './i18n';
 import type { RawThemeImportFile } from './theme-import';
 import type { ThemeStorageAdapter } from './theme-storage';
 import {
@@ -236,6 +236,7 @@ function ThemedAppRoot({
   const installedThemes = useAppStore((state) => state.installedThemes);
   const densityMode = useAppStore((state) => state.densityMode);
   const localePreference = useAppStore((state) => state.localePreference);
+  const [i18nInstance, setI18nInstance] = useState<I18nInstance>();
   const [previewTheme, setPreviewTheme] = useState<ThemeDescriptor | null>(null);
   const actionRegistry = useMemo(() => new ActionRegistry(), []);
   const actionPlatform = resolveActionPlatform(Platform.OS, Boolean(host));
@@ -250,9 +251,12 @@ function ThemedAppRoot({
         : [Intl.DateTimeFormat().resolvedOptions().locale];
     void createI18n({ preference: localePreference, systemLocales })
       .then((instance) => {
-        if (!active || typeof document === 'undefined') return;
-        document.documentElement.lang = instance.language;
-        document.documentElement.dir = isRtlLocale(instance.language) ? 'rtl' : 'ltr';
+        if (!active) return;
+        setI18nInstance(instance);
+        if (typeof document !== 'undefined') {
+          document.documentElement.lang = instance.language;
+          document.documentElement.dir = isRtlLocale(instance.language) ? 'rtl' : 'ltr';
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -286,6 +290,7 @@ function ThemedAppRoot({
             host={host}
             paletteHistoryStorage={paletteHistoryStorage}
             safeAreaBottomInset={safeAreaBottomInset}
+            i18n={i18nInstance}
             onPreviewTheme={setPreviewTheme}
             onClearThemePreview={() => setPreviewTheme(null)}
           />
@@ -299,12 +304,14 @@ function ResponsiveAppRoot({
   host,
   paletteHistoryStorage,
   safeAreaBottomInset,
+  i18n,
   onPreviewTheme,
   onClearThemePreview,
 }: {
   host?: AppHostAdapter;
   paletteHistoryStorage?: PaletteHistoryStorage;
   safeAreaBottomInset: number;
+  i18n?: I18nInstance;
   onPreviewTheme: (theme: ThemeDescriptor) => void;
   onClearThemePreview: () => void;
 }) {
@@ -889,6 +896,7 @@ function ResponsiveAppRoot({
             <SettingsScreen
               host={host}
               info={info}
+              i18n={i18n}
               executeAction={executeRegisteredActionById}
               onBrowseThemes={() => {
                 setPaletteView('theme-catalog');

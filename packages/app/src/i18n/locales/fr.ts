@@ -11,7 +11,14 @@ const catalog: MessageCatalog = {
     item_many: '{{count}} éléments',
     escapedValue: 'Valeur : {{value}}',
   },
-  settings: { language: 'Langue et région', system: 'Valeur système' },
+  settings: {
+    language: 'Langue et région',
+    system: 'Valeur système',
+    languageDescription:
+      "Choisissez la langue de l'application. Le mode système suit la langue de l'hôte ; l'arabe modifie aussi la direction du document sur les hôtes web.",
+    languageReady: 'Préférence de langue prête.',
+    languageLoading: 'Chargement de la préférence de langue enregistrée…',
+  },
 };
 
 export default catalog;

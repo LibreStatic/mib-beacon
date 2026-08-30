@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { unzipSync } from 'fflate';
 import { createNodeFileStore } from '@mibbeacon/transport/node';
 import { buildEngineCapabilities } from '../api/engine-api';
@@ -60,5 +60,29 @@ describe('diagnostic bundle service', () => {
     ).toEqual([]);
     instance.dispose(artifact.id);
     expect(() => instance.readChunk(artifact.id, 0)).toThrow(/expired/i);
+  });
+
+  it('creates byte-identical local ZIPs without invoking network APIs', async () => {
+    const { instance, files } = service();
+    const preview = await instance.preview();
+    const request = {
+      previewRevision: preview.revision,
+      include: ['system', 'settings-redacted'] as const,
+    };
+    const fetchSpy = vi.fn(() => {
+      throw new Error('network access is forbidden in diagnostics tests');
+    });
+    const previousFetch = globalThis.fetch;
+    globalThis.fetch = fetchSpy as typeof fetch;
+    try {
+      const first = await instance.create(request);
+      const firstBytes = await files.readBytes(files.join(files.dataDir(), first.fileName));
+      const second = await instance.create(request);
+      const secondBytes = await files.readBytes(files.join(files.dataDir(), second.fileName));
+      expect([...secondBytes]).toEqual([...firstBytes]);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = previousFetch;
+    }
   });
 });

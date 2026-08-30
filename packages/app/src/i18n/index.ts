@@ -28,6 +28,9 @@ export {
   type LocaleStorageAdapter,
 } from './locale-storage';
 
+export type I18nInstance = i18n;
+export type TypedTranslator = (key: import('./types').MessageKey) => string;
+
 export const LOCALE_CATALOGS: Record<SupportedLocale, MessageCatalog> = {
   en,
   es,
@@ -93,4 +96,18 @@ export async function createI18n(options: {
     },
   });
   return instance;
+}
+
+function englishMessage(key: import('./types').MessageKey): string {
+  const value: unknown = key.split('.').reduce<unknown>((current, segment) => {
+    if (!current || typeof current !== 'object') return undefined;
+    return (current as Record<string, unknown>)[segment];
+  }, ENGLISH_CATALOG);
+  if (typeof value !== 'string') throw new Error(`Missing English translation key: ${key}`);
+  return value;
+}
+
+/** Creates a typed UI translator with a synchronous English first-render fallback. */
+export function createTypedTranslator(instance?: i18n): TypedTranslator {
+  return (key) => (instance ? String(instance.t(key)) : englishMessage(key));
 }

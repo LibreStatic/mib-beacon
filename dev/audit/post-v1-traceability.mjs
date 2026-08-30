@@ -170,6 +170,7 @@ export const POST_V1_EVIDENCE = {
     status: 'partial',
     evidence: [
       'packages/core/src/diagnostics/service.ts',
+      'packages/core/src/diagnostics/service.test.ts',
       'packages/app/src/components/DiagnosticsExport.tsx',
       'packages/app/src/issue-guide.ts',
     ],
