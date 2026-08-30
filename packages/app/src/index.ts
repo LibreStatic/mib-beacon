@@ -126,6 +126,7 @@ export {
 } from './packet-bootstrap-coordinator';
 export { EngineLifetimeCoordinator, type EngineLifetimeToken } from './engine-lifetime-coordinator';
 export * from './file-import';
+export { createIssueTemplate, issueGuideUrl, GITHUB_BUG_REPORT_URL, type IssueGuideContext } from './issue-guide';
 export {
   FileImportProvider,
   useFileImportAdapter,
