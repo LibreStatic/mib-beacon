@@ -124,6 +124,14 @@ export type {
   PortViewRow,
   ToolsAPI,
 } from './api/engine-api';
+export type {
+  MonitoringExportDraft,
+  MonitoringExportFormat,
+  MonitoringExportModel,
+  MonitoringExportNode,
+  MonitoringExportValidation,
+  MonitoringNodeSelection,
+} from './exports/monitoring-model';
 export type { DiagnosticSectionId } from './diagnostics/collectors';
 export type { RedactionOptions } from './diagnostics/redaction';
 export type { SourceConfig, SourceKind } from '@mibbeacon/resolver';

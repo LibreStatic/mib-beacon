@@ -44,6 +44,7 @@ export function DiagnosticsExport({
   >('idle');
   const [error, setError] = useState<string | null>(null);
   const sequence = useRef(0);
+  const busy = phase === 'queued' || phase === 'updating';
 
   useEffect(
     () => () => {
@@ -142,6 +143,7 @@ export function DiagnosticsExport({
             title="Preview bundle"
             small
             onPress={() => void previewBundle()}
+            disabled={busy}
             loading={phase === 'updating' && !preview}
           />
           {preview ? (
@@ -149,7 +151,7 @@ export function DiagnosticsExport({
               title="Create local ZIP"
               small
               onPress={() => void createBundle()}
-              disabled={!selected.length || phase === 'queued' || phase === 'updating'}
+              disabled={!selected.length || busy}
               loading={phase === 'updating' && Boolean(preview)}
             />
           ) : null}
