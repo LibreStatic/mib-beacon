@@ -23,7 +23,13 @@ export const POST_V1_EVIDENCE = {
   },
   '02': {
     status: 'partial',
-    evidence: ['packages/app/src/i18n', 'packages/app/src/screens/SettingsScreen.tsx'],
+    evidence: [
+      'packages/app/src/i18n',
+      'packages/app/src/i18n/i18n.test.ts',
+      'packages/app/src/i18n/catalog-parity.test.ts',
+      'packages/app/src/AppRoot.tsx',
+      'packages/app/src/screens/SettingsScreen.tsx',
+    ],
     next: 'Migrate remaining screen copy, verify catalog parity, and run Arabic/RTL browser and native sweeps.',
   },
   '03': {
