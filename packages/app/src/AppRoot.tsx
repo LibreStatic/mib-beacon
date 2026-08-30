@@ -33,6 +33,7 @@ import type {
 } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from './engine-context';
 import { configureThemeStorage, useAppStore, type Tab } from './store';
+import { createI18n, isRtlLocale } from './i18n';
 import type { RawThemeImportFile } from './theme-import';
 import type { ThemeStorageAdapter } from './theme-storage';
 import {
@@ -234,12 +235,30 @@ function ThemedAppRoot({
   const darkThemeId = useAppStore((state) => state.darkThemeId);
   const installedThemes = useAppStore((state) => state.installedThemes);
   const densityMode = useAppStore((state) => state.densityMode);
+  const localePreference = useAppStore((state) => state.localePreference);
   const [previewTheme, setPreviewTheme] = useState<ThemeDescriptor | null>(null);
   const actionRegistry = useMemo(() => new ActionRegistry(), []);
   const actionPlatform = resolveActionPlatform(Platform.OS, Boolean(host));
   useEffect(() => {
     void configureThemeStorage(host?.themeStorage ?? paletteHistoryStorage);
   }, [host?.themeStorage, paletteHistoryStorage]);
+  useEffect(() => {
+    let active = true;
+    const systemLocales =
+      typeof navigator !== 'undefined' && navigator.language
+        ? [navigator.language]
+        : [Intl.DateTimeFormat().resolvedOptions().locale];
+    void createI18n({ preference: localePreference, systemLocales })
+      .then((instance) => {
+        if (!active || typeof document === 'undefined') return;
+        document.documentElement.lang = instance.language;
+        document.documentElement.dir = isRtlLocale(instance.language) ? 'rtl' : 'ltr';
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [localePreference]);
   const density =
     densityMode === 'auto' ? (mode === 'expanded' ? 'compact' : 'comfortable') : densityMode;
   const lightTheme =

@@ -50,6 +50,12 @@ import {
   parseStoredThemes,
   type ThemeStorageAdapter,
 } from './theme-storage';
+import {
+  LOCALE_STORAGE_KEY,
+  parseLocalePreference,
+  serializeLocalePreference,
+} from './i18n/locale-storage';
+import type { LocalePreference } from './i18n/types';
 
 export type Tab =
   'browse' | 'liveMibs' | 'query' | 'agents' | 'traps' | 'tools' | 'mibs' | 'settings';
@@ -154,6 +160,9 @@ export interface AppState {
   themesHydrated: boolean;
   openVsxThemeCatalogEnabled: boolean;
   densityMode: AppDensityMode;
+  localePreference: LocalePreference;
+  localeHydrated: boolean;
+  setLocalePreference: (preference: LocalePreference) => void;
   setThemeMode: (mode: AppThemeMode) => void;
   setThemeForScheme: (scheme: 'light' | 'dark', themeId: string) => void;
   installThemes: (themes: ThemeDescriptor[]) => void;
@@ -482,7 +491,7 @@ async function storedValue(storage: ThemeStorageAdapter | undefined, key: string
 export async function configureThemeStorage(storage?: ThemeStorageAdapter): Promise<void> {
   configuredThemeStorage = storage ?? browserThemeStorage();
   const revision = themePreferenceRevision;
-  const [mode, light, dark, density, installed, openVsxEnabled, notifyTraps, notifyWatches] =
+  const [mode, light, dark, density, installed, openVsxEnabled, locale, notifyTraps, notifyWatches] =
     await Promise.all([
       storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.mode),
       storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.light),
@@ -490,6 +499,7 @@ export async function configureThemeStorage(storage?: ThemeStorageAdapter): Prom
       storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.density),
       storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.installed),
       storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.openVsxEnabled),
+      storedValue(configuredThemeStorage, LOCALE_STORAGE_KEY),
       storedValue(configuredThemeStorage, 'mibbeacon:notifications:trap-rules'),
       storedValue(configuredThemeStorage, 'mibbeacon:notifications:watch-alerts'),
     ]);
@@ -514,6 +524,8 @@ export async function configureThemeStorage(storage?: ThemeStorageAdapter): Prom
           lightThemeId: validLight ? light! : DEFAULT_LIGHT_THEME_ID,
           darkThemeId: validDark ? dark! : DEFAULT_DARK_THEME_ID,
           openVsxThemeCatalogEnabled: isOpenVsxCatalogEnabled(openVsxEnabled),
+          localePreference: parseLocalePreference(locale),
+          localeHydrated: true,
           notificationPreferences: {
             trapRules: notifyTraps === 'true',
             watchAlerts: notifyWatches === 'true',
@@ -558,6 +570,8 @@ export const useAppStore = create<AppState>((set) => ({
     readStoredPreference(THEME_STORAGE_KEYS.openVsxEnabled),
   ),
   densityMode: readUiPreference('mibbeacon:density', ['auto', 'compact', 'comfortable'], 'auto'),
+  localePreference: parseLocalePreference(readStoredPreference(LOCALE_STORAGE_KEY)),
+  localeHydrated: Boolean(configuredThemeStorage),
   patternTraceColor: normalizePatternTraceColor(
     readStoredPreference('mibbeacon:pattern-trace-color'),
   ),
@@ -611,6 +625,11 @@ export const useAppStore = create<AppState>((set) => ({
     themePreferenceRevision += 1;
     writeUiPreference('mibbeacon:density', densityMode);
     set({ densityMode });
+  },
+  setLocalePreference: (localePreference) => {
+    themePreferenceRevision += 1;
+    writeUiPreference(LOCALE_STORAGE_KEY, serializeLocalePreference(localePreference));
+    set({ localePreference });
   },
   setPatternTraceColor: (color) => {
     const normalized = normalizePatternTraceColor(color);

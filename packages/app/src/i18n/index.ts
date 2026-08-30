@@ -16,6 +16,17 @@ import ar from './locales/ar';
 
 export * from './types';
 export { bidiPseudoLocale, expandPseudoLocale, pseudoCatalog } from './pseudo';
+export {
+  LOCALE_STORAGE_KEY,
+  createLocalePreferenceController,
+  defaultLocalePreference,
+  parseLocalePreference,
+  readLocalePreference,
+  serializeLocalePreference,
+  type LocalePersistencePhase,
+  type LocalePreferenceSnapshot,
+  type LocaleStorageAdapter,
+} from './locale-storage';
 
 export const LOCALE_CATALOGS: Record<SupportedLocale, MessageCatalog> = {
   en,

@@ -23,6 +23,15 @@ export {
   type PseudoLocale,
   type RuntimeLocale,
   type SupportedLocale,
+  LOCALE_STORAGE_KEY,
+  createLocalePreferenceController,
+  defaultLocalePreference,
+  parseLocalePreference,
+  readLocalePreference,
+  serializeLocalePreference,
+  type LocalePersistencePhase,
+  type LocalePreferenceSnapshot,
+  type LocaleStorageAdapter,
 } from './i18n';
 export {
   capabilityGateModel,
