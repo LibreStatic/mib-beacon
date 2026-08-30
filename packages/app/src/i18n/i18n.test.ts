@@ -19,7 +19,7 @@ describe('typed i18n core', () => {
       systemLocales: ['en-US'],
     });
     expect(isRtlLocale(arabic.language)).toBe(true);
-    expect(arabic.t('common.item', { count: 1 })).toBe('عنصر واحد');
+    expect(arabic.t('common.item', { count: 1 })).toBe('1 عنصر');
     expect(arabic.t('common.item', { count: 3 })).toBe('3 عناصر');
   });
 

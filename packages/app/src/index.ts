@@ -16,6 +16,7 @@ export {
   bidiPseudoLocale,
   expandPseudoLocale,
   pseudoCatalog,
+  LOCALE_CATALOGS,
   type LocalePreference,
   type MessageCatalog,
   type MessageKey,

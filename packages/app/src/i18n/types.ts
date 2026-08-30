@@ -21,7 +21,7 @@ export const ENGLISH_CATALOG: MessageCatalog = {
     item_one: '{{count}} item',
     item_other: '{{count}} items',
     item_zero: 'No items',
-    item_two: '2 items',
+    item_two: '{{count}} items',
     item_few: '{{count}} items',
     item_many: '{{count}} items',
     escapedValue: 'Value: {{value}}',
