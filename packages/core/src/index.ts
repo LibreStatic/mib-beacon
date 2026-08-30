@@ -96,6 +96,17 @@ export { MibBeaconError, mapSnmpError, type MibBeaconErrorCode } from './errors'
 export { inferWireType, validateVarbindInput } from './snmp/wire-types';
 export { buildTrapAutomationRuns } from './traps/rules';
 export {
+  buildMonitoringExportModel,
+  validateMonitoringExportDraft,
+  type MonitoringExportBuildResult,
+  type MonitoringExportDraft,
+  type MonitoringExportFormat,
+  type MonitoringExportModel,
+  type MonitoringExportNode,
+  type MonitoringExportValidation,
+  type MonitoringNodeSelection,
+} from './exports/monitoring-model';
+export {
   EventBus,
   type EngineEvent,
   type EngineEventChannel,
