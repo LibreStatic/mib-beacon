@@ -11,6 +11,19 @@ export type {
 } from './command-palette';
 export { useAppStore } from './store';
 export {
+  createI18n,
+  isRtlLocale,
+  bidiPseudoLocale,
+  expandPseudoLocale,
+  pseudoCatalog,
+  type LocalePreference,
+  type MessageCatalog,
+  type MessageKey,
+  type PseudoLocale,
+  type RuntimeLocale,
+  type SupportedLocale,
+} from './i18n';
+export {
   capabilityGateModel,
   capabilityLabel,
   createEngineInfoSnapshot,

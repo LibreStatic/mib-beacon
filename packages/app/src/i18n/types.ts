@@ -1,0 +1,50 @@
+export interface MessageCatalog {
+  common: {
+    greeting: string;
+    item_one: string;
+    item_other: string;
+    item_zero: string;
+    item_two: string;
+    item_few: string;
+    item_many: string;
+    escapedValue: string;
+  };
+  settings: {
+    language: string;
+    system: string;
+  };
+}
+
+export const ENGLISH_CATALOG: MessageCatalog = {
+  common: {
+    greeting: 'Hello, {{name}}!',
+    item_one: '{{count}} item',
+    item_other: '{{count}} items',
+    item_zero: 'No items',
+    item_two: '2 items',
+    item_few: '{{count}} items',
+    item_many: '{{count}} items',
+    escapedValue: 'Value: {{value}}',
+  },
+  settings: {
+    language: 'Language & region',
+    system: 'System default',
+  },
+};
+
+type LeafKeys<T, Prefix extends string = ''> = {
+  [K in keyof T & string]: T[K] extends string
+    ? `${Prefix}${K}`
+    : LeafKeys<T[K], `${Prefix}${K}.`>;
+}[keyof T & string];
+
+export type MessageKey = LeafKeys<MessageCatalog>;
+
+export type SupportedLocale = 'en' | 'es' | 'pt' | 'fr' | 'ar';
+export type PseudoLocale = 'en-XA' | 'ar-XB';
+export type RuntimeLocale = SupportedLocale | PseudoLocale;
+
+export interface LocalePreference {
+  mode: 'system' | 'explicit';
+  locale?: SupportedLocale;
+}
