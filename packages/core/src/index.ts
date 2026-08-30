@@ -8,6 +8,7 @@ export type {
   RuntimeHost,
   AutomationAPI,
   AutomationAction,
+  AutomationRunState,
   AutomationPreviewRequest,
   AutomationPreviewResult,
   LogLevel,
