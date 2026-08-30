@@ -26,6 +26,17 @@ export type {
   AutomationAction,
   AutomationPreviewRequest,
   AutomationPreviewResult,
+  DiagnosticsAPI,
+  DiagnosticsArtifact,
+  DiagnosticsCreateRequest,
+  DiagnosticsManifest,
+  DiagnosticsPreview,
+  DiagnosticsPreviewRequest,
+  MonitoringExportArtifact,
+  MonitoringExportRecord,
+  MonitoringExportRenderRequest,
+  MonitoringExportSaveInput,
+  MonitoringExportsAPI,
   GetRequest,
   SetRequest,
   WalkRequest,
@@ -113,6 +124,8 @@ export type {
   PortViewRow,
   ToolsAPI,
 } from './api/engine-api';
+export type { DiagnosticSectionId } from './diagnostics/collectors';
+export type { RedactionOptions } from './diagnostics/redaction';
 export type { SourceConfig, SourceKind } from '@mibbeacon/resolver';
 export type {
   MibNodeKind,

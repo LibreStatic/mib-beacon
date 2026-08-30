@@ -36,7 +36,7 @@ const secretKey = /(secret|password|token|community|authkey|privkey|credential)/
 
 function assertSafeArguments(values: Record<string, string>): void {
   for (const [key, value] of Object.entries(values)) {
-    if (!safeKey.test(key) || secretKey.test(key) || secretKey.test(value)) {
+    if (!safeKey.test(key) || secretKey.test(key) || secretKey.test(value) || /[\r\n]/.test(value)) {
       throw new Error(`Unsafe command argument: ${key}`);
     }
   }

@@ -87,6 +87,7 @@ export const KEYBOARD_ACTION_IDS = {
     'settings:reset-split-layout',
     'settings:reset-packet-dock',
     'settings:open-packet-console',
+    'settings:open-diagnostics',
     'settings:check-update',
     'settings:save-live-mibs',
     'settings:cancel-live-mibs',

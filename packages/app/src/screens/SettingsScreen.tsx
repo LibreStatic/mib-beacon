@@ -38,6 +38,7 @@ import type {
   SourceKind,
 } from '@mibbeacon/core/client';
 import { CapabilityGate } from '../components/CapabilityGate';
+import { DiagnosticsExport } from '../components/DiagnosticsExport';
 import { capabilityLabel, type CapabilityKey } from '../capabilities';
 import type { SupportedLocale } from '../i18n/types';
 import { useEngine, useEngineOwnership } from '../engine-context';
@@ -768,6 +769,9 @@ export function SettingsScreen({
       keyboardAction('settings:open-packet-console', 'Open packet console', 'Settings', () =>
         useAppStore.getState().setPacketConsoleOpen(true),
       ),
+      keyboardAction('settings:open-diagnostics', 'Open local diagnostics', 'Settings', () =>
+        scrollToSection('privacy'),
+      ),
       keyboardAction(
         'settings:check-update',
         'Check for application updates',
@@ -1355,25 +1359,30 @@ export function SettingsScreen({
                   const active =
                     option.value === 'system'
                       ? localePreference.mode === 'system'
-                      : localePreference.mode === 'explicit' && localePreference.locale === option.value;
+                      : localePreference.mode === 'explicit' &&
+                        localePreference.locale === option.value;
                   return (
                     <Chip
                       key={option.value}
                       label={option.label}
                       active={active}
                       onPress={() =>
-                        useAppStore.getState().setLocalePreference(
-                          option.value === 'system'
-                            ? { mode: 'system' }
-                            : { mode: 'explicit', locale: option.value },
-                        )
+                        useAppStore
+                          .getState()
+                          .setLocalePreference(
+                            option.value === 'system'
+                              ? { mode: 'system' }
+                              : { mode: 'explicit', locale: option.value },
+                          )
                       }
                     />
                   );
                 })}
               </Row>
               <Label tone={localeHydrated ? 'ok' : 'dim'} size={10}>
-                {localeHydrated ? 'Language preference ready.' : 'Loading saved language preference…'}
+                {localeHydrated
+                  ? 'Language preference ready.'
+                  : 'Loading saved language preference…'}
               </Label>
             </Card>
           </View>
@@ -2110,6 +2119,19 @@ export function SettingsScreen({
                 </>
               )}
             </Card>
+            <CapabilityGate
+              capability="diagnosticsExport"
+              availability={
+                info?.capabilities.diagnosticsExport ?? {
+                  state: 'requires-configuration',
+                  reason: 'Engine capability information is still loading.',
+                  settingsTarget: 'runtime',
+                }
+              }
+              onOpenSettings={() => scrollToSection('runtime')}
+            >
+              <DiagnosticsExport engine={engine} ownsEngine={ownsEngine} />
+            </CapabilityGate>
           </View>
 
           <View style={styles.sectionGroup} onLayout={captureSection('cache')}>

@@ -43,6 +43,12 @@ export {
 } from './capabilities';
 export { CapabilityGate } from './components/CapabilityGate';
 export {
+  DiagnosticsExport,
+  diagnosticSectionLabel,
+  toggleDiagnosticSection,
+} from './components/DiagnosticsExport';
+export { REDACTION_CATEGORIES, DIAGNOSTIC_SECTION_LABELS } from './diagnostics-export';
+export {
   ActionRegistry,
   ActionConfirmationRequiredError,
   ActionRegistrationChangedError,
@@ -126,7 +132,12 @@ export {
 } from './packet-bootstrap-coordinator';
 export { EngineLifetimeCoordinator, type EngineLifetimeToken } from './engine-lifetime-coordinator';
 export * from './file-import';
-export { createIssueTemplate, issueGuideUrl, GITHUB_BUG_REPORT_URL, type IssueGuideContext } from './issue-guide';
+export {
+  createIssueTemplate,
+  issueGuideUrl,
+  GITHUB_BUG_REPORT_URL,
+  type IssueGuideContext,
+} from './issue-guide';
 export * from './automation/action-draft';
 export { automationRunStatusLabel, automationRunStatusTone } from './automation/run-status';
 export {

@@ -39,6 +39,7 @@ describe('automation command policy', () => {
 
   it('rejects secrets in command values and shell environment', () => {
     expect(() => createDirectInvocation('ping', { password: 'secret' }, base)).toThrow('Unsafe');
+    expect(() => createDirectInvocation('ping', { target: 'host\n--danger' }, base)).toThrow('Unsafe');
     expect(() =>
       createShellInvocation(
         'script',
