@@ -14,6 +14,7 @@ type Handler = (engine: EngineAPI, ...args: unknown[]) => unknown;
 
 export const ENGINE_METHODS: Record<string, Handler> = {
   'system.info': (e) => e.system.info(),
+  'system.shutdown': (e) => e.system.shutdown(),
   'packets.history': (e) => e.packets.history(),
   'packets.status': (e) => e.packets.status(),
   'packets.updateSettings': (e, patch) => e.packets.updateSettings(patch as never),

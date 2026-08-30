@@ -26,6 +26,8 @@ import { PacketTraceService, type PacketTraceEvent } from './packet-trace';
 import { LiveMibService } from './live-mibs/service';
 import { buildEngineCapabilities } from './api/engine-api';
 import { AutomationStore } from './automation/store';
+import { createAutomationExecutor } from './automation/executors';
+import { AutomationScheduler, type AutomationExecutor } from './automation/scheduler';
 import { renderTemplate, validateTemplate } from './automation/templates';
 import { buildWatchAutomationRuns } from './automation/watch-actions';
 import { DiagnosticsService } from './diagnostics/service';
@@ -48,6 +50,18 @@ export interface EngineOptions {
   agentTester?: (agent: AgentSpec, oids: string[]) => Promise<DecodedVarbind[]>;
   /** Deterministic test seam; production uses SnmpSession.set. */
   agentSetter?: (agent: AgentSpec, varbinds: SnmpVarbindInput[]) => Promise<DecodedVarbind[]>;
+  /** Optional durable automation runtime owned by this engine instance. */
+  automation?: {
+    enabled?: boolean;
+    owner?: string;
+    intervalMs?: number;
+    leaseMs?: number;
+    concurrency?: number;
+    shutdownGraceMs?: number;
+    now?: () => number;
+    /** Test/host seam for injecting capabilities without widening Transport. */
+    executor?: AutomationExecutor;
+  };
 }
 
 const MIB_URL_MAX_BYTES = 5 * 1024 * 1024;
@@ -141,6 +155,77 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
   if (!db) throw new MibBeaconError('INTERNAL', 'Resolver requires an available storage adapter');
   const engineDb = db;
   const automationStore = new AutomationStore(db);
+  const automationRuntime = opts.automation?.enabled
+    ? (() => {
+        const scheduler = new AutomationScheduler(
+          automationStore,
+          opts.automation?.executor ??
+            createAutomationExecutor({
+              notifications: transport.notifications,
+              sounds: transport.sounds,
+              email: transport.email,
+              secrets: transport.secrets,
+              smtpProfile: async (profileId) => {
+                const profile = automationStore
+                  .listProfiles()
+                  .find((candidate) => candidate.id === profileId && candidate.kind === 'smtp');
+                if (!profile?.enabled || !profile.secretRef) return null;
+                const config = profile.config;
+                if (
+                  typeof config.host !== 'string' ||
+                  typeof config.username !== 'string' ||
+                  typeof config.port !== 'number' ||
+                  typeof config.secure !== 'boolean'
+                ) {
+                  return null;
+                }
+                return {
+                  host: config.host,
+                  port: config.port,
+                  secure: config.secure,
+                  username: config.username,
+                  passwordRef: profile.secretRef,
+                  ...(typeof config.ca === 'string' ? { ca: config.ca } : {}),
+                };
+              },
+            }),
+          {
+            owner:
+              opts.automation?.owner ??
+              `engine:${transport.host}:${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`}`,
+            ...(opts.automation?.leaseMs === undefined ? {} : { leaseMs: opts.automation.leaseMs }),
+            ...(opts.automation?.concurrency === undefined
+              ? {}
+              : { concurrency: opts.automation.concurrency }),
+            ...(opts.automation?.shutdownGraceMs === undefined
+              ? {}
+              : { shutdownGraceMs: opts.automation.shutdownGraceMs }),
+            ...(opts.automation?.now === undefined ? {} : { now: opts.automation.now }),
+          },
+        );
+        scheduler.start();
+        const intervalMs = Math.max(
+          50,
+          Math.min(60_000, Math.trunc(opts.automation?.intervalMs ?? 1_000)),
+        );
+        const timer = setInterval(() => {
+          void scheduler.tick().catch((error: unknown) => {
+            logService.write(
+              'error',
+              `Automation scheduler tick failed: ${error instanceof Error ? error.message : String(error)}`,
+            );
+          });
+        }, intervalMs);
+        (timer as unknown as { unref?: () => void }).unref?.();
+        void scheduler.tick().catch((error: unknown) => {
+          logService.write(
+            'error',
+            `Automation scheduler initial tick failed: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        });
+        return { scheduler, timer };
+      })()
+    : null;
   const monitoringExports = new MonitoringExportStore(engineDb, transport);
   const mibWorkspace = new MibWorkspaceService(new MibWorkspaceStore(engineDb), {
     activeStore: mibStore,
@@ -348,6 +433,31 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
       });
     }
     return record;
+  }
+
+  let shutdownPromise: Promise<void> | undefined;
+  async function shutdown(): Promise<void> {
+    if (!shutdownPromise) {
+      shutdownPromise = (async () => {
+        if (automationRuntime) {
+          clearInterval(automationRuntime.timer);
+          await automationRuntime.scheduler.stop();
+        }
+        if (receiver) {
+          await receiver.stop();
+          receiver = null;
+          receiverPort = undefined;
+          receiverTransports = [];
+        }
+        for (const active of activeOperations.values()) {
+          for (const session of active.values()) session.close();
+        }
+        activeOperations.clear();
+        operationKeys.clear();
+        cancelledOperations.clear();
+      })();
+    }
+    await shutdownPromise;
   }
 
   async function operationAgent(target: {
@@ -606,6 +716,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
           capabilities,
         };
       },
+      shutdown,
     },
 
     packets: {

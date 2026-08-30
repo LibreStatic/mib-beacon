@@ -1276,6 +1276,8 @@ export interface LiveMibsAPI {
 export interface EngineAPI {
   system: {
     info(): Promise<EngineInfo>;
+    /** Host lifecycle hook; stops owned schedulers, receivers, and active sessions. */
+    shutdown(): Promise<void>;
   };
   packets: {
     history(): Promise<PacketTraceEvent[]>;

@@ -103,6 +103,8 @@ const pendingImports: Array<{ name: string; relativePath: string; bytes: number[
 let savedBounds: Rectangle | null = null;
 let releaseWindowBridgeState: (webContentsId: number) => void = () => undefined;
 let updateController: UpdateController | null = null;
+let sharedEngine: ReturnType<typeof createEngine> | null = null;
+let quitting = false;
 
 ipcMain.handle('mibbeacon:open-files:take', (event) => {
   const belongsToAppWindow = [...windows.values()].some(
@@ -356,6 +358,7 @@ function createSharedEngine(): ReturnType<typeof createEngine> {
   const transport = createNodeTransport({ host: 'desktop-embedded', dataDir: userData, secrets });
   return createEngine(transport, {
     dbPath: join(userData, 'mibbeacon.db'),
+    automation: { enabled: true },
   });
 }
 
@@ -441,6 +444,7 @@ if (isProbe) {
       }
       savedBounds = loadSavedBounds();
       const engine = createSharedEngine();
+      sharedEngine = engine;
       console.log('ENGINE_READY', { platform: process.platform, version: app.getVersion() });
       configureUpdates();
       configureApplication(engine);
@@ -456,3 +460,10 @@ if (isProbe) {
     });
   }
 }
+
+app.on('before-quit', (event) => {
+  if (!sharedEngine || quitting) return;
+  event.preventDefault();
+  quitting = true;
+  void sharedEngine.system.shutdown().finally(() => app.quit());
+});

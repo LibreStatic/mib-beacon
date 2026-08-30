@@ -1,0 +1,34 @@
+auths:
+  replace_me_v2c:
+    version: 2
+    community: "${SNMP_COMMUNITY}"
+  replace_me_v3:
+    version: 3
+    username: "${SNMPV3_USERNAME}"
+    security_level: "authPriv"
+    password: "${SNMPV3_AUTH_PASSWORD}"
+    auth_protocol: "SHA"
+    priv_protocol: "AES"
+    priv_password: "${SNMPV3_PRIV_PASSWORD}"
+modules:
+  if_metrics:
+    walk: - "1.3.6.1.2.1.2.2.1.8"
+    metrics:
+      -
+        name: "sysUpTime"
+        oid: "1.3.6.1.2.1.1.3.0"
+        type: "DisplayString"
+        help: "System uptime"
+      -
+        name: "ifOperStatus"
+        oid: "1.3.6.1.2.1.2.2.1.8"
+        type: "gauge"
+        help: "Interface operational state"
+        scale: 1
+        offset: 0
+        indexes:
+          -
+            labelname: "ifIndex"
+            type: "DisplayString"
+        overrides:
+          units: "state"

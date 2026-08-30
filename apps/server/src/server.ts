@@ -45,6 +45,7 @@ async function main() {
   const secrets = createServerSecretStore(secretStoreOptions);
   const engine = createEngine(createNodeTransport({ host: 'desktop-daemon', dataDir: DATA_DIR, secrets }), {
     dbPath: path.join(DATA_DIR, 'mibbeacon.db'),
+    automation: { enabled: true },
   });
 
   const server = http.createServer((req, res) => void serveStatic(req, res));
@@ -79,6 +80,17 @@ async function main() {
       for (const ws of clients) if (ws.readyState === ws.OPEN) ws.send(payload);
     });
   }
+
+  let shuttingDown = false;
+  const shutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    for (const ws of clients) ws.close();
+    await engine.system.shutdown();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  };
+  process.once('SIGINT', () => void shutdown().finally(() => process.exit(0)));
+  process.once('SIGTERM', () => void shutdown().finally(() => process.exit(0)));
 
   server.listen(PORT, HOST, () => {
     const info = engine.system.info();

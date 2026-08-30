@@ -40,7 +40,10 @@ export function createEngineProxy(adapter: ProxyAdapter): EngineAPI {
   }
 
   return {
-    system: { info: () => call('system.info') },
+    system: {
+      info: () => call('system.info'),
+      shutdown: () => call('system.shutdown'),
+    },
     automation: {
       profiles: { list: () => call('automation.profiles.list') },
       runs: {
