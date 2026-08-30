@@ -14,7 +14,7 @@ import {
   type DiagnosticSnapshot,
 } from './collectors';
 import { DIAGNOSTIC_CANARIES } from './canary-fixtures';
-import { assertNoCanaries, redactDiagnostics, type RedactionOptions } from './redaction';
+import { assertNoCanaries, redactDiagnostics } from './redaction';
 
 interface StoredPreview {
   request: DiagnosticsPreviewRequest;
