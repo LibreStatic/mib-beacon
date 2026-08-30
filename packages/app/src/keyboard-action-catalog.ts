@@ -23,6 +23,7 @@ export const KEYBOARD_ACTION_IDS = {
     'tools:show-compare',
     'tools:show-ports',
     'tools:show-reachability',
+    'tools:show-exports',
     'tools:start-pattern',
     'tools:stop-pattern',
     'tools:sample-now',

@@ -49,6 +49,7 @@ import {
   useRegisteredCatalogActions,
 } from '../action-registry-react';
 import { keyboardAction } from '../keyboard-action-catalog';
+import { MonitoringExportWizard } from '../components/MonitoringExportWizard';
 
 interface PingSummary {
   transmitted: number;
@@ -59,7 +60,8 @@ interface PingSummary {
   maxMs?: number;
 }
 
-type ToolSection = 'graphs' | 'watches' | 'discovery' | 'compare' | 'ports' | 'reachability';
+type ToolSection =
+  'graphs' | 'watches' | 'discovery' | 'compare' | 'ports' | 'reachability' | 'exports';
 type TargetSetupSection = Extract<ToolSection, 'graphs' | 'compare' | 'ports'>;
 const SECTIONS: { key: ToolSection; label: string }[] = [
   { key: 'graphs', label: 'Graphs' },
@@ -68,6 +70,7 @@ const SECTIONS: { key: ToolSection; label: string }[] = [
   { key: 'compare', label: 'Compare' },
   { key: 'ports', label: 'Ports' },
   { key: 'reachability', label: 'Ping / trace' },
+  { key: 'exports', label: 'Exports' },
 ];
 export function ToolsScreen({
   info,
@@ -760,7 +763,7 @@ export function ToolsScreen({
       {supportsSplitView ? (
         <WorkspaceHeader
           title="Tools suite"
-          subtitle="POLLS · GRAPHS · WATCHES · DISCOVERY · DIFF · PORTS · REACHABILITY"
+          subtitle="POLLS · GRAPHS · WATCHES · DISCOVERY · DIFF · PORTS · REACHABILITY · EXPORTS"
         />
       ) : null}
       <AgentCollectionRecovery engine={engine} owns={ownsEngine} />
@@ -834,6 +837,9 @@ export function ToolsScreen({
               ) : null}
             </Row>
           </Card>
+        ) : null}
+        {section === 'exports' ? (
+          <MonitoringExportWizard engine={engine} ownsEngine={ownsEngine} />
         ) : null}
         {section === 'graphs' ? (
           <>

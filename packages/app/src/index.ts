@@ -42,6 +42,7 @@ export {
   type EngineInfoSnapshot,
 } from './capabilities';
 export { CapabilityGate } from './components/CapabilityGate';
+export { MonitoringExportWizard } from './components/MonitoringExportWizard';
 export {
   DiagnosticsExport,
   diagnosticSectionLabel,
