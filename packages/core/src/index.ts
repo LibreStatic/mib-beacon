@@ -47,6 +47,9 @@ export type {
   ResolverHistoryEntry,
 } from './api/engine-api';
 export { buildEngineCapabilities } from './api/engine-api';
+export { normalizeTrapRuleActions, type ActionMigrationResult } from './automation/action-migration';
+export { AutomationStore } from './automation/store';
+export { AutomationScheduler, type AutomationExecutor, type AutomationExecutionResult } from './automation/scheduler';
 export type { SourceConfig, SourceKind } from '@mibbeacon/resolver';
 export type {
   MibNodeKind,
