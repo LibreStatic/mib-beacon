@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { normalizeTrapRuleActions } from '../automation/action-migration';
 import type { TrapRecord } from '../snmp/receiver';
 import { evaluateTrapRules, matchesTrapRule } from './rules';
 
@@ -16,6 +17,39 @@ const trap: TrapRecord = {
 };
 
 describe('trap rules', () => {
+  it('migrates legacy action fields to ordered disabled-safe v2 actions', () => {
+    const result = normalizeTrapRuleActions(
+      {
+        severity: 'critical',
+        color: '#f00',
+        notify: true,
+        sound: true,
+        exec: { command: 'rm -rf /' },
+        forward: { host: '203.0.113.4' },
+      },
+      (kind, index) => `${kind}-${index}`,
+    );
+    expect(result.actions).toMatchObject({ version: 2, severity: 'critical', notify: true });
+    expect(result.actions.actions).toHaveLength(4);
+    expect(result.actions.actions?.slice(1).every((action) => action.enabled === false)).toBe(true);
+    expect(result.diagnostics).toHaveLength(3);
+  });
+
+  it('rejects duplicate version-2 action IDs and disables malformed entries', () => {
+    expect(() =>
+      normalizeTrapRuleActions({
+        version: 2,
+        actions: [
+          { id: 'same', kind: 'notify', titleTemplate: 'a', bodyTemplate: 'b' },
+          { id: 'same', kind: 'sound', soundId: 'x', repeat: 1 },
+        ],
+      }),
+    ).toThrow('Duplicate automation action ID: same');
+    const result = normalizeTrapRuleActions({ version: 2, actions: [null] });
+    expect(result.actions.actions).toEqual([]);
+    expect(result.diagnostics[0]).toContain('malformed');
+  });
+
   it('matches OID globs, IPv4 prefixes, and case-insensitive varbind substrings', () => {
     expect(
       matchesTrapRule(

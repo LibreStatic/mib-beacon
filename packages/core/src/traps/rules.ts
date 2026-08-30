@@ -35,7 +35,12 @@ export function evaluateTrapRules(rules: readonly TrapRule[], trap: TrapRecord):
   for (const rule of matched) {
     if (rule.actions.severity !== undefined) actions.severity = rule.actions.severity;
     if (rule.actions.color !== undefined) actions.color = rule.actions.color;
-    if (rule.actions.notify) actions.notify = true;
+    if (
+      rule.actions.notify ||
+      rule.actions.actions?.some((action) => action.enabled !== false && action.kind === 'notify')
+    ) {
+      actions.notify = true;
+    }
   }
   return {
     matchedRuleIds: matched.map(({ id }) => id),

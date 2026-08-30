@@ -38,6 +38,13 @@ import type {
   SourceConfig,
 } from '@mibbeacon/resolver';
 import type { RuntimeTransportHost, Transport } from '@mibbeacon/transport';
+export type {
+  AutomationEvent,
+  AutomationRun,
+  AutomationRunInput,
+  AutomationRunState,
+  AutomationTrigger,
+} from '../automation/types';
 
 /**
  * The single seam between UI and engine (docs/plans/01). Everything is async
@@ -590,11 +597,29 @@ export interface TrapRuleActions {
   severity?: 'info' | 'warning' | 'critical';
   color?: string;
   notify?: boolean;
-  /** Reserved post-v1 actions. They remain persisted but disabled by the v1 UI/engine. */
-  sound?: boolean;
-  exec?: { command: string };
-  forward?: { host: string; port?: number };
+  /** Version 2 ordered automation actions. IDs remain stable across edits/reorder. */
+  version?: 2;
+  actions?: AutomationAction[];
 }
+
+export type AutomationAction = {
+  id: string;
+  enabled?: boolean;
+  importRequired?: boolean;
+} & (
+  | { kind: 'notify'; titleTemplate: string; bodyTemplate: string }
+  | { kind: 'sound'; soundId: string; repeat: 1 | 2 | 3 }
+  | {
+      kind: 'email';
+      profileId: string;
+      to: string[];
+      subjectTemplate: string;
+      bodyTemplate: string;
+    }
+  | { kind: 'forward-trap'; agentId: string; mode: 'trap' | 'inform' }
+  | { kind: 'command'; templateId: string; arguments: Record<string, string> }
+  | { kind: 'shell'; scriptId: string; arguments: Record<string, string> }
+);
 
 export interface TrapRule {
   id: string;

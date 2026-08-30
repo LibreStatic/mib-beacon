@@ -11,6 +11,7 @@ import type {
 } from '../api/engine-api';
 import type { NotificationPayload } from '../snmp/types';
 import type { TrapRecord, TrapV3User } from '../snmp/receiver';
+import { normalizeTrapRuleActions } from '../automation/action-migration';
 import snmp from 'net-snmp';
 
 interface TrapRow {
@@ -450,6 +451,7 @@ export class TrapStore {
   private writeRule(id: string, draft: TrapRuleDraft, createdAt: number, updatedAt: number): void {
     const name = requiredName(draft.name, 'Rule');
     if (!Number.isFinite(draft.priority)) throw new Error('Rule priority must be a number');
+    const migrated = normalizeTrapRuleActions(draft.actions, (kind, index) => `${id}-${kind}-${index + 1}`);
     this.db.run(
       `INSERT INTO trap_rules
        (id, name, enabled, priority, condition_json, actions_json, created_at, updated_at)
@@ -463,7 +465,7 @@ export class TrapStore {
         draft.enabled ? 1 : 0,
         Math.trunc(draft.priority),
         JSON.stringify(draft.condition),
-        JSON.stringify(draft.actions),
+        JSON.stringify(migrated.actions),
         createdAt,
         updatedAt,
       ],
@@ -515,7 +517,7 @@ function ruleFromRow(row: RuleRow): TrapRule {
     enabled: !!row.enabled,
     priority: row.priority,
     condition: JSON.parse(row.condition_json) as TrapRule['condition'],
-    actions: JSON.parse(row.actions_json) as TrapRule['actions'],
+    actions: normalizeTrapRuleActions(JSON.parse(row.actions_json), (kind, index) => `${row.id}-${kind}-${index + 1}`).actions,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
