@@ -50,7 +50,7 @@ describe('runMigrations', () => {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       ['legacy-rule', 'Legacy', 1, 1, '{}', JSON.stringify({ notify: true, exec: { command: 'unsafe' } }), 1, 1],
     );
-    expect(runMigrations(db)).toBe(1);
+    expect(runMigrations(db)).toBe(2);
     const readActions = () =>
       JSON.parse(
         db.get<{ actions_json: string }>('SELECT actions_json FROM trap_rules WHERE id = ?', ['legacy-rule'])!.actions_json,
