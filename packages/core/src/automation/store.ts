@@ -5,6 +5,7 @@ import {
   type AutomationRun,
   type AutomationRunInput,
   type AutomationRunState,
+  type AutomationProfile,
 } from './types';
 
 interface RunRow {
@@ -101,7 +102,8 @@ function event(row: EventRow): AutomationEvent {
 }
 
 function redacted(value: unknown, key?: string): unknown {
-  if (key && /(secret|password|token|community|authkey|privkey|credential)/i.test(key)) return '[REDACTED]';
+  if (key && /(secret|password|token|community|authkey|privkey|credential)/i.test(key))
+    return '[REDACTED]';
   if (Array.isArray(value)) return value.map((item) => redacted(item));
   if (value && typeof value === 'object') {
     return Object.fromEntries(
@@ -146,6 +148,38 @@ export class AutomationStore {
   get(id: string): AutomationRun | null {
     const row = this.db.get<RunRow>('SELECT * FROM automation_runs WHERE id = ?', [id]);
     return row ? record(row) : null;
+  }
+
+  list(limit = 100): AutomationRun[] {
+    return this.db
+      .all<RunRow>('SELECT * FROM automation_runs ORDER BY created_at DESC, id DESC LIMIT ?', [
+        Math.max(0, Math.trunc(limit)),
+      ])
+      .map(record);
+  }
+
+  listProfiles(): AutomationProfile[] {
+    return this.db
+      .all<{
+        id: string;
+        kind: AutomationProfile['kind'];
+        name: string;
+        config_json: string;
+        secret_ref: string | null;
+        enabled: number;
+        created_at: number;
+        updated_at: number;
+      }>('SELECT * FROM automation_profiles ORDER BY name COLLATE NOCASE')
+      .map((row) => ({
+        id: row.id,
+        kind: row.kind,
+        name: row.name,
+        config: jsonObject(row.config_json) ?? {},
+        ...(row.secret_ref === null ? {} : { secretRef: row.secret_ref }),
+        enabled: row.enabled === 1,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      }));
   }
 
   listDue(now = this.now(), limit = 20): AutomationRun[] {
@@ -193,7 +227,13 @@ export class AutomationStore {
            SET state = 'uncertain', lease_owner = NULL, lease_expires_at = NULL,
                updated_at = ?, error_code = ?, error_message = ?, revision = revision + 1
            WHERE id = ? AND state = 'running' AND revision = ?`,
-          [now, 'LEASE_EXPIRED', 'Worker lease expired after execution began.', row.id, row.revision],
+          [
+            now,
+            'LEASE_EXPIRED',
+            'Worker lease expired after execution began.',
+            row.id,
+            row.revision,
+          ],
         );
         if (result.changes === 1) {
           count++;
@@ -245,9 +285,14 @@ export class AutomationStore {
   }
 
   cancel(id: string, now = this.now()): AutomationRun {
-    return this.transition(id, this.require(id).state === 'queued' ? 'queued' : 'running', 'cancelled', {
-      now,
-    });
+    return this.transition(
+      id,
+      this.require(id).state === 'queued' ? 'queued' : 'running',
+      'cancelled',
+      {
+        now,
+      },
+    );
   }
 
   retry(id: string, now = this.now()): AutomationRun {
@@ -273,7 +318,11 @@ export class AutomationStore {
   }
 
   auditExport(runId?: string): string {
-    const runs = (runId ? [this.get(runId)].filter(Boolean) : this.db.all<RunRow>('SELECT * FROM automation_runs ORDER BY created_at, id').map(record)) as AutomationRun[];
+    const runs = (
+      runId
+        ? [this.get(runId)].filter(Boolean)
+        : this.db.all<RunRow>('SELECT * FROM automation_runs ORDER BY created_at, id').map(record)
+    ) as AutomationRun[];
     const output = runs.map((run) => ({
       run: redacted(run),
       events: this.events(run.id).map((item) => redacted(item)),

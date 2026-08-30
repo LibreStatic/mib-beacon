@@ -25,6 +25,8 @@ import { LogService } from './logs';
 import { PacketTraceService, type PacketTraceEvent } from './packet-trace';
 import { LiveMibService } from './live-mibs/service';
 import { buildEngineCapabilities } from './api/engine-api';
+import { AutomationStore } from './automation/store';
+import { renderTemplate, validateTemplate } from './automation/templates';
 
 export interface EngineOptions {
   /** SQLite file path; defaults to <dataDir>/mibbeacon.db. Pass ':memory:' for tests. */
@@ -131,6 +133,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
   const capabilities = buildEngineCapabilities(transport);
 
   if (!db) throw new MibBeaconError('INTERNAL', 'Resolver requires an available storage adapter');
+  const automationStore = new AutomationStore(db);
   const resolverService = new ResolverService(
     transport,
     db,
@@ -910,5 +913,22 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
     resolver: resolverService.api,
     tools: toolService.api,
     logs: logService.api,
+    automation: {
+      profiles: {
+        list: async () => automationStore.listProfiles(),
+      },
+      runs: {
+        list: async (limit) => automationStore.list(limit),
+        get: async (id) => automationStore.get(id),
+        events: async (id) => automationStore.events(id),
+        retry: async (id) => automationStore.retry(id),
+        cancel: async (id) => automationStore.cancel(id),
+        export: async (id) => automationStore.auditExport(id),
+      },
+      preview: async (request) => ({
+        rendered: renderTemplate(request.template, request.context),
+        fields: validateTemplate(request.template),
+      }),
+    },
   };
 }

@@ -4,13 +4,7 @@
  * and an in-process emitter on mobile.
  */
 export type EngineEventChannel =
-  | 'ops'
-  | 'traps'
-  | 'resolver'
-  | 'tools'
-  | 'logs'
-  | 'packets'
-  | 'live-mibs';
+  'ops' | 'traps' | 'resolver' | 'tools' | 'logs' | 'packets' | 'live-mibs' | 'automation';
 
 export interface EngineEvent<T = unknown> {
   channel: EngineEventChannel;

@@ -38,14 +38,22 @@ import type {
   SourceConfig,
 } from '@mibbeacon/resolver';
 import type { RuntimeTransportHost, Transport } from '@mibbeacon/transport';
-export type {
+import type {
   AutomationEvent,
+  AutomationProfile,
   AutomationRun,
   AutomationRunInput,
   AutomationRunState,
   AutomationTrigger,
 } from '../automation/types';
-
+export type {
+  AutomationEvent,
+  AutomationProfile,
+  AutomationRun,
+  AutomationRunInput,
+  AutomationRunState,
+  AutomationTrigger,
+};
 /**
  * The single seam between UI and engine (docs/plans/01). Everything is async
  * and structured-clone-safe so it proxies over Electron IPC / WebSocket
@@ -138,33 +146,55 @@ export function buildEngineCapabilities(
   return {
     host,
     trapReceive: mobile
-      ? unavailable('Background UDP reception is unavailable on mobile.', 'Use foreground monitoring.')
+      ? unavailable(
+          'Background UDP reception is unavailable on mobile.',
+          'Use foreground monitoring.',
+        )
       : available(),
     backgroundRuntime:
       daemon || appliance
         ? available()
         : host === 'android'
-          ? requiresConfiguration('Enable Android background notifications to keep monitoring active.', 'notifications')
+          ? requiresConfiguration(
+              'Enable Android background notifications to keep monitoring active.',
+              'notifications',
+            )
           : host === 'ios'
             ? unavailable('iOS background monitoring is unavailable.', 'Use foreground monitoring.')
-            : requiresConfiguration('Configure a background runtime before scheduling monitoring.', 'runtime'),
-    commandDirect: mobile ? unavailable('Direct system commands are unavailable on mobile.') : available(),
+            : requiresConfiguration(
+                'Configure a background runtime before scheduling monitoring.',
+                'runtime',
+              ),
+    commandDirect: mobile
+      ? unavailable('Direct system commands are unavailable on mobile.')
+      : available(),
     commandShell:
       config.shellActionsEnabled || (appliance && transport.commands)
         ? available()
         : requiresConfiguration('Shell actions are disabled until explicitly enabled.', 'security'),
-    smtp: appliance ? available() : unavailable('SMTP delivery is available from an appliance runtime.'),
-    trapForward: appliance ? available() : unavailable('Trap forwarding is available from an appliance runtime.'),
+    smtp: appliance
+      ? available()
+      : unavailable('SMTP delivery is available from an appliance runtime.'),
+    trapForward: appliance
+      ? available()
+      : unavailable('Trap forwarding is available from an appliance runtime.'),
     resolverSsh:
-      appliance || daemon ? available() : unavailable('SSH resolver sources require a daemon or appliance runtime.'),
+      appliance || daemon
+        ? available()
+        : unavailable('SSH resolver sources require a daemon or appliance runtime.'),
     resolverWebDav: mobile
       ? unavailable('WebDAV resolver sources are unavailable on mobile.')
       : available(),
     localFileWorkspace: appliance
       ? unavailable('Appliance runtimes do not expose a local file workspace.')
       : available(),
-    applianceApi: appliance ? available() : unavailable('The appliance API is only available on an appliance runtime.'),
-    diagnosticsExport: localCommand || daemon || appliance || mobile ? available() : unavailable('Diagnostics are unavailable.'),
+    applianceApi: appliance
+      ? available()
+      : unavailable('The appliance API is only available on an appliance runtime.'),
+    diagnosticsExport:
+      localCommand || daemon || appliance || mobile
+        ? available()
+        : unavailable('Diagnostics are unavailable.'),
   };
 }
 
@@ -620,6 +650,31 @@ export type AutomationAction = {
   | { kind: 'command'; templateId: string; arguments: Record<string, string> }
   | { kind: 'shell'; scriptId: string; arguments: Record<string, string> }
 );
+
+export interface AutomationPreviewRequest {
+  template: string;
+  context: Record<string, unknown>;
+}
+
+export interface AutomationPreviewResult {
+  rendered: string;
+  fields: string[];
+}
+
+export interface AutomationAPI {
+  profiles: {
+    list(): Promise<AutomationProfile[]>;
+  };
+  runs: {
+    list(limit?: number): Promise<AutomationRun[]>;
+    get(id: string): Promise<AutomationRun | null>;
+    events(id: string): Promise<AutomationEvent[]>;
+    retry(id: string): Promise<AutomationRun>;
+    cancel(id: string): Promise<AutomationRun>;
+    export(id?: string): Promise<string>;
+  };
+  preview(request: AutomationPreviewRequest): Promise<AutomationPreviewResult>;
+}
 
 export interface TrapRule {
   id: string;
@@ -1152,4 +1207,5 @@ export interface EngineAPI {
   resolver: ResolverAPI;
   tools: ToolsAPI;
   logs: LogsAPI;
+  automation: AutomationAPI;
 }

@@ -6,6 +6,10 @@ export type {
   CapabilityAvailability,
   EngineCapabilitiesConfiguration,
   RuntimeHost,
+  AutomationAPI,
+  AutomationAction,
+  AutomationPreviewRequest,
+  AutomationPreviewResult,
   LogLevel,
   LogEntry,
   LogQuery,
@@ -47,11 +51,28 @@ export type {
   ResolverHistoryEntry,
 } from './api/engine-api';
 export { buildEngineCapabilities } from './api/engine-api';
-export { normalizeTrapRuleActions, type ActionMigrationResult } from './automation/action-migration';
+export {
+  normalizeTrapRuleActions,
+  type ActionMigrationResult,
+} from './automation/action-migration';
 export { AutomationStore } from './automation/store';
-export { AutomationScheduler, type AutomationExecutor, type AutomationExecutionResult } from './automation/scheduler';
-export { createAutomationExecutor, type AutomationExecutorDependencies, type AutomationSmtpProfile } from './automation/executors';
-export { createDirectInvocation, createShellInvocation, type CommandInvocation, type CommandPolicyOptions, type CommandTemplate } from './automation/command-policy';
+export {
+  AutomationScheduler,
+  type AutomationExecutor,
+  type AutomationExecutionResult,
+} from './automation/scheduler';
+export {
+  createAutomationExecutor,
+  type AutomationExecutorDependencies,
+  type AutomationSmtpProfile,
+} from './automation/executors';
+export {
+  createDirectInvocation,
+  createShellInvocation,
+  type CommandInvocation,
+  type CommandPolicyOptions,
+  type CommandTemplate,
+} from './automation/command-policy';
 export type { SourceConfig, SourceKind } from '@mibbeacon/resolver';
 export type {
   MibNodeKind,
@@ -96,5 +117,9 @@ export type {
   NotificationSendResult,
 } from './snmp/types';
 export type { TrapRecord, TrapReceiverConfig, TrapV3User } from './snmp/receiver';
-export type { PacketTraceEvent, PacketTraceServiceStatus, PacketTraceSettings } from './packet-trace';
+export type {
+  PacketTraceEvent,
+  PacketTraceServiceStatus,
+  PacketTraceSettings,
+} from './packet-trace';
 export { runMigrations, MIGRATIONS, getSetting, setSetting } from './db/migrate';

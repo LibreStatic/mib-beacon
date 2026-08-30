@@ -41,6 +41,18 @@ export function createEngineProxy(adapter: ProxyAdapter): EngineAPI {
 
   return {
     system: { info: () => call('system.info') },
+    automation: {
+      profiles: { list: () => call('automation.profiles.list') },
+      runs: {
+        list: (limit) => call('automation.runs.list', limit),
+        get: (id) => call('automation.runs.get', id),
+        events: (id) => call('automation.runs.events', id),
+        retry: (id) => call('automation.runs.retry', id),
+        cancel: (id) => call('automation.runs.cancel', id),
+        export: (id) => call('automation.runs.export', id),
+      },
+      preview: (request) => call('automation.preview', request),
+    },
     packets: {
       history: () => call('packets.history'),
       status: () => call('packets.status'),

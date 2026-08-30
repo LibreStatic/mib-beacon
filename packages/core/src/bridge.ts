@@ -26,6 +26,14 @@ export const ENGINE_METHODS: Record<string, Handler> = {
   'logs.query': (e, filter) => e.logs.query(filter as never),
   'logs.setLevel': (e, level) => e.logs.setLevel(level as never),
   'logs.export': (e, path) => e.logs.export(path as string | undefined),
+  'automation.profiles.list': (e) => e.automation.profiles.list(),
+  'automation.runs.list': (e, limit) => e.automation.runs.list(limit as number | undefined),
+  'automation.runs.get': (e, id) => e.automation.runs.get(id as string),
+  'automation.runs.events': (e, id) => e.automation.runs.events(id as string),
+  'automation.runs.retry': (e, id) => e.automation.runs.retry(id as string),
+  'automation.runs.cancel': (e, id) => e.automation.runs.cancel(id as string),
+  'automation.runs.export': (e, id) => e.automation.runs.export(id as string | undefined),
+  'automation.preview': (e, request) => e.automation.preview(request as never),
   'mibs.importTexts': (e, files) => e.mibs.importTexts(files as never),
   'mibs.inspectFiles': (e, files) => e.mibs.inspectFiles(files as never),
   'mibs.replacementGroup': (e, moduleName) => e.mibs.replacementGroup(moduleName as string),
@@ -45,8 +53,7 @@ export const ENGINE_METHODS: Record<string, Handler> = {
   'mibs.translate': (e, oidOrName) => e.mibs.translate(oidOrName as string),
   'liveMibs.settings.get': (e) => e.liveMibs.settings.get(),
   'liveMibs.settings.update': (e, patch) => e.liveMibs.settings.update(patch as never),
-  'liveMibs.agentOverrides.get': (e, agentId) =>
-    e.liveMibs.agentOverrides.get(agentId as string),
+  'liveMibs.agentOverrides.get': (e, agentId) => e.liveMibs.agentOverrides.get(agentId as string),
   'liveMibs.agentOverrides.update': (e, agentId, patch) =>
     e.liveMibs.agentOverrides.update(agentId as string, patch as never),
   'liveMibs.agentOverrides.reset': (e, agentId) =>
@@ -63,10 +70,8 @@ export const ENGINE_METHODS: Record<string, Handler> = {
   'liveMibs.uploads.dispose': (e, id) => e.liveMibs.uploads.dispose(id as string),
   'liveMibs.workflows.detect': (e, input) => e.liveMibs.workflows.detect(input as never),
   'liveMibs.workflows.start': (e, request) => e.liveMibs.workflows.start(request as never),
-  'liveMibs.workflows.status': (e, handleId) =>
-    e.liveMibs.workflows.status(handleId as string),
-  'liveMibs.workflows.cancel': (e, handleId) =>
-    e.liveMibs.workflows.cancel(handleId as string),
+  'liveMibs.workflows.status': (e, handleId) => e.liveMibs.workflows.status(handleId as string),
+  'liveMibs.workflows.cancel': (e, handleId) => e.liveMibs.workflows.cancel(handleId as string),
   'resolver.respondConsent': (e, handleId, response) =>
     e.resolver.respondConsent(handleId as string, response as never),
   'resolver.cancel': (e, handleId) => e.resolver.cancel(handleId as string),
@@ -197,6 +202,7 @@ export const ENGINE_EVENT_CHANNELS: EngineEventChannel[] = [
   'logs',
   'packets',
   'live-mibs',
+  'automation',
 ];
 
 export async function dispatchEngineCall(
