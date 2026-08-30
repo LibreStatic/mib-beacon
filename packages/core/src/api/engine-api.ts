@@ -46,6 +46,8 @@ import type {
   AutomationRunState,
   AutomationTrigger,
 } from '../automation/types';
+import type { DiagnosticSectionId } from '../diagnostics/collectors';
+import type { RedactionOptions } from '../diagnostics/redaction';
 export type {
   AutomationEvent,
   AutomationProfile,
@@ -676,6 +678,55 @@ export interface AutomationAPI {
   preview(request: AutomationPreviewRequest): Promise<AutomationPreviewResult>;
 }
 
+export interface DiagnosticsPreviewRequest {
+  redaction?: RedactionOptions;
+  timeoutMs?: number;
+}
+
+export interface DiagnosticsPreview {
+  revision: string;
+  sections: {
+    id: DiagnosticSectionId;
+    byteLength: number;
+    redactionCounts: Record<string, number>;
+    error?: string;
+    truncated: boolean;
+  }[];
+  warnings: string[];
+}
+
+export interface DiagnosticsCreateRequest {
+  previewRevision: string;
+  include: DiagnosticSectionId[];
+  userNote?: string;
+}
+
+export interface DiagnosticsManifest {
+  schemaVersion: 1;
+  generatedAt: number;
+  previewRevision: string;
+  files: { name: string; byteLength: number; sha256: string }[];
+  redactionCounts: Record<string, number>;
+}
+
+export interface DiagnosticsArtifact {
+  id: string;
+  fileName: string;
+  byteLength: number;
+  manifest: DiagnosticsManifest;
+}
+
+export interface DiagnosticsAPI {
+  preview(request?: DiagnosticsPreviewRequest): Promise<DiagnosticsPreview>;
+  create(request: DiagnosticsCreateRequest): Promise<DiagnosticsArtifact>;
+  readChunk(
+    id: string,
+    offset: number,
+    limit?: number,
+  ): Promise<{ base64: string; nextOffset: number; done: boolean }>;
+  dispose(id: string): Promise<void>;
+}
+
 export interface TrapRule {
   id: string;
   name: string;
@@ -1210,4 +1261,5 @@ export interface EngineAPI {
   tools: ToolsAPI;
   logs: LogsAPI;
   automation: AutomationAPI;
+  diagnostics: DiagnosticsAPI;
 }

@@ -7,7 +7,9 @@ import { dispatchEngineCall, ENGINE_EVENT_CHANNELS, ENGINE_METHODS } from './bri
 describe('engine bridge', () => {
   it('derives host-specific capability states without booting the engine', () => {
     const commands = {} as never;
-    expect(buildEngineCapabilities({ host: 'desktop-embedded', commands }).commandDirect.state).toBe('available');
+    expect(
+      buildEngineCapabilities({ host: 'desktop-embedded', commands }).commandDirect.state,
+    ).toBe('available');
     expect(buildEngineCapabilities({ host: 'android' }).commandDirect.state).toBe('unavailable');
     expect(buildEngineCapabilities({ host: 'ios' }).backgroundRuntime.state).toBe('unavailable');
     expect(buildEngineCapabilities({ host: 'appliance', commands }).smtp.state).toBe('available');
@@ -51,6 +53,47 @@ describe('engine bridge', () => {
     expect(query).toHaveBeenCalledWith(filter);
     expect(setLevel).toHaveBeenCalledWith('warn');
     expect(exportLogs).toHaveBeenCalledWith('/tmp/logs.jsonl');
+  });
+
+  it('dispatches local diagnostic preview, archive, chunk, and disposal methods', async () => {
+    const preview = vi
+      .fn()
+      .mockResolvedValue({ revision: 'preview-1', sections: [], warnings: [] });
+    const create = vi.fn().mockResolvedValue({ id: 'diagnostics-1' });
+    const readChunk = vi.fn().mockResolvedValue({ base64: 'UEs=', nextOffset: 3, done: true });
+    const dispose = vi.fn().mockResolvedValue(undefined);
+    const engine = { diagnostics: { preview, create, readChunk, dispose } } as unknown as EngineAPI;
+    const previewRequest = { timeoutMs: 500 };
+    const createRequest = { previewRevision: 'preview-1', include: ['system'] as const };
+
+    await expect(
+      dispatchEngineCall(engine, 'diagnostics.preview', [previewRequest]),
+    ).resolves.toEqual({
+      ok: true,
+      value: { revision: 'preview-1', sections: [], warnings: [] },
+    });
+    await expect(
+      dispatchEngineCall(engine, 'diagnostics.create', [createRequest]),
+    ).resolves.toEqual({
+      ok: true,
+      value: { id: 'diagnostics-1' },
+    });
+    await expect(
+      dispatchEngineCall(engine, 'diagnostics.readChunk', ['diagnostics-1', 0, 3]),
+    ).resolves.toEqual({
+      ok: true,
+      value: { base64: 'UEs=', nextOffset: 3, done: true },
+    });
+    await expect(
+      dispatchEngineCall(engine, 'diagnostics.dispose', ['diagnostics-1']),
+    ).resolves.toEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect(preview).toHaveBeenCalledWith(previewRequest);
+    expect(create).toHaveBeenCalledWith(createRequest);
+    expect(readChunk).toHaveBeenCalledWith('diagnostics-1', 0, 3);
+    expect(dispose).toHaveBeenCalledWith('diagnostics-1');
   });
 
   it('dispatches typed Set requests', async () => {

@@ -1,5 +1,5 @@
 import type { EngineCapabilities, EngineInfo, LogEntry } from '../api/engine-api';
-import { redactDiagnostics } from './redaction';
+import { redactDiagnostics, type RedactionOptions } from './redaction';
 
 export type DiagnosticSectionId =
   | 'system'
@@ -49,6 +49,7 @@ export interface DiagnosticCollectionResult {
 export interface CollectDiagnosticsOptions {
   collectors?: readonly DiagnosticCollector[];
   timeoutMs?: number;
+  redaction?: RedactionOptions;
 }
 
 const DEFAULT_MAX_BYTES = 256 * 1024;
@@ -65,7 +66,10 @@ function safeError(error: unknown): string {
   return typeof redacted === 'string' ? redacted : 'Collector failed';
 }
 
-function bounded(value: unknown, maxBytes: number): { value: unknown; byteLength: number; truncated: boolean } {
+function bounded(
+  value: unknown,
+  maxBytes: number,
+): { value: unknown; byteLength: number; truncated: boolean } {
   const size = byteLength(value);
   if (size <= maxBytes) return { value, byteLength: size, truncated: false };
   const fallback = { truncated: true, originalByteLength: size, maxBytes };
@@ -74,7 +78,10 @@ function bounded(value: unknown, maxBytes: number): { value: unknown; byteLength
 
 function withTimeout<T>(task: Promise<T>, timeoutMs: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`Collector timed out after ${timeoutMs}ms`)), timeoutMs);
+    const timer = setTimeout(
+      () => reject(new Error(`Collector timed out after ${timeoutMs}ms`)),
+      timeoutMs,
+    );
     task.then(
       (value) => {
         clearTimeout(timer);
@@ -138,7 +145,7 @@ export async function collectDiagnostics(
   for (const collector of collectors) {
     try {
       const raw = await withTimeout(Promise.resolve(collector.collect(context)), timeoutMs);
-      const redacted = redactDiagnostics(raw);
+      const redacted = redactDiagnostics(raw, options.redaction);
       const boundedResult = bounded(redacted.value, Math.max(1, collector.maxBytes));
       sections.push({
         id: collector.id,

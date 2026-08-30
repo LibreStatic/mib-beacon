@@ -11,6 +11,12 @@ export type {
   AutomationRunState,
   AutomationPreviewRequest,
   AutomationPreviewResult,
+  DiagnosticsAPI,
+  DiagnosticsArtifact,
+  DiagnosticsCreateRequest,
+  DiagnosticsManifest,
+  DiagnosticsPreview,
+  DiagnosticsPreviewRequest,
   LogLevel,
   LogEntry,
   LogQuery,
@@ -161,3 +167,12 @@ export {
   type RedactionOptions,
   type RedactionResult,
 } from './diagnostics/redaction';
+export {
+  DiagnosticsService,
+  type DiagnosticsArtifact,
+  type DiagnosticsCreateRequest,
+  type DiagnosticsManifest,
+  type DiagnosticsPreview,
+  type DiagnosticsPreviewRequest,
+  type DiagnosticsServiceOptions,
+} from './diagnostics/service';

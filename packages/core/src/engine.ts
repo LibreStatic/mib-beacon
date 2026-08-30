@@ -28,6 +28,8 @@ import { buildEngineCapabilities } from './api/engine-api';
 import { AutomationStore } from './automation/store';
 import { renderTemplate, validateTemplate } from './automation/templates';
 import { buildWatchAutomationRuns } from './automation/watch-actions';
+import { DiagnosticsService } from './diagnostics/service';
+import type { DiagnosticSnapshot } from './diagnostics/collectors';
 
 export interface EngineOptions {
   /** SQLite file path; defaults to <dataDir>/mibbeacon.db. Pass ':memory:' for tests. */
@@ -134,7 +136,66 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
   const capabilities = buildEngineCapabilities(transport);
 
   if (!db) throw new MibBeaconError('INTERNAL', 'Resolver requires an available storage adapter');
+  const engineDb = db;
   const automationStore = new AutomationStore(db);
+  const diagnostics = new DiagnosticsService({
+    files: transport.files,
+    snapshot: async (): Promise<DiagnosticSnapshot> => ({
+      engine: {
+        platform: transport.platform,
+        host: transport.host,
+        engineVersion: ENGINE_VERSION,
+        netSnmpVersion: netSnmpVersion(),
+      },
+      capabilities,
+      settings: Object.fromEntries(
+        engineDb
+          .all<{ key: string; value_json: string }>(
+            'SELECT key, value_json FROM settings ORDER BY key',
+          )
+          .map(({ key, value_json }) => {
+            try {
+              return [key, JSON.parse(value_json) as unknown];
+            } catch {
+              return [key, value_json];
+            }
+          }),
+      ),
+      database: {
+        schemaVersion:
+          engineDb.get<{ max: number | null }>('SELECT MAX(id) AS max FROM schema_migrations')
+            ?.max ?? 0,
+        tables: Object.fromEntries(
+          engineDb
+            .all<{ name: string }>(
+              "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+            )
+            .map(({ name }) => {
+              const escaped = name.replaceAll('"', '""');
+              return [
+                name,
+                engineDb.get<{ count: number }>(`SELECT COUNT(*) AS count FROM "${escaped}"`)
+                  ?.count ?? 0,
+              ];
+            }),
+        ),
+      },
+      runtimeHistory: (() => {
+        const runs = automationStore.list(1_000);
+        return {
+          automation: {
+            total: runs.length,
+            byState: Object.fromEntries(
+              [...new Set(runs.map((run) => run.state))]
+                .sort()
+                .map((state) => [state, runs.filter((run) => run.state === state).length]),
+            ),
+          },
+        };
+      })(),
+      logs: await logService.api.query({ limit: 2000 }),
+    }),
+  });
   const resolverService = new ResolverService(
     transport,
     db,
@@ -258,7 +319,10 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
         bus.emit({
           channel: 'automation',
           kind: 'enqueue-error',
-          payload: { actionId: input.actionId, message: error instanceof Error ? error.message : String(error) },
+          payload: {
+            actionId: input.actionId,
+            message: error instanceof Error ? error.message : String(error),
+          },
         });
       }
     }
@@ -967,6 +1031,12 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
         rendered: renderTemplate(request.template, request.context),
         fields: validateTemplate(request.template),
       }),
+    },
+    diagnostics: {
+      preview: (request) => diagnostics.preview(request),
+      create: (request) => diagnostics.create(request),
+      readChunk: async (id, offset, limit) => diagnostics.readChunk(id, offset, limit),
+      dispose: async (id) => diagnostics.dispose(id),
     },
   };
 }

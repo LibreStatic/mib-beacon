@@ -53,6 +53,12 @@ export function createEngineProxy(adapter: ProxyAdapter): EngineAPI {
       },
       preview: (request) => call('automation.preview', request),
     },
+    diagnostics: {
+      preview: (request) => call('diagnostics.preview', request),
+      create: (request) => call('diagnostics.create', request),
+      readChunk: (id, offset, limit) => call('diagnostics.readChunk', id, offset, limit),
+      dispose: (id) => call('diagnostics.dispose', id),
+    },
     packets: {
       history: () => call('packets.history'),
       status: () => call('packets.status'),

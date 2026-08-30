@@ -34,6 +34,11 @@ export const ENGINE_METHODS: Record<string, Handler> = {
   'automation.runs.cancel': (e, id) => e.automation.runs.cancel(id as string),
   'automation.runs.export': (e, id) => e.automation.runs.export(id as string | undefined),
   'automation.preview': (e, request) => e.automation.preview(request as never),
+  'diagnostics.preview': (e, request) => e.diagnostics.preview(request as never),
+  'diagnostics.create': (e, request) => e.diagnostics.create(request as never),
+  'diagnostics.readChunk': (e, id, offset, limit) =>
+    e.diagnostics.readChunk(id as string, offset as number, limit as number | undefined),
+  'diagnostics.dispose': (e, id) => e.diagnostics.dispose(id as string),
   'mibs.importTexts': (e, files) => e.mibs.importTexts(files as never),
   'mibs.inspectFiles': (e, files) => e.mibs.inspectFiles(files as never),
   'mibs.replacementGroup': (e, moduleName) => e.mibs.replacementGroup(moduleName as string),
