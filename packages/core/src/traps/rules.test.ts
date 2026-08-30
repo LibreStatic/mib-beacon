@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeTrapRuleActions } from '../automation/action-migration';
 import type { TrapRecord } from '../snmp/receiver';
-import { evaluateTrapRules, matchesTrapRule } from './rules';
+import { buildTrapAutomationRuns, evaluateTrapRules, matchesTrapRule } from './rules';
 
 const trap: TrapRecord = {
   id: 'trap-1',
@@ -85,5 +85,30 @@ describe('trap rules', () => {
     expect(result.matchedRuleIds).toEqual(['high', 'low']);
     expect(result.actions).toEqual({ severity: 'critical', color: '#f59e0b', notify: true });
     expect(result.notifyRules.map(({ id }) => id)).toEqual(['low']);
+    expect(result.matchedRules.map(({ id }) => id)).toEqual(['high', 'low']);
+  });
+
+  it('builds one safe durable run per enabled v2 action without raw varbinds', () => {
+    const result = buildTrapAutomationRuns(trap, {
+      matchedRules: [{
+        id: 'rule-1', name: 'Alert', enabled: true, priority: 1, condition: {},
+        actions: {
+          version: 2,
+          actions: [
+            { id: 'notify-1', kind: 'notify', titleTemplate: 'Trap {{trap.oid}}', bodyTemplate: 'from {{trap.sourceAddress}}' },
+            { id: 'disabled', kind: 'sound', enabled: false, soundId: 'x', repeat: 1 },
+            { id: 'import', kind: 'command', importRequired: true, templateId: 'x', arguments: {} },
+          ],
+        },
+        createdAt: 1, updatedAt: 1,
+      }],
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.runs).toMatchObject([{
+      trigger: { kind: 'trap-rule', trapId: 'trap-1', ruleId: 'rule-1' },
+      actionId: 'notify-1', actionKind: 'notify',
+      snapshot: { title: 'Trap 1.3.6.1.6.3.1.1.5.3', body: 'from 192.0.2.45' },
+    }]);
+    expect(JSON.stringify(result.runs)).not.toContain('down');
   });
 });

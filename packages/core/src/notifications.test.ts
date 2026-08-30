@@ -83,6 +83,15 @@ describe('notification sender', () => {
         severity: 'critical',
         color: '#ef4444',
       });
+      await expect(engine.automation.runs.list()).resolves.toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            trigger: expect.objectContaining({ kind: 'trap-rule', trapId: records[0]!.id }),
+            actionKind: 'notify',
+            state: 'queued',
+          }),
+        ]),
+      );
       expect(ruleEvents).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'rule-notification' })]));
       await expect(engine.traps.status()).resolves.toMatchObject({
         transports: expect.arrayContaining(['udp4']),

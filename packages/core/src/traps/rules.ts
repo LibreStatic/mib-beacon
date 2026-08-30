@@ -1,10 +1,13 @@
 import type { TrapRule, TrapRuleActions, TrapRuleCondition } from '../api/engine-api';
+import type { AutomationRunInput } from '../automation/types';
+import { renderAction } from '../automation/templates';
 import type { TrapRecord } from '../snmp/receiver';
 
 export interface TrapRuleEvaluation {
   matchedRuleIds: string[];
   actions: TrapRuleActions;
   notifyRules: TrapRule[];
+  matchedRules: TrapRule[];
 }
 
 export function matchesTrapRule(condition: TrapRuleCondition, trap: TrapRecord): boolean {
@@ -46,7 +49,61 @@ export function evaluateTrapRules(rules: readonly TrapRule[], trap: TrapRecord):
     matchedRuleIds: matched.map(({ id }) => id),
     actions,
     notifyRules: matched.filter((rule) => rule.actions.notify),
+    matchedRules: matched,
   };
+}
+
+export interface TrapAutomationBuildResult {
+  runs: AutomationRunInput[];
+  errors: { ruleId: string; actionId: string; message: string }[];
+}
+
+/**
+ * Builds durable trap-action work without carrying raw varbind values or
+ * credentials into the queue. Template failures are isolated per action so a
+ * malformed action cannot prevent the trap from being stored or other actions
+ * from running.
+ */
+export function buildTrapAutomationRuns(
+  record: TrapRecord,
+  evaluation: Pick<TrapRuleEvaluation, 'matchedRules'>,
+): TrapAutomationBuildResult {
+  const context = {
+    trap: {
+      id: record.id,
+      oid: record.trapOid ?? '',
+      name: record.trapName ?? '',
+      sourceAddress: record.sourceAddress,
+      sourcePort: record.sourcePort,
+      version: record.version,
+      receivedAt: record.receivedAt,
+      severity: record.severity ?? '',
+      sysUpTime: record.sysUpTime ?? '',
+    },
+  };
+  const runs: AutomationRunInput[] = [];
+  const errors: TrapAutomationBuildResult['errors'] = [];
+  for (const rule of evaluation.matchedRules) {
+    for (const [actionOrdinal, action] of (rule.actions.actions ?? []).entries()) {
+      if (action.enabled === false || action.importRequired === true) continue;
+      try {
+        runs.push({
+          trigger: { kind: 'trap-rule', trapId: record.id, ruleId: rule.id },
+          actionId: action.id,
+          actionKind: action.kind,
+          actionOrdinal,
+          snapshot: renderAction(action, context),
+        });
+      } catch (error) {
+        errors.push({
+          ruleId: rule.id,
+          actionId: action.id,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+  }
+  return { runs, errors };
 }
 
 function globMatches(pattern: string, value: string): boolean {

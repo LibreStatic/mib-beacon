@@ -18,7 +18,7 @@ import { formatVarbindWithMib } from './snmp/varbind-format';
 import { QueryArtifactStore } from './db/query-artifact-store';
 import { createRowWithFallback } from './ops/row-status';
 import { TrapStore } from './db/trap-store';
-import { evaluateTrapRules } from './traps/rules';
+import { buildTrapAutomationRuns, evaluateTrapRules } from './traps/rules';
 import { ToolService } from './tools/service';
 import { ENGINE_VERSION } from './generated/version';
 import { LogService } from './logs';
@@ -227,6 +227,22 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
     if (evaluation.actions.severity) record.severity = evaluation.actions.severity;
     if (evaluation.actions.color) record.color = evaluation.actions.color;
     trapStore.insert(record, receiverRingCap);
+    const automation = buildTrapAutomationRuns(record, evaluation);
+    for (const input of automation.runs) {
+      try {
+        const run = automationStore.enqueue(input);
+        bus.emit({ channel: 'automation', kind: 'queued', payload: run });
+      } catch (error) {
+        bus.emit({
+          channel: 'automation',
+          kind: 'enqueue-error',
+          payload: { actionId: input.actionId, message: error instanceof Error ? error.message : String(error) },
+        });
+      }
+    }
+    for (const error of automation.errors) {
+      bus.emit({ channel: 'automation', kind: 'action-error', payload: error });
+    }
     if (evaluation.notifyRules.length > 0) {
       bus.emit({
         channel: 'traps',
