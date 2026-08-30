@@ -70,6 +70,7 @@ export const KEYBOARD_ACTION_IDS = {
   ],
   settings: [
     'settings:show-appearance',
+    'settings:show-language',
     'settings:show-runtime',
     'settings:show-live-mibs',
     'settings:show-updates',

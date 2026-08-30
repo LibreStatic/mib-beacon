@@ -1,5 +1,6 @@
 export const SETTINGS_SECTIONS = [
   { id: 'appearance', label: 'Appearance & access' },
+  { id: 'language', label: 'Language & region' },
   { id: 'runtime', label: 'Runtime & capabilities' },
   { id: 'liveMibs', label: 'Live MIBs' },
   { id: 'updates', label: 'Updates' },

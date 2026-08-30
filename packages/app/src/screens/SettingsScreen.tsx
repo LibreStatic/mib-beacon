@@ -39,6 +39,7 @@ import type {
 } from '@mibbeacon/core/client';
 import { CapabilityGate } from '../components/CapabilityGate';
 import { capabilityLabel, type CapabilityKey } from '../capabilities';
+import type { SupportedLocale } from '../i18n/types';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
 import {
@@ -135,6 +136,15 @@ const CAPABILITY_KEYS: CapabilityKey[] = [
   'diagnosticsExport',
 ];
 
+const LOCALE_OPTIONS: { value: SupportedLocale | 'system'; label: string }[] = [
+  { value: 'system', label: 'System default' },
+  { value: 'en', label: 'English' },
+  { value: 'es', label: 'Español' },
+  { value: 'pt', label: 'Português' },
+  { value: 'fr', label: 'Français' },
+  { value: 'ar', label: 'العربية' },
+];
+
 export function SettingsScreen({
   host,
   info,
@@ -163,6 +173,8 @@ export function SettingsScreen({
   const notificationPreferences = useAppStore((s) => s.notificationPreferences);
   const setNotificationPreference = useAppStore((s) => s.setNotificationPreference);
   const densityMode = useAppStore((s) => s.densityMode);
+  const localePreference = useAppStore((s) => s.localePreference);
+  const localeHydrated = useAppStore((s) => s.localeHydrated);
   const patternTraceColor = useAppStore((s) => s.patternTraceColor);
   const agentProfiles = useAppStore((s) => s.agentProfiles);
   const [editing, setEditing] = useState<SourceConfig | 'new' | null>(null);
@@ -662,6 +674,7 @@ export function SettingsScreen({
         keyboardAction(
           `settings:show-${section.id === 'liveMibs' ? 'live-mibs' : section.id}` as
             | 'settings:show-appearance'
+            | 'settings:show-language'
             | 'settings:show-runtime'
             | 'settings:show-live-mibs'
             | 'settings:show-updates'
@@ -1327,6 +1340,40 @@ export function SettingsScreen({
               <Label tone="ok" size={11}>
                 Semantic status, diff, severity, focus, and text tokens are WCAG AA checked in both
                 themes. Text controls support scaling through 130%.
+              </Label>
+            </Card>
+          </View>
+          <View style={styles.sectionGroup} onLayout={captureSection('language')}>
+            <Card>
+              <SectionTitle>Language & region</SectionTitle>
+              <Label tone="dim" size={11}>
+                Choose an app language. System mode follows the host locale; Arabic also switches
+                the document direction on web hosts.
+              </Label>
+              <Row style={styles.wrap}>
+                {LOCALE_OPTIONS.map((option) => {
+                  const active =
+                    option.value === 'system'
+                      ? localePreference.mode === 'system'
+                      : localePreference.mode === 'explicit' && localePreference.locale === option.value;
+                  return (
+                    <Chip
+                      key={option.value}
+                      label={option.label}
+                      active={active}
+                      onPress={() =>
+                        useAppStore.getState().setLocalePreference(
+                          option.value === 'system'
+                            ? { mode: 'system' }
+                            : { mode: 'explicit', locale: option.value },
+                        )
+                      }
+                    />
+                  );
+                })}
+              </Row>
+              <Label tone={localeHydrated ? 'ok' : 'dim'} size={10}>
+                {localeHydrated ? 'Language preference ready.' : 'Loading saved language preference…'}
               </Label>
             </Card>
           </View>
