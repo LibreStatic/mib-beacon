@@ -41,8 +41,20 @@ export const POST_V1_EVIDENCE = {
   },
   '05': {
     status: 'partial',
-    evidence: ['packages/smi/src/mib-store.ts', 'packages/core/src/db/mib-catalog-store.ts'],
-    next: 'Persist workspace revisions, add isolated semantic diff, then expose the validated editor/API/UI in dependency order.',
+    evidence: [
+      'packages/core/src/db/mib-workspace-store.ts',
+      'packages/core/src/db/mib-workspace-store.test.ts',
+      'packages/smi/src/semantic-diff.ts',
+      'packages/smi/src/semantic-diff.test.ts',
+      'packages/core/src/mib-workspace-service.ts',
+      'packages/core/src/mib-workspace-service.test.ts',
+      'packages/core/src/api/engine-api.ts',
+      'packages/core/src/bridge.ts',
+      'packages/core/src/bridge.test.ts',
+      'packages/core/src/proxy.ts',
+      'packages/core/src/proxy.test.ts',
+    ],
+    next: 'Add the web/native editor adapters and workspace UI with settings, command-palette actions, responsive panes, and browser/Android evidence.',
   },
   '06': {
     status: 'post-v1-pending',
@@ -83,7 +95,7 @@ export const POST_V1_EVIDENCE = {
       'packages/app/src/components/MonitoringExportWizard.tsx',
       'docs/MONITORING-EXPORTS.md',
     ],
-    next: 'Add pinned official snmp_exporter/Zabbix validator fixtures and Settings defaults, then retain browser/native acceptance.',
+    next: 'Add pinned official snmp_exporter/Zabbix validator fixtures, then retain browser/native acceptance and record validator versions.',
   },
   13: {
     status: 'post-v1-pending',
@@ -132,7 +144,7 @@ export const POST_V1_EVIDENCE = {
       'packages/app/src/components/DiagnosticsExport.tsx',
       'packages/app/src/issue-guide.ts',
     ],
-    next: 'Run native/browser acceptance and preserve the local-only/no-upload boundary; add any missing issue-guide evidence.',
+    next: 'Run native/browser acceptance and preserve the local-only/no-upload boundary; record redaction and issue-guide evidence.',
   },
   22: {
     status: 'post-v1-pending',
@@ -165,8 +177,10 @@ export const POST_V1_EVIDENCE = {
       'docs/plans/README.md',
       'docs/MONITORING-EXPORTS.md',
       'packages/app/src/issue-guide.ts',
+      'dev/audit/post-v1-traceability.mjs',
+      'tests/post-v1-traceability.test.ts',
     ],
-    next: 'Run the generated traceability/claim/link audit after each delivered wave and update authoritative docs.',
+    next: 'Regenerate the traceability report after each delivered wave and update authoritative plan evidence/status without conflating external gates.',
   },
 };
 

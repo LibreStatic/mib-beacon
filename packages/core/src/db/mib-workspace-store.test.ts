@@ -118,6 +118,31 @@ describe('MibWorkspaceStore', () => {
     db.close();
   });
 
+  it('confirms only the current draft after external activation and preserves its revision', () => {
+    const { db, store } = fixture();
+    const document = store.create({ title: 'Confirm', source: 'blank', text: 'valid source' });
+
+    const confirmed = store.confirm(document.id, document.draftRevision, 'active-hash');
+    expect(confirmed).toMatchObject({
+      id: document.id,
+      confirmedRevision: 1,
+      draftRevision: 1,
+      baseModuleHash: 'active-hash',
+      dirty: false,
+    });
+    expect(store.getConfirmed(document.id)).toMatchObject({ revision: 1, text: 'valid source' });
+
+    expect(() => store.confirm(document.id, 0, 'stale-hash')).toThrow(
+      /WORKSPACE_REVISION_CONFLICT|changed from the expected/i,
+    );
+    expect(store.get(document.id)).toMatchObject({
+      confirmedRevision: 1,
+      baseModuleHash: 'active-hash',
+      dirty: false,
+    });
+    db.close();
+  });
+
   it('restores and undoes by appending immutable revisions with CAS protection', () => {
     const { db, store } = fixture();
     const document = store.create({ title: 'History', source: 'blank', text: 'zero' });

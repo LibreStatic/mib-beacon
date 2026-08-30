@@ -49,6 +49,26 @@ import type {
 import type { DiagnosticSectionId } from '../diagnostics/collectors';
 import type { RedactionOptions } from '../diagnostics/redaction';
 import type {
+  MibWorkspaceCloneInput,
+  MibWorkspaceCreateInput,
+  MibWorkspaceDocument,
+  MibWorkspaceDraftInput,
+  MibWorkspaceRevision,
+} from '../db/mib-workspace-store';
+import type { MibWorkspaceExport, MibWorkspacePreviewResult } from '../mib-workspace-service';
+export type {
+  MibWorkspaceCloneInput,
+  MibWorkspaceCreateInput,
+  MibWorkspaceDocument,
+  MibWorkspaceDraftInput,
+  MibWorkspaceMetadata,
+  MibWorkspaceRecovery,
+  MibWorkspaceRevision,
+  MibWorkspaceRevisionOperation,
+  MibWorkspaceSource,
+} from '../db/mib-workspace-store';
+export type { MibWorkspaceExport, MibWorkspacePreviewResult } from '../mib-workspace-service';
+import type {
   MonitoringExportDraft,
   MonitoringExportFormat,
   MonitoringExportValidation,
@@ -1071,6 +1091,35 @@ export interface MibsAPI {
   resolve(oid: string): Promise<ResolvedName | null>;
   /** Translate numeric OIDs or symbolic names, preserving instance suffixes. */
   translate(oidOrName: string): Promise<OidTranslation | null>;
+  workspace: MibWorkspaceAPI;
+}
+
+export interface MibWorkspaceGetResult {
+  document: MibWorkspaceDocument;
+  draft: MibWorkspaceRevision | null;
+}
+
+export interface MibWorkspaceAPI {
+  list(): Promise<MibWorkspaceDocument[]>;
+  create(input: MibWorkspaceCreateInput): Promise<MibWorkspaceDocument>;
+  clone(input: MibWorkspaceCloneInput): Promise<MibWorkspaceDocument>;
+  get(id: string): Promise<MibWorkspaceGetResult | null>;
+  saveDraft(id: string, input: MibWorkspaceDraftInput): Promise<MibWorkspaceDocument>;
+  preview(id: string, beforeText?: string): Promise<MibWorkspacePreviewResult>;
+  diff(id: string, beforeText: string): Promise<MibWorkspacePreviewResult>;
+  activate(
+    id: string,
+    expectedDraftRevision: number,
+    confirmationToken: string,
+  ): Promise<MibWorkspaceDocument>;
+  history(id: string): Promise<MibWorkspaceRevision[]>;
+  restore(
+    id: string,
+    revision: number,
+    expectedDraftRevision: number,
+  ): Promise<MibWorkspaceDocument>;
+  export(id: string, revision?: number): Promise<MibWorkspaceExport>;
+  remove(id: string): Promise<void>;
 }
 
 export type LiveMibRefreshMode = 'adaptive' | 'fixed' | 'manual';

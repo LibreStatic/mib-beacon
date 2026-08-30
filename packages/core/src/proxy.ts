@@ -100,6 +100,21 @@ export function createEngineProxy(adapter: ProxyAdapter): EngineAPI {
         call('mibs.moduleSearch', moduleName, query, limit),
       resolve: (oid) => call('mibs.resolve', oid),
       translate: (oidOrName) => call('mibs.translate', oidOrName),
+      workspace: {
+        list: () => call('mibs.workspace.list'),
+        create: (input) => call('mibs.workspace.create', input),
+        clone: (input) => call('mibs.workspace.clone', input),
+        get: (id) => call('mibs.workspace.get', id),
+        saveDraft: (id, input) => call('mibs.workspace.saveDraft', id, input),
+        preview: (id, beforeText) => call('mibs.workspace.preview', id, beforeText),
+        diff: (id, beforeText) => call('mibs.workspace.diff', id, beforeText),
+        activate: (id, revision, token) => call('mibs.workspace.activate', id, revision, token),
+        history: (id) => call('mibs.workspace.history', id),
+        restore: (id, revision, expectedRevision) =>
+          call('mibs.workspace.restore', id, revision, expectedRevision),
+        export: (id, revision) => call('mibs.workspace.export', id, revision),
+        remove: (id) => call('mibs.workspace.remove', id),
+      },
     },
     liveMibs: {
       settings: {

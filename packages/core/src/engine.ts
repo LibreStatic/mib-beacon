@@ -31,6 +31,8 @@ import { buildWatchAutomationRuns } from './automation/watch-actions';
 import { DiagnosticsService } from './diagnostics/service';
 import type { DiagnosticSnapshot } from './diagnostics/collectors';
 import { MonitoringExportStore } from './db/monitoring-export-store';
+import { MibWorkspaceStore } from './db/mib-workspace-store';
+import { MibWorkspaceService } from './mib-workspace-service';
 
 export interface EngineOptions {
   /** SQLite file path; defaults to <dataDir>/mibbeacon.db. Pass ':memory:' for tests. */
@@ -140,6 +142,10 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
   const engineDb = db;
   const automationStore = new AutomationStore(db);
   const monitoringExports = new MonitoringExportStore(engineDb, transport);
+  const mibWorkspace = new MibWorkspaceService(new MibWorkspaceStore(engineDb), {
+    activeStore: mibStore,
+    persistCatalog,
+  });
   const diagnostics = new DiagnosticsService({
     files: transport.files,
     snapshot: async (): Promise<DiagnosticSnapshot> => ({
@@ -751,6 +757,55 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
 
       async translate(oidOrName) {
         return mibStore.index.translate(oidOrName);
+      },
+
+      workspace: {
+        async list() {
+          return mibWorkspace.list();
+        },
+        async create(input) {
+          return mibWorkspace.create(input);
+        },
+        async clone(input) {
+          return mibWorkspace.clone(input);
+        },
+        async get(id) {
+          return mibWorkspace.getRecord(id);
+        },
+        async saveDraft(id, input) {
+          return mibWorkspace.saveDraft(id, input);
+        },
+        async preview(id, beforeText) {
+          return mibWorkspace.preview(id, beforeText);
+        },
+        async diff(id, beforeText) {
+          return mibWorkspace.diff(id, beforeText);
+        },
+        async activate(id, expectedDraftRevision, confirmationToken) {
+          const confirmed = await mibWorkspace.activate(
+            id,
+            expectedDraftRevision,
+            confirmationToken,
+          );
+          bus.emit({
+            channel: 'mib-workspace',
+            kind: 'activated',
+            payload: { documentId: id, revision: confirmed.confirmedRevision },
+          });
+          return confirmed;
+        },
+        async history(id) {
+          return mibWorkspace.history(id);
+        },
+        async restore(id, revision, expectedDraftRevision) {
+          return mibWorkspace.restore(id, revision, expectedDraftRevision);
+        },
+        async export(id, revision) {
+          return mibWorkspace.export(id, revision);
+        },
+        async remove(id) {
+          mibWorkspace.remove(id);
+        },
       },
     },
 

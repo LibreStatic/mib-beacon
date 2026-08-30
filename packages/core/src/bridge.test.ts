@@ -185,6 +185,47 @@ describe('engine bridge', () => {
     expect(translate).toHaveBeenCalledWith('iso');
   });
 
+  it('dispatches the complete MIB workspace API, including the explicit diff call', async () => {
+    const workspace = {
+      list: vi.fn().mockResolvedValue([]),
+      create: vi.fn().mockResolvedValue({ id: 'workspace-1' }),
+      clone: vi.fn().mockResolvedValue({ id: 'workspace-2' }),
+      get: vi.fn().mockResolvedValue(null),
+      saveDraft: vi.fn().mockResolvedValue({ id: 'workspace-1' }),
+      preview: vi.fn().mockResolvedValue({ state: 'success' }),
+      diff: vi.fn().mockResolvedValue({ state: 'success', diff: { symbols: [] } }),
+      activate: vi.fn().mockResolvedValue({ id: 'workspace-1' }),
+      history: vi.fn().mockResolvedValue([]),
+      restore: vi.fn().mockResolvedValue({ id: 'workspace-1' }),
+      export: vi.fn().mockResolvedValue({ fileName: 'x.mib' }),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+    const engine = { mibs: { workspace } } as unknown as EngineAPI;
+    const input = { title: 'Draft', source: 'blank' as const };
+    const draft = { text: 'X', expectedDraftRevision: 1 };
+
+    await expect(dispatchEngineCall(engine, 'mibs.workspace.list', [])).resolves.toMatchObject({
+      ok: true,
+    });
+    await dispatchEngineCall(engine, 'mibs.workspace.create', [input]);
+    await dispatchEngineCall(engine, 'mibs.workspace.clone', [{ documentId: 'workspace-1' }]);
+    await dispatchEngineCall(engine, 'mibs.workspace.get', ['workspace-1']);
+    await dispatchEngineCall(engine, 'mibs.workspace.saveDraft', ['workspace-1', draft]);
+    await dispatchEngineCall(engine, 'mibs.workspace.preview', ['workspace-1', 'before']);
+    await dispatchEngineCall(engine, 'mibs.workspace.diff', ['workspace-1', 'before']);
+    await dispatchEngineCall(engine, 'mibs.workspace.activate', ['workspace-1', 2, 'token']);
+    await dispatchEngineCall(engine, 'mibs.workspace.history', ['workspace-1']);
+    await dispatchEngineCall(engine, 'mibs.workspace.restore', ['workspace-1', 1, 2]);
+    await dispatchEngineCall(engine, 'mibs.workspace.export', ['workspace-1', 2]);
+    await dispatchEngineCall(engine, 'mibs.workspace.remove', ['workspace-1']);
+
+    expect(workspace.diff).toHaveBeenCalledWith('workspace-1', 'before');
+    expect(workspace.activate).toHaveBeenCalledWith('workspace-1', 2, 'token');
+    expect(workspace.restore).toHaveBeenCalledWith('workspace-1', 1, 2);
+    expect(workspace.export).toHaveBeenCalledWith('workspace-1', 2);
+    expect(workspace.remove).toHaveBeenCalledWith('workspace-1');
+  });
+
   it('dispatches unsaved resolver source previews', async () => {
     const preview = vi.fn().mockResolvedValue({ handleId: 'preview-1' });
     const engine = { resolver: { sources: { preview } } } as unknown as EngineAPI;

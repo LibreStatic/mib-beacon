@@ -174,3 +174,23 @@ export {
 } from './diagnostics/redaction';
 export { DiagnosticsService, type DiagnosticsServiceOptions } from './diagnostics/service';
 export { MonitoringExportStore } from './db/monitoring-export-store';
+export {
+  MibWorkspaceStore,
+  MibWorkspaceRevisionConflictError,
+  sha256Utf8,
+  type MibWorkspaceCloneInput,
+  type MibWorkspaceCreateInput,
+  type MibWorkspaceDocument,
+  type MibWorkspaceDraftInput,
+  type MibWorkspaceMetadata,
+  type MibWorkspaceRecovery,
+  type MibWorkspaceRevision,
+  type MibWorkspaceRevisionOperation,
+  type MibWorkspaceSource,
+} from './db/mib-workspace-store';
+export {
+  MibWorkspaceService,
+  type MibWorkspaceExport,
+  type MibWorkspacePreviewResult,
+  type MibWorkspaceServiceOptions,
+} from './mib-workspace-service';

@@ -368,6 +368,33 @@ export class MibWorkspaceStore {
     return this.getDraft(documentId);
   }
 
+  /** Mark the current draft as confirmed only after external activation succeeds. */
+  confirm(
+    documentId: string,
+    expectedDraftRevision: number,
+    baseModuleHash?: string,
+  ): MibWorkspaceDocument {
+    const current = this.requireDocument(documentId);
+    if (current.draftRevision !== expectedDraftRevision) {
+      throw new MibWorkspaceRevisionConflictError(current);
+    }
+    const updatedAt = this.now();
+    const result = this.db.run(
+      `UPDATE mib_workspace_documents
+       SET confirmed_revision = draft_revision, dirty = 0, base_module_hash = ?, updated_at = ?
+       WHERE id = ? AND draft_revision = ?`,
+      [
+        baseModuleHash ?? current.baseModuleHash ?? null,
+        updatedAt,
+        documentId,
+        expectedDraftRevision,
+      ],
+    );
+    if (result.changes !== 1)
+      throw new MibWorkspaceRevisionConflictError(this.requireDocument(documentId));
+    return this.get(documentId)!;
+  }
+
   private createDocument(
     input: MibWorkspaceCreateInput,
     operation: Extract<MibWorkspaceRevisionOperation, 'create' | 'clone'>,

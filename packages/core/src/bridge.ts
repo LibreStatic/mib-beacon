@@ -65,6 +65,24 @@ export const ENGINE_METHODS: Record<string, Handler> = {
     e.mibs.moduleSearch(moduleName as string, query as string, limit as number | undefined),
   'mibs.resolve': (e, oid) => e.mibs.resolve(oid as string),
   'mibs.translate': (e, oidOrName) => e.mibs.translate(oidOrName as string),
+  'mibs.workspace.list': (e) => e.mibs.workspace.list(),
+  'mibs.workspace.create': (e, input) => e.mibs.workspace.create(input as never),
+  'mibs.workspace.clone': (e, input) => e.mibs.workspace.clone(input as never),
+  'mibs.workspace.get': (e, id) => e.mibs.workspace.get(id as string),
+  'mibs.workspace.saveDraft': (e, id, input) =>
+    e.mibs.workspace.saveDraft(id as string, input as never),
+  'mibs.workspace.preview': (e, id, beforeText) =>
+    e.mibs.workspace.preview(id as string, beforeText as string | undefined),
+  'mibs.workspace.diff': (e, id, beforeText) =>
+    e.mibs.workspace.diff(id as string, beforeText as string),
+  'mibs.workspace.activate': (e, id, revision, token) =>
+    e.mibs.workspace.activate(id as string, revision as number, token as string),
+  'mibs.workspace.history': (e, id) => e.mibs.workspace.history(id as string),
+  'mibs.workspace.restore': (e, id, revision, expectedRevision) =>
+    e.mibs.workspace.restore(id as string, revision as number, expectedRevision as number),
+  'mibs.workspace.export': (e, id, revision) =>
+    e.mibs.workspace.export(id as string, revision as number | undefined),
+  'mibs.workspace.remove': (e, id) => e.mibs.workspace.remove(id as string),
   'liveMibs.settings.get': (e) => e.liveMibs.settings.get(),
   'liveMibs.settings.update': (e, patch) => e.liveMibs.settings.update(patch as never),
   'liveMibs.agentOverrides.get': (e, agentId) => e.liveMibs.agentOverrides.get(agentId as string),
@@ -217,6 +235,7 @@ export const ENGINE_EVENT_CHANNELS: EngineEventChannel[] = [
   'packets',
   'live-mibs',
   'automation',
+  'mib-workspace',
 ];
 
 export async function dispatchEngineCall(
