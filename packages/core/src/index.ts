@@ -106,6 +106,8 @@ export {
   type MonitoringExportValidation,
   type MonitoringNodeSelection,
 } from './exports/monitoring-model';
+export { renderPrometheusGenerator, type PrometheusExportResult } from './exports/prometheus';
+export { renderZabbixTemplate, stableZabbixUuid, type ZabbixExportResult } from './exports/zabbix';
 export {
   EventBus,
   type EngineEvent,
