@@ -39,6 +39,15 @@ export const ENGINE_METHODS: Record<string, Handler> = {
   'diagnostics.readChunk': (e, id, offset, limit) =>
     e.diagnostics.readChunk(id as string, offset as number, limit as number | undefined),
   'diagnostics.dispose': (e, id) => e.diagnostics.dispose(id as string),
+  'exports.monitoring.list': (e) => e.exports.monitoring.list(),
+  'exports.monitoring.get': (e, id) => e.exports.monitoring.get(id as string),
+  'exports.monitoring.save': (e, input) => e.exports.monitoring.save(input as never),
+  'exports.monitoring.remove': (e, id) => e.exports.monitoring.remove(id as string),
+  'exports.monitoring.validate': (e, draft) => e.exports.monitoring.validate(draft as never),
+  'exports.monitoring.render': (e, request) => e.exports.monitoring.render(request as never),
+  'exports.monitoring.readChunk': (e, id, offset, limit) =>
+    e.exports.monitoring.readChunk(id as string, offset as number, limit as number | undefined),
+  'exports.monitoring.dispose': (e, id) => e.exports.monitoring.dispose(id as string),
   'mibs.importTexts': (e, files) => e.mibs.importTexts(files as never),
   'mibs.inspectFiles': (e, files) => e.mibs.inspectFiles(files as never),
   'mibs.replacementGroup': (e, moduleName) => e.mibs.replacementGroup(moduleName as string),

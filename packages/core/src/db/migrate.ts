@@ -363,6 +363,25 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE poll_watches ADD COLUMN on_clear_actions_json TEXT NOT NULL DEFAULT '[]';
     `,
   },
+  {
+    id: 15,
+    name: 'monitoring_exports',
+    up: `
+      CREATE TABLE IF NOT EXISTS monitoring_exports (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        format TEXT NOT NULL,
+        version TEXT NOT NULL,
+        draft_json TEXT NOT NULL,
+        validation_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS monitoring_exports_updated_at
+        ON monitoring_exports(updated_at DESC, id DESC);
+    `,
+  },
 ];
 
 function migrateLegacyTrapActions(db: StorageAdapter): void {

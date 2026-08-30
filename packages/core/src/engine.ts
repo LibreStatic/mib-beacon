@@ -30,6 +30,7 @@ import { renderTemplate, validateTemplate } from './automation/templates';
 import { buildWatchAutomationRuns } from './automation/watch-actions';
 import { DiagnosticsService } from './diagnostics/service';
 import type { DiagnosticSnapshot } from './diagnostics/collectors';
+import { MonitoringExportStore } from './db/monitoring-export-store';
 
 export interface EngineOptions {
   /** SQLite file path; defaults to <dataDir>/mibbeacon.db. Pass ':memory:' for tests. */
@@ -138,6 +139,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
   if (!db) throw new MibBeaconError('INTERNAL', 'Resolver requires an available storage adapter');
   const engineDb = db;
   const automationStore = new AutomationStore(db);
+  const monitoringExports = new MonitoringExportStore(engineDb, transport);
   const diagnostics = new DiagnosticsService({
     files: transport.files,
     snapshot: async (): Promise<DiagnosticSnapshot> => ({
@@ -1037,6 +1039,18 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
       create: (request) => diagnostics.create(request),
       readChunk: async (id, offset, limit) => diagnostics.readChunk(id, offset, limit),
       dispose: async (id) => diagnostics.dispose(id),
+    },
+    exports: {
+      monitoring: {
+        list: async () => monitoringExports.list(),
+        get: async (id) => monitoringExports.get(id),
+        save: async (input) => monitoringExports.save(input),
+        remove: async (id) => monitoringExports.remove(id),
+        validate: async (draft) => monitoringExports.validate(draft),
+        render: async (request) => monitoringExports.render(request),
+        readChunk: async (id, offset, limit) => monitoringExports.readChunk(id, offset, limit),
+        dispose: async (id) => monitoringExports.dispose(id),
+      },
     },
   };
 }

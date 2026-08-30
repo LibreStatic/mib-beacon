@@ -17,6 +17,11 @@ export type {
   DiagnosticsManifest,
   DiagnosticsPreview,
   DiagnosticsPreviewRequest,
+  MonitoringExportArtifact,
+  MonitoringExportRecord,
+  MonitoringExportRenderRequest,
+  MonitoringExportSaveInput,
+  MonitoringExportsAPI,
   LogLevel,
   LogEntry,
   LogQuery,
@@ -167,12 +172,5 @@ export {
   type RedactionOptions,
   type RedactionResult,
 } from './diagnostics/redaction';
-export {
-  DiagnosticsService,
-  type DiagnosticsArtifact,
-  type DiagnosticsCreateRequest,
-  type DiagnosticsManifest,
-  type DiagnosticsPreview,
-  type DiagnosticsPreviewRequest,
-  type DiagnosticsServiceOptions,
-} from './diagnostics/service';
+export { DiagnosticsService, type DiagnosticsServiceOptions } from './diagnostics/service';
+export { MonitoringExportStore } from './db/monitoring-export-store';

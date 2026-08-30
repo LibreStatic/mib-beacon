@@ -48,6 +48,11 @@ import type {
 } from '../automation/types';
 import type { DiagnosticSectionId } from '../diagnostics/collectors';
 import type { RedactionOptions } from '../diagnostics/redaction';
+import type {
+  MonitoringExportDraft,
+  MonitoringExportFormat,
+  MonitoringExportValidation,
+} from '../exports/monitoring-model';
 export type {
   AutomationEvent,
   AutomationProfile,
@@ -727,6 +732,53 @@ export interface DiagnosticsAPI {
   dispose(id: string): Promise<void>;
 }
 
+export interface MonitoringExportRecord {
+  id: string;
+  name: string;
+  revision: number;
+  format: MonitoringExportFormat;
+  version: MonitoringExportDraft['version'];
+  draft: MonitoringExportDraft;
+  validation: MonitoringExportValidation;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface MonitoringExportSaveInput {
+  id?: string;
+  draft: MonitoringExportDraft;
+  expectedRevision?: number;
+}
+
+export interface MonitoringExportRenderRequest {
+  id: string;
+  revision: number;
+  acknowledgeWarnings: boolean;
+}
+
+export interface MonitoringExportArtifact {
+  id: string;
+  fileName: string;
+  byteLength: number;
+  revision: number;
+  files: { name: string; byteLength: number }[];
+}
+
+export interface MonitoringExportsAPI {
+  list(): Promise<MonitoringExportRecord[]>;
+  get(id: string): Promise<MonitoringExportRecord | null>;
+  save(input: MonitoringExportSaveInput): Promise<MonitoringExportRecord>;
+  remove(id: string): Promise<void>;
+  validate(draft: MonitoringExportDraft): Promise<MonitoringExportValidation>;
+  render(request: MonitoringExportRenderRequest): Promise<MonitoringExportArtifact>;
+  readChunk(
+    id: string,
+    offset: number,
+    limit?: number,
+  ): Promise<{ base64: string; nextOffset: number; done: boolean }>;
+  dispose(id: string): Promise<void>;
+}
+
 export interface TrapRule {
   id: string;
   name: string;
@@ -1262,4 +1314,7 @@ export interface EngineAPI {
   logs: LogsAPI;
   automation: AutomationAPI;
   diagnostics: DiagnosticsAPI;
+  exports: {
+    monitoring: MonitoringExportsAPI;
+  };
 }

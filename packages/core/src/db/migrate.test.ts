@@ -37,6 +37,7 @@ describe('runMigrations', () => {
         'automation_profiles',
         'automation_runs',
         'automation_events',
+        'monitoring_exports',
       ]),
     );
     db.close();
@@ -44,16 +45,32 @@ describe('runMigrations', () => {
 
   it('migrates legacy trap actions transactionally and retains generated IDs', () => {
     const db = nodeStorageFactory.open(':memory:');
-    expect(runMigrations(db, MIGRATIONS.filter(({ id }) => id < 13))).toBe(12);
+    expect(
+      runMigrations(
+        db,
+        MIGRATIONS.filter(({ id }) => id < 13),
+      ),
+    ).toBe(12);
     db.run(
       `INSERT INTO trap_rules (id, name, enabled, priority, condition_json, actions_json, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ['legacy-rule', 'Legacy', 1, 1, '{}', JSON.stringify({ notify: true, exec: { command: 'unsafe' } }), 1, 1],
+      [
+        'legacy-rule',
+        'Legacy',
+        1,
+        1,
+        '{}',
+        JSON.stringify({ notify: true, exec: { command: 'unsafe' } }),
+        1,
+        1,
+      ],
     );
-    expect(runMigrations(db)).toBe(2);
+    expect(runMigrations(db)).toBe(3);
     const readActions = () =>
       JSON.parse(
-        db.get<{ actions_json: string }>('SELECT actions_json FROM trap_rules WHERE id = ?', ['legacy-rule'])!.actions_json,
+        db.get<{ actions_json: string }>('SELECT actions_json FROM trap_rules WHERE id = ?', [
+          'legacy-rule',
+        ])!.actions_json,
       ) as { version?: number; actions?: Array<{ id: string; enabled?: boolean }> };
     const actions = readActions();
     expect(actions.version).toBe(2);

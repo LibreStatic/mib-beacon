@@ -59,6 +59,18 @@ export function createEngineProxy(adapter: ProxyAdapter): EngineAPI {
       readChunk: (id, offset, limit) => call('diagnostics.readChunk', id, offset, limit),
       dispose: (id) => call('diagnostics.dispose', id),
     },
+    exports: {
+      monitoring: {
+        list: () => call('exports.monitoring.list'),
+        get: (id) => call('exports.monitoring.get', id),
+        save: (input) => call('exports.monitoring.save', input),
+        remove: (id) => call('exports.monitoring.remove', id),
+        validate: (draft) => call('exports.monitoring.validate', draft),
+        render: (request) => call('exports.monitoring.render', request),
+        readChunk: (id, offset, limit) => call('exports.monitoring.readChunk', id, offset, limit),
+        dispose: (id) => call('exports.monitoring.dispose', id),
+      },
+    },
     packets: {
       history: () => call('packets.history'),
       status: () => call('packets.status'),
