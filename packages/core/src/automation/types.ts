@@ -52,6 +52,17 @@ export interface AutomationEvent {
   detail?: Record<string, unknown>;
 }
 
+export interface AutomationProfile {
+  id: string;
+  kind: 'smtp' | 'command-template' | 'shell-script' | 'sound';
+  name: string;
+  config: Record<string, unknown>;
+  secretRef?: string;
+  enabled: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export class AutomationStateConflictError extends Error {
   readonly code = 'AUTOMATION_STATE_CONFLICT';
 

@@ -44,5 +44,11 @@
     "react-native-udp": {
       "optional": true
     }
+  },
+  "dependencies": {
+    "nodemailer": "^9.0.6"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^8.0.1"
   }
 }

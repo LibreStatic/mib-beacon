@@ -7,6 +7,7 @@ import { nodeStorageFactory } from './storage';
 import { createInMemorySecretStore } from './secrets';
 import { nodeHttpClient } from './http';
 import { nodeCommandRunner } from './commands';
+import { createNodeEmailClient } from './email';
 
 export { nodeUdpFactory } from './udp';
 export { nodeTcpFactory } from './tcp';
@@ -17,6 +18,7 @@ export { createInMemorySecretStore, createPersistentSecretStore } from './secret
 export type { SecretCodec, PersistentSecretStoreOptions } from './secrets';
 export { nodeHttpClient } from './http';
 export { nodeCommandRunner } from './commands';
+export { createNodeEmailClient } from './email';
 
 export interface NodeTransportOptions {
   /** Runtime host that owns this transport. */
@@ -36,6 +38,7 @@ export function createNodeTransport(opts: NodeTransportOptions): Transport {
     secrets: opts.secrets ?? createInMemorySecretStore(),
     http: nodeHttpClient,
     commands: nodeCommandRunner,
+    email: createNodeEmailClient(),
     platform: 'node',
     host: opts.host,
     hostOs: process.platform,

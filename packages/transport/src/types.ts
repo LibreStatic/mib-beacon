@@ -161,6 +161,38 @@ export interface CommandRunner {
   ): Promise<CommandResult>;
 }
 
+export interface NotificationSink {
+  notify(input: { title: string; body: string }): Promise<void>;
+}
+
+export interface SoundPlayer {
+  play(soundId: string, repeat: 1 | 2 | 3): Promise<void>;
+}
+
+export interface EmailRequest {
+  host: string;
+  port: number;
+  secure: boolean;
+  username: string;
+  password: string;
+  to: string[];
+  subject: string;
+  text: string;
+  /** Optional CA material is supplied by reference-resolved host policy. */
+  ca?: string;
+}
+
+export type EmailDeliveryPhase = 'connect' | 'tls' | 'auth' | 'accepted' | 'unknown';
+
+export interface EmailResult {
+  accepted: string[];
+  rejected: string[];
+}
+
+export interface EmailClient {
+  send(request: EmailRequest): Promise<EmailResult>;
+}
+
 /** Runtime that owns a transport instance. Used for capability negotiation. */
 export type RuntimeTransportHost =
   | 'desktop-embedded'
@@ -185,6 +217,9 @@ export interface Transport {
   http: HttpClient;
   /** Present only on hosts allowed to spawn a fixed system command. */
   commands?: CommandRunner;
+  notifications?: NotificationSink;
+  sounds?: SoundPlayer;
+  email?: EmailClient;
   /** Which platform backend is active (for diagnostics/logging only). */
   readonly platform: 'node' | 'react-native';
   /** Runtime host that owns this transport. */
