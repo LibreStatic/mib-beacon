@@ -34,6 +34,9 @@ describe('runMigrations', () => {
         'poll_charts',
         'poll_pattern_sessions',
         'poll_pattern_events',
+        'automation_profiles',
+        'automation_runs',
+        'automation_events',
       ]),
     );
     db.close();

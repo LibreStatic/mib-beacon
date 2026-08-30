@@ -296,7 +296,57 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE poll_pattern_sessions ADD COLUMN request_intent_json TEXT;
       ALTER TABLE poll_pattern_sessions ADD COLUMN operation_handle_id TEXT;
       CREATE UNIQUE INDEX IF NOT EXISTS poll_pattern_sessions_request_id_idx
-        ON poll_pattern_sessions(request_id) WHERE request_id IS NOT NULL;
+      ON poll_pattern_sessions(request_id) WHERE request_id IS NOT NULL;
+    `,
+  },
+  {
+    id: 12,
+    name: 'automation_runtime',
+    up: `
+      CREATE TABLE IF NOT EXISTS automation_profiles (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        config_json TEXT NOT NULL,
+        secret_ref TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS automation_runs (
+        id TEXT PRIMARY KEY,
+        trigger_json TEXT NOT NULL,
+        action_id TEXT NOT NULL,
+        action_kind TEXT NOT NULL,
+        action_ordinal INTEGER NOT NULL,
+        snapshot_json TEXT NOT NULL,
+        state TEXT NOT NULL,
+        attempt INTEGER NOT NULL DEFAULT 0,
+        next_attempt_at INTEGER NOT NULL,
+        lease_owner TEXT,
+        lease_expires_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        error_code TEXT,
+        error_message TEXT,
+        retry_of_run_id TEXT,
+        output_summary_json TEXT,
+        revision INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS automation_runs_due_idx
+        ON automation_runs(state, next_attempt_at, action_ordinal, created_at);
+      CREATE INDEX IF NOT EXISTS automation_runs_trigger_idx
+        ON automation_runs(action_id, created_at);
+      CREATE TABLE IF NOT EXISTS automation_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        run_id TEXT NOT NULL,
+        from_state TEXT,
+        to_state TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        detail_json TEXT
+      );
+      CREATE INDEX IF NOT EXISTS automation_events_run_idx
+        ON automation_events(run_id, id);
     `,
   },
 ];
