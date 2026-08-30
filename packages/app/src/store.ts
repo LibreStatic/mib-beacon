@@ -61,6 +61,21 @@ export type Tab =
   'browse' | 'liveMibs' | 'query' | 'agents' | 'traps' | 'tools' | 'mibs' | 'settings';
 export type AppThemeMode = 'system' | 'light' | 'dark';
 export type AppDensityMode = 'auto' | 'compact' | 'comfortable';
+export type MonitoringExportFormat = 'prometheus' | 'zabbix';
+export interface MonitoringExportPreferences {
+  defaultFormat: MonitoringExportFormat;
+  defaultIntervalSeconds: number;
+  namingPrefix: string;
+  includeDescriptions: boolean;
+}
+
+export const DEFAULT_MONITORING_EXPORT_PREFERENCES: MonitoringExportPreferences = {
+  defaultFormat: 'prometheus',
+  defaultIntervalSeconds: 60,
+  namingPrefix: 'MIB Beacon monitoring export',
+  includeDescriptions: false,
+};
+
 export interface AppNotificationPreferences {
   trapRules: boolean;
   watchAlerts: boolean;
@@ -169,6 +184,8 @@ export interface AppState {
   removeTheme: (themeId: string) => void;
   setOpenVsxThemeCatalogEnabled: (enabled: boolean) => void;
   setDensityMode: (mode: AppDensityMode) => void;
+  monitoringExportPreferences: MonitoringExportPreferences;
+  setMonitoringExportPreferences: (patch: Partial<MonitoringExportPreferences>) => void;
   patternTraceColor: string;
   setPatternTraceColor: (color: string) => void;
   notificationPreferences: AppNotificationPreferences;
@@ -455,6 +472,30 @@ function readUiPreference<T extends string>(key: string, values: readonly T[], f
   return value && values.includes(value) ? value : fallback;
 }
 
+function readMonitoringExportPreferences(raw: string | null): MonitoringExportPreferences {
+  if (!raw) return { ...DEFAULT_MONITORING_EXPORT_PREFERENCES };
+  try {
+    const value = JSON.parse(raw) as Partial<MonitoringExportPreferences>;
+    const defaultFormat = value.defaultFormat === 'zabbix' ? 'zabbix' : 'prometheus';
+    const interval = Number(value.defaultIntervalSeconds);
+    const defaultIntervalSeconds = Number.isFinite(interval)
+      ? Math.min(86_400, Math.max(5, Math.trunc(interval)))
+      : DEFAULT_MONITORING_EXPORT_PREFERENCES.defaultIntervalSeconds;
+    const namingPrefix =
+      typeof value.namingPrefix === 'string' && value.namingPrefix.trim()
+        ? value.namingPrefix.trim().slice(0, 120)
+        : DEFAULT_MONITORING_EXPORT_PREFERENCES.namingPrefix;
+    return {
+      defaultFormat,
+      defaultIntervalSeconds,
+      namingPrefix,
+      includeDescriptions: value.includeDescriptions === true,
+    };
+  } catch {
+    return { ...DEFAULT_MONITORING_EXPORT_PREFERENCES };
+  }
+}
+
 let configuredThemeStorage = browserThemeStorage();
 let themePreferenceRevision = 0;
 
@@ -491,18 +532,29 @@ async function storedValue(storage: ThemeStorageAdapter | undefined, key: string
 export async function configureThemeStorage(storage?: ThemeStorageAdapter): Promise<void> {
   configuredThemeStorage = storage ?? browserThemeStorage();
   const revision = themePreferenceRevision;
-  const [mode, light, dark, density, installed, openVsxEnabled, locale, notifyTraps, notifyWatches] =
-    await Promise.all([
-      storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.mode),
-      storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.light),
-      storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.dark),
-      storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.density),
-      storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.installed),
-      storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.openVsxEnabled),
-      storedValue(configuredThemeStorage, LOCALE_STORAGE_KEY),
-      storedValue(configuredThemeStorage, 'mibbeacon:notifications:trap-rules'),
-      storedValue(configuredThemeStorage, 'mibbeacon:notifications:watch-alerts'),
-    ]);
+  const [
+    mode,
+    light,
+    dark,
+    density,
+    installed,
+    openVsxEnabled,
+    locale,
+    notifyTraps,
+    notifyWatches,
+    monitoringExports,
+  ] = await Promise.all([
+    storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.mode),
+    storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.light),
+    storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.dark),
+    storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.density),
+    storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.installed),
+    storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.openVsxEnabled),
+    storedValue(configuredThemeStorage, LOCALE_STORAGE_KEY),
+    storedValue(configuredThemeStorage, 'mibbeacon:notifications:trap-rules'),
+    storedValue(configuredThemeStorage, 'mibbeacon:notifications:watch-alerts'),
+    storedValue(configuredThemeStorage, 'mibbeacon:monitoring-exports:v1'),
+  ]);
   const themes = parseStoredThemes(installed);
   const installedIds = new Set(themes.map(({ id }) => id));
   const validLight =
@@ -530,6 +582,7 @@ export async function configureThemeStorage(storage?: ThemeStorageAdapter): Prom
             trapRules: notifyTraps === 'true',
             watchAlerts: notifyWatches === 'true',
           },
+          monitoringExportPreferences: readMonitoringExportPreferences(monitoringExports),
         }
       : {}),
   });
@@ -579,6 +632,9 @@ export const useAppStore = create<AppState>((set) => ({
     trapRules: readStoredPreference('mibbeacon:notifications:trap-rules') === 'true',
     watchAlerts: readStoredPreference('mibbeacon:notifications:watch-alerts') === 'true',
   },
+  monitoringExportPreferences: readMonitoringExportPreferences(
+    readStoredPreference('mibbeacon:monitoring-exports:v1'),
+  ),
   setThemeMode: (themeMode) => {
     themePreferenceRevision += 1;
     writeUiPreference('mibbeacon:theme', themeMode);
@@ -625,6 +681,15 @@ export const useAppStore = create<AppState>((set) => ({
     themePreferenceRevision += 1;
     writeUiPreference('mibbeacon:density', densityMode);
     set({ densityMode });
+  },
+  setMonitoringExportPreferences: (patch) => {
+    set((state) => {
+      const next = readMonitoringExportPreferences(
+        JSON.stringify({ ...state.monitoringExportPreferences, ...patch }),
+      );
+      writeUiPreference('mibbeacon:monitoring-exports:v1', JSON.stringify(next));
+      return { monitoringExportPreferences: next };
+    });
   },
   setLocalePreference: (localePreference) => {
     themePreferenceRevision += 1;

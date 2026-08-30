@@ -217,17 +217,19 @@ export class MonitoringExportStore {
     if (!built.model || built.validation.errors.length) {
       throw new Error(built.validation.errors.join(' ') || 'Monitoring export draft is invalid.');
     }
-    const rendered =
-      built.model.format === 'prometheus'
-        ? renderPrometheusGenerator(built.model)
-        : { yaml: renderZabbixTemplate(built.model).yaml };
     const files =
       built.model.format === 'prometheus'
-        ? [
-            { name: 'generator.yml', content: rendered.yaml },
-            { name: 'README.md', content: rendered.readme },
-          ]
-        : [{ name: 'template.yaml', content: rendered.yaml }];
+        ? (() => {
+            const rendered = renderPrometheusGenerator(built.model);
+            return [
+              { name: 'generator.yml', content: rendered.yaml },
+              { name: 'README.md', content: rendered.readme },
+            ];
+          })()
+        : (() => {
+            const rendered = renderZabbixTemplate(built.model);
+            return [{ name: 'template.yaml', content: rendered.yaml }];
+          })();
     for (const file of files) assertSafeRenderedText(file.content, file.name);
     const artifactId = this.id('artifact');
     const root = `mib-beacon-monitoring-export-${artifactId}`;

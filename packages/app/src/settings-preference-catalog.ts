@@ -92,10 +92,11 @@ export const PREFERENCE_CATALOG = [
   },
   {
     id: 'tools.export-format',
-    label: 'One-off export format choices',
-    classification: 'contextual-only',
+    label: 'Monitoring export defaults',
+    classification: 'settings-backed',
     owner: 'tools',
-    rationale: 'Export buttons select an immediate action and do not persist a product default.',
+    settingsSection: 'tools',
+    rationale: 'Export format, cadence, naming, and descriptions affect repeated generated files.',
   },
   {
     id: 'resolver.consent-prompt-response',

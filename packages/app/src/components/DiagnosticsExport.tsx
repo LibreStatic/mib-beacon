@@ -36,7 +36,7 @@ export function DiagnosticsExport({
   const t = useTheme();
   const [preview, setPreview] = useState<DiagnosticsPreview | null>(null);
   const [selected, setSelected] = useState<DiagnosticSectionId[]>([]);
-  const [preserve, setPreserve] = useState<Partial<RedactionOptions['preserve']>>({});
+  const [preserve, setPreserve] = useState<NonNullable<RedactionOptions['preserve']>>({});
   const [userNote, setUserNote] = useState('');
   const [artifact, setArtifact] = useState<DiagnosticsArtifact | null>(null);
   const [phase, setPhase] = useState<
@@ -109,8 +109,16 @@ export function DiagnosticsExport({
           offset = chunk.nextOffset;
           done = chunk.done;
         }
+        const bytes = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
+        let cursor = 0;
+        for (const chunk of chunks) {
+          bytes.set(chunk, cursor);
+          cursor += chunk.length;
+        }
+        const buffer = new ArrayBuffer(bytes.byteLength);
+        new Uint8Array(buffer).set(bytes);
         const anchor = document.createElement('a');
-        anchor.href = URL.createObjectURL(new Blob(chunks, { type: 'application/zip' }));
+        anchor.href = URL.createObjectURL(new Blob([buffer], { type: 'application/zip' }));
         anchor.download = artifact.fileName;
         anchor.click();
         setTimeout(() => URL.revokeObjectURL(anchor.href), 0);

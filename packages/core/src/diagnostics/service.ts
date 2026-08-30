@@ -43,7 +43,9 @@ function hex(bytes: ArrayBuffer): string {
 
 async function sha256(bytes: Uint8Array): Promise<string> {
   if (!globalThis.crypto?.subtle) throw new Error('Web Crypto SHA-256 is unavailable');
-  return hex(await globalThis.crypto.subtle.digest('SHA-256', bytes));
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return hex(await globalThis.crypto.subtle.digest('SHA-256', buffer));
 }
 
 function jsonBytes(value: unknown): Uint8Array {
@@ -171,7 +173,13 @@ export class DiagnosticsService {
       bytes,
     );
     this.artifacts.set(id, bytes);
-    return { id, fileName, byteLength: bytes.length, manifest };
+    return {
+      id,
+      fileName,
+      byteLength: bytes.length,
+      manifest,
+      files: manifest.files.map(({ name, byteLength }) => ({ name, byteLength })),
+    };
   }
 
   readChunk(

@@ -32,7 +32,9 @@ function versionFor(format: MonitoringExportFormat): MonitoringExportDraft['vers
 
 function browserDownload(bytes: Uint8Array, fileName: string): void {
   const anchor = document.createElement('a');
-  anchor.href = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  anchor.href = URL.createObjectURL(new Blob([buffer], { type: 'application/zip' }));
   anchor.download = fileName;
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(anchor.href), 0);
@@ -46,11 +48,18 @@ export function MonitoringExportWizard({
   ownsEngine: () => boolean;
 }) {
   const t = useTheme();
-  const [format, setFormat] = useState<MonitoringExportFormat>('prometheus');
-  const [name, setName] = useState('MIB Beacon monitoring export');
+  const monitoringDefaults = useAppStore((state) => state.monitoringExportPreferences);
+  const [format, setFormat] = useState<MonitoringExportFormat>(
+    () => monitoringDefaults.defaultFormat,
+  );
+  const [name, setName] = useState(() => monitoringDefaults.namingPrefix);
   const [oid, setOid] = useState('1.3.6.1.2.1.1.3.0');
-  const [intervalSeconds, setIntervalSeconds] = useState('60');
-  const [includeDescriptions, setIncludeDescriptions] = useState(false);
+  const [intervalSeconds, setIntervalSeconds] = useState(() =>
+    String(monitoringDefaults.defaultIntervalSeconds),
+  );
+  const [includeDescriptions, setIncludeDescriptions] = useState(
+    () => monitoringDefaults.includeDescriptions,
+  );
   const [node, setNode] = useState<MonitoringExportDraft['selectedNodes'][number]['node'] | null>(
     null,
   );

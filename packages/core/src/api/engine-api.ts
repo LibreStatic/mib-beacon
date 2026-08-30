@@ -719,6 +719,7 @@ export interface DiagnosticsArtifact {
   fileName: string;
   byteLength: number;
   manifest: DiagnosticsManifest;
+  files: { name: string; byteLength: number }[];
 }
 
 export interface DiagnosticsAPI {

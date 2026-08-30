@@ -42,3 +42,15 @@ export type {
   ParsedFile,
 } from './parser';
 export type { ParseDiagnostic, ParseDiagnosticSeverity } from './diagnostics';
+
+export {
+  compareMibSources,
+  diffMibSources,
+  previewMibSource,
+  type MibSemanticChangeField,
+  type MibSemanticDiff,
+  type MibSemanticDiffResult,
+  type MibSemanticPreview,
+  type MibSemanticSymbolDiff,
+  type MibSourceInput,
+} from './semantic-diff';

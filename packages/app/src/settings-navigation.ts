@@ -3,6 +3,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'language', label: 'Language & region' },
   { id: 'runtime', label: 'Runtime & capabilities' },
   { id: 'liveMibs', label: 'Live MIBs' },
+  { id: 'tools', label: 'Tools & exports' },
   { id: 'updates', label: 'Updates' },
   { id: 'notifications', label: 'Notifications' },
   { id: 'layout', label: 'Layout' },

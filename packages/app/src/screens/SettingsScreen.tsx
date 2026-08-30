@@ -146,6 +146,12 @@ const LOCALE_OPTIONS: { value: SupportedLocale | 'system'; label: string }[] = [
   { value: 'ar', label: 'العربية' },
 ];
 
+function normalizeMonitoringInterval(value: string): number | null {
+  const parsed = Number(value.trim());
+  if (!Number.isFinite(parsed)) return null;
+  return Math.min(86_400, Math.max(5, Math.trunc(parsed)));
+}
+
 export function SettingsScreen({
   host,
   info,
@@ -176,6 +182,7 @@ export function SettingsScreen({
   const densityMode = useAppStore((s) => s.densityMode);
   const localePreference = useAppStore((s) => s.localePreference);
   const localeHydrated = useAppStore((s) => s.localeHydrated);
+  const monitoringExportPreferences = useAppStore((s) => s.monitoringExportPreferences);
   const patternTraceColor = useAppStore((s) => s.patternTraceColor);
   const agentProfiles = useAppStore((s) => s.agentProfiles);
   const [editing, setEditing] = useState<SourceConfig | 'new' | null>(null);
@@ -229,6 +236,12 @@ export function SettingsScreen({
   );
   const packetRetentionController = packetRetentionLifetime.controller;
   const [patternTraceColorDraft, setPatternTraceColorDraft] = useState(patternTraceColor);
+  const [monitoringPrefixDraft, setMonitoringPrefixDraft] = useState(
+    monitoringExportPreferences.namingPrefix,
+  );
+  const [monitoringIntervalDraft, setMonitoringIntervalDraft] = useState(
+    String(monitoringExportPreferences.defaultIntervalSeconds),
+  );
   const [liveAgentId, setLiveAgentId] = useState<string | null>(null);
   const [, setLiveRevision] = useState(0);
   const liveController = useMemo(() => new LiveMibSettingsController(), []);
@@ -377,6 +390,10 @@ export function SettingsScreen({
     };
   }, [notificationAdapter]);
   useEffect(() => setPatternTraceColorDraft(patternTraceColor), [patternTraceColor]);
+  useEffect(() => {
+    setMonitoringPrefixDraft(monitoringExportPreferences.namingPrefix);
+    setMonitoringIntervalDraft(String(monitoringExportPreferences.defaultIntervalSeconds));
+  }, [monitoringExportPreferences]);
   useEffect(() => {
     return liveController.subscribe(() => setLiveRevision((revision) => revision + 1));
   }, [liveController]);
@@ -1711,6 +1728,80 @@ export function SettingsScreen({
                   </Label>
                 </>
               )}
+            </Card>
+          </View>
+          <View style={styles.sectionGroup} onLayout={captureSection('tools')}>
+            <Card>
+              <SectionTitle>Tools & exports</SectionTitle>
+              <Label tone="dim" size={11}>
+                Defaults are used when opening a new monitoring export. They never add credentials,
+                target addresses, or secret references to generated files.
+              </Label>
+              <Label size={11}>Default monitoring export format</Label>
+              <Row style={styles.wrap}>
+                {(['prometheus', 'zabbix'] as const).map((value) => (
+                  <Chip
+                    key={value}
+                    label={value === 'prometheus' ? 'Prometheus' : 'Zabbix'}
+                    active={monitoringExportPreferences.defaultFormat === value}
+                    onPress={() =>
+                      useAppStore.getState().setMonitoringExportPreferences({
+                        defaultFormat: value,
+                      })
+                    }
+                  />
+                ))}
+              </Row>
+              <Row style={styles.wrap}>
+                <Field
+                  label="Default export name"
+                  value={monitoringPrefixDraft}
+                  onChangeText={setMonitoringPrefixDraft}
+                  onBlur={() => {
+                    const next = monitoringPrefixDraft.trim();
+                    if (next) {
+                      useAppStore.getState().setMonitoringExportPreferences({ namingPrefix: next });
+                    } else {
+                      setMonitoringPrefixDraft(monitoringExportPreferences.namingPrefix);
+                    }
+                  }}
+                  autoCapitalize="sentences"
+                />
+                <Field
+                  label="Default polling seconds (5–86400)"
+                  value={monitoringIntervalDraft}
+                  onChangeText={setMonitoringIntervalDraft}
+                  onBlur={() => {
+                    const next = normalizeMonitoringInterval(monitoringIntervalDraft);
+                    if (next == null) {
+                      setMonitoringIntervalDraft(
+                        String(monitoringExportPreferences.defaultIntervalSeconds),
+                      );
+                      return;
+                    }
+                    setMonitoringIntervalDraft(String(next));
+                    useAppStore.getState().setMonitoringExportPreferences({
+                      defaultIntervalSeconds: next,
+                    });
+                  }}
+                  keyboardType="numeric"
+                />
+              </Row>
+              <Row style={styles.wrap}>
+                <Chip
+                  label="Include descriptions by default"
+                  active={monitoringExportPreferences.includeDescriptions}
+                  onPress={() =>
+                    useAppStore.getState().setMonitoringExportPreferences({
+                      includeDescriptions: !monitoringExportPreferences.includeDescriptions,
+                    })
+                  }
+                />
+                <Pill text="Prometheus 0.30.1 · Zabbix 7.4" color={t.textDim} />
+              </Row>
+              <Label tone="ok" size={10}>
+                Defaults are saved locally and can be changed without affecting confirmed drafts.
+              </Label>
             </Card>
           </View>
           <View style={styles.sectionGroup} onLayout={captureSection('updates')}>
