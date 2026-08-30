@@ -28,8 +28,14 @@ export const POST_V1_EVIDENCE = {
   },
   '03': {
     status: 'partial',
-    evidence: ['packages/core/src/automation', 'packages/core/src/engine.ts'],
-    next: 'Start the bounded scheduler from an explicit runtime lifecycle and prove restart/reconciliation without changing queued-state tests.',
+    evidence: [
+      'packages/core/src/automation',
+      'packages/core/src/engine.ts',
+      'packages/core/src/automation/scheduler.ts',
+      'packages/core/src/automation/scheduler.test.ts',
+      'packages/core/src/automation/store.ts',
+    ],
+    next: 'Wire the bounded scheduler and executor into the owning engine lifecycle, then prove restart/reconciliation with a real runtime integration test.',
   },
   '04': {
     status: 'partial',
