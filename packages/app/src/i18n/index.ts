@@ -6,6 +6,7 @@ import {
   type RuntimeLocale,
   type SupportedLocale,
   type MessageCatalog,
+  type MessageKey,
 } from './types';
 import { pseudoCatalog } from './pseudo';
 import en from './locales/en';
@@ -29,7 +30,7 @@ export {
 } from './locale-storage';
 
 export type I18nInstance = i18n;
-export type TypedTranslator = (key: import('./types').MessageKey) => string;
+export type TypedTranslator = (key: MessageKey) => string;
 
 export const LOCALE_CATALOGS: Record<SupportedLocale, MessageCatalog> = {
   en,
@@ -98,7 +99,7 @@ export async function createI18n(options: {
   return instance;
 }
 
-function englishMessage(key: import('./types').MessageKey): string {
+function englishMessage(key: MessageKey): string {
   const value: unknown = key.split('.').reduce<unknown>((current, segment) => {
     if (!current || typeof current !== 'object') return undefined;
     return (current as Record<string, unknown>)[segment];
