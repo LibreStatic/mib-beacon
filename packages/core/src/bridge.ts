@@ -55,6 +55,7 @@ export const ENGINE_METHODS: Record<string, Handler> = {
   'mibs.startImport': (e, request) => e.mibs.startImport(request as never),
   'mibs.list': (e) => e.mibs.list(),
   'mibs.module': (e, name) => e.mibs.module(name as string),
+  'mibs.source': (e, name) => e.mibs.source(name as string),
   'mibs.moduleTree': (e, name, oid) => e.mibs.moduleTree(name as string, oid as string | undefined),
   'mibs.unload': (e, name) => e.mibs.unload(name as string),
   'mibs.tree': (e, oid) => e.mibs.tree(oid as string | undefined),

@@ -527,11 +527,16 @@ export class MibWorkspaceStore {
   private prune(documentId: string): void {
     this.db.run(
       `DELETE FROM mib_workspace_revisions
-       WHERE document_id = ? AND revision NOT IN (
-         SELECT revision FROM mib_workspace_revisions
-         WHERE document_id = ? ORDER BY revision DESC LIMIT 30
-       )`,
-      [documentId, documentId],
+       WHERE document_id = ?
+         AND revision NOT IN (
+           SELECT revision FROM mib_workspace_revisions
+           WHERE document_id = ? ORDER BY revision DESC LIMIT 30
+         )
+         AND revision <> COALESCE(
+           (SELECT confirmed_revision FROM mib_workspace_documents WHERE id = ?),
+           0
+         )`,
+      [documentId, documentId, documentId],
     );
   }
 

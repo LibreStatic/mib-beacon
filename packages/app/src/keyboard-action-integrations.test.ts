@@ -72,6 +72,7 @@ describe('catalog action integrations', () => {
     ['packets', './components/PacketConsole.tsx'],
     ['agents', './screens/AgentsScreen.tsx'],
     ['liveMibs', './screens/LiveMibsScreen.tsx'],
+    ['mibWorkspace', './screens/MibWorkspaceScreen.tsx'],
     ['settings', './screens/SettingsScreen.tsx'],
   ] as const)('%s declares its complete catalog slice and shared dispatch path', (owner, path) => {
     const text = source(path);
@@ -91,6 +92,9 @@ describe('catalog action integrations', () => {
         (value) => !value.startsWith('settings:show-'),
       ))
         expect(text).toContain(`'${id}'`);
+    } else if (owner === 'mibWorkspace') {
+      expect(text).toContain("useRegisteredCatalogActions('mibWorkspace'");
+      for (const id of KEYBOARD_ACTION_IDS[owner]) expect(text).toContain(`'${id}'`);
     } else {
       for (const id of KEYBOARD_ACTION_IDS[owner]) expect(text).toContain(`'${id}'`);
     }
@@ -106,7 +110,7 @@ describe('catalog action integrations', () => {
 
   it('keeps the complete catalog mounted through low-priority route fallbacks', () => {
     const root = source('./AppRoot.tsx');
-    expect(root).toContain('catalogFallbackActions(selectTab)');
+    expect(root).toContain('catalogFallbackActions(selectTab,');
     expect(root).toContain('useRegisteredActions(catalogFallbacks, -100)');
   });
 

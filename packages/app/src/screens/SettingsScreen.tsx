@@ -152,6 +152,12 @@ function normalizeMonitoringInterval(value: string): number | null {
   return Math.min(86_400, Math.max(5, Math.trunc(parsed)));
 }
 
+function normalizeMibWorkspaceNumber(value: string, min: number, max: number): number | null {
+  const parsed = Number(value.trim());
+  if (!Number.isFinite(parsed)) return null;
+  return Math.min(max, Math.max(min, Math.trunc(parsed)));
+}
+
 export function SettingsScreen({
   host,
   info,
@@ -183,6 +189,8 @@ export function SettingsScreen({
   const localePreference = useAppStore((s) => s.localePreference);
   const localeHydrated = useAppStore((s) => s.localeHydrated);
   const monitoringExportPreferences = useAppStore((s) => s.monitoringExportPreferences);
+  const mibWorkspacePreferences = useAppStore((s) => s.mibWorkspacePreferences);
+  const setMibWorkspacePreferences = useAppStore((s) => s.setMibWorkspacePreferences);
   const patternTraceColor = useAppStore((s) => s.patternTraceColor);
   const agentProfiles = useAppStore((s) => s.agentProfiles);
   const [editing, setEditing] = useState<SourceConfig | 'new' | null>(null);
@@ -241,6 +249,15 @@ export function SettingsScreen({
   );
   const [monitoringIntervalDraft, setMonitoringIntervalDraft] = useState(
     String(monitoringExportPreferences.defaultIntervalSeconds),
+  );
+  const [mibAutosaveDraft, setMibAutosaveDraft] = useState(
+    String(mibWorkspacePreferences.autosaveDelayMs),
+  );
+  const [mibRetentionDraft, setMibRetentionDraft] = useState(
+    String(mibWorkspacePreferences.revisionRetention),
+  );
+  const [mibNativeLimitDraft, setMibNativeLimitDraft] = useState(
+    String(mibWorkspacePreferences.nativeEditorLimitBytes),
   );
   const [liveAgentId, setLiveAgentId] = useState<string | null>(null);
   const [, setLiveRevision] = useState(0);
@@ -394,6 +411,11 @@ export function SettingsScreen({
     setMonitoringPrefixDraft(monitoringExportPreferences.namingPrefix);
     setMonitoringIntervalDraft(String(monitoringExportPreferences.defaultIntervalSeconds));
   }, [monitoringExportPreferences]);
+  useEffect(() => {
+    setMibAutosaveDraft(String(mibWorkspacePreferences.autosaveDelayMs));
+    setMibRetentionDraft(String(mibWorkspacePreferences.revisionRetention));
+    setMibNativeLimitDraft(String(mibWorkspacePreferences.nativeEditorLimitBytes));
+  }, [mibWorkspacePreferences]);
   useEffect(() => {
     return liveController.subscribe(() => setLiveRevision((revision) => revision + 1));
   }, [liveController]);
@@ -1802,6 +1824,81 @@ export function SettingsScreen({
               <Label tone="ok" size={10}>
                 Defaults are saved locally and can be changed without affecting confirmed drafts.
               </Label>
+              <View style={styles.mibWorkspaceSettings}>
+                <SectionTitle>MIB source workspace</SectionTitle>
+                <Label tone="dim" size={11}>
+                  Tune draft editing without changing the active catalog. Values are clamped to safe
+                  local limits.
+                </Label>
+                <Row style={styles.wrap}>
+                  <Field
+                    label="Autosave delay ms (0–5000)"
+                    value={mibAutosaveDraft}
+                    onChangeText={setMibAutosaveDraft}
+                    onBlur={() => {
+                      const next = normalizeMibWorkspaceNumber(mibAutosaveDraft, 0, 5_000);
+                      if (next == null) {
+                        setMibAutosaveDraft(String(mibWorkspacePreferences.autosaveDelayMs));
+                        return;
+                      }
+                      setMibAutosaveDraft(String(next));
+                      setMibWorkspacePreferences({ autosaveDelayMs: next });
+                    }}
+                    keyboardType="numeric"
+                  />
+                  <Field
+                    label="Visible revision retention (5–30)"
+                    value={mibRetentionDraft}
+                    onChangeText={setMibRetentionDraft}
+                    onBlur={() => {
+                      const next = normalizeMibWorkspaceNumber(mibRetentionDraft, 5, 30);
+                      if (next == null) {
+                        setMibRetentionDraft(String(mibWorkspacePreferences.revisionRetention));
+                        return;
+                      }
+                      setMibRetentionDraft(String(next));
+                      setMibWorkspacePreferences({ revisionRetention: next });
+                    }}
+                    keyboardType="numeric"
+                  />
+                  <Field
+                    label="Native editor limit bytes (16 KiB–256 KiB)"
+                    value={mibNativeLimitDraft}
+                    onChangeText={setMibNativeLimitDraft}
+                    onBlur={() => {
+                      const next = normalizeMibWorkspaceNumber(
+                        mibNativeLimitDraft,
+                        16 * 1024,
+                        256 * 1024,
+                      );
+                      if (next == null) {
+                        setMibNativeLimitDraft(
+                          String(mibWorkspacePreferences.nativeEditorLimitBytes),
+                        );
+                        return;
+                      }
+                      setMibNativeLimitDraft(String(next));
+                      setMibWorkspacePreferences({ nativeEditorLimitBytes: next });
+                    }}
+                    keyboardType="numeric"
+                  />
+                </Row>
+                <Row style={styles.wrap}>
+                  <Chip
+                    label="Include descriptions in default diff"
+                    active={mibWorkspacePreferences.includeDescriptions}
+                    onPress={() =>
+                      setMibWorkspacePreferences({
+                        includeDescriptions: !mibWorkspacePreferences.includeDescriptions,
+                      })
+                    }
+                  />
+                  <Pill
+                    text={`Native cap ${Math.round(mibWorkspacePreferences.nativeEditorLimitBytes / 1024)} KiB`}
+                    color={t.textDim}
+                  />
+                </Row>
+              </View>
             </Card>
           </View>
           <View style={styles.sectionGroup} onLayout={captureSection('updates')}>
@@ -3668,6 +3765,7 @@ const styles = StyleSheet.create({
   heroCopy: { flex: 1, minWidth: 0 },
   heroTitle: { fontSize: 21, fontWeight: '900', letterSpacing: -0.4 },
   sectionGroup: { gap: 12 },
+  mibWorkspaceSettings: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12, gap: 8 },
   capabilityList: { gap: 8 },
   capabilityRow: { gap: 4 },
   settingRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },

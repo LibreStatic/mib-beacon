@@ -226,6 +226,33 @@ describe('MibWorkspaceStore', () => {
     db.close();
   });
 
+  it('retains an older confirmed baseline while pruning draft history', () => {
+    const { db, store } = fixture();
+    const document = store.create({
+      title: 'Confirmed baseline',
+      source: 'blank',
+      text: 'baseline',
+    });
+    store.confirm(document.id, document.draftRevision, 'baseline-hash');
+    let revision = document.draftRevision;
+    for (let index = 2; index <= 36; index += 1) {
+      revision = store.autosaveDraft(document.id, `revision-${index}`, revision).draftRevision;
+    }
+
+    const history = store.history(document.id);
+    expect(history).toHaveLength(31);
+    expect(history[0]).toMatchObject({ revision: 1, text: 'baseline' });
+    expect(history[1]).toMatchObject({ revision: 7, text: 'revision-7' });
+    expect(history.at(-1)).toMatchObject({ revision: 36, text: 'revision-36' });
+    expect(store.getConfirmed(document.id)).toMatchObject({ revision: 1, text: 'baseline' });
+    expect(store.get(document.id)).toMatchObject({
+      confirmedRevision: 1,
+      draftRevision: revision,
+      dirty: true,
+    });
+    db.close();
+  });
+
   it('hashes exact UTF-8 bytes with the standard SHA-256 vectors', () => {
     expect(sha256Utf8('')).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
     expect(sha256Utf8('abc')).toBe(

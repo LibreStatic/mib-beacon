@@ -15,6 +15,10 @@ const liveMibsScreen = readFileSync(
   new URL('./screens/LiveMibsScreen.tsx', import.meta.url),
   'utf8',
 );
+const mibWorkspaceScreen = readFileSync(
+  new URL('./screens/MibWorkspaceScreen.tsx', import.meta.url),
+  'utf8',
+);
 const settingsScreen = readFileSync(
   new URL('./screens/SettingsScreen.tsx', import.meta.url),
   'utf8',
@@ -60,6 +64,7 @@ describe('registered Query action lifecycle', () => {
     expect(agentsScreen).toContain("dispatchAction('agents:reconcile')");
     expect(liveMibsScreen).toContain("useRegisteredCatalogActions('liveMibs'");
     expect(liveMibsScreen).toContain("'live-mibs:refresh',");
+    expect(mibWorkspaceScreen).toContain("useRegisteredCatalogActions('mibWorkspace'");
     expect(settingsScreen).toContain("useRegisteredCatalogActions('settings'");
     expect(settingsScreen).toContain('dispatchRegistered(');
   });

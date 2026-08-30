@@ -6,7 +6,7 @@ export const PALETTE_HISTORY_KEY = 'mibbeacon:command-palette:recents:v1';
 export const PALETTE_HISTORY_LIMIT = 10;
 
 export type PaletteCommandId =
-  | `navigate:${Exclude<Tab, 'mibs'>}`
+  | `navigate:${Tab}`
   | 'browse:focus-search'
   | 'browse:import'
   | 'preferences:color-theme'

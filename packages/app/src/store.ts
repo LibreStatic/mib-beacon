@@ -76,6 +76,20 @@ export const DEFAULT_MONITORING_EXPORT_PREFERENCES: MonitoringExportPreferences 
   includeDescriptions: false,
 };
 
+export interface MibWorkspacePreferences {
+  autosaveDelayMs: number;
+  revisionRetention: number;
+  nativeEditorLimitBytes: number;
+  includeDescriptions: boolean;
+}
+
+export const DEFAULT_MIB_WORKSPACE_PREFERENCES: MibWorkspacePreferences = {
+  autosaveDelayMs: 750,
+  revisionRetention: 30,
+  nativeEditorLimitBytes: 256 * 1024,
+  includeDescriptions: false,
+};
+
 export interface AppNotificationPreferences {
   trapRules: boolean;
   watchAlerts: boolean;
@@ -186,6 +200,10 @@ export interface AppState {
   setDensityMode: (mode: AppDensityMode) => void;
   monitoringExportPreferences: MonitoringExportPreferences;
   setMonitoringExportPreferences: (patch: Partial<MonitoringExportPreferences>) => void;
+  mibWorkspacePreferences: MibWorkspacePreferences;
+  setMibWorkspacePreferences: (patch: Partial<MibWorkspacePreferences>) => void;
+  mibWorkspaceOpen: boolean;
+  setMibWorkspaceOpen: (open: boolean) => void;
   patternTraceColor: string;
   setPatternTraceColor: (color: string) => void;
   notificationPreferences: AppNotificationPreferences;
@@ -496,8 +514,43 @@ function readMonitoringExportPreferences(raw: string | null): MonitoringExportPr
   }
 }
 
+export function readMibWorkspacePreferences(raw: string | null): MibWorkspacePreferences {
+  if (!raw) return { ...DEFAULT_MIB_WORKSPACE_PREFERENCES };
+  try {
+    const value = JSON.parse(raw) as Partial<MibWorkspacePreferences>;
+    const numberValue = (input: unknown, fallback: number, min: number, max: number) => {
+      const parsed = Number(input);
+      return Number.isFinite(parsed) ? Math.min(max, Math.max(min, Math.trunc(parsed))) : fallback;
+    };
+    return {
+      autosaveDelayMs: numberValue(
+        value.autosaveDelayMs,
+        DEFAULT_MIB_WORKSPACE_PREFERENCES.autosaveDelayMs,
+        0,
+        5_000,
+      ),
+      revisionRetention: numberValue(
+        value.revisionRetention,
+        DEFAULT_MIB_WORKSPACE_PREFERENCES.revisionRetention,
+        5,
+        30,
+      ),
+      nativeEditorLimitBytes: numberValue(
+        value.nativeEditorLimitBytes,
+        DEFAULT_MIB_WORKSPACE_PREFERENCES.nativeEditorLimitBytes,
+        16 * 1024,
+        256 * 1024,
+      ),
+      includeDescriptions: value.includeDescriptions === true,
+    };
+  } catch {
+    return { ...DEFAULT_MIB_WORKSPACE_PREFERENCES };
+  }
+}
+
 let configuredThemeStorage = browserThemeStorage();
 let themePreferenceRevision = 0;
+let mibWorkspacePreferenceRevision = 0;
 
 function readStoredPreference(key: string): string | null {
   try {
@@ -532,6 +585,7 @@ async function storedValue(storage: ThemeStorageAdapter | undefined, key: string
 export async function configureThemeStorage(storage?: ThemeStorageAdapter): Promise<void> {
   configuredThemeStorage = storage ?? browserThemeStorage();
   const revision = themePreferenceRevision;
+  const mibWorkspaceRevision = mibWorkspacePreferenceRevision;
   const [
     mode,
     light,
@@ -543,6 +597,7 @@ export async function configureThemeStorage(storage?: ThemeStorageAdapter): Prom
     notifyTraps,
     notifyWatches,
     monitoringExports,
+    mibWorkspace,
   ] = await Promise.all([
     storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.mode),
     storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.light),
@@ -554,6 +609,7 @@ export async function configureThemeStorage(storage?: ThemeStorageAdapter): Prom
     storedValue(configuredThemeStorage, 'mibbeacon:notifications:trap-rules'),
     storedValue(configuredThemeStorage, 'mibbeacon:notifications:watch-alerts'),
     storedValue(configuredThemeStorage, 'mibbeacon:monitoring-exports:v1'),
+    storedValue(configuredThemeStorage, 'mibbeacon:mib-workspace:v1'),
   ]);
   const themes = parseStoredThemes(installed);
   const installedIds = new Set(themes.map(({ id }) => id));
@@ -583,6 +639,9 @@ export async function configureThemeStorage(storage?: ThemeStorageAdapter): Prom
             watchAlerts: notifyWatches === 'true',
           },
           monitoringExportPreferences: readMonitoringExportPreferences(monitoringExports),
+          ...(mibWorkspaceRevision === mibWorkspacePreferenceRevision
+            ? { mibWorkspacePreferences: readMibWorkspacePreferences(mibWorkspace) }
+            : {}),
         }
       : {}),
   });
@@ -635,6 +694,10 @@ export const useAppStore = create<AppState>((set) => ({
   monitoringExportPreferences: readMonitoringExportPreferences(
     readStoredPreference('mibbeacon:monitoring-exports:v1'),
   ),
+  mibWorkspacePreferences: readMibWorkspacePreferences(
+    readStoredPreference('mibbeacon:mib-workspace:v1'),
+  ),
+  mibWorkspaceOpen: true,
   setThemeMode: (themeMode) => {
     themePreferenceRevision += 1;
     writeUiPreference('mibbeacon:theme', themeMode);
@@ -691,6 +754,17 @@ export const useAppStore = create<AppState>((set) => ({
       return { monitoringExportPreferences: next };
     });
   },
+  setMibWorkspacePreferences: (patch) => {
+    mibWorkspacePreferenceRevision += 1;
+    set((state) => {
+      const next = readMibWorkspacePreferences(
+        JSON.stringify({ ...state.mibWorkspacePreferences, ...patch }),
+      );
+      writeUiPreference('mibbeacon:mib-workspace:v1', JSON.stringify(next));
+      return { mibWorkspacePreferences: next };
+    });
+  },
+  setMibWorkspaceOpen: (mibWorkspaceOpen) => set({ mibWorkspaceOpen }),
   setLocalePreference: (localePreference) => {
     themePreferenceRevision += 1;
     writeUiPreference(LOCALE_STORAGE_KEY, serializeLocalePreference(localePreference));

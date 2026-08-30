@@ -42,6 +42,12 @@ const COMPACT_OVERFLOW_TABS: NavigationTab[] = [
     label: 'Settings',
     description: 'Manage appearance, resolver, capture, and app preferences.',
   },
+  {
+    key: 'mibs',
+    glyph: '✎',
+    label: 'MIB Workspace',
+    description: 'Edit, validate, compare, and activate isolated MIB source drafts.',
+  },
 ];
 
 const COMPACT_TABS: NavigationTab[] = [
@@ -52,6 +58,7 @@ const COMPACT_TABS: NavigationTab[] = [
   COMPACT_PRIMARY_TABS[2]!,
   COMPACT_PRIMARY_TABS[3]!,
   COMPACT_OVERFLOW_TABS[2]!,
+  COMPACT_OVERFLOW_TABS[3]!,
 ];
 
 const COMPACT_BOTTOM_NAVIGATION: CompactNavigationItem[] = [
@@ -61,6 +68,7 @@ const COMPACT_BOTTOM_NAVIGATION: CompactNavigationItem[] = [
 
 const WORKBENCH_TABS: NavigationTab[] = [
   { key: 'browse', glyph: '⌬', label: BROWSE_TITLE },
+  { key: 'mibs', glyph: '✎', label: 'MIB Workspace' },
   { key: 'liveMibs', glyph: '▦', label: 'Live MIBs' },
   { key: 'query', glyph: '⇄', label: 'Query' },
   { key: 'agents', glyph: '◎', label: 'Agents' },

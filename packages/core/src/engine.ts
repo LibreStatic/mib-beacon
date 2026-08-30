@@ -717,6 +717,10 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
         return mibStore.module(moduleName);
       },
 
+      async source(moduleName) {
+        return mibStore.getSource(moduleName) ?? null;
+      },
+
       async moduleTree(moduleName, oid) {
         return mibStore.moduleChildren(moduleName, oid);
       },

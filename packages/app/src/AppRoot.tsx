@@ -320,8 +320,9 @@ function ResponsiveAppRoot({
   const { mode } = useResponsiveLayout();
   const tab = useAppStore((s) => s.tab);
   const setTab = useAppStore((s) => s.setTab);
+  const setMibWorkspaceOpen = useAppStore((s) => s.setMibWorkspaceOpen);
   const tabs = getNavigationTabs(mode);
-  const activeTab: Tab = mode !== 'compact' && tab === 'mibs' ? 'browse' : tab;
+  const activeTab: Tab = tab;
   const trapCount = useAppStore((s) => s.unreadTrapCount);
   const consent = useAppStore((s) => s.consent);
   const [info, setInfo] = useState<EngineInfo | null>(null);
@@ -504,7 +505,10 @@ function ResponsiveAppRoot({
     [executePaletteCommand, legacyPaletteCommands],
   );
   useRegisteredActions(staticActions);
-  const catalogFallbacks = useMemo(() => catalogFallbackActions(selectTab), [selectTab]);
+  const catalogFallbacks = useMemo(
+    () => catalogFallbackActions(selectTab, () => setMibWorkspaceOpen(true)),
+    [selectTab, setMibWorkspaceOpen],
+  );
   useRegisteredActions(catalogFallbacks, -100);
   const registeredActions = useActionRegistrySnapshot();
   const paletteCommands = useMemo(

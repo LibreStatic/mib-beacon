@@ -22,6 +22,7 @@ import { MibImportModal } from '../components/MibCatalogControls';
 import { SplitWorkspace } from '../components/SplitWorkspace';
 import { WorkspaceHeader } from '../components/WorkspaceHeader';
 import { useResponsiveLayout } from '../responsive-context';
+import { MibWorkspaceScreen } from './MibWorkspaceScreen';
 
 export function MibsScreen() {
   const engine = useEngine();
@@ -35,6 +36,8 @@ export function MibsScreen() {
   const [url, setUrl] = useState('');
   const [paste, setPaste] = useState('');
   const [selectedModule, setSelectedModule] = useState<string | null>(null);
+  const workspaceOpen = useAppStore((state) => state.mibWorkspaceOpen);
+  const setWorkspaceOpen = useAppStore((state) => state.setMibWorkspaceOpen);
   const submittedPaste = useRef(false);
   const userCount = modules.filter((m) => !m.isBase).length;
 
@@ -47,6 +50,8 @@ export function MibsScreen() {
       submittedPaste.current = false;
     }
   }, [importStatus]);
+
+  if (workspaceOpen) return <MibWorkspaceScreen onClose={() => setWorkspaceOpen(false)} />;
 
   const importCard = (
     <Card style={styles.card}>
@@ -112,6 +117,12 @@ export function MibsScreen() {
                   {userCount} user · {modules.length - userCount} base
                 </Label>
               </View>
+              <Button
+                title="Open source workspace"
+                small
+                variant="ghost"
+                onPress={() => setWorkspaceOpen(true)}
+              />
               <FlatList
                 data={modules}
                 keyExtractor={(module) => module.name}

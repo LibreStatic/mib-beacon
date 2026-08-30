@@ -5,7 +5,14 @@ export interface PreferenceCatalogEntry {
   label: string;
   classification: PreferenceClassification;
   owner:
-    'appearance' | 'notifications' | 'layout' | 'activity' | 'resolver' | 'live-mibs' | 'tools';
+    | 'appearance'
+    | 'notifications'
+    | 'layout'
+    | 'activity'
+    | 'resolver'
+    | 'live-mibs'
+    | 'tools'
+    | 'mib-workspace';
   rationale: string;
   settingsSection?: string;
 }
@@ -97,6 +104,15 @@ export const PREFERENCE_CATALOG = [
     owner: 'tools',
     settingsSection: 'tools',
     rationale: 'Export format, cadence, naming, and descriptions affect repeated generated files.',
+  },
+  {
+    id: 'mib-workspace.editor',
+    label: 'MIB workspace draft editor behavior',
+    classification: 'settings-backed',
+    owner: 'mib-workspace',
+    settingsSection: 'tools',
+    rationale:
+      'Autosave, revision retention, diff descriptions, and native size limits affect repeated source editing workflows.',
   },
   {
     id: 'resolver.consent-prompt-response',

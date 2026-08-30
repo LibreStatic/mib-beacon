@@ -1079,6 +1079,8 @@ export interface MibsAPI {
   startImport(request: MibStartImportRequest): Promise<OperationHandle>;
   list(): Promise<ModuleInfo[]>;
   module(moduleName: string): Promise<ModuleView | null>;
+  /** Raw source retained for a loaded user module, or null for bundled modules. */
+  source(moduleName: string): Promise<string | null>;
   moduleTree(moduleName: string, oid?: string): Promise<ModuleTreeNode[]>;
   unload(moduleName: string): Promise<void>;
   /** Children of an OID; omit for the tree roots. */

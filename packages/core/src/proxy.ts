@@ -91,6 +91,7 @@ export function createEngineProxy(adapter: ProxyAdapter): EngineAPI {
       startImport: (request) => call('mibs.startImport', request),
       list: () => call('mibs.list'),
       module: (name) => call('mibs.module', name),
+      source: (name) => call('mibs.source', name),
       moduleTree: (name, oid) => call('mibs.moduleTree', name, oid),
       unload: (name) => call('mibs.unload', name),
       tree: (oid) => call('mibs.tree', oid),

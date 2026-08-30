@@ -69,6 +69,20 @@ export const KEYBOARD_ACTION_IDS = {
     'live-mibs:stop-scan',
     'live-mibs:resume-auto-refresh',
   ],
+  mibWorkspace: [
+    'mib-workspace:open',
+    'mib-workspace:new',
+    'mib-workspace:clone-selected',
+    'mib-workspace:validate',
+    'mib-workspace:compare-active',
+    'mib-workspace:activate',
+    'mib-workspace:export',
+    'mib-workspace:undo',
+    'mib-workspace:discard',
+    'mib-workspace:reconcile',
+    'mib-workspace:restore',
+    'mib-workspace:delete',
+  ],
   settings: [
     'settings:show-appearance',
     'settings:show-language',
@@ -123,6 +137,7 @@ const CATALOG_OWNER_ROUTES: Record<KeyboardActionOwner, Tab> = {
   packets: 'browse',
   agents: 'agents',
   liveMibs: 'liveMibs',
+  mibWorkspace: 'mibs',
   settings: 'settings',
 };
 
@@ -167,13 +182,17 @@ export function keyboardAction(
  * palette open; the screen's higher-priority registration then supplies the
  * real state, confirmation, and execution handler for a second selection.
  */
-export function catalogFallbackActions(navigate: (route: Tab) => void): AppAction[] {
+export function catalogFallbackActions(
+  navigate: (route: Tab) => void,
+  openMibWorkspace?: () => void,
+): AppAction[] {
   return KEYBOARD_ACTION_CATALOG.map(({ id, owner }) =>
     keyboardAction(
       id,
       `Open ${owner === 'liveMibs' ? 'Live MIBs' : owner} for ${humanizeCatalogId(id)}`,
       'Navigation',
       () => {
+        if (owner === 'mibWorkspace') openMibWorkspace?.();
         navigate(CATALOG_OWNER_ROUTES[owner]);
         return false;
       },

@@ -142,6 +142,8 @@ describe('engine mibs domain', () => {
     const engine = makeEngine(':memory:');
     const result = await engine.mibs.importTexts([{ name: 'TOY-MIB', content: TOY_MIB }]);
     expect(result.loaded).toContain('TOY-MIB');
+    expect(await engine.mibs.source('TOY-MIB')).toBe(TOY_MIB);
+    expect(await engine.mibs.source('SNMPv2-SMI')).toBeNull();
 
     const modules = await engine.mibs.list();
     expect(modules.some((m) => m.name === 'TOY-MIB' && !m.isBase)).toBe(true);
@@ -199,7 +201,9 @@ describe('engine mibs domain', () => {
   it('stores a content-addressed private copy for every persisted source document', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'mibbeacon-content-addressed-'));
     const dbPath = join(dir, 'mibbeacon.db');
-    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: dir }), { dbPath });
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: dir }), {
+      dbPath,
+    });
     await engine.mibs.importTexts([{ name: 'TOY-MIB', content: TOY_MIB }]);
 
     const db = nodeStorageFactory.open(dbPath);

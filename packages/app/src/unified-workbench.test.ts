@@ -65,6 +65,7 @@ describe('responsive application navigation', () => {
       'traps',
       'tools',
       'settings',
+      'mibs',
     ]);
     expect(getCompactBottomNavigationItems().map((item) => item.key)).toEqual([
       'browse',
@@ -77,6 +78,7 @@ describe('responsive application navigation', () => {
       'liveMibs',
       'agents',
       'settings',
+      'mibs',
     ]);
     expect(getNavigationTabs('compact').find((item) => item.key === 'query')?.label).toBe(
       'Results',
@@ -85,6 +87,7 @@ describe('responsive application navigation', () => {
 
   it('marks More selected for every compact overflow workspace', () => {
     expect(isCompactOverflowTab('liveMibs')).toBe(true);
+    expect(isCompactOverflowTab('mibs')).toBe(true);
     expect(isCompactOverflowTab('agents')).toBe(true);
     expect(isCompactOverflowTab('settings')).toBe(true);
     expect(isCompactOverflowTab('tools')).toBe(false);
@@ -94,6 +97,7 @@ describe('responsive application navigation', () => {
     const tabs = getNavigationTabs('medium');
     expect(tabs.map((item) => item.key)).toEqual([
       'browse',
+      'mibs',
       'liveMibs',
       'query',
       'agents',
