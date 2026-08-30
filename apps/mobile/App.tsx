@@ -51,7 +51,9 @@ export default function App() {
 function MobileApp() {
   const insets = useSafeAreaInsets();
   const engine = useMemo(() => {
-    const transport = createReactNativeTransport();
+    const transport = createReactNativeTransport({
+      host: Platform.OS === 'ios' ? 'ios' : 'android',
+    });
     return createEngine(transport, { dbPath: `${transport.files.dataDir()}mibbeacon.db` });
   }, []);
 

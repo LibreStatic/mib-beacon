@@ -15,7 +15,7 @@ const snapshotInput = {
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-query-artifact-atomic-'));
-  const baseTransport = createNodeTransport({ dataDir: directory });
+  const baseTransport = createNodeTransport({ host: 'cli-local', dataDir: directory });
   const transport = {
     ...baseTransport,
     crypto: {

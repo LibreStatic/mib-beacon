@@ -103,7 +103,7 @@ describe('real RowStatus fixture', () => {
     const fixture = await rowStatusAgent();
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-row-status-fixture-'));
     const engine = createEngine(
-      createNodeTransport({ dataDir: directory, secrets: encryptedSecrets() }),
+      createNodeTransport({ host: 'cli-local', dataDir: directory, secrets: encryptedSecrets() }),
       { dbPath: ':memory:' },
     );
     const agent = {

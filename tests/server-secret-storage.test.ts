@@ -97,7 +97,7 @@ describe('LAN server credential storage', () => {
     expect(server).toContain('key: await resolveServerSecretKey({');
     expect(server).toContain("allowGeneratedKey: process.env.MIB_BEACON_SERVER_GENERATE_SECRET_KEY === 'true'");
     expect(server).toContain('await verifyServerSecretStore(secretStoreOptions)');
-    expect(server).toContain('createNodeTransport({ dataDir: DATA_DIR, secrets })');
+    expect(server).toMatch(/createNodeTransport\(\{\s*host:\s*'desktop-daemon',\s*dataDir:\s*DATA_DIR,\s*secrets\s*\}\)/);
   });
 
   it('bootstraps a persisted credential key for the Compose runtime', () => {

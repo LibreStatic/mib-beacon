@@ -8,7 +8,7 @@ import { createEngine } from './engine';
 describe('query bookmarks and snapshots', () => {
   it('persists bookmark metadata and private snapshot result files', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-query-artifacts-'));
-    const transport = createNodeTransport({ dataDir: directory });
+    const transport = createNodeTransport({ host: 'cli-local', dataDir: directory });
     const engine = createEngine(transport, { dbPath: join(directory, 'mibbeacon.db') });
 
     const bookmark = await engine.ops.bookmarks.create({

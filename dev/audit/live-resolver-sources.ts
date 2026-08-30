@@ -20,7 +20,7 @@ const outputIndex = process.argv.indexOf('--output');
 const outputPath = outputIndex >= 0 ? process.argv[outputIndex + 1] : undefined;
 if (outputIndex >= 0 && !outputPath) throw new Error('--output requires a path');
 
-const sources = createBuiltinSources(createNodeTransport().http);
+const sources = createBuiltinSources(createNodeTransport({ host: 'cli-local' }).http);
 const results = [];
 
 for (const source of sources) {

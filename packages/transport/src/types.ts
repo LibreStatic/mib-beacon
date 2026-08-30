@@ -161,6 +161,16 @@ export interface CommandRunner {
   ): Promise<CommandResult>;
 }
 
+/** Runtime that owns a transport instance. Used for capability negotiation. */
+export type RuntimeTransportHost =
+  | 'desktop-embedded'
+  | 'desktop-daemon'
+  | 'android'
+  | 'ios'
+  | 'appliance'
+  | 'cli-local'
+  | 'cli-remote';
+
 // ---------------------------------------------------------------------------
 // The complete platform surface handed to the engine.
 // ---------------------------------------------------------------------------
@@ -177,6 +187,8 @@ export interface Transport {
   commands?: CommandRunner;
   /** Which platform backend is active (for diagnostics/logging only). */
   readonly platform: 'node' | 'react-native';
+  /** Runtime host that owns this transport. */
+  readonly host: RuntimeTransportHost;
   /** Host OS used only for fixed platform command argument selection. */
   readonly hostOs?: string;
 }

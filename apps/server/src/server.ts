@@ -43,7 +43,7 @@ async function main() {
   };
   await verifyServerSecretStore(secretStoreOptions);
   const secrets = createServerSecretStore(secretStoreOptions);
-  const engine = createEngine(createNodeTransport({ dataDir: DATA_DIR, secrets }), {
+  const engine = createEngine(createNodeTransport({ host: 'desktop-daemon', dataDir: DATA_DIR, secrets }), {
     dbPath: path.join(DATA_DIR, 'mibbeacon.db'),
   });
 

@@ -37,6 +37,7 @@ import type {
   OidRefRecord,
   SourceConfig,
 } from '@mibbeacon/resolver';
+import type { RuntimeTransportHost, Transport } from '@mibbeacon/transport';
 
 /**
  * The single seam between UI and engine (docs/plans/01). Everything is async
@@ -46,10 +47,118 @@ import type {
 
 export interface EngineInfo {
   platform: 'node' | 'react-native';
+  host: RuntimeTransportHost;
   engineVersion: string;
   netSnmpVersion: string;
   /** Cipher availability probe (spike S2: is DES usable on this build?). */
   ciphers: { des: boolean; aes128: boolean; aes256: boolean };
+  capabilities: EngineCapabilities;
+}
+
+export type RuntimeHost = RuntimeTransportHost;
+
+export type CapabilityAvailability =
+  | { state: 'available' }
+  | { state: 'requires-configuration'; reason: string; settingsTarget: string }
+  | { state: 'unavailable'; reason: string; alternative?: string };
+
+export interface EngineCapabilities {
+  host: RuntimeHost;
+  trapReceive: CapabilityAvailability;
+  backgroundRuntime: CapabilityAvailability;
+  commandDirect: CapabilityAvailability;
+  commandShell: CapabilityAvailability;
+  smtp: CapabilityAvailability;
+  trapForward: CapabilityAvailability;
+  resolverSsh: CapabilityAvailability;
+  resolverWebDav: CapabilityAvailability;
+  localFileWorkspace: CapabilityAvailability;
+  applianceApi: CapabilityAvailability;
+  diagnosticsExport: CapabilityAvailability;
+}
+
+export interface EngineCapabilitiesConfiguration {
+  shellActionsEnabled?: boolean;
+  remoteCapabilities?: Omit<EngineCapabilities, 'host'>;
+}
+
+const available = (): CapabilityAvailability => ({ state: 'available' });
+const unavailable = (reason: string, alternative?: string): CapabilityAvailability => ({
+  state: 'unavailable',
+  reason,
+  ...(alternative ? { alternative } : {}),
+});
+const requiresConfiguration = (reason: string, settingsTarget: string): CapabilityAvailability => ({
+  state: 'requires-configuration',
+  reason,
+  settingsTarget,
+});
+
+/**
+ * Derives user-visible runtime capability states from the transport seam.
+ * Keep this pure so every host can test the same capability contract without
+ * booting SQLite, SNMP, or a platform runtime.
+ */
+export function buildEngineCapabilities(
+  transport: Pick<Transport, 'host' | 'commands'>,
+  config: EngineCapabilitiesConfiguration = {},
+): EngineCapabilities {
+  const { host } = transport;
+  if (host === 'cli-remote') {
+    return {
+      host,
+      ...(config.remoteCapabilities ?? {
+        trapReceive: unavailable('Waiting for appliance capability registry.'),
+        backgroundRuntime: unavailable('Waiting for appliance capability registry.'),
+        commandDirect: unavailable('Waiting for appliance capability registry.'),
+        commandShell: unavailable('Waiting for appliance capability registry.'),
+        smtp: unavailable('Waiting for appliance capability registry.'),
+        trapForward: unavailable('Waiting for appliance capability registry.'),
+        resolverSsh: unavailable('Waiting for appliance capability registry.'),
+        resolverWebDav: unavailable('Waiting for appliance capability registry.'),
+        localFileWorkspace: unavailable('Waiting for appliance capability registry.'),
+        applianceApi: unavailable('Waiting for appliance capability registry.'),
+        diagnosticsExport: unavailable('Waiting for appliance capability registry.'),
+      }),
+    };
+  }
+
+  const localCommand = host === 'desktop-embedded' || host === 'cli-local';
+  const appliance = host === 'appliance';
+  const daemon = host === 'desktop-daemon';
+  const mobile = host === 'android' || host === 'ios';
+
+  return {
+    host,
+    trapReceive: mobile
+      ? unavailable('Background UDP reception is unavailable on mobile.', 'Use foreground monitoring.')
+      : available(),
+    backgroundRuntime:
+      daemon || appliance
+        ? available()
+        : host === 'android'
+          ? requiresConfiguration('Enable Android background notifications to keep monitoring active.', 'notifications')
+          : host === 'ios'
+            ? unavailable('iOS background monitoring is unavailable.', 'Use foreground monitoring.')
+            : requiresConfiguration('Configure a background runtime before scheduling monitoring.', 'runtime'),
+    commandDirect: mobile ? unavailable('Direct system commands are unavailable on mobile.') : available(),
+    commandShell:
+      config.shellActionsEnabled || (appliance && transport.commands)
+        ? available()
+        : requiresConfiguration('Shell actions are disabled until explicitly enabled.', 'security'),
+    smtp: appliance ? available() : unavailable('SMTP delivery is available from an appliance runtime.'),
+    trapForward: appliance ? available() : unavailable('Trap forwarding is available from an appliance runtime.'),
+    resolverSsh:
+      appliance || daemon ? available() : unavailable('SSH resolver sources require a daemon or appliance runtime.'),
+    resolverWebDav: mobile
+      ? unavailable('WebDAV resolver sources are unavailable on mobile.')
+      : available(),
+    localFileWorkspace: appliance
+      ? unavailable('Appliance runtimes do not expose a local file workspace.')
+      : available(),
+    applianceApi: appliance ? available() : unavailable('The appliance API is only available on an appliance runtime.'),
+    diagnosticsExport: localCommand || daemon || appliance || mobile ? available() : unavailable('Diagnostics are unavailable.'),
+  };
 }
 
 export interface AgentProfileInput {

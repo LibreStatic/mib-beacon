@@ -2,6 +2,10 @@ export { createEngine, type EngineOptions } from './engine';
 export type {
   EngineAPI,
   EngineInfo,
+  EngineCapabilities,
+  CapabilityAvailability,
+  EngineCapabilitiesConfiguration,
+  RuntimeHost,
   LogLevel,
   LogEntry,
   LogQuery,
@@ -42,6 +46,7 @@ export type {
   ResolverResolveOptions,
   ResolverHistoryEntry,
 } from './api/engine-api';
+export { buildEngineCapabilities } from './api/engine-api';
 export type { SourceConfig, SourceKind } from '@mibbeacon/resolver';
 export type {
   MibNodeKind,

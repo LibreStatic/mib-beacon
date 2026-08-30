@@ -12,7 +12,7 @@ type LogsAPI = { query(filter: { level: 'error' }): Promise<LogEntry[]> };
 
 describe('engine logs domain', () => {
   it('captures startup failures in memory and redacts credential-like values', async () => {
-    const base = createNodeTransport({ dataDir: tmpdir() });
+    const base = createNodeTransport({ host: 'cli-local', dataDir: tmpdir() });
     let attempts = 0;
     const engine = createEngine({
       ...base,
@@ -112,7 +112,7 @@ describe('engine logs domain', () => {
   it('exports the redacted in-memory ring as JSON lines without persisting it to SQLite', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-logs-'));
     const output = join(directory, 'support', 'engine.jsonl');
-    const base = createNodeTransport({ dataDir: directory });
+    const base = createNodeTransport({ host: 'cli-local', dataDir: directory });
     let attempts = 0;
     const engine = createEngine({
       ...base,

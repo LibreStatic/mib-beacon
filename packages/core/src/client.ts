@@ -18,6 +18,10 @@ export { decodeTableIndex, normalizeNumericOid } from '@mibbeacon/smi/client';
 export type {
   EngineAPI,
   EngineInfo,
+  EngineCapabilities,
+  CapabilityAvailability,
+  EngineCapabilitiesConfiguration,
+  RuntimeHost,
   GetRequest,
   SetRequest,
   WalkRequest,

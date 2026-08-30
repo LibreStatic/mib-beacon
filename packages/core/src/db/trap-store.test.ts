@@ -44,7 +44,7 @@ describe('TrapStore', () => {
     const db = nodeStorageFactory.open(':memory:');
     runMigrations(db);
     let now = 10_000;
-    const store = new TrapStore(db, createNodeTransport(), () => now++);
+    const store = new TrapStore(db, createNodeTransport({ host: 'cli-local' }), () => now++);
     for (let index = 1; index <= 105; index++) store.insert(trap(index), 100);
     expect(store.count()).toBe(100);
     expect(store.list(200).at(-1)?.id).toBe('trap-006');
@@ -66,7 +66,7 @@ describe('TrapStore', () => {
     const db = nodeStorageFactory.open(':memory:');
     runMigrations(db);
     const secrets = secretStore();
-    const store = new TrapStore(db, createNodeTransport({ secrets }));
+    const store = new TrapStore(db, createNodeTransport({ host: 'cli-local', secrets }));
     await store.upsertV3User({
       name: 'trap-user',
       level: 'authPriv',
@@ -90,7 +90,7 @@ describe('TrapStore', () => {
     const db = nodeStorageFactory.open(':memory:');
     runMigrations(db);
     const secrets = secretStore();
-    const store = new TrapStore(db, createNodeTransport({ secrets }));
+    const store = new TrapStore(db, createNodeTransport({ host: 'cli-local', secrets }));
     await store.upsertV3User({
       name: 'trap-user',
       level: 'authNoPriv',
@@ -117,7 +117,7 @@ describe('TrapStore', () => {
     const db = nodeStorageFactory.open(':memory:');
     runMigrations(db);
     const secrets = secretStore();
-    const store = new TrapStore(db, createNodeTransport({ secrets }));
+    const store = new TrapStore(db, createNodeTransport({ host: 'cli-local', secrets }));
     await store.upsertV3User({
       name: 'trap-user',
       level: 'authPriv',
@@ -152,7 +152,7 @@ describe('TrapStore', () => {
     const db = nodeStorageFactory.open(':memory:');
     runMigrations(db);
     const secrets = secretStore();
-    const store = new TrapStore(db, createNodeTransport({ secrets }));
+    const store = new TrapStore(db, createNodeTransport({ host: 'cli-local', secrets }));
     await store.upsertV3User({
       name: 'trap-user',
       level: 'authNoPriv',
@@ -180,7 +180,7 @@ describe('TrapStore', () => {
     const db = nodeStorageFactory.open(':memory:');
     runMigrations(db);
     const secrets = secretStore();
-    const store = new TrapStore(db, createNodeTransport({ secrets }));
+    const store = new TrapStore(db, createNodeTransport({ host: 'cli-local', secrets }));
     await store.upsertV3User({
       name: 'trap-user',
       level: 'authPriv',
@@ -209,7 +209,7 @@ describe('TrapStore', () => {
     const db = nodeStorageFactory.open(':memory:');
     runMigrations(db);
     const secrets = secretStore();
-    const store = new TrapStore(db, createNodeTransport({ secrets }));
+    const store = new TrapStore(db, createNodeTransport({ host: 'cli-local', secrets }));
     await store.upsertV3User({
       name: 'trap-user',
       level: 'authPriv',
@@ -245,7 +245,7 @@ describe('TrapStore', () => {
     const db = nodeStorageFactory.open(':memory:');
     runMigrations(db);
     const secrets = secretStore();
-    const store = new TrapStore(db, createNodeTransport({ secrets }));
+    const store = new TrapStore(db, createNodeTransport({ host: 'cli-local', secrets }));
     await store.upsertV3User({
       name: 'trap-user',
       level: 'authNoPriv',
@@ -268,7 +268,7 @@ describe('TrapStore', () => {
     const db = nodeStorageFactory.open(':memory:');
     runMigrations(db);
     const secrets = secretStore();
-    const store = new TrapStore(db, createNodeTransport({ secrets }));
+    const store = new TrapStore(db, createNodeTransport({ host: 'cli-local', secrets }));
     await store.upsertV3User({
       name: 'trap-user',
       level: 'authPriv',
@@ -297,7 +297,7 @@ describe('TrapStore', () => {
   it('round-trips saved filters, sender presets, and rules', () => {
     const db = nodeStorageFactory.open(':memory:');
     runMigrations(db);
-    const store = new TrapStore(db, createNodeTransport(), () => 42);
+    const store = new TrapStore(db, createNodeTransport({ host: 'cli-local' }), () => 42);
     const filter = store.saveFilter('Link failures', { trap: 'linkDown', unread: true });
     const preset = store.savePreset('Test linkDown', 'agent-1', {
       kind: 'trap',
@@ -340,7 +340,7 @@ describe('TrapStore', () => {
         );
       }
     });
-    const store = new TrapStore(db, createNodeTransport());
+    const store = new TrapStore(db, createNodeTransport({ host: 'cli-local' }));
     const started = performance.now();
     const result = store.query({ text: 'device-9999', limit: 10 });
     const elapsed = performance.now() - started;

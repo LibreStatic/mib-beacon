@@ -30,12 +30,15 @@ import {
 } from '@mibbeacon/ui';
 import type {
   EngineEvent,
+  EngineInfo,
   LiveMibSettings,
   PacketTraceServiceStatus,
   ResolverSourceDraft,
   SourceConfig,
   SourceKind,
 } from '@mibbeacon/core/client';
+import { CapabilityGate } from '../components/CapabilityGate';
+import { capabilityLabel, type CapabilityKey } from '../capabilities';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
 import {
@@ -118,12 +121,28 @@ const CUSTOM_KINDS: { kind: Exclude<SourceKind, 'cache'>; label: string }[] = [
   { kind: 'github-tree', label: 'GitHub tree' },
 ];
 
+const CAPABILITY_KEYS: CapabilityKey[] = [
+  'trapReceive',
+  'backgroundRuntime',
+  'commandDirect',
+  'commandShell',
+  'smtp',
+  'trapForward',
+  'resolverSsh',
+  'resolverWebDav',
+  'localFileWorkspace',
+  'applianceApi',
+  'diagnosticsExport',
+];
+
 export function SettingsScreen({
   host,
+  info,
   onBrowseThemes,
   executeAction,
 }: {
   host?: AppHostAdapter;
+  info?: EngineInfo | null;
   onBrowseThemes: () => void;
   executeAction: (actionId: string) => Promise<void | boolean>;
 }) {
@@ -643,6 +662,7 @@ export function SettingsScreen({
         keyboardAction(
           `settings:show-${section.id === 'liveMibs' ? 'live-mibs' : section.id}` as
             | 'settings:show-appearance'
+            | 'settings:show-runtime'
             | 'settings:show-live-mibs'
             | 'settings:show-updates'
             | 'settings:show-notifications'
@@ -1308,6 +1328,49 @@ export function SettingsScreen({
                 Semantic status, diff, severity, focus, and text tokens are WCAG AA checked in both
                 themes. Text controls support scaling through 130%.
               </Label>
+            </Card>
+          </View>
+          <View style={styles.sectionGroup} onLayout={captureSection('runtime')}>
+            <Card>
+              <SectionTitle>Runtime capabilities</SectionTitle>
+              <Label tone="dim" size={11}>
+                Host-specific features are declared here before dependent screens try to use them.
+                Configuration and unavailable states keep the next action visible.
+              </Label>
+              {info ? (
+                <>
+                  <Label size={11}>Host: {info.host}</Label>
+                  <View style={styles.capabilityList}>
+                    {CAPABILITY_KEYS.map((key) => {
+                      const availability = info.capabilities[key];
+                      return (
+                        <View key={key} style={styles.capabilityRow}>
+                          <Label size={11}>{capabilityLabel(key)}</Label>
+                          <CapabilityGate
+                            capability={key}
+                            availability={availability}
+                            onOpenSettings={() => scrollToSection('runtime')}
+                          >
+                            <Label tone="ok" size={11}>
+                              Available
+                            </Label>
+                          </CapabilityGate>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </>
+              ) : (
+                <CapabilityGate
+                  capability="backgroundRuntime"
+                  availability={{
+                    state: 'requires-configuration',
+                    reason: 'Engine capability information is still loading.',
+                    settingsTarget: 'runtime',
+                  }}
+                  onOpenSettings={() => scrollToSection('runtime')}
+                />
+              )}
             </Card>
           </View>
           <View style={styles.sectionGroup} onLayout={captureSection('liveMibs')}>
@@ -3445,6 +3508,8 @@ const styles = StyleSheet.create({
   heroCopy: { flex: 1, minWidth: 0 },
   heroTitle: { fontSize: 21, fontWeight: '900', letterSpacing: -0.4 },
   sectionGroup: { gap: 12 },
+  capabilityList: { gap: 8 },
+  capabilityRow: { gap: 4 },
   settingRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   sectionHead: {
     flexDirection: 'row',

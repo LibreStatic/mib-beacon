@@ -865,6 +865,7 @@ function ResponsiveAppRoot({
           {activeTab === 'settings' ? (
             <SettingsScreen
               host={host}
+              info={info}
               executeAction={executeRegisteredActionById}
               onBrowseThemes={() => {
                 setPaletteView('theme-catalog');

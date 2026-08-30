@@ -47,7 +47,7 @@ async function runCryptoProbe(): Promise<void> {
   // snmpd container. Skips gracefully if the container isn't up.
   const host = process.env.MIB_BEACON_SPIKE_HOST ?? '127.0.0.1';
   const port = Number(process.env.MIB_BEACON_SPIKE_PORT ?? 1611);
-  const engine = createEngine(createNodeTransport({ dataDir: '/tmp/mibbeacon-probe' }), {
+  const engine = createEngine(createNodeTransport({ host: 'desktop-embedded', dataDir: '/tmp/mibbeacon-probe' }), {
     dbPath: ':memory:',
   });
   const oid = '1.3.6.1.2.1.1.1.0';
@@ -353,7 +353,7 @@ function createSharedEngine(): ReturnType<typeof createEngine> {
       isEncrypted: () => safeStorage.isEncryptionAvailable(),
     },
   });
-  const transport = createNodeTransport({ dataDir: userData, secrets });
+  const transport = createNodeTransport({ host: 'desktop-embedded', dataDir: userData, secrets });
   return createEngine(transport, {
     dbPath: join(userData, 'mibbeacon.db'),
   });

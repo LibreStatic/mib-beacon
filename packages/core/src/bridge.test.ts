@@ -1,9 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import type { EngineAPI } from './api/engine-api';
+import { buildEngineCapabilities } from './api/engine-api';
 import { dispatchEngineCall, ENGINE_EVENT_CHANNELS, ENGINE_METHODS } from './bridge';
 
 describe('engine bridge', () => {
+  it('derives host-specific capability states without booting the engine', () => {
+    const commands = {} as never;
+    expect(buildEngineCapabilities({ host: 'desktop-embedded', commands }).commandDirect.state).toBe('available');
+    expect(buildEngineCapabilities({ host: 'android' }).commandDirect.state).toBe('unavailable');
+    expect(buildEngineCapabilities({ host: 'ios' }).backgroundRuntime.state).toBe('unavailable');
+    expect(buildEngineCapabilities({ host: 'appliance', commands }).smtp.state).toBe('available');
+    expect(buildEngineCapabilities({ host: 'cli-remote' }).applianceApi.state).toBe('unavailable');
+  });
+
   it('forwards Live MIB scan events to remote clients', () => {
     expect(ENGINE_EVENT_CHANNELS).toContain('live-mibs');
   });

@@ -49,7 +49,7 @@ function sourceDraft(): ResolverSourceDraft {
 }
 
 function transportWith(http: HttpClient, dataDir = tmpdir()): Transport {
-  return { ...createNodeTransport({ dataDir }), http };
+  return { ...createNodeTransport({ host: 'cli-local', dataDir }), http };
 }
 
 function fixtureHttp(): HttpClient & { fetch: ReturnType<typeof vi.fn> } {
@@ -716,7 +716,7 @@ END`;
 
   it('preserves secret refs on redacted updates and replaces/deletes superseded secrets', async () => {
     const secrets = new Map<string, string>();
-    const base = createNodeTransport({ dataDir: tmpdir() });
+    const base = createNodeTransport({ host: 'cli-local', dataDir: tmpdir() });
     const transport: Transport = {
       ...base,
       secrets: {
@@ -795,7 +795,7 @@ END`;
 
   it('stores custom sensitive headers only through SecretStore refs and supports explicit clearing', async () => {
     const secrets = new Map<string, string>();
-    const base = createNodeTransport({ dataDir: tmpdir() });
+    const base = createNodeTransport({ host: 'cli-local', dataDir: tmpdir() });
     const engine = createEngine(
       {
         ...base,
@@ -863,7 +863,7 @@ END`;
       isEncrypted: () => true,
     };
     const firstSecrets = createPersistentSecretStore({ filePath: secretPath, codec });
-    const firstTransport = createNodeTransport({ dataDir: directory, secrets: firstSecrets });
+    const firstTransport = createNodeTransport({ host: 'cli-local', dataDir: directory, secrets: firstSecrets });
     const first = createEngine({ ...firstTransport, http: fixtureHttp() }, { dbPath });
     const draft = sourceDraft();
     draft.config.authKind = 'basic';
@@ -874,7 +874,7 @@ END`;
     expect(reference).toBeTruthy();
 
     const secondSecrets = createPersistentSecretStore({ filePath: secretPath, codec });
-    const secondTransport = createNodeTransport({ dataDir: directory, secrets: secondSecrets });
+    const secondTransport = createNodeTransport({ host: 'cli-local', dataDir: directory, secrets: secondSecrets });
     const second = createEngine({ ...secondTransport, http: fixtureHttp() }, { dbPath });
     const reloaded = (await second.resolver.sources.list()).find(
       (source) => source.id === created.id,
@@ -1031,7 +1031,7 @@ END`;
 
   it('never persists, reads, or deletes caller-supplied secret references', async () => {
     const secrets = new Map([['agent:private-community', 'do-not-touch']]);
-    const base = createNodeTransport({ dataDir: tmpdir() });
+    const base = createNodeTransport({ host: 'cli-local', dataDir: tmpdir() });
     const engine = createEngine(
       {
         ...base,

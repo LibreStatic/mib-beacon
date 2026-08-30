@@ -134,7 +134,7 @@ describe('tools against real UDP agents', () => {
       startFixture('127.0.0.2', port, 'bravo', 'different-bravo'),
       startFixture('127.0.0.3', port, 'charlie', 'different-charlie'),
     ]);
-    const engine = createEngine(createNodeTransport({ secrets: encryptedSecrets() }), {
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() }), {
       dbPath: ':memory:',
     });
     const profiles = await Promise.all(
@@ -244,7 +244,7 @@ describe('tools against real UDP agents', () => {
 
   it('cancels in-flight compare and port-view handles', async () => {
     const port = await freePort();
-    const engine = createEngine(createNodeTransport({ secrets: encryptedSecrets() }), {
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() }), {
       dbPath: ':memory:',
     });
     const profiles = await Promise.all(
@@ -297,7 +297,7 @@ describe('tools against real UDP agents', () => {
     const fixture = await startFixture('127.0.0.1', port, 'ports', 'port fixture');
     addLegacyPortFixture(fixture);
     let now = 0;
-    const engine = createEngine(createNodeTransport({ secrets: encryptedSecrets() }), {
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() }), {
       dbPath: ':memory:',
       tools: { now: () => now },
     });

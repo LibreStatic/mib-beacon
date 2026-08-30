@@ -26,11 +26,11 @@ const OTHER_MIB = TOY_MIB.replaceAll('TOY-MIB', 'OTHER-MIB')
   .replaceAll('99999', '99998');
 
 function makeEngine(dbPath: string) {
-  return createEngine(createNodeTransport({ dataDir: tmpdir() }), { dbPath });
+  return createEngine(createNodeTransport({ host: 'cli-local', dataDir: tmpdir() }), { dbPath });
 }
 
 function persistenceFailingEngine(http?: HttpClient) {
-  const base = createNodeTransport({ dataDir: tmpdir() });
+  const base = createNodeTransport({ host: 'cli-local', dataDir: tmpdir() });
   let rejectCatalogWrite = false;
   const transport = {
     ...base,
@@ -199,7 +199,7 @@ describe('engine mibs domain', () => {
   it('stores a content-addressed private copy for every persisted source document', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'mibbeacon-content-addressed-'));
     const dbPath = join(dir, 'mibbeacon.db');
-    const engine = createEngine(createNodeTransport({ dataDir: dir }), { dbPath });
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: dir }), { dbPath });
     await engine.mibs.importTexts([{ name: 'TOY-MIB', content: TOY_MIB }]);
 
     const db = nodeStorageFactory.open(dbPath);

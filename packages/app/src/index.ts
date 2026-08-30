@@ -11,6 +11,15 @@ export type {
 } from './command-palette';
 export { useAppStore } from './store';
 export {
+  capabilityGateModel,
+  capabilityLabel,
+  createEngineInfoSnapshot,
+  type CapabilityGateModel,
+  type CapabilityKey,
+  type EngineInfoSnapshot,
+} from './capabilities';
+export { CapabilityGate } from './components/CapabilityGate';
+export {
   ActionRegistry,
   ActionConfirmationRequiredError,
   ActionRegistrationChangedError,

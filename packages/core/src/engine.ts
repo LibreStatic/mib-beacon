@@ -24,6 +24,7 @@ import { ENGINE_VERSION } from './generated/version';
 import { LogService } from './logs';
 import { PacketTraceService, type PacketTraceEvent } from './packet-trace';
 import { LiveMibService } from './live-mibs/service';
+import { buildEngineCapabilities } from './api/engine-api';
 
 export interface EngineOptions {
   /** SQLite file path; defaults to <dataDir>/mibbeacon.db. Pass ':memory:' for tests. */
@@ -127,6 +128,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
     aes128: transport.crypto.hasCipher('aes-128-cfb'),
     aes256: transport.crypto.hasCipher('aes-256-cfb'),
   };
+  const capabilities = buildEngineCapabilities(transport);
 
   if (!db) throw new MibBeaconError('INTERNAL', 'Resolver requires an available storage adapter');
   const resolverService = new ResolverService(
@@ -484,9 +486,11 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
       async info(): Promise<EngineInfo> {
         return {
           platform: transport.platform,
+          host: transport.host,
           engineVersion: ENGINE_VERSION,
           netSnmpVersion: netSnmpVersion(),
           ciphers,
+          capabilities,
         };
       },
     },

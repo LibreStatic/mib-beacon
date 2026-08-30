@@ -19,7 +19,7 @@ const base: FtpSourceConfig = {
 };
 
 describe.runIf(enabled)('vsftpd resolver fixture', () => {
-  const client = new PassiveFtpClient(createNodeTransport().tcp);
+  const client = new PassiveFtpClient(createNodeTransport({ host: 'cli-local' }).tcp);
 
   it('retrieves and validates a module anonymously', async () => {
     await expect(new FtpSource(base, client).fetch('FIXTURE-MIB')).resolves.toMatchObject({

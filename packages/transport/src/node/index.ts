@@ -1,4 +1,4 @@
-import type { Transport, SecretStore } from '../types';
+import type { RuntimeTransportHost, Transport, SecretStore } from '../types';
 import { nodeUdpFactory } from './udp';
 import { nodeTcpFactory } from './tcp';
 import { nodeCrypto } from './crypto';
@@ -19,12 +19,14 @@ export { nodeHttpClient } from './http';
 export { nodeCommandRunner } from './commands';
 
 export interface NodeTransportOptions {
+  /** Runtime host that owns this transport. */
+  host: RuntimeTransportHost;
   dataDir?: string;
   /** Host-injected encrypting secret store (Electron safeStorage). */
   secrets?: SecretStore;
 }
 
-export function createNodeTransport(opts: NodeTransportOptions = {}): Transport {
+export function createNodeTransport(opts: NodeTransportOptions): Transport {
   return {
     udp: nodeUdpFactory,
     tcp: nodeTcpFactory,
@@ -35,6 +37,7 @@ export function createNodeTransport(opts: NodeTransportOptions = {}): Transport 
     http: nodeHttpClient,
     commands: nodeCommandRunner,
     platform: 'node',
+    host: opts.host,
     hostOs: process.platform,
   };
 }

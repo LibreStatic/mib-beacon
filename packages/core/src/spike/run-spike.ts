@@ -36,7 +36,7 @@ const warn = (label: string, detail = '') => {
 };
 
 async function main() {
-  const transport = createNodeTransport({ dataDir: '/tmp/mibbeacon-spike' });
+  const transport = createNodeTransport({ host: 'cli-local', dataDir: '/tmp/mibbeacon-spike' });
   const engine = createEngine(transport, { dbPath: ':memory:' });
 
   const info = await engine.system.info();
