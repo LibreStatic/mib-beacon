@@ -48,4 +48,12 @@ describe('diagnostic collectors', () => {
     expect(result.sections[0]?.truncated).toBe(true);
     expect(JSON.stringify(result.sections[0]?.value)).not.toContain('x'.repeat(100));
   });
+
+  it('redacts identifiers flattened into unstructured log text', async () => {
+    const result = await collectDiagnostics({
+      snapshot: { ...snapshot, logs: [{ id: 'log-2', timestamp: 2, level: 'error', message: 'contact alice@example.test at 2001:db8::77' }] },
+    });
+    expect(JSON.stringify(result)).not.toContain('alice@example.test');
+    expect(JSON.stringify(result)).not.toContain('2001:db8::77');
+  });
 });

@@ -66,13 +66,18 @@ function redactedString(
     value = value
       .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, marker('network'))
       .replace(/\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b/gi, marker('network'))
-      .replace(/\b(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}\b/gi, marker('network'));
+      .replace(/\b(?:[0-9a-f]{1,4}:){1,7}(?::[0-9a-f]{1,4})?\b/gi, marker('network'));
     if (value !== before) counts.network++;
   }
   if (!shouldPreserve(options, 'filesystem')) {
     const before = value;
     value = value.replace(/(?:\/home\/|\/Users\/|[A-Za-z]:\\Users\\)[^\s/`"']+/g, marker('filesystem'));
     if (value !== before) counts.filesystem++;
+  }
+  if (!shouldPreserve(options, 'identity')) {
+    const before = value;
+    value = value.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, marker('identity'));
+    if (value !== before) counts.identity++;
   }
   return value;
 }
