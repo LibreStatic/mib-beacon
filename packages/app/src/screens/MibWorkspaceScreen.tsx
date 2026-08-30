@@ -896,10 +896,15 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
             Draft text stays isolated until a successful preview and explicit confirmation.
           </Label>
         </View>
-        <Pill
-          text={`${documents.length} DOCUMENT${documents.length === 1 ? '' : 'S'}`}
-          color={theme.kind.module}
-        />
+        <View style={styles.headerActions}>
+          {onClose ? (
+            <Button title="Back to catalog" small variant="ghost" onPress={onClose} />
+          ) : null}
+          <Pill
+            text={`${documents.length} DOCUMENT${documents.length === 1 ? '' : 'S'}`}
+            color={theme.kind.module}
+          />
+        </View>
       </View>
 
       <View style={[styles.columns, mode === 'compact' ? styles.compactColumns : null]}>
@@ -1137,7 +1142,6 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
       </View>
       {busy ? <Label tone="dim">{busy}</Label> : null}
       {message ? <Label tone="dim">{message}</Label> : null}
-      {onClose ? <Button title="Back to catalog" small variant="ghost" onPress={onClose} /> : null}
     </ScrollView>
   );
 }
@@ -1295,6 +1299,7 @@ const styles = StyleSheet.create({
   emptyContent: { padding: 16, gap: 12 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   headerCopy: { flex: 1, minWidth: 0, gap: 3 },
+  headerActions: { alignItems: 'flex-end', gap: 6, maxWidth: '48%' },
   heading: { fontSize: 19, fontWeight: '800' },
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   compactColumns: { flexDirection: 'column' },
