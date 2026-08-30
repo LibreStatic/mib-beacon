@@ -123,3 +123,21 @@ export type {
   PacketTraceSettings,
 } from './packet-trace';
 export { runMigrations, MIGRATIONS, getSetting, setSetting } from './db/migrate';
+export {
+  collectDiagnostics,
+  createDefaultDiagnosticCollectors,
+  type CollectDiagnosticsOptions,
+  type DiagnosticCollector,
+  type DiagnosticCollectionResult,
+  type DiagnosticSection,
+  type DiagnosticSectionId,
+  type DiagnosticSnapshot,
+} from './diagnostics/collectors';
+export {
+  assertNoCanaries,
+  redactDiagnostics,
+  scanForCanaries,
+  type RedactionCategory,
+  type RedactionOptions,
+  type RedactionResult,
+} from './diagnostics/redaction';
