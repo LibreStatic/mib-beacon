@@ -51,6 +51,7 @@ export { normalizeTrapRuleActions, type ActionMigrationResult } from './automati
 export { AutomationStore } from './automation/store';
 export { AutomationScheduler, type AutomationExecutor, type AutomationExecutionResult } from './automation/scheduler';
 export { createAutomationExecutor, type AutomationExecutorDependencies, type AutomationSmtpProfile } from './automation/executors';
+export { createDirectInvocation, createShellInvocation, type CommandInvocation, type CommandPolicyOptions, type CommandTemplate } from './automation/command-policy';
 export type { SourceConfig, SourceKind } from '@mibbeacon/resolver';
 export type {
   MibNodeKind,

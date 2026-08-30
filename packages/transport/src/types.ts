@@ -151,14 +151,25 @@ export interface HttpClient {
 export interface CommandResult {
   exitCode: number | null;
   signal?: string;
+  stdout?: string;
+  stderr?: string;
+  truncated?: boolean;
+}
+
+export type CommandKind = 'direct' | 'shell';
+
+export interface CommandRunOptions {
+  signal?: AbortSignal;
+  onLine?: (line: string, stream: 'stdout' | 'stderr') => void;
+  kind?: CommandKind;
+  cwd?: string;
+  env?: Record<string, string>;
+  timeoutMs?: number;
+  maxOutputBytes?: number;
 }
 
 export interface CommandRunner {
-  run(
-    command: string,
-    args: string[],
-    options?: { signal?: AbortSignal; onLine?: (line: string, stream: 'stdout' | 'stderr') => void },
-  ): Promise<CommandResult>;
+  run(command: string, args: string[], options?: CommandRunOptions): Promise<CommandResult>;
 }
 
 export interface NotificationSink {
