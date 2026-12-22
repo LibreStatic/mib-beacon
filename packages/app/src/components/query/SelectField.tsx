@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Button, Dialog, Label, Text, useTheme } from '@mibbeacon/ui';
+import { a11yState, Button, Dialog, Label, Text, useTheme } from '@mibbeacon/ui';
 
 export interface SelectOption {
   key: string;
@@ -33,7 +33,7 @@ export function SelectField({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${value}`}
-        accessibilityState={{ expanded: open }}
+        {...a11yState({ expanded: open })}
         onPress={() => setOpen(true)}
         style={({ pressed }) => [
           styles.control,

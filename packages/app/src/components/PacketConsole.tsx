@@ -9,7 +9,14 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { Button, Chip, consolePalette, Text } from '@mibbeacon/ui';
+import {
+  a11yState,
+  Button,
+  Chip,
+  consolePalette,
+  Text,
+  useMotionResolution,
+} from '@mibbeacon/ui';
 import type { PacketTraceEvent } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { clearPacketHistory, resumePacketHistory } from '../engine-manual-actions';
@@ -37,7 +44,14 @@ const CONSOLE_DIM = consolePalette.dim;
 const CONSOLE_OK = consolePalette.ok;
 const CONSOLE_ERROR = consolePalette.error;
 
-export function PacketActivityLights({ compact = false }: { compact?: boolean }) {
+export function PacketActivityLights({
+  compact = false,
+  labelColor,
+}: {
+  compact?: boolean;
+  /** Foreground of the surface behind the labels; the console's dim tone by default. */
+  labelColor?: string;
+}) {
   const packets = useAppStore((state) => state.packetEvents);
   const [, refresh] = useState(0);
   useEffect(() => {
@@ -50,23 +64,45 @@ export function PacketActivityLights({ compact = false }: { compact?: boolean })
       accessibilityLabel={`Packet activity: transmit ${lights.tx ? 'active' : 'idle'}, receive ${lights.rx ? 'active' : 'idle'}, errors ${lights.error ? 'active' : 'idle'}`}
       style={styles.lights}
     >
-      <ActivityDot active={lights.tx} color={CONSOLE_OK} label={compact ? undefined : 'TX'} />
-      <ActivityDot active={lights.rx} color={CONSOLE_OK} label={compact ? undefined : 'RX'} />
+      <ActivityDot
+        active={lights.tx}
+        color={CONSOLE_OK}
+        label={compact ? undefined : 'TX'}
+        labelColor={labelColor}
+      />
+      <ActivityDot
+        active={lights.rx}
+        color={CONSOLE_OK}
+        label={compact ? undefined : 'RX'}
+        labelColor={labelColor}
+      />
       <ActivityDot
         active={lights.error}
         color={CONSOLE_ERROR}
         label={compact ? undefined : 'ERR'}
+        labelColor={labelColor}
       />
     </View>
   );
 }
 
-function ActivityDot({ active, color, label }: { active: boolean; color: string; label?: string }) {
+function ActivityDot({
+  active,
+  color,
+  label,
+  labelColor,
+}: {
+  active: boolean;
+  color: string;
+  label?: string;
+  labelColor?: string;
+}) {
   const opacity = useRef(new Animated.Value(active ? 1 : 0.24)).current;
+  const reduced = useMotionResolution() === 'reduce';
   useEffect(() => {
     opacity.stopAnimation();
-    if (!active) {
-      opacity.setValue(0.24);
+    if (!active || reduced) {
+      opacity.setValue(active ? 1 : 0.24);
       return;
     }
     const pulse = Animated.sequence(
@@ -81,7 +117,7 @@ function ActivityDot({ active, color, label }: { active: boolean; color: string;
     const pulseLoop = Animated.loop(pulse);
     pulseLoop.start();
     return () => pulseLoop.stop();
-  }, [active, opacity]);
+  }, [active, opacity, reduced]);
   return (
     <View style={styles.lightItem}>
       <Animated.View
@@ -90,7 +126,9 @@ function ActivityDot({ active, color, label }: { active: boolean; color: string;
           { backgroundColor: active ? color : consolePalette.dotIdle, opacity, shadowColor: color },
         ]}
       />
-      {label ? <Text style={styles.lightLabel}>{label}</Text> : null}
+      {label ? (
+        <Text style={[styles.lightLabel, labelColor ? { color: labelColor } : null]}>{label}</Text>
+      ) : null}
     </View>
   );
 }
@@ -248,8 +286,9 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={open ? 'Collapse packet console' : 'Open packet console'}
-          accessibilityState={{ expanded: open }}
+          {...a11yState({ expanded: open })}
           onPress={() => void dispatchAction('packets:toggle-console')}
+          hitSlop={{ top: 10, bottom: 10, left: 0, right: 0 }}
           style={styles.pullTab}
         >
           <View style={styles.grip} />
@@ -521,7 +560,7 @@ const styles = StyleSheet.create({
   lights: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   lightItem: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   lightDot: { width: 7, height: 7, borderRadius: 4, shadowOpacity: 0.9, shadowRadius: 5 },
-  lightLabel: { color: CONSOLE_DIM, fontFamily: 'monospace', fontSize: 8 },
+  lightLabel: { color: CONSOLE_DIM, fontFamily: 'monospace', fontSize: 11 },
   consoleBody: { flex: 1, paddingTop: 24, backgroundColor: CONSOLE_BG },
   toolbar: {
     minHeight: 44,

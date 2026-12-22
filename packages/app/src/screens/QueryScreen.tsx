@@ -17,6 +17,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import {
+  a11yState,
   Button,
   Card,
   Chip,
@@ -83,6 +84,7 @@ import { OidLookupPanel } from '../components/OidLookupPanel';
 import { ContainerAwareSplitWorkspace } from '../components/SplitWorkspace';
 import { WorkspaceHeader } from '../components/WorkspaceHeader';
 import { createGraphPollSeries, ToolsCollectionRecoveryRequiredError } from '../graph-poll-series';
+import { shareText } from '../share-text';
 import { useResponsiveLayout } from '../responsive-context';
 import { EMBEDDED_QUERY_SPLIT_MINIMUMS, QUERY_SPLIT_MINIMUMS } from '../responsive-layout';
 import { serializeQueryResults, type ResultExportFormat } from '../result-export';
@@ -349,7 +351,7 @@ export function QueryScreen({
             <Pressable
               key={item.key}
               accessibilityRole="button"
-              accessibilityState={{ selected }}
+              {...a11yState({ selected })}
               onPress={() =>
                 void dispatchQueryAction(`query:prepare-${QUERY_OPERATION_SLUGS[item.key]}`)
               }
@@ -573,9 +575,7 @@ export function QueryScreen({
         <Button
           title="Save bookmark"
           small
-          disabled={
-            !bookmarkName.trim() || operation === 'set' || artifactBlocked || artifactBusy
-          }
+          disabled={!bookmarkName.trim() || operation === 'set' || artifactBlocked || artifactBusy}
           loading={artifacts.phase === 'updating' && artifacts.active === 'bookmark:create'}
           loadingTitle="Saving…"
           onPress={() => {
@@ -737,7 +737,7 @@ export function QueryScreen({
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={presentation.pinLabel}
-                    accessibilityState={{ selected: presentation.pinned }}
+                    {...a11yState({ selected: presentation.pinned })}
                     onPress={() => useAppStore.getState().toggleQueryResultTabPin(tab.id)}
                     style={({ pressed }) => [
                       styles.resultTabPin,
@@ -750,7 +750,7 @@ export function QueryScreen({
                   <Pressable
                     accessibilityRole="tab"
                     accessibilityLabel={queryResultTabAccessibilityLabel(tab)}
-                    accessibilityState={{ selected: presentation.selected }}
+                    {...a11yState({ selected: presentation.selected }, 'tab')}
                     onPress={() => useAppStore.getState().selectQueryResultTab(tab.id)}
                     style={({ pressed }) => [
                       styles.resultTabSelect,
@@ -764,7 +764,7 @@ export function QueryScreen({
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={presentation.closeLabel}
-                    accessibilityState={{ disabled: presentation.closeDisabled }}
+                    {...a11yState({ disabled: presentation.closeDisabled })}
                     disabled={presentation.closeDisabled}
                     onPress={() => useAppStore.getState().closeQueryResultTab(tab.id)}
                     style={({ pressed }) => [
@@ -941,8 +941,7 @@ export function QueryScreen({
           state.updateSetDraft({
             oid: row.oid,
             type:
-              wireTypeOfVarbind(row) ??
-              inferWireType(node?.syntax, node?.textualConventionChain),
+              wireTypeOfVarbind(row) ?? inferWireType(node?.syntax, node?.textualConventionChain),
             ...editableVarbindValue(row, node),
           });
           state.setQueryPane('setup');
@@ -1032,12 +1031,7 @@ export function QueryScreen({
       onSelect={setSelectedKey}
       renderDetail={(side, wide) =>
         selectedRow ? (
-          <ResultDetail
-            row={selectedRow}
-            side={side}
-            showSummary={!wide}
-            actions={rowActions}
-          />
+          <ResultDetail row={selectedRow} side={side} showSummary={!wide} actions={rowActions} />
         ) : null
       }
     />
@@ -1143,10 +1137,7 @@ export function QueryScreen({
   const resultsBody = (
     <>
       <View
-        style={[
-          styles.resultsToolbar,
-          { backgroundColor: t.surface, borderBottomColor: t.border },
-        ]}
+        style={[styles.resultsToolbar, { backgroundColor: t.surface, borderBottomColor: t.border }]}
       >
         {resultsHeader}
       </View>
@@ -1222,7 +1213,7 @@ export function QueryScreen({
             key={item.pane}
             accessibilityRole="tab"
             accessibilityLabel={`Show ${item.title.toLowerCase()}`}
-            accessibilityState={{ selected }}
+            {...a11yState({ selected }, 'tab')}
             onPress={() => void dispatchQueryAction(`query:show-${item.pane}`)}
             style={({ pressed }) => [
               styles.compactPaneTab,
@@ -1262,7 +1253,7 @@ export function QueryScreen({
     <View style={styles.workspace}>
       {supportsSplitView ? (
         <WorkspaceHeader
-          title="SNMP query"
+          title="Query"
           subtitle="CONFIGURE AN AGENT · RUN AN OPERATION · INSPECT VARBINDS"
           actions={
             running ? (
@@ -1679,7 +1670,12 @@ function TableViewResult() {
         .map((value) => `"${value.replace(/"/g, '""')}"`)
         .join(','),
     );
-    void Share.share({ message: [header, ...body].join('\n'), title: `${view.name}.csv` });
+    void shareText([header, ...body].join('\n'), `${view.name}.csv`).catch((cause) =>
+      useAppStore.getState().pushToast({
+        tone: 'error',
+        message: cause instanceof Error ? cause.message : String(cause),
+      }),
+    );
   };
   const gridWidth = 170 * (1 + columns.length + (rowStatusColumn && !groupMode ? 1 : 0));
   const renderGridRow = ({ item: row }: { item: (typeof rows)[number] }) => (
@@ -1979,7 +1975,10 @@ function ResultDetail({
           <DetailField label={translate('snmp.columnType')} value={row.typeName} />
           <DetailField label={translate('snmp.columnValue')} value={resultValueText(row)} />
           {node?.description ? (
-            <DetailField label={translate('snmp.description')} value={node.description.replace(/\s+/g, ' ')} />
+            <DetailField
+              label={translate('snmp.description')}
+              value={node.description.replace(/\s+/g, ' ')}
+            />
           ) : null}
         </>
       ) : showSummary ? (
@@ -1988,8 +1987,18 @@ function ResultDetail({
       {row.agentName ? <Pill text={row.agentName} /> : null}
       <Row style={styles.wrap}>
         <Button title={translate('snmp.getAgain')} small onPress={() => actions.getAgain(row)} />
-        <Button title={translate('snmp.setShort')} small variant="ghost" onPress={() => actions.set(row)} />
-        <Button title={translate('snmp.inspect')} small variant="ghost" onPress={() => actions.inspect(row)} />
+        <Button
+          title={translate('snmp.setShort')}
+          small
+          variant="ghost"
+          onPress={() => actions.set(row)}
+        />
+        <Button
+          title={translate('snmp.inspect')}
+          small
+          variant="ghost"
+          onPress={() => actions.inspect(row)}
+        />
         {canOpenResultTable(node) ? (
           <Button
             title={translate('snmp.openTable')}
@@ -1999,7 +2008,12 @@ function ResultDetail({
           />
         ) : null}
         {isNumericVarbind(row) ? (
-          <Button title={translate('snmp.graph')} small variant="ghost" onPress={() => actions.graph(row)} />
+          <Button
+            title={translate('snmp.graph')}
+            small
+            variant="ghost"
+            onPress={() => actions.graph(row)}
+          />
         ) : null}
         <Button
           title={copied ? translate('snmp.copied') : translate('snmp.copy')}

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   canEditNatively,
   editorSnapshotFromWorkspace,
+  isUncertainSaveError,
   MibEditorModel,
   NATIVE_MIB_EDITOR_MAX_BYTES,
 } from './editor-types';
@@ -22,6 +23,7 @@ describe('MibEditorModel', () => {
     confirmedRevision: 3,
     draftText: 'confirmed',
     draftRevision: 3,
+    savedText: 'confirmed',
     state: 'confirmed' as const,
   };
 
@@ -165,4 +167,54 @@ describe('MibEditorModel', () => {
       } as never).state,
     ).toBe('dirty');
   });
+});
+
+describe('MibEditorModel against the saved server draft', () => {
+  function harness() {
+    const saved: string[] = [];
+    let revision = 1;
+    const model = new MibEditorModel(
+      {
+        confirmedText: 'A',
+        confirmedRevision: 1,
+        draftText: 'A',
+        draftRevision: 1,
+        savedText: 'A',
+        state: 'confirmed',
+      },
+      {
+        saveDraft: async (text) => {
+          saved.push(text);
+          return { draftRevision: ++revision };
+        },
+      },
+      60_000,
+    );
+    return { model, saved };
+  }
+
+  it('persists a discard after the discarded text was already saved', async () => {
+    const { model, saved } = harness();
+    model.edit('B');
+    await model.flush();
+    expect(model.discardDraft().state).toBe('queued');
+    expect((await model.flush()).state).toBe('confirmed');
+    expect(saved).toEqual(['B', 'A']);
+    model.dispose();
+  });
+
+  it('persists typing back to the confirmed text', async () => {
+    const { model, saved } = harness();
+    model.edit('B');
+    await model.flush();
+    expect(model.edit('A').state).toBe('queued');
+    await model.flush();
+    expect(saved).toEqual(['B', 'A']);
+    model.dispose();
+  });
+});
+
+it('treats a dropped appliance connection as an uncertain outcome, not a rejection', () => {
+  expect(isUncertainSaveError({ code: 'SOCKET_ERROR' })).toBe(true);
+  expect(isUncertainSaveError({ code: 'CONTENT_VALIDATION_FAILED' })).toBe(false);
 });

@@ -1,5 +1,10 @@
 import { unzipSync } from 'fflate';
-import { THEME_PALETTES, type ThemeDescriptor, type ThemeScheme } from '@mibbeacon/ui/theme-values';
+import {
+  createTheme,
+  THEME_PALETTES,
+  type ThemeDescriptor,
+  type ThemeScheme,
+} from '@mibbeacon/ui/theme-values';
 import {
   VSCODE_THEME_MAX_BYTES,
   createVscodeThemeDescriptor,
@@ -132,16 +137,19 @@ function themeDescriptor(
     path,
     fallback: THEME_PALETTES[scheme],
   });
+  const descriptor: ThemeDescriptor = {
+    id: result.id,
+    label: result.label,
+    scheme: result.scheme,
+    source: result.source,
+    highContrast: result.highContrast,
+    palette: result.palette,
+    provenance,
+  };
+  // A theme the app cannot render must fail the import, not the next paint.
+  createTheme(descriptor.scheme, 'comfortable', descriptor);
   return {
-    descriptor: {
-      id: result.id,
-      label: result.label,
-      scheme: result.scheme,
-      source: result.source,
-      highContrast: result.highContrast,
-      palette: result.palette,
-      provenance,
-    },
+    descriptor,
     warnings: result.warnings,
   };
 }

@@ -1,21 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { TextInput } from 'react-native';
-import {
-  Button,
-  Chip,
-  Dialog,
-  EmptyState,
-  Field,
-  Label,
-  Mono,
-  Pill,
-  Row,
-  SectionTitle,
-  Text,
-  ThemedSwitch,
-  useTheme,
-} from '@mibbeacon/ui';
+import { a11yState, Button, Chip, Dialog, EmptyState, Field, Label, Mono, Pill, Row, SectionTitle, Text, ThemedSwitch, useTheme } from '@mibbeacon/ui';
 import {
   editableVarbindValue,
   inferWireType,
@@ -699,7 +685,7 @@ export function LiveMibsScreen({
               key={`${hit.module ?? ''}:${hit.oid}:${hit.matched}`}
               accessibilityRole="button"
               accessibilityLabel={`Use ${hit.name} at ${hit.oid} as the Live MIB scope`}
-              accessibilityState={{ selected: scope?.oid === hit.oid }}
+              {...a11yState({ selected: scope?.oid === hit.oid })}
               disabled={treeSearchPhase === 'opening'}
               onPress={() => void openTreeSearchHit(hit)}
               style={({ pressed }) => [
@@ -732,7 +718,7 @@ export function LiveMibsScreen({
           renderItem={({ item: { node, depth } }) => (
             <Pressable
               accessibilityRole="button"
-              accessibilityState={{ selected: scope?.oid === node.oid }}
+              {...a11yState({ selected: scope?.oid === node.oid })}
               onPress={() =>
                 void toggleTreeNode(node).catch((caught) => {
                   if (ownsEngine())
@@ -1057,7 +1043,7 @@ function LiveMibDocumentTree({
           return (
             <Pressable
               accessibilityRole="button"
-              accessibilityState={{ expanded: !branchIsCollapsed }}
+              {...a11yState({ expanded: !branchIsCollapsed })}
               accessibilityLabel={`${branchIsCollapsed ? 'Expand' : 'Collapse'} ${item.label}, ${item.count} values`}
               onPress={() => toggle(item)}
               style={({ pressed }) => [

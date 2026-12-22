@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo } from 'react';
 import { useRegisteredActions } from './action-registry-react';
 import type { AppAction } from './action-registry';
+import type { AdminSection } from './appliance-admin-state';
 import type { ApplianceTenant } from './appliance-client';
 
 /** Present only when the app is served by the multi-user server. */
@@ -8,6 +9,9 @@ export interface ApplianceSessionContextValue {
   tenants: readonly ApplianceTenant[];
   tenantId: string;
   labels: { switchTenant: string; signOut: string };
+  /** Administration sections this person may open. */
+  sections: readonly { id: AdminSection; label: string }[];
+  openAdmin(section: AdminSection): void;
   switchTenant(tenantId: string): void;
   signOut(): void;
 }
@@ -36,6 +40,16 @@ export function applianceActions(session: ApplianceSessionContextValue): AppActi
           execute: () => session.switchTenant(tenant.id),
         }),
       ),
+    ...session.sections.map(
+      (section): AppAction => ({
+        ...base,
+        id: `appliance.admin.${section.id}`,
+        label: section.label,
+        glyph: '⚙',
+        keywords: ['server', 'administration', section.id],
+        execute: () => session.openAdmin(section.id),
+      }),
+    ),
     {
       ...base,
       id: 'appliance.sign-out',

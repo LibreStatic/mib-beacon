@@ -1,9 +1,10 @@
+import { settingsSource } from './settings-source.testkit';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = join(__dirname, '../../..');
-const settings = readFileSync(join(root, 'packages/app/src/screens/SettingsScreen.tsx'), 'utf8');
+const settings = settingsSource();
 const catalog = readFileSync(join(root, 'packages/app/src/keyboard-action-catalog.ts'), 'utf8');
 
 describe('motion settings contracts', () => {

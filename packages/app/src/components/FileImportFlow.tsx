@@ -9,7 +9,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { Button, Card, Label, Mono, Pill, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
+import { a11yState, Button, Card, Label, Mono, Pill, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
 import { importReviewedFiles, presentFileImportReview, updateResolverSettings } from '../actions';
@@ -310,7 +310,7 @@ export function FileImportReviewModal() {
                   <Pressable
                     accessibilityRole="checkbox"
                     accessibilityLabel={`Include ${file.path}`}
-                    accessibilityState={{ checked, disabled: file.blocked }}
+                    {...a11yState({ checked, disabled: file.blocked }, 'checkbox')}
                     disabled={file.blocked}
                     onPress={() => toggleFile(file.id)}
                     style={styles.fileHeader}

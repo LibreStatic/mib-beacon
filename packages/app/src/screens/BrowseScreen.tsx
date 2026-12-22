@@ -11,18 +11,7 @@ import {
   StyleSheet,
   type TextInput,
 } from 'react-native';
-import {
-  Button,
-  Card,
-  EmptyState,
-  Field,
-  KindGlyph,
-  Mono,
-  Pill,
-  SectionTitle,
-  Text,
-  useTheme,
-} from '@mibbeacon/ui';
+import { a11yState, Button, Card, EmptyState, Field, KindGlyph, Mono, Pill, SectionTitle, Text, useTheme, useModalAnimation } from '@mibbeacon/ui';
 import { normalizeNumericOid } from '@mibbeacon/core/client';
 import type { EngineInfo, MibNodeSummary, MibSearchHit } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from '../engine-context';
@@ -73,6 +62,8 @@ export function BrowseScreen({
 }) {
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
+  const fadeAnimation = useModalAnimation('fade');
+  const slideAnimation = useModalAnimation('slide');
   const t = useTheme();
   const { mode, supportsSplitView } = useResponsiveLayout();
   const cache = useAppStore((s) => s.childrenCache);
@@ -399,7 +390,7 @@ export function BrowseScreen({
                       ? `${isExpanded ? 'Collapse' : 'Expand'} ${node.name}`
                       : `Select ${node.name}`
                   }
-                  accessibilityState={node.hasChildren ? { expanded: isExpanded } : undefined}
+                  {...a11yState(node.hasChildren ? { expanded: isExpanded } : undefined)}
                   style={styles.branchTrigger}
                 >
                   <View style={styles.chevron}>
@@ -425,7 +416,7 @@ export function BrowseScreen({
                   {...treeKeyboardProps(node, isExpanded)}
                   accessibilityRole="button"
                   accessibilityLabel={`View details for ${node.name}`}
-                  accessibilityState={{ selected: isSel }}
+                  {...a11yState({ selected: isSel })}
                   style={styles.nodeTrigger}
                 >
                   <View style={styles.treeText}>
@@ -463,7 +454,7 @@ export function BrowseScreen({
       <Modal
         visible={Boolean(contextNode)}
         transparent
-        animationType="fade"
+        animationType={fadeAnimation}
         onRequestClose={() => setContextNode(null)}
       >
         <View style={styles.contextBackdrop}>
@@ -555,7 +546,7 @@ export function BrowseScreen({
         <Modal
           visible={Boolean(selected && consoleOpen)}
           transparent
-          animationType="slide"
+          animationType={slideAnimation}
           onRequestClose={() => useAppStore.getState().setBrowserConsoleOpen(false)}
         >
           <View style={styles.phoneSheetBackdrop}>

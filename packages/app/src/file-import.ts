@@ -3,6 +3,7 @@ import ClientMibParser from './vendor-net-snmp-mib-parser.js';
 import { BASE_MIBS as CLIENT_BASE_MIBS } from './client-base-mibs.generated';
 import type { ParserProgress as SmiParserProgress, ParserSnapshot } from '../../smi/src/worker/protocol';
 import { normalizeMibSource } from '../../smi/src/normalize';
+import { maskSmi, moduleHeaders, nameBefore } from '../../smi/src/mask';
 
 export type AppParserProgressStage =
   | 'queued'
@@ -265,7 +266,11 @@ export interface ParserWorkerJobLike {
 export interface ParserWorkerClientLike {
   parseFiles(
     files: readonly { name: string; content: string; relativePath?: string }[],
-    options?: { yieldEvery?: number; onProgress?: (progress: SmiParserProgress) => void },
+    options?: {
+      yieldEvery?: number;
+      reviewOnly?: boolean;
+      onProgress?: (progress: SmiParserProgress) => void;
+    },
   ): ParserWorkerJobLike;
 }
 
@@ -422,44 +427,12 @@ export interface FileImportReview {
 }
 
 /** Preserve code/newlines while masking SMI comments and multiline doubled-quote strings. */
-function lexicalSource(text: string): string {
-  const output = [...text];
-  let inString = false;
-  let inComment = false;
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index]!;
-    if (inComment) {
-      if (char === '\n' || char === '\r') inComment = false;
-      else output[index] = ' ';
-      continue;
-    }
-    if (inString) {
-      if (char === '"' && text[index + 1] === '"') {
-        output[index] = output[index + 1] = ' ';
-        index += 1;
-      } else if (char === '"') {
-        output[index] = ' ';
-        inString = false;
-      } else if (char !== '\n' && char !== '\r') output[index] = ' ';
-      continue;
-    }
-    if (char === '-' && text[index + 1] === '-') {
-      output[index] = output[index + 1] = ' ';
-      index += 1;
-      inComment = true;
-    } else if (char === '"') {
-      output[index] = ' ';
-      inString = true;
-    }
-  }
-  return output.join('');
-}
 
 /** Renderer-safe lexical scan. It intentionally does not parse or execute SMI. */
 export function scanMibMetadata(text: string): { modules: string[]; imports: { module: string; symbols: string[] }[] } {
-  const source = lexicalSource(text);
-  const modules = [...source.matchAll(/\b([A-Za-z][A-Za-z0-9-]*)\s+DEFINITIONS\s*::=\s*BEGIN\b/gi)]
-    .map((match) => match[1]!)
+  const source = maskSmi(text);
+  const modules = moduleHeaders(source)
+    .map((header) => header.name)
     .filter((module, index, all) => all.indexOf(module) === index);
   const imports: { module: string; symbols: string[] }[] = [];
   for (const match of source.matchAll(/\bIMPORTS\b([\s\S]*?);/gi)) {
@@ -482,9 +455,9 @@ export function scanMibMetadata(text: string): { modules: string[]; imports: { m
 }
 
 export function structuralMibDiagnostics(text: string): string[] {
-  const source = lexicalSource(text);
+  const source = maskSmi(text);
   const errors: string[] = [];
-  const starts = [...source.matchAll(/\b([A-Za-z][A-Za-z0-9-]*)\s+DEFINITIONS\s*::=\s*BEGIN\b/gi)];
+  const starts = moduleHeaders(source);
   const ends = [...source.matchAll(/\bEND\b/g)];
   if (starts.length === 0) errors.push('No module boundary was found.');
   if (ends.length < starts.length) errors.push('A module is missing its closing END.');
@@ -507,13 +480,18 @@ export function structuralMibDiagnostics(text: string): string[] {
   if (terminatedImportCount < importCount) errors.push('IMPORTS is missing its terminating semicolon.');
 
   const declarationSource = maskImportClauses(source);
-  const declarations = [...declarationSource.matchAll(/\b([A-Za-z][A-Za-z0-9-]*)\s+(MODULE-IDENTITY|OBJECT-TYPE|OBJECT\s+IDENTIFIER|NOTIFICATION-TYPE|TRAP-TYPE|TEXTUAL-CONVENTION|OBJECT-GROUP|NOTIFICATION-GROUP|MODULE-COMPLIANCE)\b/gi)];
+  // The macro is searched first: a pattern starting at the name is tried at every word.
+  const declarations = [...declarationSource.matchAll(/\b(MODULE-IDENTITY|OBJECT-TYPE|OBJECT\s+IDENTIFIER|NOTIFICATION-TYPE|TRAP-TYPE|TEXTUAL-CONVENTION|OBJECT-GROUP|NOTIFICATION-GROUP|MODULE-COMPLIANCE)\b/gi)]
+    .flatMap((match) => {
+      const header = nameBefore(declarationSource, match.index);
+      return header ? [{ ...header, macro: match[1]! }] : [];
+    });
   for (let index = 0; index < declarations.length; index += 1) {
     const declaration = declarations[index]!;
     const end = declarations[index + 1]?.index ?? declarationSource.search(/\bEND\b/g);
-    const boundary = end > declaration.index! ? end : declarationSource.length;
-    if (!declarationSource.slice(declaration.index!, boundary).includes('::=')) {
-      errors.push(`${declaration[1]} ${declaration[2]} is missing its ::= assignment.`);
+    const boundary = end > declaration.index ? end : declarationSource.length;
+    if (!declarationSource.slice(declaration.index, boundary).includes('::=')) {
+      errors.push(`${declaration.name} ${declaration.macro} is missing its ::= assignment.`);
     }
   }
   return [...new Set(errors)];
@@ -524,7 +502,7 @@ function maskImportClauses(source: string): string {
 }
 
 function hasRealDeclaration(text: string): boolean {
-  const source = maskImportClauses(lexicalSource(text))
+  const source = maskImportClauses(maskSmi(text))
     .replace(/\b[A-Za-z][A-Za-z0-9-]*\s+(?:PIB-)?DEFINITIONS\s*::=\s*BEGIN\b/gi, ' ')
     .replace(/\bEND\b/gi, ' ');
   return source.includes('::=');
@@ -555,7 +533,7 @@ function dependencyStubs(candidates: readonly PreparedMibCandidate[]): { name: s
       imports.set(item.module, symbols);
     }
   }
-  const usage = candidates.map((candidate) => maskImportClauses(lexicalSource(effective(candidate).content))).join('\n');
+  const usage = candidates.map((candidate) => maskImportClauses(maskSmi(effective(candidate).content))).join('\n');
   return [...imports].map(([module, symbols], moduleIndex) => ({
     name: `${module}.stub`,
     content: `${module} DEFINITIONS ::= BEGIN\n${[...symbols]
@@ -624,6 +602,36 @@ const groupKey = (modules: readonly string[]) => [...modules].sort().join('|');
 
 const normalizedCandidates = new WeakMap<PreparedMibCandidate, ReturnType<typeof normalizeMibSource>>();
 
+const scans = new WeakMap<
+  PreparedMibCandidate,
+  ReturnType<typeof scanMibMetadata> & { structuralErrors: string[] }
+>();
+
+function reviewScan(candidate: PreparedMibCandidate) {
+  let scan = scans.get(candidate);
+  if (!scan) {
+    const { content } = effective(candidate);
+    scan = { ...scanMibMetadata(content), structuralErrors: structuralMibDiagnostics(content) };
+    scans.set(candidate, scan);
+  }
+  return scan;
+}
+
+/** Takes over the worker's recovered sources so this thread does not redo that work. */
+function rememberNormalized(
+  candidates: readonly PreparedMibCandidate[],
+  snapshot: ParserSnapshot,
+): void {
+  if (!snapshot.normalizationDiagnostics || snapshot.normalizedFiles.length !== candidates.length)
+    return;
+  for (const [index, candidate] of candidates.entries()) {
+    normalizedCandidates.set(candidate, {
+      ...snapshot.normalizedFiles[index]!,
+      diagnostics: snapshot.normalizationDiagnostics[index] ?? [],
+    });
+  }
+}
+
 /** What the engine will actually parse; the reviewed and imported text stays original. */
 function effective(candidate: PreparedMibCandidate) {
   let result = normalizedCandidates.get(candidate);
@@ -642,7 +650,7 @@ export function buildFileImportReview(
   semanticErrors: ReadonlyMap<string, string[]> = new Map(),
 ): FileImportReview {
   const loaded = new Map(loadedModules.map((module) => [module.name, module]));
-  const scans = prepared.candidates.map((candidate) => ({ candidate, ...scanMibMetadata(effective(candidate).content), structuralErrors: structuralMibDiagnostics(effective(candidate).content) }));
+  const scans = prepared.candidates.map((candidate) => ({ candidate, ...reviewScan(candidate) }));
   const definitions = new Map<string, string[]>();
   for (const scan of scans) for (const module of scan.modules) definitions.set(module, [...(definitions.get(module) ?? []), scan.candidate.id]);
   const batchModules = new Set(definitions.keys());
@@ -711,7 +719,7 @@ function workerSafeForReview(candidates: readonly PreparedMibCandidate[]): boole
   // modules or an ordered view of intra-batch dependencies. Those inputs stay
   // on the existing isolated direct path instead of producing false errors.
   return candidates.every((candidate) =>
-    scanMibMetadata(effective(candidate).content).imports.every((item) => CLIENT_BASE_BY_NAME.has(item.module)),
+    scanMibMetadata(candidate.text).imports.every((item) => CLIENT_BASE_BY_NAME.has(item.module)),
   );
 }
 
@@ -781,6 +789,7 @@ async function semanticDiagnosticsForImport(
   try {
     job = worker.parseFiles(files, {
       yieldEvery: 1,
+      reviewOnly: true,
       onProgress: (event) => {
         if (progress.isCancelled()) return;
         // The worker's completed event is an internal terminal marker. Keep
@@ -797,6 +806,7 @@ async function semanticDiagnosticsForImport(
     progress.attachCancellation((reason) => job.cancel(reason));
     const result = await job.promise;
     if (progress.isCancelled()) throw parserCancelledError();
+    rememberNormalized(candidates, result.snapshot);
     return semanticDiagnosticsFromSnapshot(candidates, result.snapshot);
   } catch (error) {
     if (progress.isCancelled()) throw parserCancelledError();
@@ -828,8 +838,14 @@ export async function stageAcquiredFileImport(
       total: prepared.candidates.length,
       mode: getParserProgressSnapshot().mode ?? 'direct',
     });
+    // One file per turn, so the interface keeps painting between large sources.
+    for (const candidate of prepared.candidates) {
+      await yieldToHost();
+      reviewScan(candidate);
+    }
+    if (progress.isCancelled()) throw parserCancelledError();
     const loadedUsers = new Set(loadedModules.filter((module) => !module.isBase).map((module) => module.name));
-    const colliding = new Set(prepared.candidates.flatMap((candidate) => scanMibMetadata(effective(candidate).content).modules).filter((module) => loadedUsers.has(module)));
+    const colliding = new Set(prepared.candidates.flatMap((candidate) => reviewScan(candidate).modules).filter((module) => loadedUsers.has(module)));
     const groups = new Map<string, string[]>();
     await Promise.all([...colliding].map(async (module) => {
       if (progress.isCancelled()) return;
@@ -927,7 +943,7 @@ export function retainedFileReviewAction(
 ): 'wait' | 'discard' | 'reopen' {
   if (!status || status.handleId !== handleId) return 'wait';
   if (status.state === 'done') return 'discard';
-  if (['partial', 'error', 'cancelled', 'expired'].includes(status.state)) return 'reopen';
+  if (['partial', 'incomplete', 'error', 'cancelled', 'expired'].includes(status.state)) return 'reopen';
   return 'wait';
 }
 
@@ -1006,11 +1022,17 @@ export function decodeMibBytes(bytes: Uint8Array): { text: string; encoding: Mib
 }
 
 function contentRejection(text: string, bytes: Uint8Array): Pick<FileImportRejection, 'reason' | 'message'> | null {
-  if (bytes.includes(0) || bytes.reduce((count, byte) => count + (byte < 9 || (byte > 13 && byte < 32) ? 1 : 0), 0) > Math.max(4, bytes.length / 50)) {
+  // A plain loop: a callback per byte stalls the interface on large sources.
+  let control = 0;
+  for (let index = 0; index < bytes.length; index += 1) {
+    const byte = bytes[index]!;
+    if (byte < 9 || (byte > 13 && byte < 32)) control += 1;
+  }
+  if (bytes.includes(0) || control > Math.max(4, bytes.length / 50)) {
     return { reason: 'binary-content', message: 'Binary content is not a MIB document.' };
   }
   if (/^\s*(?:<!doctype\s+html|<html\b)/i.test(text)) return { reason: 'html-content', message: 'HTML responses are not MIB documents.' };
-  if (!/\b[A-Za-z][A-Za-z0-9-]*\s+DEFINITIONS\s*::=\s*BEGIN\b/i.test(text)) return { reason: 'non-smi-content', message: 'No SMI module declaration was found.' };
+  if (moduleHeaders(text).length === 0) return { reason: 'non-smi-content', message: 'No SMI module declaration was found.' };
   return null;
 }
 

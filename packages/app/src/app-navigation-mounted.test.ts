@@ -31,7 +31,10 @@ const theme = {
   },
 };
 
-vi.mock('@mibbeacon/ui', () => ({ Text: 'Text', useTheme: () => theme }));
+vi.mock('@mibbeacon/ui', () => ({
+  a11yState: (state: object) => ({ accessibilityState: state }),
+  useMotionResolution: () => 'full',
+  useModalAnimation: (animation: string) => animation, Text: 'Text', useTheme: () => theme }));
 vi.mock('./components/MibBeaconMark', () => ({ MibBeaconMark: 'MibBeaconMark' }));
 vi.mock('./components/PacketConsole', () => ({ PacketActivityLights: 'PacketActivityLights' }));
 

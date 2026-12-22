@@ -20,8 +20,8 @@ describe('appliance client', () => {
 
   it.each([
     [reply(200), 'ok'],
-    [reply(401, { error: 'factor_required' }), 'factor_required'],
-    [reply(401, { error: 'invalid_credentials' }), 'invalid_credentials'],
+    [reply(401, { error: { code: 'factor_required' } }), 'factor_required'],
+    [reply(401, { error: { code: 'invalid_credentials' } }), 'invalid_credentials'],
     [reply(429), 'rate_limited'],
     [reply(502), 'unreachable'],
   ])('maps a sign-in response to an outcome', async (response, outcome) => {

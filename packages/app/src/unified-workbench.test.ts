@@ -81,7 +81,7 @@ describe('responsive application navigation', () => {
       'mibs',
     ]);
     expect(getNavigationTabs('compact').find((item) => item.key === 'query')?.label).toBe(
-      'Results',
+      'Query',
     );
   });
 

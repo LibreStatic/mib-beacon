@@ -1,11 +1,11 @@
+import { settingsSource } from './settings-source.testkit';
 import { describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { ActionRegistry } from './action-registry';
 import { createResolverCacheClearAction } from './resolver-cache-action';
 
 describe('resolver cache clear action', () => {
   it('routes the Settings pointer control through the confirmed registered action', () => {
-    const source = readFileSync(new URL('./screens/SettingsScreen.tsx', import.meta.url), 'utf8');
+    const source = settingsSource();
     expect(source).toContain("executeAction('settings:clear-resolver-cache')");
     expect(source).not.toMatch(/onPress=\{\(\) => void clearResolverCache\(/);
   });

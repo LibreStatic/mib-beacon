@@ -74,6 +74,12 @@ export interface EngineInfoSnapshot<T> {
   revision: number;
 }
 
+/** What the last host information refresh reported. */
+export interface EngineInfoStatus {
+  phase: 'idle' | 'updating' | 'confirmed' | 'error' | 'uncertain';
+  error?: string;
+}
+
 /**
  * Keeps the last authoritative value visible while an info refresh is in
  * flight. Responses are revisioned so a slow request cannot replace a newer

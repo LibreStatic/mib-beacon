@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createEngineInfoSnapshot, type EngineInfoStatus } from './capabilities';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
+  AccessibilityInfo,
   Alert,
   Linking,
   Platform,
@@ -9,7 +11,9 @@ import {
   Modal,
   ScrollView,
 } from 'react-native';
+import { ThemeRecoveryBoundary } from './components/ThemeRecoveryBoundary';
 import {
+  a11yState,
   Button,
   CODE_OSS_DEFAULT_THEMES,
   Card,
@@ -21,6 +25,8 @@ import {
   ThemeProvider,
   getCodeOssDefaultTheme,
   useTheme,
+  useModalAnimation,
+  MotionProvider,
 } from '@mibbeacon/ui';
 import type { ThemeDescriptor } from '@mibbeacon/ui/theme-values';
 import type {
@@ -116,6 +122,7 @@ import {
   useActionRegistry,
   useActionRegistrySnapshot,
   useRegisteredActions,
+  useRegisteredActionDispatcher,
 } from './action-registry-react';
 import { catalogFallbackActions } from './keyboard-action-catalog';
 import { acquireBrowserThemeFiles } from './theme-file-picker';
@@ -233,6 +240,24 @@ export function AppRoot({
   );
 }
 
+/** Follows the platform's reduced-motion setting, including live changes. */
+function useSystemReducedMotion(): void {
+  useEffect(() => {
+    let active = true;
+    const apply = (reduced: boolean) => {
+      if (active) useAppStore.getState().setMotionSystemReducedMotion(reduced);
+    };
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then(apply)
+      .catch(() => undefined);
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', apply);
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
+}
+
 function ThemedAppRoot({
   host,
   paletteHistoryStorage,
@@ -250,6 +275,8 @@ function ThemedAppRoot({
   const densityMode = useAppStore((state) => state.densityMode);
   const localePreference = useAppStore((state) => state.localePreference);
   const localeHydrated = useAppStore((state) => state.localeHydrated);
+  const motionResolution = useAppStore((state) => state.motionResolution);
+  useSystemReducedMotion();
   const [i18nInstance, setI18nInstance] = useState<I18nInstance>();
   const [previewTheme, setPreviewTheme] = useState<ThemeDescriptor | null>(null);
   const actionRegistry = useMemo(() => new ActionRegistry(), []);
@@ -294,32 +321,41 @@ function ThemedAppRoot({
     installedThemes.find(({ id, scheme }) => id === darkThemeId && scheme === 'dark');
   return (
     <SafeAreaBottomInsetProvider bottomInset={safeAreaBottomInset}>
-      <ThemeProvider
-        mode={previewTheme?.scheme ?? themeMode}
-        density={density}
-        lightTheme={lightTheme}
-        darkTheme={darkTheme}
-      >
-        <ActionRegistryProvider
-          registry={actionRegistry}
-          platform={actionPlatform}
-          authorizeConfirmation={authorizeActionConfirmation}
+      <ThemeRecoveryBoundary>
+        <ThemeProvider
+          mode={previewTheme?.scheme ?? themeMode}
+          density={density}
+          lightTheme={lightTheme}
+          darkTheme={darkTheme}
         >
-          <I18nContext.Provider value={i18nInstance}>
-            <ResponsiveAppRoot
-              host={host}
-              paletteHistoryStorage={paletteHistoryStorage}
-              safeAreaBottomInset={safeAreaBottomInset}
-              i18n={i18nInstance}
-              onPreviewTheme={setPreviewTheme}
-              onClearThemePreview={() => setPreviewTheme(null)}
-            />
-          </I18nContext.Provider>
-        </ActionRegistryProvider>
-      </ThemeProvider>
+          <MotionProvider resolution={motionResolution}>
+            <ActionRegistryProvider
+              registry={actionRegistry}
+              platform={actionPlatform}
+              authorizeConfirmation={authorizeActionConfirmation}
+            >
+              <I18nContext.Provider value={i18nInstance}>
+                <ResponsiveAppRoot
+                  host={host}
+                  paletteHistoryStorage={paletteHistoryStorage}
+                  safeAreaBottomInset={safeAreaBottomInset}
+                  i18n={i18nInstance}
+                  onPreviewTheme={setPreviewTheme}
+                  onClearThemePreview={() => setPreviewTheme(null)}
+                />
+              </I18nContext.Provider>
+            </ActionRegistryProvider>
+          </MotionProvider>
+        </ThemeProvider>
+      </ThemeRecoveryBoundary>
     </SafeAreaBottomInsetProvider>
   );
 }
+
+/** How long an off-route command waits for its screen to register the real action. */
+const FOLLOW_THROUGH_MS = 4_000;
+const reportFollowThroughError = (message: string) =>
+  useAppStore.getState().pushToast({ tone: 'error', message });
 
 function ResponsiveAppRoot({
   host,
@@ -364,6 +400,25 @@ function ResponsiveAppRoot({
   const trapCount = useAppStore((s) => s.unreadTrapCount);
   const consent = useAppStore((s) => s.consent);
   const [info, setInfo] = useState<EngineInfo | null>(null);
+  // Keeps the last confirmed host information while a refresh is in flight or has failed.
+  const infoSnapshot = useMemo(() => {
+    void engine;
+    return createEngineInfoSnapshot<EngineInfo>();
+  }, [engine]);
+  const [infoStatus, setInfoStatus] = useState<EngineInfoStatus>({ phase: 'updating' });
+  const publishInfo = useCallback(() => {
+    const next = infoSnapshot.snapshot();
+    setInfo(next.confirmed);
+    setInfoStatus({ phase: next.phase, error: next.error });
+  }, [infoSnapshot]);
+  const refreshInfo = useCallback(() => {
+    const revision = infoSnapshot.begin();
+    publishInfo();
+    void engine.system.info().then(
+      (value) => infoSnapshot.confirm(revision, value) && publishInfo(),
+      (error: unknown) => infoSnapshot.reject(revision, error) && publishInfo(),
+    );
+  }, [engine, infoSnapshot, publishInfo]);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -537,12 +592,35 @@ function ResponsiveAppRoot({
     [executePaletteCommand, legacyPaletteCommands],
   );
   useRegisteredActions(staticActions);
+  const followUp = useRef<{ id: string; until: number } | null>(null);
   const catalogFallbacks = useMemo(
-    () => catalogFallbackActions(selectTab, () => setMibWorkspaceOpen(true)),
+    () =>
+      catalogFallbackActions(
+        selectTab,
+        () => setMibWorkspaceOpen(true),
+        (id) => {
+          followUp.current = { id, until: Date.now() + FOLLOW_THROUGH_MS };
+        },
+      ),
     [selectTab, setMibWorkspaceOpen],
   );
   useRegisteredActions(catalogFallbacks, -100);
   const registeredActions = useActionRegistrySnapshot();
+  const followThrough = useRegisteredActionDispatcher(reportFollowThroughError);
+  useEffect(() => {
+    const pending = followUp.current;
+    if (!pending) return;
+    if (Date.now() > pending.until) {
+      followUp.current = null;
+      return;
+    }
+    const owned = registeredActions.find((action) => action.id === pending.id);
+    // Wait for the screen's own registration to replace the navigation fallback.
+    if (!owned || catalogFallbacks.includes(owned) || !owned.enabled.value) return;
+    followUp.current = null;
+    setPaletteOpen(false);
+    void followThrough(pending.id);
+  }, [catalogFallbacks, followThrough, registeredActions]);
   const paletteCommands = useMemo(
     () =>
       registeredActions.filter(
@@ -754,7 +832,9 @@ function ResponsiveAppRoot({
     });
 
     const offResolver = engine.events.subscribe('resolver', (e: EngineEvent) => {
-      const terminal = ['done', 'partial', 'error', 'cancelled', 'expired'].includes(e.kind);
+      const terminal = ['done', 'partial', 'incomplete', 'error', 'cancelled', 'expired'].includes(
+        e.kind,
+      );
       const eventToken = lifetime.capture('resolver-event-lifetime');
       const errorToken = lifetime.begin(
         terminal ? 'resolver-terminal-error' : `resolver-event-error:${e.handleId ?? 'global'}`,
@@ -786,10 +866,8 @@ function ResponsiveAppRoot({
     const offAutomation = engine.events.subscribe('automation', (e: EngineEvent) => {
       if (e.kind !== 'notification') return;
       const token = lifetime.capture('trap-event-lifetime');
-      void showIfPermitted(
-        notificationAdapter,
-        e.payload as { title: string; body: string },
-        () => ownsToken(token),
+      void showIfPermitted(notificationAdapter, e.payload as { title: string; body: string }, () =>
+        ownsToken(token),
       ).catch(() => undefined);
     });
 
@@ -829,11 +907,13 @@ function ResponsiveAppRoot({
       .then((status) => packetBootstrap.applyStatus(statusToken, status))
       .catch(() => undefined);
 
+    const infoRevision = infoSnapshot.begin();
+    publishInfo();
     void lifetime.runLatest(
       'info',
       () => engine.system.info(),
-      (nextInfo) => ownsEngine() && setInfo(nextInfo),
-      () => ownsEngine() && setInfo(null),
+      (nextInfo) => ownsEngine() && infoSnapshot.confirm(infoRevision, nextInfo) && publishInfo(),
+      (error) => ownsEngine() && infoSnapshot.reject(infoRevision, error) && publishInfo(),
     );
     const modulesToken = lifetime.begin('modules');
     void refreshModules(engine, () => ownsToken(modulesToken)).catch(() => undefined);
@@ -880,7 +960,7 @@ function ResponsiveAppRoot({
       offAutomation();
       offPackets();
     };
-  }, [engine, notificationAdapter, ownsEngine]);
+  }, [engine, notificationAdapter, ownsEngine, infoSnapshot, publishInfo]);
 
   return (
     <View style={[styles.root, { backgroundColor: t.bg }]}>
@@ -897,14 +977,16 @@ function ResponsiveAppRoot({
           <View style={styles.compactBrand}>
             <MibBeaconMark size={30} />
             <View style={styles.compactBrandCopy}>
-              <Text style={[styles.title, { color: t.workbench.titleBarForeground }]}>
-                MIB Beacon
+              <Text
+                accessibilityRole="header"
+                aria-level={1}
+                style={[styles.title, { color: t.workbench.titleBarForeground }]}
+              >
+                {tabs.find((item) => item.key === activeTab)?.label}
               </Text>
-              {info ? (
-                <Text style={[styles.sub, { color: t.textDim }]}>
-                  {info.platform} · net-snmp {info.netSnmpVersion}
-                </Text>
-              ) : null}
+              <Text style={[styles.sub, { color: t.textDim }]} numberOfLines={1}>
+                MIB Beacon{info ? ` · ${info.platform} · net-snmp ${info.netSnmpVersion}` : ''}
+              </Text>
             </View>
           </View>
           <MobileHeaderAction
@@ -967,6 +1049,8 @@ function ResponsiveAppRoot({
           {activeTab === 'mibs' ? <MibsScreen /> : null}
           {activeTab === 'settings' ? (
             <SettingsScreen
+              infoStatus={infoStatus}
+              onRetryInfo={refreshInfo}
               host={host}
               info={info}
               i18n={i18n}
@@ -1081,8 +1165,9 @@ function MobileHeaderAction({
 
 function ShortcutOverlay({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const t = useTheme();
+  const fadeAnimation = useModalAnimation('fade');
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType={fadeAnimation} onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
         <Card style={styles.shortcutCard}>
           <View style={styles.shortcutHead}>
@@ -1141,7 +1226,7 @@ function BottomNavigation({
             onPress={destination ? () => onSelect(destination) : onMore}
             accessibilityRole="tab"
             accessibilityLabel={item.label}
-            accessibilityState={{ selected: active }}
+            {...a11yState({ selected: active }, 'tab')}
             aria-selected={active}
             style={[
               styles.tab,
@@ -1297,7 +1382,7 @@ function ResolverConsentModal({
       <Pressable
         accessibilityRole="checkbox"
         accessibilityLabel="Ask me again before external MIB lookup"
-        accessibilityState={{ checked: askAgain }}
+        {...a11yState({ checked: askAgain }, 'checkbox')}
         onPress={() => setAskAgain((value) => !value)}
         style={styles.checkboxRow}
       >

@@ -2,14 +2,20 @@ import type { MessageCatalog } from '../types';
 import { appliance } from './appliance';
 import { snmp } from './snmp';
 import { resolverUiAr } from './resolver-ui';
+import { settingsUiAr } from './settings-ui';
 import { trapsUiAr } from './traps-ui';
+import { toolsUiAr } from './tools-ui';
+import { mibWorkspaceUiAr } from './mib-workspace-ui';
 import { mibs } from './mibs';
 
 const catalog: MessageCatalog = {
   appliance: appliance.ar,
   snmp: snmp.ar,
   resolverUi: resolverUiAr,
+  settingsUi: settingsUiAr,
   trapsUi: trapsUiAr,
+  toolsUi: toolsUiAr,
+  mibWorkspaceUi: mibWorkspaceUiAr,
   common: {
     greeting: 'مرحبًا، {{name}}!',
     item_one: '{{count}} عنصر',

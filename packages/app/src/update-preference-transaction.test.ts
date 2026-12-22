@@ -1,3 +1,4 @@
+import { settingsSource } from './settings-source.testkit';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import type { HostUpdateStatus } from './AppRoot';
@@ -247,7 +248,7 @@ describe('AutomaticUpdatePreferenceController', () => {
   });
 
   it('wires Settings to one controller per update-adapter lifetime and explicit recovery UI', () => {
-    const source = readFileSync(new URL('./screens/SettingsScreen.tsx', import.meta.url), 'utf8');
+    const source = settingsSource();
     const index = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
     const section = source
       .split('<SectionTitle>Desktop updates</SectionTitle>')[1]

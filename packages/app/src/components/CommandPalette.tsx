@@ -9,7 +9,17 @@ import {
   View,
   type TextInput,
 } from 'react-native';
-import { Card, Field, KindGlyph, Mono, Pill, Text, useTheme } from '@mibbeacon/ui';
+import {
+  a11yState,
+  Card,
+  Field,
+  KindGlyph,
+  Mono,
+  Pill,
+  Text,
+  useTheme,
+  useModalAnimation,
+} from '@mibbeacon/ui';
 import type { ThemeDescriptor } from '@mibbeacon/ui/theme-values';
 import type { MibNodeKind, MibSearchHit } from '@mibbeacon/core/client';
 import type { AppAction } from '../action-registry';
@@ -109,6 +119,7 @@ function CommandPaletteCommands({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  useFollowActiveRow(activeIndex, visible);
   const parsed = parsePaletteQuery(input);
 
   useEffect(() => {
@@ -264,8 +275,9 @@ function CommandPaletteCommands({
         ? 'No loaded MIB objects match this search.'
         : 'No commands match this search.';
 
+  const fadeAnimation = useModalAnimation('fade');
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
+    <Modal visible={visible} transparent animationType={fadeAnimation} onRequestClose={close}>
       <View style={styles.backdrop} accessibilityViewIsModal>
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -278,6 +290,7 @@ function CommandPaletteCommands({
             <Text style={[styles.prompt, { color: t.accent }]}>&gt;</Text>
             <Field
               ref={inputRef}
+              {...{ 'aria-activedescendant': rowId(activeIndex) }}
               accessibilityLabel="Command palette input"
               placeholder="Type a command or @ to search OIDs…"
               value={input}
@@ -316,11 +329,10 @@ function CommandPaletteCommands({
                     </View>
                   ) : null}
                   <PaletteRow
+                    id={rowId(index)}
                     entry={entry}
                     active={index === activeIndex}
-                    disabled={
-                      busy || (entry.kind === 'command' && !entry.command.enabled.value)
-                    }
+                    disabled={busy || (entry.kind === 'command' && !entry.command.enabled.value)}
                     onHover={() => setActiveIndex(index)}
                     onPress={() => void activate(entry)}
                   />
@@ -391,6 +403,7 @@ function ThemeCommandPalette({
   const previewRequest = useRef(0);
   const [input, setInput] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  useFollowActiveRow(activeIndex, visible);
   const [catalogResults, setCatalogResults] = useState<OpenVsxThemeListing[]>([]);
   const [searching, setSearching] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -596,8 +609,9 @@ function ThemeCommandPalette({
         ? 'Search licensed Open VSX color themes'
         : 'Open VSX catalog is disabled';
 
+  const fadeAnimation = useModalAnimation('fade');
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={back}>
+    <Modal visible={visible} transparent animationType={fadeAnimation} onRequestClose={back}>
       <View style={styles.backdrop} accessibilityViewIsModal>
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -612,6 +626,7 @@ function ThemeCommandPalette({
             </Pressable>
             <Field
               ref={inputRef}
+              {...{ 'aria-activedescendant': rowId(activeIndex) }}
               accessibilityLabel={placeholder}
               placeholder={placeholder}
               value={input}
@@ -658,6 +673,7 @@ function ThemeCommandPalette({
                     </View>
                   ) : null}
                   <Pressable
+                    nativeID={rowId(index)}
                     accessibilityRole="button"
                     accessibilityLabel={label}
                     accessibilityHint={
@@ -665,9 +681,9 @@ function ThemeCommandPalette({
                         ? 'Hover or focus to preview. Press to apply.'
                         : undefined
                     }
-                    accessibilityState={{
+                    {...a11yState({
                       selected: active || previewedKey === entry.key,
-                    }}
+                    })}
                     onHoverIn={() => preview(entry)}
                     onFocus={() => preview(entry)}
                     onPress={(event) => {
@@ -764,13 +780,25 @@ function ThemeCommandPalette({
   );
 }
 
+const rowId = (index: number) => `palette-row-${index}`;
+
+/** Keeps the keyboard-highlighted row in view; there are far more rows than fit. */
+function useFollowActiveRow(activeIndex: number, visible: boolean): void {
+  useEffect(() => {
+    if (!visible || typeof document === 'undefined') return;
+    document.getElementById(rowId(activeIndex))?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeIndex, visible]);
+}
+
 function PaletteRow({
+  id,
   entry,
   active,
   disabled,
   onHover,
   onPress,
 }: {
+  id: string;
   entry: DisplayEntry;
   active: boolean;
   disabled: boolean;
@@ -796,13 +824,14 @@ function PaletteRow({
       : t.textDim;
   return (
     <Pressable
+      nativeID={id}
       accessibilityRole="button"
       accessibilityLabel={
         entry.kind === 'command'
           ? `${entry.command.label}${entry.command.enabled.reason ? `. ${entry.command.enabled.reason}` : ''}`
           : `Open ${entry.item.name} at ${entry.item.oid}`
       }
-      accessibilityState={{ selected: active, disabled }}
+      {...a11yState({ selected: active, disabled })}
       disabled={disabled}
       onHoverIn={onHover}
       onPress={onPress}
@@ -810,11 +839,8 @@ function PaletteRow({
         styles.resultRow,
         {
           backgroundColor,
-          borderLeftColor: disabled
-            ? t.components.disabled.border
-            : active
-              ? t.components.selected.border
-              : 'transparent',
+          // A disabled row still shows that it is the current one.
+          borderLeftColor: active ? t.components.selected.border : 'transparent',
         },
       ]}
     >

@@ -8,10 +8,11 @@ import type {
   SourceConfig,
 } from '@mibbeacon/core/client';
 import { Button, Card, Chip, Label, Pill, Row, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
-import { useResolverUiCommands } from '../resolver-ui-commands';
+import { useResolverUiCommands, type ResolverHealthCommands } from '../resolver-ui-commands';
+import { usePublishedCommands } from '../use-published-commands';
 
 const REFRESH_MS = 15_000;
-const TERMINAL_STATES = new Set(['done', 'partial', 'error', 'cancelled', 'expired']);
+const TERMINAL_STATES = new Set(['done', 'partial', 'incomplete', 'error', 'cancelled', 'expired']);
 
 export interface ResolverHealthDashboardProps {
   engine: Pick<EngineAPI, 'resolver'>;
@@ -37,7 +38,8 @@ function formatInterval(value: number): string {
 
 function statusTone(state: ResolverSourceHealthSummary['state']): 'ok' | 'warn' | 'error' | 'dim' {
   if (state === 'healthy') return 'ok';
-  if (state === 'degraded' || state === 'queued' || state === 'checking' || state === 'uncertain') return 'warn';
+  if (state === 'degraded' || state === 'queued' || state === 'checking' || state === 'uncertain')
+    return 'warn';
   if (state === 'failed') return 'error';
   return 'dim';
 }
@@ -59,6 +61,10 @@ export function ResolverHealthDashboard({
   const [message, setMessage] = useState<string | null>(null);
   const [focusedSourceId, setFocusedSourceId] = useState<string | null>(null);
   const publish = useResolverUiCommands((state) => state.publish);
+  const publishHealth = useCallback(
+    (commands: ResolverHealthCommands | null) => publish('health', commands),
+    [publish],
+  );
   const loadRevision = useRef(0);
   const sourceMap = useMemo(() => new Map(sources.map((source) => [source.id, source])), [sources]);
   const configuredSources = useMemo(
@@ -94,7 +100,9 @@ export function ResolverHealthDashboard({
   const requireConsent = useCallback(async (): Promise<boolean> => {
     const settings = await engine.resolver.settings.get();
     if (settings.externalConsentRemembered) return true;
-    setMessage('Remember external resolver consent in Privacy & automation before enabling health traffic.');
+    setMessage(
+      'Remember external resolver consent in Privacy & automation before enabling health traffic.',
+    );
     onOpenPrivacy?.();
     return false;
   }, [engine, onOpenPrivacy]);
@@ -205,40 +213,32 @@ export function ResolverHealthDashboard({
   const focusedId = focused?.id;
   const focusedName = focused?.name;
   const scheduleEnabled = schedule?.enabled;
-  useEffect(() => {
-    if (!focusedId || !focusedName) return;
-    const running = Object.keys(activeRuns);
-    publish('health', {
-      sourceName: focusedName,
-      checkSource: () => void checkSource(focusedId),
-      checkAll: () => void checkAll(),
-      cancel: running.length ? () => running.forEach((id) => void cancelSource(id)) : undefined,
-      openHistory: () => void showHistory(focusedId),
-      toggleSchedule:
-        scheduleEnabled === undefined
-          ? undefined
-          : () => void updateGlobalSchedule({ enabled: !scheduleEnabled }),
-    });
-    return () => publish('health', null);
-  }, [
-    activeRuns,
-    cancelSource,
-    checkAll,
-    checkSource,
-    focusedId,
-    focusedName,
-    publish,
-    scheduleEnabled,
-    showHistory,
-    updateGlobalSchedule,
-  ]);
+  const running = Object.keys(activeRuns);
+  usePublishedCommands(
+    focusedId && focusedName
+      ? {
+          sourceName: focusedName,
+          checkSource: () => void checkSource(focusedId),
+          checkAll: () => void checkAll(),
+          cancel: running.length ? () => running.forEach((id) => void cancelSource(id)) : undefined,
+          openHistory: () => void showHistory(focusedId),
+          toggleSchedule:
+            scheduleEnabled === undefined
+              ? undefined
+              : () => void updateGlobalSchedule({ enabled: !scheduleEnabled }),
+        }
+      : null,
+    publishHealth,
+  );
 
   if (!configuredSources.length) {
     return (
       <Card>
         <View accessibilityLiveRegion="polite" style={styles.gate}>
           <SectionTitle>Resolver source health</SectionTitle>
-          <Label>No resolver source is configured yet. Create one before running a health check.</Label>
+          <Label>
+            No resolver source is configured yet. Create one before running a health check.
+          </Label>
           <Button title="Create resolver source" small onPress={onConfigureSources} />
         </View>
       </Card>
@@ -251,21 +251,40 @@ export function ResolverHealthDashboard({
         <View style={styles.copy}>
           <SectionTitle>Resolver source health</SectionTitle>
           <Label tone="dim" size={11}>
-            Checks are manual by default. Scheduled checks never start until global and per-source opt-in are enabled.
+            Checks are manual by default. Scheduled checks never start until global and per-source
+            opt-in are enabled.
           </Label>
         </View>
-        <Pill text={loading ? 'LOADING' : `${summary.length} SOURCES`} color={loading ? t.textDim : t.accent} />
+        <Pill
+          text={loading ? 'LOADING' : `${summary.length} SOURCES`}
+          color={loading ? t.textDim : t.accent}
+        />
       </View>
       <Row style={styles.wrap}>
-        <Button title="Check enabled sources" small onPress={() => void checkAll()} disabled={busySourceId !== null} />
-        <Button title="Refresh health" small variant="ghost" onPress={() => void load()} disabled={loading} />
+        <Button
+          title="Check enabled sources"
+          small
+          onPress={() => void checkAll()}
+          disabled={busySourceId !== null}
+        />
+        <Button
+          title="Refresh health"
+          small
+          variant="ghost"
+          onPress={() => void load()}
+          disabled={loading}
+        />
       </Row>
       {schedule ? (
         <View style={[styles.schedule, { borderColor: t.border }]}>
           <View style={styles.scheduleHeader}>
             <View style={styles.copy}>
-              <Text style={{ color: t.text, fontSize: 13, fontWeight: '700' }}>Scheduled checks</Text>
-              <Label tone="dim" size={10}>Global switch is off by default; each source also requires an explicit opt-in.</Label>
+              <Text style={{ color: t.text, fontSize: 13, fontWeight: '700' }}>
+                Scheduled checks
+              </Text>
+              <Label tone="dim" size={10}>
+                Global switch is off by default; each source also requires an explicit opt-in.
+              </Label>
             </View>
             <Chip
               label={schedule.enabled ? 'Enabled' : 'Disabled'}
@@ -297,7 +316,11 @@ export function ResolverHealthDashboard({
           </Row>
         </View>
       ) : null}
-      {message ? <Label tone="error" size={11}>{message}</Label> : null}
+      {message ? (
+        <Label tone="error" size={11}>
+          {message}
+        </Label>
+      ) : null}
       <View style={styles.rows}>
         {summary.map((item) => {
           const source = sourceMap.get(item.sourceId);
@@ -307,26 +330,63 @@ export function ResolverHealthDashboard({
             <View key={item.sourceId} style={[styles.sourceRow, { borderColor: t.border }]}>
               <View style={styles.copy}>
                 <View style={styles.nameRow}>
-                  <Text style={{ color: t.text, fontSize: 13, fontWeight: '700' }}>{source.name}</Text>
-                  <Pill text={healthLabel(item.state)} color={statusTone(item.state) === 'ok' ? t.ok : statusTone(item.state) === 'error' ? t.error : statusTone(item.state) === 'warn' ? t.warn : t.textDim} />
+                  <Text style={{ color: t.text, fontSize: 13, fontWeight: '700' }}>
+                    {source.name}
+                  </Text>
+                  <Pill
+                    text={healthLabel(item.state)}
+                    color={
+                      statusTone(item.state) === 'ok'
+                        ? t.ok
+                        : statusTone(item.state) === 'error'
+                          ? t.error
+                          : statusTone(item.state) === 'warn'
+                            ? t.warn
+                            : t.textDim
+                    }
+                  />
                 </View>
                 <Label tone="dim" size={10}>
                   {item.stage ? `${item.stage} · ` : ''}last checked {formatTime(item.checkedAt)}
                   {item.latencyMs === undefined ? '' : ` · ${item.latencyMs} ms`}
                 </Label>
                 <Label tone="dim" size={10}>
-                  Schedule: {item.schedule.enabled ? `${formatInterval(item.schedule.intervalMs)} · ${item.schedule.concurrency} workers` : 'off'}
+                  Schedule:{' '}
+                  {item.schedule.enabled
+                    ? `${formatInterval(item.schedule.intervalMs)} · ${item.schedule.concurrency} workers`
+                    : 'off'}
                 </Label>
-                {item.remediation ? <Label tone="dim" size={10}>Next: {item.remediation}</Label> : null}
-                {item.current?.errorMessage ? <Text style={{ color: t.warn, fontSize: 10 }}>{item.current.errorMessage}</Text> : null}
+                {item.remediation ? (
+                  <Label tone="dim" size={10}>
+                    Next: {item.remediation}
+                  </Label>
+                ) : null}
+                {item.current?.errorMessage ? (
+                  <Text style={{ color: t.warn, fontSize: 10 }}>{item.current.errorMessage}</Text>
+                ) : null}
               </View>
               <Row style={styles.actions}>
                 {activeHandle ? (
-                  <Button title="Cancel" small variant="ghost" onPress={() => void cancelSource(item.sourceId)} />
+                  <Button
+                    title="Cancel"
+                    small
+                    variant="ghost"
+                    onPress={() => void cancelSource(item.sourceId)}
+                  />
                 ) : (
-                  <Button title="Check" small onPress={() => void checkSource(item.sourceId)} disabled={busySourceId !== null} />
+                  <Button
+                    title="Check"
+                    small
+                    onPress={() => void checkSource(item.sourceId)}
+                    disabled={busySourceId !== null}
+                  />
                 )}
-                <Button title="History" small variant="ghost" onPress={() => void showHistory(item.sourceId)} />
+                <Button
+                  title="History"
+                  small
+                  variant="ghost"
+                  onPress={() => void showHistory(item.sourceId)}
+                />
                 <Chip
                   label={item.schedule.enabled ? 'Scheduled' : 'Schedule'}
                   active={item.schedule.enabled}
@@ -344,13 +404,30 @@ export function ResolverHealthDashboard({
             <Button title="Close" small variant="ghost" onPress={() => setHistorySourceId(null)} />
           </View>
           <ScrollView style={styles.historyScroll} nestedScrollEnabled>
-            {history.length ? history.map((record) => (
-              <View key={`${record.runId}-${record.revision}`} style={styles.historyRow}>
-                <Pill text={healthLabel(record.state)} color={statusTone(record.state) === 'ok' ? t.ok : statusTone(record.state) === 'error' ? t.error : t.warn} />
-                <Label tone="dim" size={10}>{record.stage} · {formatTime(record.checkedAt)} · rev {record.revision}</Label>
-                {record.errorMessage ? <Text style={{ color: t.warn, fontSize: 10 }}>{record.errorMessage}</Text> : null}
-              </View>
-            )) : <EmptyHistory />}
+            {history.length ? (
+              history.map((record) => (
+                <View key={`${record.runId}-${record.revision}`} style={styles.historyRow}>
+                  <Pill
+                    text={healthLabel(record.state)}
+                    color={
+                      statusTone(record.state) === 'ok'
+                        ? t.ok
+                        : statusTone(record.state) === 'error'
+                          ? t.error
+                          : t.warn
+                    }
+                  />
+                  <Label tone="dim" size={10}>
+                    {record.stage} · {formatTime(record.checkedAt)} · rev {record.revision}
+                  </Label>
+                  {record.errorMessage ? (
+                    <Text style={{ color: t.warn, fontSize: 10 }}>{record.errorMessage}</Text>
+                  ) : null}
+                </View>
+              ))
+            ) : (
+              <EmptyHistory />
+            )}
           </ScrollView>
         </View>
       ) : null}
@@ -359,19 +436,39 @@ export function ResolverHealthDashboard({
 }
 
 function EmptyHistory() {
-  return <Label tone="dim" size={11}>No persisted health results for this source yet.</Label>;
+  return (
+    <Label tone="dim" size={11}>
+      No persisted health results for this source yet.
+    </Label>
+  );
 }
 
 const styles = StyleSheet.create({
   gate: { gap: 8 },
-  header: { alignItems: 'flex-start', flexDirection: 'row', gap: 12, justifyContent: 'space-between' },
+  header: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: 12,
+    justifyContent: 'space-between',
+  },
   copy: { flex: 1, minWidth: 0 },
   wrap: { flexWrap: 'wrap' },
   schedule: { borderRadius: 10, borderWidth: 1, gap: 8, marginTop: 10, padding: 10 },
-  scheduleHeader: { alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between' },
+  scheduleHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 10,
+    justifyContent: 'space-between',
+  },
   rows: { gap: 8, marginTop: 12 },
   sourceRow: { borderRadius: 10, borderWidth: 1, gap: 8, padding: 10 },
-  nameRow: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' },
+  nameRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    justifyContent: 'space-between',
+  },
   actions: { flexWrap: 'wrap' },
   history: { borderRadius: 10, borderWidth: 1, gap: 8, marginTop: 12, padding: 10 },
   historyScroll: { maxHeight: 240 },

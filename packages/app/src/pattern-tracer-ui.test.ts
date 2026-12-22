@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import toolsScreenSource from './screens/ToolsScreen.tsx?raw';
+import { toolsScreenSource } from './tools-screen-source.test-helper';
 import chartSource from './components/ToolLineChart.tsx?raw';
 import appRootSource from './AppRoot.tsx?raw';
 

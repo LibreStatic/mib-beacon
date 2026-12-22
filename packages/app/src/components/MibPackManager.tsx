@@ -9,6 +9,7 @@ import type {
   ResolverPackSummary,
 } from '@mibbeacon/core/client';
 import {
+  a11yState,
   Button,
   Card,
   Chip,
@@ -27,7 +28,8 @@ import { useTranslate } from '../i18n/context';
 import { followPackOperation, formatPackBytes } from '../mib-pack-operation';
 import { copyResultText } from '../query-result-actions';
 import { parseHostList } from '../resolver-hosts';
-import { useResolverUiCommands } from '../resolver-ui-commands';
+import { useResolverUiCommands, type MibPackCommands } from '../resolver-ui-commands';
+import { usePublishedCommands } from '../use-published-commands';
 
 const EMPTY_DRAFT = { publisher: '', keyId: '', manifestUrl: '', publicKey: '', origins: '' };
 
@@ -46,6 +48,10 @@ export function MibPackManager() {
   const t = useTheme();
   const translate = useTranslate();
   const publish = useResolverUiCommands((state) => state.publish);
+  const publishPacks = useCallback(
+    (commands: MibPackCommands | null) => publish('packs', commands),
+    [publish],
+  );
 
   const [publishers, setPublishers] = useState<ResolverPackPublisher[]>([]);
   const [packs, setPacks] = useState<ResolverPackSummary[]>([]);
@@ -255,10 +261,10 @@ export function MibPackManager() {
     [translate],
   );
 
-  useEffect(() => {
-    const fingerprint = selected?.keyFingerprint ?? publishers[0]?.keyFingerprint;
-    const installable = selected && !busy && !selected.expired && selected.version;
-    publish('packs', {
+  const fingerprint = selected?.keyFingerprint ?? publishers[0]?.keyFingerprint;
+  const installable = selected && !busy && !selected.expired && selected.version;
+  usePublishedCommands<MibPackCommands>(
+    {
       packName: selected?.displayName,
       checkPublishers: () => checkPublishers(),
       install:
@@ -271,18 +277,9 @@ export function MibPackManager() {
           : undefined,
       cancel: busy ? cancelOperation : undefined,
       copyFingerprint: fingerprint ? () => void copyFingerprint(fingerprint) : undefined,
-    });
-    return () => publish('packs', null);
-  }, [
-    busy,
-    cancelOperation,
-    checkPublishers,
-    copyFingerprint,
-    openConsent,
-    publish,
-    publishers,
-    selected,
-  ]);
+    },
+    publishPacks,
+  );
 
   const trusted = publishers.filter((publisher) => publisher.state === 'trusted');
 
@@ -422,7 +419,7 @@ export function MibPackManager() {
         >
           <Pressable
             accessibilityRole="radio"
-            accessibilityState={{ checked: pack.id === selectedId }}
+            {...a11yState({ checked: pack.id === selectedId }, 'radio')}
             accessibilityLabel={`${pack.displayName}, ${pack.publisher}`}
             onPress={() => setSelectedId(pack.id)}
             style={styles.block}

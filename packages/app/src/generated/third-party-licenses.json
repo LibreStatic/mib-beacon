@@ -1286,6 +1286,42 @@
       ]
     },
     {
+      "name": "@noble/ciphers",
+      "version": "2.5.0",
+      "license": "MIT",
+      "homepage": "https://paulmillr.com/noble/",
+      "targets": [
+        "server"
+      ]
+    },
+    {
+      "name": "@noble/curves",
+      "version": "2.5.2",
+      "license": "MIT",
+      "homepage": "https://paulmillr.com/noble/",
+      "targets": [
+        "server"
+      ]
+    },
+    {
+      "name": "@noble/hashes",
+      "version": "2.5.1",
+      "license": "MIT",
+      "homepage": "https://paulmillr.com/noble/",
+      "targets": [
+        "server"
+      ]
+    },
+    {
+      "name": "@noble/post-quantum",
+      "version": "0.8.1",
+      "license": "MIT",
+      "homepage": "https://paulmillr.com/noble/",
+      "targets": [
+        "server"
+      ]
+    },
+    {
       "name": "@react-native/assets-registry",
       "version": "0.81.4",
       "license": "MIT",
@@ -1428,6 +1464,15 @@
       "homepage": "https://github.com/facebook/react-native/tree/HEAD/packages/virtualized-lists#readme",
       "targets": [
         "mobile"
+      ]
+    },
+    {
+      "name": "@scure/base",
+      "version": "2.5.1",
+      "license": "MIT",
+      "homepage": "https://paulmillr.com/noble/#scure",
+      "targets": [
+        "server"
       ]
     },
     {
@@ -1653,6 +1698,15 @@
       "homepage": "https://github.com/acornjs/acorn",
       "targets": [
         "mobile"
+      ]
+    },
+    {
+      "name": "age-encryption",
+      "version": "0.4.0",
+      "license": "BSD-3-Clause",
+      "homepage": "https://github.com/FiloSottile/typage#readme",
+      "targets": [
+        "server"
       ]
     },
     {

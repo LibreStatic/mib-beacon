@@ -1,4 +1,6 @@
 /** Strings of the multi-user server screens: sign-in, setup, and tenant selection. */
+import { applianceAdmin, type ApplianceAdminMessages } from './appliance-admin';
+
 export interface ApplianceMessages {
   title: string;
   signInHint: string;
@@ -36,6 +38,7 @@ export interface ApplianceMessages {
   retry: string;
   cancel: string;
   loading: string;
+  admin: ApplianceAdminMessages;
 }
 
 export const appliance: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceMessages> = {
@@ -54,7 +57,8 @@ export const appliance: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceMessag
     rateLimited: 'Too many attempts. Wait a moment and try again.',
     unreachable: 'The server cannot be reached. Try again.',
     setupTitle: 'Create the first administrator',
-    setupHint: 'Paste the one-time token from the bootstrap.token file in the server data directory.',
+    setupHint:
+      'Paste the one-time token from the bootstrap.token file in the server data directory.',
     setupToken: 'Setup token',
     displayName: 'Display name',
     createAdministrator: 'Create administrator',
@@ -76,6 +80,7 @@ export const appliance: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceMessag
     retry: 'Retry',
     cancel: 'Cancel',
     loading: 'Loading…',
+    admin: applianceAdmin.en,
   },
   es: {
     title: 'Servidor MIB Beacon',
@@ -85,14 +90,16 @@ export const appliance: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceMessag
     signIn: 'Iniciar sesión',
     signingIn: 'Iniciando sesión…',
     code: 'Código de verificación',
-    codeHint: 'Ingresa el código de 6 dígitos de tu aplicación de autenticación o un código de recuperación.',
+    codeHint:
+      'Ingresa el código de 6 dígitos de tu aplicación de autenticación o un código de recuperación.',
     verify: 'Verificar',
     invalidCredentials: 'El usuario o la contraseña no son correctos.',
     invalidCode: 'Se rechazó el inicio de sesión. Revisa la contraseña y usa un código nuevo.',
     rateLimited: 'Demasiados intentos. Espera un momento y vuelve a intentar.',
     unreachable: 'No se puede contactar al servidor. Vuelve a intentar.',
     setupTitle: 'Crear el primer administrador',
-    setupHint: 'Pega el token de un solo uso del archivo bootstrap.token del directorio de datos del servidor.',
+    setupHint:
+      'Pega el token de un solo uso del archivo bootstrap.token del directorio de datos del servidor.',
     setupToken: 'Token de configuración',
     displayName: 'Nombre visible',
     createAdministrator: 'Crear administrador',
@@ -100,7 +107,8 @@ export const appliance: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceMessag
     tenant: 'Inquilino',
     noTenantTitle: 'Todavía no hay inquilinos',
     noTenantAdmin: 'Un inquilino contiene agentes, MIB y traps. Crea uno para empezar.',
-    noTenantUser: 'Tu cuenta no pertenece a ningún inquilino. Pide a un administrador que te agregue.',
+    noTenantUser:
+      'Tu cuenta no pertenece a ningún inquilino. Pide a un administrador que te agregue.',
     tenantName: 'Nombre del inquilino',
     createTenant: 'Crear inquilino',
     newTenant: 'Nuevo inquilino',
@@ -114,6 +122,7 @@ export const appliance: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceMessag
     retry: 'Reintentar',
     cancel: 'Cancelar',
     loading: 'Cargando…',
+    admin: applianceAdmin.es,
   },
   pt: {
     title: 'Servidor MIB Beacon',
@@ -123,14 +132,16 @@ export const appliance: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceMessag
     signIn: 'Entrar',
     signingIn: 'Entrando…',
     code: 'Código de verificação',
-    codeHint: 'Digite o código de 6 dígitos do aplicativo autenticador ou um código de recuperação.',
+    codeHint:
+      'Digite o código de 6 dígitos do aplicativo autenticador ou um código de recuperação.',
     verify: 'Verificar',
     invalidCredentials: 'O usuário ou a senha não estão corretos.',
     invalidCode: 'A entrada foi recusada. Confira a senha e use um código novo.',
     rateLimited: 'Tentativas demais. Aguarde um momento e tente de novo.',
     unreachable: 'Não foi possível acessar o servidor. Tente de novo.',
     setupTitle: 'Criar o primeiro administrador',
-    setupHint: 'Cole o token de uso único do arquivo bootstrap.token no diretório de dados do servidor.',
+    setupHint:
+      'Cole o token de uso único do arquivo bootstrap.token no diretório de dados do servidor.',
     setupToken: 'Token de configuração',
     displayName: 'Nome de exibição',
     createAdministrator: 'Criar administrador',
@@ -138,7 +149,8 @@ export const appliance: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceMessag
     tenant: 'Locatário',
     noTenantTitle: 'Ainda não há locatários',
     noTenantAdmin: 'Um locatário guarda agentes, MIBs e traps. Crie um para começar.',
-    noTenantUser: 'A sua conta não pertence a nenhum locatário. Peça a um administrador para adicioná-la.',
+    noTenantUser:
+      'A sua conta não pertence a nenhum locatário. Peça a um administrador para adicioná-la.',
     tenantName: 'Nome do locatário',
     createTenant: 'Criar locatário',
     newTenant: 'Novo locatário',
@@ -152,6 +164,7 @@ export const appliance: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceMessag
     retry: 'Tentar de novo',
     cancel: 'Cancelar',
     loading: 'Carregando…',
+    admin: applianceAdmin.pt,
   },
   fr: {
     title: 'Serveur MIB Beacon',
@@ -161,22 +174,28 @@ export const appliance: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceMessag
     signIn: 'Se connecter',
     signingIn: 'Connexion…',
     code: 'Code de vérification',
-    codeHint: 'Saisissez le code à 6 chiffres de votre application d’authentification ou un code de secours.',
+    codeHint:
+      'Saisissez le code à 6 chiffres de votre application d’authentification ou un code de secours.',
     verify: 'Vérifier',
     invalidCredentials: 'Le nom d’utilisateur ou le mot de passe est incorrect.',
-    invalidCode: 'La connexion a été refusée. Vérifiez le mot de passe et utilisez un nouveau code.',
+    invalidCode:
+      'La connexion a été refusée. Vérifiez le mot de passe et utilisez un nouveau code.',
     rateLimited: 'Trop de tentatives. Patientez un instant puis réessayez.',
     unreachable: 'Le serveur est injoignable. Réessayez.',
     setupTitle: 'Créer le premier administrateur',
-    setupHint: 'Collez le jeton à usage unique du fichier bootstrap.token du répertoire de données du serveur.',
+    setupHint:
+      'Collez le jeton à usage unique du fichier bootstrap.token du répertoire de données du serveur.',
     setupToken: 'Jeton de configuration',
     displayName: 'Nom affiché',
     createAdministrator: 'Créer l’administrateur',
-    setupRejected: 'La configuration a été refusée. Vérifiez le jeton et utilisez un mot de passe plus long.',
+    setupRejected:
+      'La configuration a été refusée. Vérifiez le jeton et utilisez un mot de passe plus long.',
     tenant: 'Locataire',
     noTenantTitle: 'Aucun locataire',
-    noTenantAdmin: 'Un locataire contient des agents, des MIB et des traps. Créez-en un pour commencer.',
-    noTenantUser: 'Votre compte n’appartient à aucun locataire. Demandez à un administrateur de vous ajouter.',
+    noTenantAdmin:
+      'Un locataire contient des agents, des MIB et des traps. Créez-en un pour commencer.',
+    noTenantUser:
+      'Votre compte n’appartient à aucun locataire. Demandez à un administrateur de vous ajouter.',
     tenantName: 'Nom du locataire',
     createTenant: 'Créer le locataire',
     newTenant: 'Nouveau locataire',
@@ -190,6 +209,7 @@ export const appliance: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceMessag
     retry: 'Réessayer',
     cancel: 'Annuler',
     loading: 'Chargement…',
+    admin: applianceAdmin.fr,
   },
   ar: {
     title: 'خادم MIB Beacon',
@@ -228,5 +248,6 @@ export const appliance: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceMessag
     retry: 'إعادة المحاولة',
     cancel: 'إلغاء',
     loading: 'جارٍ التحميل…',
+    admin: applianceAdmin.ar,
   },
 };

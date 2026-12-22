@@ -22,6 +22,8 @@ export {
   ThemedSwitch,
   MotionView,
   useMotionResolution,
+  useModalAnimation,
+  MotionProvider,
 } from './primitives';
 export { resolveSwitchColors } from './switch-colors';
 export { resolveButtonState } from './button-state';
@@ -72,3 +74,5 @@ export {
   type MotionTransition,
   type MotionTransitionName,
 } from './motion';
+export { a11yState, type ControlState, type ControlAriaProps } from './a11y';
+export { SegmentedControl, type SegmentedOption } from './segmented';

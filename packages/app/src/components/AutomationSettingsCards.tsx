@@ -115,7 +115,11 @@ export function AutomationSettingsCards() {
 
   useEffect(() => {
     if (!pending) return;
-    if (pending.action === 'retry-run' || pending.action === 'cancel-run') {
+    if (pending.action === 'pause-queue' || pending.action === 'resume-queue') {
+      // The stored settings must be known before they are patched.
+      if (!confirmed) return;
+      void update({ queuePaused: pending.action === 'pause-queue' });
+    } else if (pending.action === 'retry-run' || pending.action === 'cancel-run') {
       setRunRequest({ action: pending.action, sequence: pending.sequence });
     } else if (pending.action === 'test-profile') {
       // Wait for the profile list before choosing.
@@ -125,6 +129,8 @@ export function AutomationSettingsCards() {
       else setNotice({ error: false, text: translate('trapsUi.chooseProfile') });
     }
     useAutomationUiCommands.getState().done();
+    // `update` is recreated every render and reads the same state listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, confirmed, smtp, test, translate]);
 
   const saveScript = async () => {
@@ -375,6 +381,22 @@ export function AutomationSettingsCards() {
         </Card>
       ) : null}
       <Card>
+        {confirmed ? (
+          <Row style={wrap}>
+            <Chip
+              label={translate('trapsUi.queuePause')}
+              active={confirmed.queuePaused}
+              onPress={() => {
+                if (!saving) void update({ queuePaused: !confirmed.queuePaused });
+              }}
+            />
+            {confirmed.queuePaused ? (
+              <Label tone="warn" size={11}>
+                {translate('trapsUi.queuePausedNote')}
+              </Label>
+            ) : null}
+          </Row>
+        ) : null}
         <AutomationRunHistory
           request={runRequest}
           onExport={(content) => shareText(content, 'mibbeacon-automation-runs.json')}

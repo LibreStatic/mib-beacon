@@ -1,10 +1,12 @@
+import { settingsSource } from './settings-source.testkit';
+import { toolsScreenSource as toolsSource } from './tools-screen-source.test-helper';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const appRoot = readFileSync(new URL('./AppRoot.tsx', import.meta.url), 'utf8');
 const queryScreen = readFileSync(new URL('./screens/QueryScreen.tsx', import.meta.url), 'utf8');
 const browseScreen = readFileSync(new URL('./screens/BrowseScreen.tsx', import.meta.url), 'utf8');
-const toolsScreen = readFileSync(new URL('./screens/ToolsScreen.tsx', import.meta.url), 'utf8');
+const toolsScreen = toolsSource;
 const trapsScreen = readFileSync(new URL('./screens/TrapsScreen.tsx', import.meta.url), 'utf8');
 const packetConsole = readFileSync(
   new URL('./components/PacketConsole.tsx', import.meta.url),
@@ -19,10 +21,7 @@ const mibWorkspaceScreen = readFileSync(
   new URL('./screens/MibWorkspaceScreen.tsx', import.meta.url),
   'utf8',
 );
-const settingsScreen = readFileSync(
-  new URL('./screens/SettingsScreen.tsx', import.meta.url),
-  'utf8',
-);
+const settingsScreen = settingsSource();
 
 describe('registered Query action lifecycle', () => {
   it('mounts Query action registration persistently above conditional screens', () => {

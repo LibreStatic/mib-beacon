@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import toolsScreenSource from './screens/ToolsScreen.tsx?raw';
+import { toolsScreenSource } from './tools-screen-source.test-helper';
 
 const commandOrder = [
   'tools:start-switch-map',
@@ -104,8 +104,8 @@ describe('Tools workflow command availability', () => {
     );
     expect(toolsScreenSource).toContain('engine.tools.switchMap.diff');
     expect(toolsScreenSource).toContain('engine.tools.cisco.diff');
-    expect(toolsScreenSource).toContain("Share.share({ title: 'switch-map.csv', message })");
-    expect(toolsScreenSource).toContain("Share.share({ title: 'cisco-snapshot.json', message })");
+    expect(toolsScreenSource).toContain("shareText(message, 'switch-map.csv')");
+    expect(toolsScreenSource).toContain("shareText(message, 'cisco-snapshot.json')");
     expect(toolsScreenSource).toContain('{workflowCommandNotice}');
   });
 });

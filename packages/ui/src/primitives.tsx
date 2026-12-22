@@ -1,5 +1,7 @@
 import {
+  createContext,
   forwardRef,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -22,6 +24,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { a11yState } from './a11y';
 import { useTheme } from './theme';
 import { resolveButtonState } from './button-state';
 import { resolveButtonVisualState, resolveChipVisualState } from './component-states';
@@ -33,6 +36,24 @@ import {
   type MotionResolution,
   type MotionTransitionName,
 } from './motion';
+
+const MotionContext = createContext<MotionResolution | null>(null);
+
+/** Hands the app's resolved motion preference to every shared animated component. */
+export function MotionProvider({
+  resolution,
+  children,
+}: {
+  resolution: MotionResolution;
+  children: ReactNode;
+}) {
+  return <MotionContext.Provider value={resolution}>{children}</MotionContext.Provider>;
+}
+
+/** The `Modal` animation to use: none when motion is reduced. */
+export function useModalAnimation<T extends 'fade' | 'slide'>(animation: T): T | 'none' {
+  return useMotionResolution() === 'reduce' ? 'none' : animation;
+}
 
 export function useMotionResolution(
   preference: 'system' | 'reduce' | 'full' = 'system',
@@ -53,6 +74,8 @@ export function useMotionResolution(
       subscription.remove();
     };
   }, []);
+  const provided = useContext(MotionContext);
+  if (provided && preference === 'system') return provided;
   return resolveMotion(preference, { ...environment, systemReducedMotion });
 }
 
@@ -121,17 +144,31 @@ export function ThemedSwitch(props: SwitchProps) {
   const off = resolveSwitchColors(t, false);
   const on = resolveSwitchColors(t, true);
   const current = props.value ? on : off;
-  const webColorProps = Platform.OS === 'web' ? { activeThumbColor: current.thumb } : {};
+  const web = Platform.OS === 'web';
+  const webColorProps = web ? { activeThumbColor: current.thumb } : {};
+  const control = (
+    <Switch
+      {...props}
+      {...webColorProps}
+      style={[web ? styles.webSwitch : null, props.style]}
+      trackColor={{ false: off.track, true: on.track }}
+      thumbColor={current.thumb}
+      ios_backgroundColor={off.track}
+    />
+  );
+  // react-native-web draws a 40x22 input: the surrounding area toggles it too, so the
+  // touch target follows the density without stretching the track.
+  const targetProps = web
+    ? {
+        onClick: (event: { target: unknown; currentTarget: unknown }) => {
+          if (event.target !== event.currentTarget || props.disabled) return;
+          void props.onValueChange?.(!props.value);
+        },
+      }
+    : {};
   return (
-    <View style={[styles.nativeSwitchOutline, { borderColor: current.outline }]}>
-      <Switch
-        {...props}
-        {...webColorProps}
-        style={[Platform.OS === 'web' ? styles.webSwitch : null, props.style]}
-        trackColor={{ false: off.track, true: on.track }}
-        thumbColor={current.thumb}
-        ios_backgroundColor={off.track}
-      />
+    <View {...targetProps} style={[styles.switchTarget, { minHeight: t.density.controlMinHeight }]}>
+      <View style={[styles.nativeSwitchOutline, { borderColor: current.outline }]}>{control}</View>
     </View>
   );
 }
@@ -240,7 +277,7 @@ export function Button({
         disabled={isDisabled}
         accessibilityRole="button"
         accessibilityLabel={label}
-        accessibilityState={{ busy: isBusy, disabled: isDisabled }}
+        {...a11yState({ busy: isBusy, disabled: isDisabled })}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onPressIn={() => setPressed(true)}
@@ -296,7 +333,7 @@ export function Chip({
         disabled={disabled}
         accessibilityRole="button"
         accessibilityLabel={label}
-        accessibilityState={{ selected: Boolean(active), disabled }}
+        {...a11yState({ selected: Boolean(active), disabled })}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         style={[
@@ -312,7 +349,7 @@ export function Chip({
           maxFontSizeMultiplier={1.3}
           style={{ color: visual.foreground, fontSize: 12, fontWeight: '600' }}
         >
-          {label}
+          {active ? `✓ ${label}` : label}
         </Text>
       </Pressable>
     </View>
@@ -414,6 +451,12 @@ const styles = StyleSheet.create({
   webSwitch: {
     width: 40,
     height: 22,
+  },
+  switchTarget: {
+    alignSelf: 'flex-start',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 44,
   },
   nativeSwitchOutline: {
     alignSelf: 'flex-start',

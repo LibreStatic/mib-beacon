@@ -36,8 +36,10 @@ export function resolveButtonVisualState(
       background: state.pressed
         ? theme.components.primaryButton.pressedBackground
         : theme.components.primaryButton.background,
-      foreground: theme.components.primaryButton.foreground,
-      border: 'transparent',
+      foreground: state.pressed
+        ? theme.components.primaryButton.pressedForeground
+        : theme.components.primaryButton.foreground,
+      border: theme.components.primaryButton.border,
       focusInner: state.focused ? theme.components.primaryButton.focusInner : 'transparent',
       focusOuter: state.focused ? theme.components.primaryButton.focusOuter : 'transparent',
     };

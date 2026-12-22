@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { SourceConfig } from '@mibbeacon/core/client';
 import {
+  a11yState,
   Button,
   Card,
   EmptyState,
@@ -13,6 +14,7 @@ import {
   useTheme,
 } from '@mibbeacon/ui';
 import { useTranslate } from '../i18n/context';
+import { usePublishedCommands } from '../use-published-commands';
 
 /**
  * Renderer-safe source data. The `kind` string intentionally remains open so
@@ -305,7 +307,10 @@ export function RemoteSourceBrowser({
       setNotice({ tone: 'ok', text: translate('resolverUi.importStarted') });
     } catch (caught) {
       if (!controller.signal.aborted)
-        setNotice({ tone: 'error', text: caught instanceof Error ? caught.message : String(caught) });
+        setNotice({
+          tone: 'error',
+          text: caught instanceof Error ? caught.message : String(caught),
+        });
     } finally {
       setRetrieving(false);
     }
@@ -322,28 +327,21 @@ export function RemoteSourceBrowser({
   }, [onCopyPath, selectedFilePath, translate]);
 
   const sourceName = selectedSource?.name;
-  useEffect(() => {
-    if (!onCommandsChange || !sourceName || !sourceId) return;
-    onCommandsChange({
-      sourceId,
-      sourceName,
-      refresh: () => setReloadToken((value) => value + 1),
-      copyPath: selectedFilePath && onCopyPath ? () => void copyPath() : undefined,
-      importSelected:
-        selectedFilePath && onImportFile && !retrieving ? () => void importSelected() : undefined,
-    });
-    return () => onCommandsChange(null);
-  }, [
-    copyPath,
-    importSelected,
+  usePublishedCommands<RemoteSourceBrowserCommands>(
+    sourceName && sourceId
+      ? {
+          sourceId,
+          sourceName,
+          refresh: () => setReloadToken((value) => value + 1),
+          copyPath: selectedFilePath && onCopyPath ? () => void copyPath() : undefined,
+          importSelected:
+            selectedFilePath && onImportFile && !retrieving
+              ? () => void importSelected()
+              : undefined,
+        }
+      : null,
     onCommandsChange,
-    onCopyPath,
-    onImportFile,
-    retrieving,
-    selectedFilePath,
-    sourceId,
-    sourceName,
-  ]);
+  );
 
   const selectSource = (nextSourceId: string) => {
     if (nextSourceId === sourceId) return;
@@ -415,7 +413,7 @@ export function RemoteSourceBrowser({
                 key={source.id}
                 accessibilityRole="radio"
                 accessibilityLabel={`${source.name}, ${remoteSourceKindLabel(source.kind)}`}
-                accessibilityState={{ checked: selected }}
+                {...a11yState({ checked: selected }, 'radio')}
                 onPress={() => selectSource(source.id)}
                 style={({ pressed }) => [
                   styles.sourceChoice,
@@ -580,7 +578,7 @@ export function RemoteSourceBrowser({
                     key={`${entry.kind}:${entry.path}`}
                     accessibilityRole="radio"
                     accessibilityLabel={entry.name}
-                    accessibilityState={{ checked: entry.path === selectedPath }}
+                    {...a11yState({ checked: entry.path === selectedPath }, 'radio')}
                     onPress={() => {
                       setSelectedPath(entry.path);
                       setNotice(null);

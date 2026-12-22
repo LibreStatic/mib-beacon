@@ -60,7 +60,7 @@ describe('command palette operation wiring', () => {
   });
 
   it('blocks unavailable operations in the action registry before any fallback effect runs', async () => {
-    const command = STATIC_PALETTE_COMMANDS.find(({ id }) => id === 'automation:pause-queue')!;
+    const command = STATIC_PALETTE_COMMANDS.find(({ id }) => id === 'resolver:browse-source')!;
     const context = commandContext();
     const execute = vi.fn((selected: PaletteCommand) =>
       applyPaletteCommandEffect(selected.effect, context),
@@ -71,7 +71,7 @@ describe('command palette operation wiring', () => {
     await expect(registry.execute(command.id, 'web')).rejects.toMatchObject({
       name: 'ActionUnavailableError',
       actionId: command.id,
-      reason: PALETTE_UNAVAILABLE_REASONS['automation:pause-queue'],
+      reason: PALETTE_UNAVAILABLE_REASONS['resolver:browse-source'],
     });
     expect(execute).not.toHaveBeenCalled();
     expect(context.navigate).not.toHaveBeenCalled();

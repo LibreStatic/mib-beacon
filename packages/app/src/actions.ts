@@ -1049,7 +1049,7 @@ export async function cancelImport(
 // Resolver
 // --------------------------------------------------------------------------
 
-const TERMINAL_STATES = new Set(['done', 'partial', 'error', 'cancelled', 'expired']);
+const TERMINAL_STATES = new Set(['done', 'partial', 'incomplete', 'error', 'cancelled', 'expired']);
 
 type ResolverRefreshSnapshot = readonly [
   Awaited<ReturnType<EngineAPI['resolver']['settings']['get']>>,

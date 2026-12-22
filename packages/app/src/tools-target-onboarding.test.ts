@@ -1,28 +1,27 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import toolsScreenSource from './screens/ToolsScreen.tsx?raw';
+import { toolsScreenSource } from './tools-screen-source.test-helper';
 
-function section(start: string, end: string): string {
-  const from = toolsScreenSource.indexOf(start);
-  const to = toolsScreenSource.indexOf(end, from);
-  return toolsScreenSource.slice(from, to);
-}
+const tool = (name: string) =>
+  readFileSync(new URL(`./screens/tools/${name}.tsx`, import.meta.url), 'utf8');
 
 describe('Tools target onboarding', () => {
   it('offers target setup before graph configuration', () => {
-    const graphs = section("section === 'graphs'", "section === 'watches'");
+    const graphs = tool('GraphsTool');
 
     expect(graphs).toContain('Start a graph');
     expect(graphs).toContain('1. Choose where to poll');
-    expect(graphs).toContain("openTargetSetup('graphs')");
-    expect(graphs).toContain('2. Configure the series');
+    expect(graphs.indexOf('1. Choose where to poll')).toBeLessThan(
+      graphs.indexOf('2. Configure the series'),
+    );
+    expect(toolsScreenSource).toContain("onAddTarget={openSetup('graphs')}");
   });
 
   it('reuses the target setup path for agent-dependent tools', () => {
-    const compare = section("section === 'compare'", "section === 'ports'");
-    const ports = section("section === 'ports'", "section === 'reachability'");
-
-    expect(compare).toContain("openTargetSetup('compare')");
-    expect(ports).toContain("openTargetSetup('ports')");
+    expect(toolsScreenSource).toContain("onAddTarget={openSetup('compare')}");
+    expect(toolsScreenSource).toContain("onAddTarget={openSetup('ports')}");
+    expect(tool('CompareTool')).toContain('onAddTarget={onAddTarget}');
+    expect(tool('PortsTool')).toContain('onAddTarget={onAddTarget}');
   });
 
   it('presents the target form as an overlay dialog instead of an inline card', () => {

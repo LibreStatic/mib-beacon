@@ -14,6 +14,9 @@ vi.mock('react-native', () => ({
 }));
 
 vi.mock('@mibbeacon/ui', () => ({
+  a11yState: (state: object) => ({ accessibilityState: state }),
+  useMotionResolution: () => 'full',
+  useModalAnimation: (animation: string) => animation,
   Button: 'Button',
   Card: 'Card',
   Chip: 'Chip',

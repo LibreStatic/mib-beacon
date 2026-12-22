@@ -1,7 +1,8 @@
+import { openSettings } from '../settings-target';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import type { AutomationAction, EngineAPI, EngineCapabilities } from '@mibbeacon/core/client';
-import { Button, Card, Label, Row, SectionTitle, useTheme } from '@mibbeacon/ui';
+import { Button, Card, Label, Row, SectionTitle, useTheme, useModalAnimation } from '@mibbeacon/ui';
 import { useEngine } from '../engine-context';
 import { useAppStore } from '../store';
 import { useTranslate } from '../i18n/context';
@@ -41,6 +42,7 @@ export function useAutomationSurface(trigger: 'trap' | 'watch'): {
   dialogs: ReactNode;
 } {
   const engine = useEngine();
+  const fadeAnimation = useModalAnimation('fade');
   const t = useTheme();
   const translate = useTranslate();
   const agents = useAppStore((state) => state.agentProfiles);
@@ -82,7 +84,7 @@ export function useAutomationSurface(trigger: 'trap' | 'watch'): {
   };
 
   const dialog = (title: string, onClose: () => void, children: ReactNode) => (
-    <Modal transparent visible animationType="fade" onRequestClose={onClose}>
+    <Modal transparent visible animationType={fadeAnimation} onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <Card style={[styles.dialog, { backgroundColor: t.surface }]}>
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -101,7 +103,7 @@ export function useAutomationSurface(trigger: 'trap' | 'watch'): {
       agents,
       capabilities,
       previewEngine: engine,
-      onOpenSettings: () => useAppStore.getState().setTab('settings'),
+      onOpenSettings: openSettings,
       onCreateProfile: () =>
         new Promise<AutomationProfileOption | null>((resolve) => {
           creation.current = resolve;

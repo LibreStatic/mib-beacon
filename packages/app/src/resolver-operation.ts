@@ -1,6 +1,6 @@
 import type { EngineAPI, ResolverOperationStatus } from '@mibbeacon/core/client';
 
-const TERMINAL = new Set(['done', 'partial', 'error', 'cancelled', 'expired']);
+const TERMINAL = new Set(['done', 'partial', 'incomplete', 'error', 'cancelled', 'expired']);
 
 /**
  * Follow one resolver operation started from a component to its end. A consent

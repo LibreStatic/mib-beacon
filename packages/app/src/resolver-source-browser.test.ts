@@ -8,6 +8,9 @@ vi.mock('react-native', () => ({
 }));
 
 vi.mock('@mibbeacon/ui', () => ({
+  a11yState: (state: object) => ({ accessibilityState: state }),
+  useMotionResolution: () => 'full',
+  useModalAnimation: (animation: string) => animation,
   Button: 'Button',
   Card: 'Card',
   EmptyState: 'EmptyState',
@@ -57,6 +60,6 @@ describe('RemoteSourceBrowser contracts', () => {
     // Files are selectable and can be imported or have their path copied.
     expect(source).toContain('onImportFile');
     expect(source).toContain('onCopyPath');
-    expect(source).toContain('accessibilityState={{ checked: entry.path === selectedPath }}');
+    expect(source).toContain('a11yState({ checked: entry.path === selectedPath }');
   });
 });

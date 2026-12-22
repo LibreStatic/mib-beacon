@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Field, Label } from '@mibbeacon/ui';
 import { secondFactor, type ApplianceClient } from '../appliance-client';
@@ -27,7 +27,25 @@ export function LoginScreen({
   const [code, setCode] = useState('');
   const [factor, setFactor] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<MessageKey | null>(null);
+  const [error, setError] = useState<MessageKey | null>(() =>
+    typeof window !== 'undefined' && window.location?.search.includes('signin_error=')
+      ? 'appliance.admin.ssoFailed'
+      : null,
+  );
+  const [providers, setProviders] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    let active = true;
+    // Password sign-in keeps working when providers cannot be listed.
+    void client.api
+      .call('listSignInProviders')
+      .then((result) => {
+        if (active) setProviders(result.data.items);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [client]);
 
   const signIn = async () => {
     if (busy || !username || !password) return;
@@ -142,6 +160,20 @@ export function LoginScreen({
         disabled={!username || !password || (setupOpen && !token) || (factor && !code.trim())}
         onPress={submit}
       />
+      {!setupOpen && !factor
+        ? providers.map((provider) => (
+            <Button
+              key={provider.id}
+              variant="ghost"
+              title={`${translate('appliance.admin.ssoWith')} ${provider.name}`}
+              onPress={() =>
+                window.location.assign(
+                  `/api/v1/auth/oidc/start?providerId=${encodeURIComponent(provider.id)}`,
+                )
+              }
+            />
+          ))
+        : null}
       {factor ? (
         <Button
           variant="ghost"

@@ -83,6 +83,11 @@ export type Tab =
 export type AppThemeMode = 'system' | 'light' | 'dark';
 export type AppDensityMode = 'auto' | 'compact' | 'comfortable';
 export type MonitoringExportFormat = 'prometheus' | 'zabbix';
+export const GRAPH_RANGES = { '5m': 300_000, '30m': 1_800_000, '24h': 86_400_000, all: null };
+export type GraphRange = keyof typeof GRAPH_RANGES;
+export const parseGraphRange = (value: string | null | undefined): GraphRange =>
+  value && value in GRAPH_RANGES ? (value as GraphRange) : '30m';
+
 export interface MonitoringExportPreferences {
   defaultFormat: MonitoringExportFormat;
   defaultIntervalSeconds: number;
@@ -134,6 +139,8 @@ export interface MibWorkspacePreferences {
   revisionRetention: number;
   nativeEditorLimitBytes: number;
   includeDescriptions: boolean;
+  lineWrapping: boolean;
+  tabIndents: boolean;
 }
 
 export const DEFAULT_MIB_WORKSPACE_PREFERENCES: MibWorkspacePreferences = {
@@ -141,6 +148,8 @@ export const DEFAULT_MIB_WORKSPACE_PREFERENCES: MibWorkspacePreferences = {
   revisionRetention: 30,
   nativeEditorLimitBytes: 256 * 1024,
   includeDescriptions: false,
+  lineWrapping: false,
+  tabIndents: false,
 };
 
 export interface AppNotificationPreferences {
@@ -261,6 +270,8 @@ export interface AppState {
   localePreference: LocalePreference;
   localeHydrated: boolean;
   setLocalePreference: (preference: LocalePreference) => void;
+  /** Why the last preference write failed; null once a write succeeds. */
+  preferenceSaveError: string | null;
   setThemeMode: (mode: AppThemeMode) => void;
   setThemeForScheme: (scheme: 'light' | 'dark', themeId: string) => void;
   installThemes: (themes: ThemeDescriptor[]) => void;
@@ -279,6 +290,9 @@ export interface AppState {
   setMibWorkspaceOpen: (open: boolean) => void;
   patternTraceColor: string;
   setPatternTraceColor: (color: string) => void;
+  /** Time window of the performance chart, remembered between sessions. */
+  graphRange: GraphRange;
+  setGraphRange: (range: GraphRange) => void;
   notificationPreferences: AppNotificationPreferences;
   setNotificationPreference: (key: keyof AppNotificationPreferences, enabled: boolean) => void;
 
@@ -688,6 +702,8 @@ export function readMibWorkspacePreferences(raw: string | null): MibWorkspacePre
         256 * 1024,
       ),
       includeDescriptions: value.includeDescriptions === true,
+      lineWrapping: value.lineWrapping === true,
+      tabIndents: value.tabIndents === true,
     };
   } catch {
     return { ...DEFAULT_MIB_WORKSPACE_PREFERENCES };
@@ -725,11 +741,20 @@ function readStoredPreference(key: string): string | null {
 }
 
 function writeUiPreference(key: string, value: string): void {
+  // The value stays applied for this session; a failed write is shown, not hidden.
+  const report = (cause: unknown) =>
+    queueMicrotask(() =>
+      useAppStore.setState({
+        preferenceSaveError:
+          cause === null ? null : cause instanceof Error ? cause.message : String(cause),
+      }),
+    );
   try {
     const result = configuredThemeStorage?.setItem(key, value);
-    if (result && 'catch' in result) void result.catch(() => undefined);
-  } catch {
-    // Native hosts without localStorage retain the preference for this app session.
+    if (result && 'then' in result) void result.then(() => report(null), report);
+    else report(null);
+  } catch (cause) {
+    report(cause);
   }
 }
 
@@ -877,6 +902,7 @@ const initialMotionSystemReducedMotion = readSystemReducedMotion();
 export const useAppStore = create<AppState>((set) => ({
   tab: 'browse',
   setTab: (tab) => set({ tab }),
+  preferenceSaveError: null,
   themeMode: readUiPreference('mibbeacon:theme', ['system', 'light', 'dark'], 'system'),
   lightThemeId: readStoredPreference(THEME_STORAGE_KEYS.light)?.trim() || DEFAULT_LIGHT_THEME_ID,
   darkThemeId: readStoredPreference(THEME_STORAGE_KEYS.dark)?.trim() || DEFAULT_DARK_THEME_ID,
@@ -902,6 +928,7 @@ export const useAppStore = create<AppState>((set) => ({
   patternTraceColor: normalizePatternTraceColor(
     readStoredPreference('mibbeacon:pattern-trace-color'),
   ),
+  graphRange: parseGraphRange(readStoredPreference('mibbeacon:graph-range')),
   notificationPreferences: {
     trapRules: readStoredPreference('mibbeacon:notifications:trap-rules') === 'true',
     watchAlerts: readStoredPreference('mibbeacon:notifications:watch-alerts') === 'true',
@@ -1045,6 +1072,10 @@ export const useAppStore = create<AppState>((set) => ({
     const normalized = normalizePatternTraceColor(color);
     writeUiPreference('mibbeacon:pattern-trace-color', normalized);
     set({ patternTraceColor: normalized });
+  },
+  setGraphRange: (graphRange) => {
+    writeUiPreference('mibbeacon:graph-range', graphRange);
+    set({ graphRange });
   },
   setNotificationPreference: (key, enabled) => {
     writeUiPreference(
@@ -1384,6 +1415,12 @@ export const useAppStore = create<AppState>((set) => ({
       case 'partial':
         toast({ tone: 'warn', message: `Imported ${modules(loaded)} · ${failed} failed` });
         break;
+      case 'incomplete':
+        toast({
+          tone: 'warn',
+          message: 'Import incomplete: missing dependencies, the catalog was not changed',
+        });
+        break;
       case 'expired':
         toast({ tone: 'warn', message: 'Import expired before completing' });
         break;
@@ -1411,7 +1448,7 @@ export const useAppStore = create<AppState>((set) => ({
       if (!draft) return {};
       const terminal = state.importStatus?.handleId === handleId ? state.importStatus.state : null;
       if (terminal === 'done') return { fileImportDraft: null };
-      if (terminal && ['partial', 'error', 'cancelled', 'expired'].includes(terminal)) {
+      if (terminal && ['partial', 'incomplete', 'error', 'cancelled', 'expired'].includes(terminal)) {
         return {
           fileImportDraft: {
             ...draft,
@@ -1428,7 +1465,7 @@ export const useAppStore = create<AppState>((set) => ({
       const draft = state.fileImportDraft;
       if (!draft || draft.handleId !== handleId) return {};
       if (terminal === 'done') return { fileImportDraft: null };
-      if (['partial', 'error', 'cancelled', 'expired'].includes(terminal)) {
+      if (['partial', 'incomplete', 'error', 'cancelled', 'expired'].includes(terminal)) {
         return {
           fileImportDraft: {
             ...draft,

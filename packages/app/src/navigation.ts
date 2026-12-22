@@ -18,7 +18,7 @@ export const BROWSE_TITLE = 'Browse';
 
 const COMPACT_PRIMARY_TABS: NavigationTab[] = [
   { key: 'browse', glyph: '⌬', label: BROWSE_TITLE },
-  { key: 'query', glyph: '⇄', label: 'Results' },
+  { key: 'query', glyph: '⇄', label: 'Query' },
   { key: 'traps', glyph: '⚑', label: 'Traps' },
   { key: 'tools', glyph: '⌁', label: 'Tools' },
 ];
@@ -33,7 +33,7 @@ const COMPACT_OVERFLOW_TABS: NavigationTab[] = [
   {
     key: 'agents',
     glyph: '◎',
-    label: 'Agent profiles',
+    label: 'Agents',
     description: 'Create, test, edit, and delete saved SNMP targets.',
   },
   {

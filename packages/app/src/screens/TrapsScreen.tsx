@@ -5,12 +5,12 @@ import {
   Pressable,
   FlatList,
   StyleSheet,
-  Share,
   ScrollView,
   TextInput,
   type LayoutChangeEvent,
 } from 'react-native';
 import {
+  a11yState,
   Button,
   Card,
   Chip,
@@ -72,6 +72,7 @@ import { AutomationActionEditor } from '../components/AutomationActionEditor';
 import { actionDefaults, hasActionErrors } from '../automation/action-draft';
 import { shareText } from '../share-text';
 import { useAutomationSurface } from '../components/AutomationSurface';
+import { useAutomationUiCommands } from '../automation-ui-commands';
 import { trapRuleActions, trapRulePatchMatchesDraft } from '../trap-rule-actions';
 import { AUTH_PROTOCOLS, PRIV_PROTOCOLS, SECURITY_LEVELS } from '../snmp-protocols';
 
@@ -117,6 +118,11 @@ export function TrapsScreen({ info }: { info: EngineInfo | null }) {
     useAppStore.getState().setTrapMode('receive');
     setSection(next);
   }, []);
+  // A palette request for a rule editor shows the rules; their section consumes it.
+  const ruleEditorRequested = useAutomationUiCommands((state) => state.editor?.target === 'rule');
+  useEffect(() => {
+    if (ruleEditorRequested) showSection('rules');
+  }, [ruleEditorRequested, showSection]);
   const [actionRequest, setActionRequest] = useState<{
     id: CatalogKeyboardActionId;
     sequence: number;
@@ -284,7 +290,7 @@ export function TrapsScreen({ info }: { info: EngineInfo | null }) {
             key={id}
             accessibilityRole="tab"
             accessibilityLabel={label}
-            accessibilityState={{ selected: active === id }}
+            {...a11yState({ selected: active === id }, 'tab')}
             aria-selected={active === id}
             onPress={() =>
               id === 'send' ? useAppStore.getState().setTrapMode('send') : showSection(id)
@@ -402,6 +408,16 @@ function TrapCaptureTools({
     setEditingActions([]);
     setEditingError(null);
   };
+  const editorRequest = useAutomationUiCommands((state) => state.editor);
+  const rulesReady = collection.readiness.phase === 'ready';
+  useEffect(() => {
+    if (editorRequest?.target !== 'rule' || !rulesReady) return;
+    // With several rules the list is shown, and each row opens its editor.
+    if (editorRequest.action === 'edit' && rules.length === 1) beginEditRule(rules[0]!);
+    else if (editorRequest.action === 'create') cancelEditRule();
+    useAutomationUiCommands.getState().editorDone();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editorRequest, rulesReady]);
   const saveEditedRule = () => {
     if (!editingRule || editingRule.id !== editingRuleId) return;
     const current = rules.find((candidate) => candidate.id === editingRule.id);
@@ -1422,7 +1438,7 @@ function ReceiveWorkspace({
                           ? 'Record action pending; clear is unavailable'
                           : 'Clear captured traps'
                     }
-                    accessibilityState={{ disabled: clearPending || pendingRecordIds.length > 0 }}
+                    {...a11yState({ disabled: clearPending || pendingRecordIds.length > 0 })}
                     disabled={clearPending || pendingRecordIds.length > 0}
                     onPress={() => void executeAction('traps:clear-capture')}
                     style={styles.clearAction}
@@ -1596,7 +1612,7 @@ function TrapSummaryRow({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`Inspect ${name} from ${rec.sourceAddress}`}
-      accessibilityState={{ selected }}
+      {...a11yState({ selected })}
       style={[
         table ? styles.tableRow : styles.compactRow,
         {
@@ -1663,10 +1679,14 @@ function TrapDetail({
   const [rawOpen, setRawOpen] = useState(false);
   const table = width >= VARBIND_TABLE_MIN_WIDTH;
   const share = (format: 'json' | 'text') =>
-    void Share.share({
-      message: serializeTraps([rec], format),
-      title: format === 'json' ? 'trap.json' : 'trap.txt',
-    }).catch(() => undefined);
+    void shareText(
+      serializeTraps([rec], format),
+      format === 'json' ? 'trap.json' : 'trap.txt',
+    ).catch(() =>
+      useAppStore
+        .getState()
+        .pushToast({ tone: 'error', message: translate('trapsUi.exportFailed') }),
+    );
   const replay = () => {
     const payload = trapToNotificationPayload(rec);
     const state = useAppStore.getState();
@@ -1797,7 +1817,7 @@ function TrapDetail({
             <View style={styles.rawPdu}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityState={{ expanded: rawOpen }}
+                {...a11yState({ expanded: rawOpen })}
                 aria-expanded={rawOpen}
                 onPress={() => setRawOpen((open) => !open)}
                 style={[styles.rawHead, { borderColor: t.border, backgroundColor: t.surface }]}

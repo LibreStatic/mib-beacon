@@ -9,7 +9,7 @@ describe('compact agent profile management', () => {
     expect(source).toContain("useState<AgentManagementSection>('profiles')");
     expect(source).toContain('accessibilityRole="radiogroup"');
     expect(source).toContain('accessibilityRole="radio"');
-    expect(source).toContain('accessibilityState={{ checked: selected }}');
+    expect(source).toContain('a11yState({ checked: selected }');
     expect(source).toContain('aria-checked={selected}');
     expect(source).toContain("managementSection === 'profiles'");
     expect(source).toContain("managementSection === 'groups'");

@@ -1,4 +1,8 @@
-import { useAutomationUiCommands, type AutomationUiAction } from './automation-ui-commands';
+import {
+  useAutomationUiCommands,
+  type AutomationEditorRequest,
+  type AutomationUiAction,
+} from './automation-ui-commands';
 import type { NavigationTab } from './navigation';
 import type { QueryOperation, Tab, TrapMode } from './store';
 import type { AppAction } from './action-registry';
@@ -26,6 +30,10 @@ export type PaletteCommandId =
   | 'automation:open-history'
   | 'automation:pause-queue'
   | 'automation:resume-queue'
+  | 'automation:new-rule'
+  | 'automation:edit-rule'
+  | 'automation:new-watch'
+  | 'automation:edit-watch'
   | 'automation:test-profile'
   | 'automation:retry-run'
   | 'automation:cancel-run'
@@ -61,6 +69,7 @@ export type PaletteCommandEffect =
   | { kind: 'prepare-query'; operation: QueryOperation }
   | { kind: 'open-traps'; mode: TrapMode }
   | { kind: 'automation'; action: AutomationUiAction }
+  | ({ kind: 'automation-editor' } & AutomationEditorRequest)
   | { kind: 'unavailable'; reason: string };
 
 export interface PaletteCommand {
@@ -137,7 +146,14 @@ export function applyPaletteCommandEffect(
     context.navigate('settings');
     useAutomationUiCommands.getState().request(effect.action);
   }
-  else if (effect.kind === 'focus-browse-search') {
+  else if (effect.kind === 'automation-editor') {
+    if (effect.target === 'rule') context.openTraps('receive');
+    else context.navigate('tools');
+    useAutomationUiCommands.getState().requestEditor({
+      target: effect.target,
+      action: effect.action,
+    });
+  } else if (effect.kind === 'focus-browse-search') {
     context.navigate('browse');
     context.focusBrowseSearch();
   } else if (effect.kind === 'import-mib') {
@@ -179,10 +195,6 @@ export type PaletteEntry =
 const ENABLED_PALETTE_COMMAND = { value: true } as const;
 
 export const PALETTE_UNAVAILABLE_REASONS = {
-  'automation:pause-queue':
-    'Automation queue pause is unavailable because EngineAPI exposes no queue-control operation.',
-  'automation:resume-queue':
-    'Automation queue resume is unavailable because EngineAPI exposes no queue-control operation.',
   'resolver:browse-source':
     'Browse requires a resolver source selected in the source browser; no browser controller is registered with the palette.',
   'resolver:test-source':
@@ -325,12 +337,31 @@ export const STATIC_PALETTE_COMMANDS: readonly PaletteCommand[] = [
     enabled: ENABLED_PALETTE_COMMAND,
     effect: { kind: 'automation', action: 'open-history' },
   },
+  ...(['pause-queue', 'resume-queue'] as const).map((action) => ({
+    id: `automation:${action}` as const,
+    label: action === 'pause-queue' ? 'Pause automation queue' : 'Resume automation queue',
+    group: 'Automation' as const,
+    glyph: '⚙',
+    keywords: ['automation', 'queue', action.split('-')[0]!],
+    enabled: ENABLED_PALETTE_COMMAND,
+    effect: { kind: 'automation' as const, action },
+  })),
   ...(
     [
-      ['automation:pause-queue', 'Pause automation queue', ['automation', 'pause', 'queue']],
-      ['automation:resume-queue', 'Resume automation queue', ['automation', 'resume', 'queue']],
+      ['automation:new-rule', 'Create trap rule', 'rule', 'create'],
+      ['automation:edit-rule', 'Edit trap rule', 'rule', 'edit'],
+      ['automation:new-watch', 'Create watch', 'watch', 'create'],
+      ['automation:edit-watch', 'Edit watch', 'watch', 'edit'],
     ] as const
-  ).map(([id, label, keywords]) => unavailablePaletteCommand(id, label, keywords, '⚙')),
+  ).map(([id, label, target, action]) => ({
+    id,
+    label,
+    group: 'Automation' as const,
+    glyph: '⚙',
+    keywords: ['automation', target, action],
+    enabled: ENABLED_PALETTE_COMMAND,
+    effect: { kind: 'automation-editor' as const, target, action },
+  })),
   {
     id: 'automation:test-profile',
     label: 'Test automation profile',

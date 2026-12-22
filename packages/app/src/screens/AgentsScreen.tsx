@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import {
+  a11yState,
   Button,
   Card,
   Chip,
@@ -306,7 +307,7 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
   return (
     <View style={styles.root}>
       <WorkspaceHeader
-        title="Agent profiles"
+        title="Agents"
         subtitle="ENCRYPTED CREDENTIALS · CONNECTION TESTS · REUSABLE GROUPS"
         actions={<Pill text={`${profiles.length} SAVED`} color={t.accent} />}
       />
@@ -319,7 +320,9 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
                 : 'dim'
             }
           >
-            {agentCollectionStatusText(collectionState)}
+            {['ready', 'confirmed', 'idle'].includes(collectionState.phase)
+              ? ''
+              : agentCollectionStatusText(collectionState)}
           </Label>
         </View>
         {['error-reverted', 'uncertain', 'conflict'].includes(collectionState.phase) ? (
@@ -368,7 +371,7 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
                   key={section}
                   accessibilityRole="radio"
                   accessibilityLabel={label}
-                  accessibilityState={{ checked: selected }}
+                  {...a11yState({ checked: selected }, 'radio')}
                   aria-checked={selected}
                   onPress={() =>
                     void dispatchAction(
@@ -572,7 +575,10 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
         busy={editorBusy || collectionBlocked}
         onEditorChange={setEditor}
         onSubmit={() => void save()}
-        onClose={closeEditor}
+        onClose={() => {
+          // Closing resets the form: not while a save could still fail and need it.
+          if (!editorBusy) closeEditor();
+        }}
       />
       <Dialog
         visible={Boolean(deleteCandidate)}

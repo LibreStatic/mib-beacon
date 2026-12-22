@@ -1,17 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { View, FlatList, Pressable, ScrollView, StyleSheet } from 'react-native';
-import {
-  Button,
-  Card,
-  EmptyState,
-  Field,
-  Label,
-  Mono,
-  Pill,
-  SectionTitle,
-  Text,
-  useTheme,
-} from '@mibbeacon/ui';
+import { a11yState, Button, Card, EmptyState, Field, Label, Mono, Pill, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
 import type { ModuleInfo } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
@@ -54,7 +43,7 @@ export function MibsScreen() {
       setPaste('');
       submittedPaste.current = false;
     }
-    if (importStatus && ['partial', 'error', 'cancelled', 'expired'].includes(importStatus.state)) {
+    if (importStatus && ['partial', 'incomplete', 'error', 'cancelled', 'expired'].includes(importStatus.state)) {
       submittedPaste.current = false;
     }
   }, [importStatus]);
@@ -104,7 +93,7 @@ export function MibsScreen() {
     return (
       <View style={styles.workspace}>
         <WorkspaceHeader
-          title="Browse"
+          title="MIB Workspace"
           subtitle="LOAD MODULES · REVIEW DEPENDENCIES · OPEN A FOCUSED OID TREE"
           actions={<Pill text={`${modules.length} LOADED`} color={t.kind.module} />}
         />
@@ -277,7 +266,7 @@ function ModuleRow({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Open ${mod.name} tree`}
-        accessibilityState={{ selected: Boolean(selected) }}
+        {...a11yState({ selected: Boolean(selected) })}
         onPress={
           onSelect ?? (() => void focusModule(engine, mod.name, ownsEngine).catch(() => undefined))
         }

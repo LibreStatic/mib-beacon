@@ -7,7 +7,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Share, ScrollView, StyleSheet, View, type TextInput } from 'react-native';
+import { ScrollView, StyleSheet, View, type TextInput } from 'react-native';
+import { shareText } from '../share-text';
 import type {
   AgentProfile,
   CiscoSnapshotCollectedSection,
@@ -194,10 +195,10 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
   const exportLatest = useCallback(async () => {
     if (!snapshots[0]) return;
     try {
-      await Share.share({
-        title: 'cisco-snapshot.json',
-        message: await engine.tools.cisco.export(snapshots[0].id, 'json'),
-      });
+      await shareText(
+        await engine.tools.cisco.export(snapshots[0].id, 'json'),
+        'cisco-snapshot.json',
+      );
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     }

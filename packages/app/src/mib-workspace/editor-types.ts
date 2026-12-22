@@ -20,6 +20,8 @@ export interface MibEditorSnapshot {
   confirmedRevision: number;
   draftText: string;
   draftRevision: number;
+  /** The text the server holds as the latest draft, which may not be the activated one. */
+  savedText: string;
   state: MibEditorSyncState;
   error?: string;
 }
@@ -47,6 +49,7 @@ export function editorSnapshotFromWorkspace(
     confirmedRevision: confirmed?.revision ?? 0,
     draftText: draft.text,
     draftRevision: draft.revision,
+    savedText: draft.text,
     state: draft.text === confirmedText && !document.dirty ? 'confirmed' : 'dirty',
   };
 }
@@ -67,7 +70,9 @@ export function canEditNatively(
 export function isUncertainSaveError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return true;
   const code = 'code' in error ? String(error.code) : '';
-  return !code || code === 'NETWORK_UNCERTAIN' || code === 'TIMEOUT' || code === 'UNKNOWN';
+  // SOCKET_ERROR is the appliance client losing its connection with a call in flight.
+  const uncertain = ['NETWORK_UNCERTAIN', 'TIMEOUT', 'UNKNOWN', 'SOCKET_ERROR'];
+  return !code || uncertain.includes(code);
 }
 
 /**
@@ -104,7 +109,7 @@ export class MibEditorModel {
     if (this.snapshotValue.state === 'uncertain' || this.snapshotValue.state === 'conflict')
       return this.snapshot();
     if (text !== this.snapshotValue.draftText) this.undoStack.push(this.snapshotValue.draftText);
-    const state = text === this.snapshotValue.confirmedText ? 'confirmed' : 'queued';
+    const state = this.isSettled(text) ? 'confirmed' : 'queued';
     this.update({ draftText: text, state, error: undefined });
     this.queueSave();
     return this.snapshot();
@@ -119,12 +124,15 @@ export class MibEditorModel {
   discardDraft(): MibEditorSnapshot {
     this.undoStack.length = 0;
     this.clearTimer();
+    // The server may still hold the discarded text: saving the confirmed one is
+    // what makes the discard real.
+    const settled = this.isSettled(this.snapshotValue.confirmedText);
     this.update({
       draftText: this.snapshotValue.confirmedText,
-      state: this.activeRequest ? 'queued' : 'confirmed',
+      state: settled ? 'confirmed' : 'queued',
       error: undefined,
     });
-    if (this.activeRequest) this.queueSave();
+    if (!settled) this.queueSave();
     return this.snapshot();
   }
 
@@ -149,6 +157,7 @@ export class MibEditorModel {
     }
     this.update({
       draftRevision: remote.draftRevision,
+      savedText: remoteText,
       state:
         this.snapshotValue.draftText === this.snapshotValue.confirmedText ? 'confirmed' : 'success',
       error: undefined,
@@ -164,8 +173,15 @@ export class MibEditorModel {
       this.snapshotValue.state === 'conflict'
     )
       return this.snapshot();
-    if (this.snapshotValue.draftText === this.snapshotValue.confirmedText) {
-      this.update({ state: 'confirmed', error: undefined });
+    if (this.snapshotValue.draftText === this.snapshotValue.savedText) {
+      this.update({
+        state:
+          this.snapshotValue.confirmedRevision > 0 &&
+          this.snapshotValue.savedText === this.snapshotValue.confirmedText
+            ? 'confirmed'
+            : 'success',
+        error: undefined,
+      });
       return this.snapshot();
     }
     const request = {
@@ -183,7 +199,12 @@ export class MibEditorModel {
       const newerDraft = this.snapshotValue.draftText !== request.text;
       this.update({
         draftRevision: saved.draftRevision,
-        state: newerDraft ? 'queued' : 'success',
+        savedText: request.text,
+        state: newerDraft
+          ? 'queued'
+          : request.text === this.snapshotValue.confirmedText
+            ? 'confirmed'
+            : 'success',
         error: undefined,
       });
       if (newerDraft) this.queueSave();
@@ -201,7 +222,7 @@ export class MibEditorModel {
         this.queueSave();
       } else {
         this.update({
-          draftText: this.snapshotValue.confirmedText,
+          draftText: this.snapshotValue.savedText,
           state: 'error',
           error: message,
         });
@@ -213,6 +234,14 @@ export class MibEditorModel {
   dispose(): void {
     this.clearTimer();
     this.listeners.clear();
+  }
+
+  private isSettled(text: string): boolean {
+    return (
+      !this.activeRequest &&
+      text === this.snapshotValue.savedText &&
+      text === this.snapshotValue.confirmedText
+    );
   }
 
   private queueSave(): void {

@@ -97,6 +97,12 @@ export interface TrapsUiMessages {
   edit: string;
   test: string;
   cancelEdit: string;
+  queuePause: string;
+  queuePausedNote: string;
+  watchChanged: string;
+  watchRemoved: string;
+  watchReload: string;
+  watchReapply: string;
   profileSaved: string;
   saving: string;
   confirmRemove: string;
@@ -218,6 +224,12 @@ export const trapsUiEn: TrapsUiMessages = {
   edit: 'Edit',
   test: 'Test',
   cancelEdit: 'Cancel edit',
+  queuePause: 'Pause queue',
+  queuePausedNote: 'The queue is paused: new runs wait until you resume it.',
+  watchChanged: 'This watch changed elsewhere while you were editing it.',
+  watchRemoved: 'This watch was removed while you were editing it. Cancel the edit.',
+  watchReload: 'Reload saved watch',
+  watchReapply: 'Keep my draft',
   profileSaved: 'Profile saved',
   saving: 'Saving…',
   confirmRemove: 'Delete profile {{name}}? Actions using it will fail.',
@@ -339,6 +351,12 @@ export const trapsUiEs: TrapsUiMessages = {
   edit: 'Editar',
   test: 'Probar',
   cancelEdit: 'Cancelar edición',
+  queuePause: 'Pausar cola',
+  queuePausedNote: 'La cola está en pausa: las ejecuciones nuevas esperan hasta que la reanudes.',
+  watchChanged: 'Esta vigilancia cambió en otro lugar mientras la editabas.',
+  watchRemoved: 'Esta vigilancia se eliminó mientras la editabas. Cancela la edición.',
+  watchReload: 'Recargar la vigilancia guardada',
+  watchReapply: 'Conservar mi borrador',
   profileSaved: 'Perfil guardado',
   saving: 'Guardando…',
   confirmRemove: '¿Eliminar el perfil {{name}}? Las acciones que lo usan fallarán.',
@@ -460,6 +478,12 @@ export const trapsUiPt: TrapsUiMessages = {
   edit: 'Editar',
   test: 'Testar',
   cancelEdit: 'Cancelar edição',
+  queuePause: 'Pausar fila',
+  queuePausedNote: 'A fila está em pausa: novas execuções aguardam até você retomá-la.',
+  watchChanged: 'Este monitoramento mudou em outro lugar enquanto você o editava.',
+  watchRemoved: 'Este monitoramento foi removido enquanto você o editava. Cancele a edição.',
+  watchReload: 'Recarregar o monitoramento salvo',
+  watchReapply: 'Manter meu rascunho',
   profileSaved: 'Perfil salvo',
   saving: 'Salvando…',
   confirmRemove: 'Excluir o perfil {{name}}? As ações que o usam falharão.',
@@ -581,6 +605,12 @@ export const trapsUiFr: TrapsUiMessages = {
   edit: 'Modifier',
   test: 'Tester',
   cancelEdit: 'Annuler la modification',
+  queuePause: 'Suspendre la file',
+  queuePausedNote: 'La file est suspendue : les nouvelles exécutions attendent la reprise.',
+  watchChanged: 'Cette surveillance a changé ailleurs pendant sa modification.',
+  watchRemoved: 'Cette surveillance a été supprimée pendant sa modification. Annulez la modification.',
+  watchReload: 'Recharger la surveillance enregistrée',
+  watchReapply: 'Conserver mon brouillon',
   profileSaved: 'Profil enregistré',
   saving: 'Enregistrement…',
   confirmRemove: 'Supprimer le profil {{name}} ? Les actions qui l’utilisent échoueront.',
@@ -702,6 +732,12 @@ export const trapsUiAr: TrapsUiMessages = {
   edit: 'تعديل',
   test: 'اختبار',
   cancelEdit: 'إلغاء التعديل',
+  queuePause: 'إيقاف قائمة الانتظار مؤقتًا',
+  queuePausedNote: 'قائمة الانتظار متوقفة مؤقتًا: تنتظر عمليات التشغيل الجديدة حتى تستأنفها.',
+  watchChanged: 'تغيّرت هذه المراقبة من مكان آخر أثناء تعديلك لها.',
+  watchRemoved: 'حُذفت هذه المراقبة أثناء تعديلك لها. ألغِ التعديل.',
+  watchReload: 'إعادة تحميل المراقبة المحفوظة',
+  watchReapply: 'الاحتفاظ بمسودتي',
   profileSaved: 'حُفظ الملف',
   saving: 'جارٍ الحفظ…',
   confirmRemove: 'هل تريد حذف الملف {{name}}؟ ستفشل الإجراءات التي تستخدمه.',

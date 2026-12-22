@@ -23,6 +23,9 @@ export interface ThemeComponentStates {
     background: string;
     foreground: string;
     pressedBackground: string;
+    pressedForeground: string;
+    /** Boundary for a theme fill that is too close to the page; otherwise transparent. */
+    border: string;
     focusInner: string;
     focusOuter: string;
   };

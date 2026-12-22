@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, StyleSheet, View } from 'react-native';
-import { Text, useTheme } from '@mibbeacon/ui';
+import { a11yState, Text, useTheme, useMotionResolution } from '@mibbeacon/ui';
 import { useTranslate } from '../i18n/context';
 
 export function SwipeActionRow({
@@ -22,14 +22,21 @@ export function SwipeActionRow({
 }) {
   const t = useTheme();
   const translate = useTranslate();
+  const reduced = useMotionResolution() === 'reduce';
   const translateX = useRef(new Animated.Value(0)).current;
   // The labels exist only during a drag, so they never show through an idle row.
   const [dragging, setDragging] = useState(false);
   const responder = useMemo(() => {
-    const settle = () =>
+    const settle = () => {
+      if (reduced) {
+        translateX.setValue(0);
+        setDragging(false);
+        return;
+      }
       Animated.spring(translateX, { toValue: 0, useNativeDriver: true }).start(() =>
         setDragging(false),
       );
+    };
     return PanResponder.create({
       onMoveShouldSetPanResponder: (_event, gesture) =>
         !disabled && Math.abs(gesture.dx) > 10 && Math.abs(gesture.dx) > Math.abs(gesture.dy),
@@ -43,7 +50,7 @@ export function SwipeActionRow({
       },
       onPanResponderTerminate: settle,
     });
-  }, [disabled, onSwipeLeft, onSwipeRight, translateX]);
+  }, [disabled, onSwipeLeft, onSwipeRight, translateX, reduced]);
   return (
     <View
       accessible
@@ -53,7 +60,7 @@ export function SwipeActionRow({
           ? translate('trapsUi.swipePending')
           : translate('trapsUi.swipeHint', { left: leftLabel, right: rightLabel })
       }
-      accessibilityState={{ disabled }}
+      {...a11yState({ disabled })}
       accessibilityActions={
         disabled
           ? []

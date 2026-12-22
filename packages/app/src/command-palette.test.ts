@@ -51,6 +51,10 @@ describe('command palette inventory and filtering', () => {
       'automation:open-history',
       'automation:pause-queue',
       'automation:resume-queue',
+      'automation:new-rule',
+      'automation:edit-rule',
+      'automation:new-watch',
+      'automation:edit-watch',
       'automation:test-profile',
       'automation:retry-run',
       'automation:cancel-run',
@@ -77,6 +81,25 @@ describe('command palette inventory and filtering', () => {
     expect(navigate).toHaveBeenCalledWith('settings');
     expect(useAutomationUiCommands.getState().pending).toMatchObject({ action: 'retry-run' });
     useAutomationUiCommands.getState().done();
+  });
+
+  it('opens the screen that owns a rule or watch editor', () => {
+    const navigate = vi.fn();
+    const openTraps = vi.fn();
+    const context = { navigate, openTraps } as unknown as PaletteCommandContext;
+    applyPaletteCommandEffect(
+      { kind: 'automation-editor', target: 'rule', action: 'create' },
+      context,
+    );
+    expect(openTraps).toHaveBeenCalledWith('receive');
+    expect(useAutomationUiCommands.getState().editor).toEqual({ target: 'rule', action: 'create' });
+    applyPaletteCommandEffect(
+      { kind: 'automation-editor', target: 'watch', action: 'edit' },
+      context,
+    );
+    expect(navigate).toHaveBeenCalledWith('tools');
+    expect(useAutomationUiCommands.getState().editor).toEqual({ target: 'watch', action: 'edit' });
+    useAutomationUiCommands.getState().editorDone();
   });
 
   it('ranks label prefixes before keyword and substring matches', () => {

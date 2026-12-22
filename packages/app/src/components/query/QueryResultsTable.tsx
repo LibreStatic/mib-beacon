@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Label, Mono, Text, useTheme } from '@mibbeacon/ui';
+import { a11yState, Label, Mono, Text, useTheme } from '@mibbeacon/ui';
 import type { DecodedVarbind } from '@mibbeacon/core/client';
 import { useTranslate } from '../../i18n/context';
 import { resultRowKey, resultValueText, resultsLayout } from '../../query-result-view';
@@ -39,7 +39,7 @@ export function QueryResultsTable({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${name}, ${item.typeName}, ${value}`}
-        accessibilityState={{ selected }}
+        {...a11yState({ selected })}
         onPress={() => onSelect(key)}
         style={({ pressed }) => [
           styles.row,

@@ -1,5 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Share, ScrollView, StyleSheet, View, type TextInput } from 'react-native';
+import { ScrollView, StyleSheet, View, type TextInput } from 'react-native';
+import { shareText } from '../share-text';
 import type {
   AgentProfile,
   EngineAPI,
@@ -133,7 +134,7 @@ export const SwitchPortMapper = forwardRef<SwitchPortMapperHandle, {
     if (!latest) return;
     try {
       const message = await engine.tools.switchMap.export(latest.id, 'csv');
-      await Share.share({ title: 'switch-map.csv', message });
+      await shareText(message, 'switch-map.csv');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     }

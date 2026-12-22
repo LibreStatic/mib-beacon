@@ -11,7 +11,10 @@ import {
   getCodeOssDefaultTheme,
   useTheme,
 } from '@mibbeacon/ui';
+import { adminSections, type AdminSection } from '../appliance-admin-state';
 import { ApplianceSessionContext } from '../appliance-context';
+import { ApplianceAdminScreen } from './ApplianceAdminScreen';
+import type { AdminContext } from './appliance-admin/kit';
 import { tenantSlug, type ApplianceClient, type ApplianceSession } from '../appliance-client';
 import { EngineProvider } from '../engine-context';
 import {
@@ -44,6 +47,8 @@ export interface ApplianceRootProps {
   reload(): void;
   children: ReactNode;
 }
+
+const browserLocation = () => (typeof window === 'undefined' ? undefined : window.location);
 
 type Translate = (key: MessageKey) => string;
 
@@ -98,6 +103,7 @@ function ApplianceGate({
   const [unreachable, setUnreachable] = useState(false);
   const [tenantId, setTenantId] = useState<string | null>(() => tenantStorage.read());
   const [signOutFailed, setSignOutFailed] = useState(false);
+  const [admin, setAdmin] = useState<AdminSection | null>(null);
 
   const load = useCallback(async () => {
     setUnreachable(false);
@@ -126,19 +132,42 @@ function ApplianceGate({
   const switchTenant = useCallback(
     (next: string) => {
       tenantStorage.write(next);
-      reload();
+      // Rotates the session; a failure still switches, on the unchanged session.
+      void client.api
+        .call('switchTenant', { body: { tenantId: next } })
+        .catch(() => undefined)
+        .then(reload);
     },
-    [reload, tenantStorage],
+    [client, reload, tenantStorage],
   );
 
   if (unreachable)
     return (
-      <AppliancePanel title={translate('appliance.title')} hint={translate('appliance.unreachable')}>
+      <AppliancePanel
+        title={translate('appliance.title')}
+        hint={translate('appliance.unreachable')}
+      >
         <Button title={translate('appliance.retry')} onPress={() => void load()} />
       </AppliancePanel>
     );
   if (session === undefined)
-    return <AppliancePanel title={translate('appliance.title')} hint={translate('appliance.loading')} />;
+    return (
+      <AppliancePanel title={translate('appliance.title')} hint={translate('appliance.loading')} />
+    );
+  const adminContext: AdminContext | null = session
+    ? {
+        api: client.api,
+        session,
+        tenantId: tenant?.id ?? null,
+        t: (key) => translate(`appliance.admin.${key}`),
+        translate,
+        onSessionExpired: reload,
+        refreshSession: load,
+        openSection: setAdmin,
+        navigate: (url) => browserLocation()?.assign(url),
+      }
+    : null;
+
   if (session === null)
     return (
       <LoginScreen
@@ -148,14 +177,25 @@ function ApplianceGate({
         onSignedIn={() => void load()}
       />
     );
+  const adminScreen =
+    admin && adminContext ? (
+      <ApplianceAdminScreen
+        context={adminContext}
+        section={admin}
+        origin={browserLocation()?.origin ?? ''}
+        onSection={setAdmin}
+        onClose={() => setAdmin(null)}
+      />
+    ) : null;
   if (!tenant) {
-    const admin = session.identity.applianceAdmin;
+    if (adminScreen) return adminScreen;
+    const applianceAdmin = session.identity.applianceAdmin;
     return (
       <AppliancePanel
         title={translate('appliance.noTenantTitle')}
-        hint={translate(admin ? 'appliance.noTenantAdmin' : 'appliance.noTenantUser')}
+        hint={translate(applianceAdmin ? 'appliance.noTenantAdmin' : 'appliance.noTenantUser')}
       >
-        {admin ? (
+        {applianceAdmin ? (
           <TenantForm
             client={client}
             translate={translate}
@@ -167,6 +207,11 @@ function ApplianceGate({
           />
         ) : null}
         {signOutFailed ? <Label tone="error">{translate('appliance.signOutFailed')}</Label> : null}
+        <Button
+          variant="ghost"
+          title={translate('appliance.admin.open')}
+          onPress={() => setAdmin('account')}
+        />
         <Button variant="ghost" title={translate('appliance.signOut')} onPress={signOut} />
       </AppliancePanel>
     );
@@ -183,6 +228,9 @@ function ApplianceGate({
       signOut={signOut}
       switchTenant={switchTenant}
       onSignedOut={reload}
+      admin={admin}
+      adminScreen={adminScreen}
+      openAdmin={setAdmin}
     >
       {children}
     </TenantWorkbench>
@@ -240,6 +288,9 @@ function TenantWorkbench({
   signOut,
   switchTenant,
   onSignedOut,
+  admin,
+  adminScreen,
+  openAdmin,
   children,
 }: {
   client: ApplianceClient;
@@ -251,6 +302,9 @@ function TenantWorkbench({
   signOut: () => void;
   switchTenant: (tenantId: string) => void;
   onSignedOut: () => void;
+  admin: AdminSection | null;
+  adminScreen: ReactNode;
+  openAdmin: (section: AdminSection | null) => void;
   children: ReactNode;
 }) {
   const t = useTheme();
@@ -300,10 +354,18 @@ function TenantWorkbench({
         switchTenant: translate('appliance.switchTenant'),
         signOut: translate('appliance.signOut'),
       },
+      sections: adminSections({
+        applianceAdmin: session.identity.applianceAdmin,
+        tenants: session.tenants,
+      }).map((id) => ({
+        id,
+        label: `${translate('appliance.admin.open')}: ${translate(`appliance.admin.${id}`)}`,
+      })),
+      openAdmin,
       switchTenant,
       signOut,
     }),
-    [session.tenants, signOut, switchTenant, tenantId, translate],
+    [openAdmin, session, signOut, switchTenant, tenantId, translate],
   );
 
   return (
@@ -332,6 +394,14 @@ function TenantWorkbench({
             onPress={() => setCreating((value) => !value)}
           />
         ) : null}
+        {admin ? null : (
+          <Button
+            small
+            variant="ghost"
+            title={translate('appliance.admin.open')}
+            onPress={() => openAdmin('account')}
+          />
+        )}
         <Button small variant="ghost" title={translate('appliance.signOut')} onPress={signOut} />
       </View>
       {creating ? (
@@ -346,7 +416,9 @@ function TenantWorkbench({
           </Label>
         </View>
       ) : null}
-      <View style={styles.workbench}>
+      {adminScreen}
+      {/* Stays mounted while administration is open, so no work in progress is lost. */}
+      <View style={[styles.workbench, adminScreen ? styles.hidden : null]}>
         {engine ? (
           <ApplianceSessionContext.Provider value={context}>
             <EngineProvider engine={engine}>{children}</EngineProvider>
@@ -354,9 +426,7 @@ function TenantWorkbench({
         ) : (
           <View style={styles.pending}>
             <Text style={{ color: t.textDim }}>
-              {translate(
-                state === 'lost' ? 'appliance.engineUnavailable' : 'appliance.connecting',
-              )}
+              {translate(state === 'lost' ? 'appliance.engineUnavailable' : 'appliance.connecting')}
             </Text>
             {state === 'lost' ? (
               <Button
@@ -374,15 +444,17 @@ function TenantWorkbench({
 const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderBottomWidth: 1,
   },
-  tenants: { flex: 1 },
+  tenants: { flexGrow: 1, flexShrink: 1, flexBasis: 240 },
   tenantList: { gap: 6, alignItems: 'center' },
   notice: { padding: 8, borderBottomWidth: 1 },
   workbench: { flex: 1, minHeight: 0 },
+  hidden: { display: 'none' },
   pending: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 16 },
 });

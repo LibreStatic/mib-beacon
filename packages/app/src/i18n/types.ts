@@ -2,12 +2,18 @@ import { appliance, type ApplianceMessages } from './locales/appliance';
 import { snmp, type SnmpMessages } from './locales/snmp';
 import { mibs, type MibsMessages } from './locales/mibs';
 import { resolverUiEn, type ResolverUiMessages } from './locales/resolver-ui';
+import { settingsUiEn, type SettingsUiMessages } from './locales/settings-ui';
 import { trapsUiEn, type TrapsUiMessages } from './locales/traps-ui';
+import { toolsUiEn, type ToolsUiMessages } from './locales/tools-ui';
+import { mibWorkspaceUiEn, type MibWorkspaceUiMessages } from './locales/mib-workspace-ui';
 
 export interface MessageCatalog {
   appliance: ApplianceMessages;
   resolverUi: ResolverUiMessages;
+  settingsUi: SettingsUiMessages;
   trapsUi: TrapsUiMessages;
+  toolsUi: ToolsUiMessages;
+  mibWorkspaceUi: MibWorkspaceUiMessages;
   snmp: SnmpMessages;
   mibs: MibsMessages;
   common: {
@@ -115,7 +121,10 @@ export interface MessageCatalog {
 export const ENGLISH_CATALOG: MessageCatalog = {
   appliance: appliance.en,
   resolverUi: resolverUiEn,
+  settingsUi: settingsUiEn,
   trapsUi: trapsUiEn,
+  toolsUi: toolsUiEn,
+  mibWorkspaceUi: mibWorkspaceUiEn,
   snmp: snmp.en,
   mibs: mibs.en,
   common: {

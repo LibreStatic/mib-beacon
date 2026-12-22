@@ -40,7 +40,14 @@ export const KEYBOARD_ACTION_IDS = {
     'tools:start-pattern',
     'tools:stop-pattern',
     'tools:sample-now',
+    'tools:add-series',
+    'tools:toggle-pause',
+    'tools:export-chart-png',
+    'tools:export-series-csv',
+    'tools:cycle-range',
     'tools:save-chart',
+    'tools:save-chart-as',
+    'tools:delete-chart',
     'tools:start-discovery',
     'tools:start-compare',
     'tools:start-ports',
@@ -108,6 +115,7 @@ export const KEYBOARD_ACTION_IDS = {
     'mib-workspace:undo',
     'mib-workspace:discard',
     'mib-workspace:reconcile',
+    'mib-workspace:search',
     'mib-workspace:restore',
     'mib-workspace:delete',
   ],
@@ -208,6 +216,17 @@ export function keyboardAction(
   };
 }
 
+const CATALOG_OWNER_NAMES: Record<string, string> = {
+  browse: 'Browse',
+  tools: 'Tools',
+  traps: 'Traps',
+  packets: 'Packet console',
+  agents: 'Agents',
+  liveMibs: 'Live MIBs',
+  mibWorkspace: 'MIB Workspace',
+  settings: 'Settings',
+};
+
 /**
  * Keeps route-owned commands discoverable while their screen is unmounted.
  * Selecting a fallback opens the owning route and deliberately keeps the
@@ -217,15 +236,18 @@ export function keyboardAction(
 export function catalogFallbackActions(
   navigate: (route: Tab) => void,
   openMibWorkspace?: () => void,
+  /** Runs the screen's real action once it registers, so one selection is enough. */
+  followThrough?: (id: string) => void,
 ): AppAction[] {
   return KEYBOARD_ACTION_CATALOG.map(({ id, owner }) =>
     keyboardAction(
       id,
-      `Open ${owner === 'liveMibs' ? 'Live MIBs' : owner} for ${humanizeCatalogId(id)}`,
+      `${CATALOG_OWNER_NAMES[owner] ?? owner}: ${sentenceCase(humanizeCatalogId(id))}`,
       'Navigation',
       () => {
         if (owner === 'mibWorkspace') openMibWorkspace?.();
         navigate(CATALOG_OWNER_ROUTES[owner]);
+        followThrough?.(id);
         return false;
       },
       { keywords: [owner, humanizeCatalogId(id), 'open', 'navigate'] },
@@ -233,6 +255,9 @@ export function catalogFallbackActions(
   );
 }
 
+function sentenceCase(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 function humanizeCatalogId(id: string): string {
   return id.slice(id.indexOf(':') + 1).replaceAll('-', ' ');
 }

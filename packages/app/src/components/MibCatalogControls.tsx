@@ -1,16 +1,6 @@
 import { useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import {
-  Button,
-  Dialog,
-  EmptyState,
-  Field,
-  Label,
-  Mono,
-  SectionTitle,
-  Text,
-  useTheme,
-} from '@mibbeacon/ui';
+import { a11yState, Button, Dialog, EmptyState, Field, Label, Mono, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
 import type { ModuleInfo } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
@@ -137,7 +127,7 @@ function ModuleChoice({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Focus ${name}`}
-      accessibilityState={{ selected }}
+      {...a11yState({ selected })}
       onPress={onPress}
       style={({ pressed }) => [
         styles.moduleChoice,
@@ -214,7 +204,7 @@ function ModuleFilterButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ selected: active }}
+      {...a11yState({ selected: active })}
       onPress={onPress}
       style={[
         styles.moduleFilterButton,

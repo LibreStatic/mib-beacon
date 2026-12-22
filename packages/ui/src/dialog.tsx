@@ -161,7 +161,13 @@ export function Dialog({
                   ) : null}
                 </View>
                 {headerAccessory}
-                <Button title="Close" variant="ghost" small onPress={onRequestClose} />
+                <Button
+                  title="Close"
+                  variant="ghost"
+                  small
+                  disabled={!dismissable}
+                  onPress={requestClose}
+                />
               </View>
               {scrollable ? (
                 <ScrollView

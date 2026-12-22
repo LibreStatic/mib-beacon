@@ -1,16 +1,20 @@
 /** Browser client for the appliance control plane. Cookie sessions with CSRF protection. */
+import { createApplianceApi, type ApplianceApi } from '@mibbeacon/appliance-client';
 
 export interface ApplianceIdentity {
   id: string;
   username: string;
   displayName: string;
   applianceAdmin: boolean;
+  /** 'oidc' accounts have no local password or second factor. */
+  kind?: 'local' | 'oidc';
 }
 
 export interface ApplianceTenant {
   id: string;
   slug: string;
   name: string;
+  role?: string;
 }
 
 export interface ApplianceSession {
@@ -40,6 +44,8 @@ export interface ApplianceSetupInput {
 }
 
 export interface ApplianceClient {
+  /** The typed administration API, sharing this browser session. */
+  readonly api: ApplianceApi;
   bootstrapRequired(): Promise<boolean>;
   /** Null when there is no valid session. */
   session(): Promise<ApplianceSession | null>;
@@ -95,6 +101,10 @@ export function createApplianceClient(options: {
     });
 
   return {
+    api: createApplianceApi({
+      fetch: options.fetch,
+      auth: { kind: 'cookie', cookie: options.cookie },
+    }),
     async bootstrapRequired() {
       const response = await request('/api/v1/setup');
       return response.ok && ((await response.json()) as { bootstrapRequired?: boolean }).bootstrapRequired === true;
@@ -112,8 +122,8 @@ export function createApplianceClient(options: {
         if (response.ok) return 'ok';
         if (response.status === 429) return 'rate_limited';
         if (response.status >= 500) return 'unreachable';
-        const body = (await response.json().catch(() => ({}))) as { error?: string };
-        return body.error === 'factor_required' ? 'factor_required' : 'invalid_credentials';
+        const body = (await response.json().catch(() => ({}))) as { error?: { code?: string } };
+        return body.error?.code === 'factor_required' ? 'factor_required' : 'invalid_credentials';
       } catch {
         return 'unreachable';
       }

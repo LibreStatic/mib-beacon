@@ -1,8 +1,9 @@
+import { toolsScreenSource as toolsSource } from './tools-screen-source.test-helper';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const component = readFileSync(new URL('./components/CiscoSnapshot.tsx', import.meta.url), 'utf8');
-const screen = readFileSync(new URL('./screens/ToolsScreen.tsx', import.meta.url), 'utf8');
+const screen = toolsSource;
 const catalog = readFileSync(new URL('./keyboard-action-catalog.ts', import.meta.url), 'utf8');
 
 describe('Cisco snapshot UI contracts', () => {

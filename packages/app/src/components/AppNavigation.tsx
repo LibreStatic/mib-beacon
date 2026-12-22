@@ -8,7 +8,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import { Text, useTheme } from '@mibbeacon/ui';
+import { a11yState, Text, useTheme } from '@mibbeacon/ui';
 import type { EngineInfo } from '@mibbeacon/core/client';
 import type { NavigationTab } from '../navigation';
 import type { Tab } from '../store';
@@ -42,8 +42,14 @@ function NavigationItem({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={item.label}
-      accessibilityState={{ selected: active }}
+      {...a11yState({ selected: active })}
+      aria-current={active ? 'page' : undefined}
       onLayout={onLayout}
+      // Hover-only names would be invisible to keyboard and touch users.
+      onFocus={() => onHoverChange(true)}
+      onBlur={() => onHoverChange(false)}
+      onLongPress={() => onHoverChange(true)}
+      onPressOut={() => onHoverChange(false)}
       onHoverIn={() => {
         setHovered(true);
         onHoverChange(true);
@@ -140,7 +146,20 @@ export function AppNavigation({
   const [scrollOffsetY, setScrollOffsetY] = useState(0);
   const [itemLayouts, setItemLayouts] = useState<Record<string, { y: number; height: number }>>({});
   const [hoveredLabel, setHoveredLabel] = useState<string | null>(null);
+  const [footerY, setFooterY] = useState(0);
   const hoveredLayout = hoveredLabel ? itemLayouts[hoveredLabel] : undefined;
+  const actionProps = (label: string) => ({
+    onHoverChange: (hovered: boolean) => setHoveredLabel(hovered ? label : null),
+    onLayout: (event: LayoutChangeEvent) => {
+      const { y, height } = event.nativeEvent.layout;
+      setItemLayouts((current) => {
+        const previous = current[label];
+        const top = footerY + y;
+        if (previous?.y === top && previous.height === height) return current;
+        return { ...current, [label]: { y: top, height } };
+      });
+    },
+  });
   const tooltipTop = hoveredLayout
     ? scrollRegionY + hoveredLayout.y - scrollOffsetY + (hoveredLayout.height - 36) / 2
     : null;
@@ -205,18 +224,23 @@ export function AppNavigation({
             />
           ))}
         </View>
-        <View style={styles.sidebarFooter}>
+        <View
+          style={styles.sidebarFooter}
+          onLayout={(event) => setFooterY(event.nativeEvent.layout.y)}
+        >
           <View style={styles.packetLightsDesktop}>
-            <PacketActivityLights compact={!expanded} />
+            <PacketActivityLights compact={!expanded} labelColor={t.workbench.sideBarForeground} />
           </View>
           <NavigationAction
             label="Command palette"
+            {...actionProps('Command palette')}
             glyph="⌘"
             expanded={expanded}
             onPress={onCommands}
           />
           <NavigationAction
             label="Keyboard shortcuts"
+            {...actionProps('Keyboard shortcuts')}
             glyph="?"
             expanded={expanded}
             onPress={onShortcuts}
@@ -224,6 +248,7 @@ export function AppNavigation({
           {onNewWindow ? (
             <NavigationAction
               label="New window"
+              {...actionProps('New window')}
               glyph="＋"
               expanded={expanded}
               onPress={onNewWindow}
@@ -265,11 +290,15 @@ function NavigationAction({
   glyph,
   expanded,
   onPress,
+  onHoverChange,
+  onLayout,
 }: {
   label: string;
   glyph: string;
   expanded: boolean;
   onPress: () => void;
+  onHoverChange: (hovered: boolean) => void;
+  onLayout: (event: LayoutChangeEvent) => void;
 }) {
   const t = useTheme();
   return (
@@ -277,6 +306,13 @@ function NavigationAction({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
+      onLayout={onLayout}
+      onHoverIn={() => onHoverChange(true)}
+      onHoverOut={() => onHoverChange(false)}
+      onFocus={() => onHoverChange(true)}
+      onBlur={() => onHoverChange(false)}
+      onLongPress={() => onHoverChange(true)}
+      onPressOut={() => onHoverChange(false)}
       style={({ pressed }) => [
         styles.navigationAction,
         expanded ? styles.navItemExpanded : styles.navItemRail,
