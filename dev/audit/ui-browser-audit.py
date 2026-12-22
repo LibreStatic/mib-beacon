@@ -71,6 +71,11 @@ VIEWPORTS = {
     "tablet": {"width": 820, "height": 900},
     "desktop": {"width": 1280, "height": 800},
 }
+# Sizes used by individual layout scenarios only; the route matrix skips them.
+LAYOUT_VIEWPORTS = {
+    "portrait-fold": {"width": 820, "height": 1180},
+    "square-fold": {"width": 840, "height": 800},
+}
 THEMES = ("light", "dark")
 APP_ERROR_MARKERS = (
     "unknown method:",
@@ -1063,7 +1068,7 @@ def context_for(
     theme: str,
     prepare: Callable[[BrowserContext], None] | None = None,
 ) -> BrowserContext:
-    size = VIEWPORTS[viewport]
+    size = VIEWPORTS.get(viewport) or LAYOUT_VIEWPORTS[viewport]
     context = browser.new_context(
         viewport=size,
         color_scheme=theme,
@@ -1159,6 +1164,27 @@ def fill_fixture_target(page: Page, fixture: FixtureConfig) -> None:
         visible(community).fill(fixture.community)
 
 
+def sign_in_if_asked(page: Page, base: str) -> None:
+    """Signs in to a server build when credentials are supplied in the environment."""
+    username = os.environ.get("MIB_BEACON_AUDIT_USERNAME")
+    password = os.environ.get("MIB_BEACON_AUDIT_PASSWORD")
+    if not username or not password:
+        return
+    page.goto(base, wait_until="domcontentloaded")
+    page.get_by_label("Username").fill(username)
+    page.get_by_label("Password").fill(password)
+    page.get_by_text("Sign in", exact=True).last.click()
+    page.get_by_label("Username").wait_for(state="detached", timeout=30_000)
+    create = page.get_by_text("Create tenant", exact=True)
+    try:
+        create.wait_for(timeout=3_000)
+    except Exception:
+        return
+    page.get_by_label("Tenant name").fill("layout-audit")
+    create.click()
+    create.wait_for(state="detached", timeout=60_000)
+
+
 def run_query(
     page: Page,
     base: str,
@@ -1169,7 +1195,7 @@ def run_query(
     wait_for_results: bool = True,
 ) -> dict[str, object]:
     open_route(page, base, "results")
-    page.get_by_text("Operation", exact=True).first.wait_for(timeout=10_000)
+    page.get_by_role("tablist", name="Operation").first.wait_for(timeout=30_000)
     fill_fixture_target(page, fixture)
     if operation != "Get":
         visible(page.get_by_role("button", name=operation, exact=True)).click()
@@ -1177,7 +1203,7 @@ def run_query(
     run_button = visible(page.get_by_role("button", name=f"Run {operation}", exact=True))
     run_button.click()
     if wait_for_results:
-        page.get_by_text(re.compile(r"[1-9][0-9]* varbinds?", re.I)).first.wait_for(
+        page.get_by_text(re.compile(r"\b[1-9][0-9]* (results?|varbinds?)\b", re.I)).first.wait_for(
             timeout=20_000
         )
     return {"operation": operation, "oid": oid, "url": page.url}
@@ -1673,6 +1699,45 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         visible(page.get_by_role("button", name="Rotate", exact=True)).click()
         visible(page.get_by_role("button", name="Close", exact=True)).click()
         return {"url": page.url, "renderedInQuery": True}
+
+    def query_results_layout(page: Page) -> dict[str, object]:
+        """A populated result list stays usable and its toolbar stays reachable."""
+        sign_in_if_asked(page, base)
+        run_query(page, base, fixture, "Walk", "1.3.6.1.2.1.2.2")
+        size = page.viewport_size
+        assert size is not None
+        controls = [
+            page.get_by_label("Search results"),
+            page.get_by_role("button", name="CSV", exact=True),
+            page.get_by_role("button", name="JSON", exact=True),
+            page.get_by_role("button", name=re.compile(r"^PDU log")),
+        ]
+        for control in controls:
+            target = visible(control)
+            target.scroll_into_view_if_needed()
+            box = target.bounding_box()
+            if (
+                box is None
+                or box["x"] < 0
+                or box["y"] < 0
+                or box["x"] + box["width"] > size["width"] + 1
+                or box["y"] + box["height"] > size["height"] + 1
+            ):
+                raise AuditFailure(f"Result control is clipped at {size}: {box}")
+        rows = page.get_by_text(re.compile(r"^if[A-Za-z]+\.\d+$"))
+        # Scroll as far as the layout allows, then see how much of the list shows.
+        rows.first.evaluate("(element) => element.scrollIntoView({ block: 'start' })")
+        shown = 0
+        for index in range(rows.count()):
+            box = rows.nth(index).bounding_box()
+            if box and box["y"] >= 0 and box["y"] + box["height"] <= size["height"]:
+                shown += 1
+        if shown < 3:
+            raise AuditFailure(f"Only {shown} result rows are visible at {size}")
+        overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
+        if overflow > 1:
+            raise AuditFailure(f"Page overflows horizontally by {overflow}px at {size}")
+        return {"visibleRows": shown, "viewport": size}
 
     def query_saved(page: Page) -> dict[str, object]:
         profile = ensure_profile(page, base, fixture)
@@ -2459,6 +2524,8 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         P("packet-console-workflow", "Packet console inspection", "results", "desktop", "dark", "A local query creates inspectable TX/RX packets with pause and filters.", packet_workflow, ("packet-console",), "success", scenario_steps("results", "Run a local Get.", "Open Packets, pause/resume, and filter RX."), "static-snmp"),
         P("packet-console-collapse", "Packet console collapse", "browse", "phone", "light", "The packet console opens and collapses without covering required navigation.", packet_cancel, ("packet-console",), "cancel", scenario_steps("browse", "Open and collapse Packets.")),
         P("packet-console-pcapng", "Packet PCAPNG download", "results", "desktop", "light", "PCAPNG filename, MIME, size, and section-header signature are valid.", packet_download, ("packet-console",), "download", scenario_steps("results", "Run a Get and open Packets.", "Download PCAPNG and verify its bytes."), "static-snmp"),
+        P("query-layout-portrait-fold", "Query results on a portrait foldable", "results", "portrait-fold", "light", "A populated Walk keeps the result toolbar reachable and rows readable.", query_results_layout, ("query-walk",), "success", scenario_steps("results", "Walk ifTable at 820x1180.", "Reach every result control and read rows."), "static-snmp", allow_console=(r"401 \(Unauthorized\)",), allow_network=("/api/v1/me",)),
+        P("query-layout-square-fold", "Query results on a square foldable", "results", "square-fold", "dark", "A populated Walk keeps the result toolbar reachable and rows readable.", query_results_layout, ("query-walk",), "success", scenario_steps("results", "Walk ifTable at 840x800.", "Reach every result control and read rows."), "static-snmp", allow_console=(r"401 \(Unauthorized\)",), allow_network=("/api/v1/me",)),
         P("browse-search", "Browse search and selection", "browse", "desktop", "light", "sysDescr can be searched and opened in the inspector.", browse_search, ("browse-search", "browse-tree"), "success", scenario_steps("browse", "Search sysDescr.", "Open the result and inspect metadata.")),
         P("browse-search-validation", "Browse empty and unknown OID states", "browse", "phone", "dark", "Text misses and unknown numeric OIDs expose distinct actionable states.", browse_validation, ("browse-search",), "validation", scenario_steps("browse", "Search an impossible name.", "Search an unknown numeric OID and inspect the Resolve gate.")),
         P("browse-tree-keyboard", "Browse tree keyboard disclosure", "browse", "desktop", "light", "Tree branches respond to ArrowRight and ArrowLeft.", lambda page: browse_tree(page, True), ("browse-tree",), "keyboard", scenario_steps("browse", "Focus iso.", "Expand and collapse it with arrow keys.")),
@@ -2547,7 +2614,11 @@ def execute(playwright: Playwright, audit: Audit) -> None:
     launch_error: Exception | None = None
     for attempt in range(2):
         try:
-            browser = playwright.chromium.launch(headless=True)
+            browser = playwright.chromium.launch(
+                headless=True,
+                # "chrome" uses an installed Google Chrome instead of the bundled build.
+                channel=os.environ.get("MIB_BEACON_AUDIT_BROWSER_CHANNEL") or None,
+            )
             break
         except Exception as error:
             launch_error = error

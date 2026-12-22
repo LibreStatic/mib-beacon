@@ -16,7 +16,7 @@ const entrypoints: Record<string, string[]> = {
 /** State of each capability on a host whose transport provides every adapter. */
 const matrix: Record<Exclude<RuntimeTransportHost, 'cli-remote'>, Record<string, string>> = {
   'desktop-embedded': {
-    backgroundRuntime: 'requires-configuration',
+    backgroundRuntime: 'unavailable',
     commandDirect: 'available',
     commandShell: 'unavailable',
     resolverWebDav: 'available',
@@ -34,7 +34,7 @@ const matrix: Record<Exclude<RuntimeTransportHost, 'cli-remote'>, Record<string,
     diagnosticsExport: 'available',
   },
   'cli-local': {
-    backgroundRuntime: 'requires-configuration',
+    backgroundRuntime: 'unavailable',
     commandDirect: 'available',
     commandShell: 'unavailable',
     resolverWebDav: 'available',
@@ -52,7 +52,7 @@ const matrix: Record<Exclude<RuntimeTransportHost, 'cli-remote'>, Record<string,
     diagnosticsExport: 'available',
   },
   android: {
-    backgroundRuntime: 'requires-configuration',
+    backgroundRuntime: 'unavailable',
     commandDirect: 'unavailable',
     commandShell: 'unavailable',
     resolverWebDav: 'unavailable',

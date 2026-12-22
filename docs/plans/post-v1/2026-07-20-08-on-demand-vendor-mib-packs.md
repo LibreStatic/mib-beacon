@@ -80,6 +80,14 @@ origins are validated before presenting an install action.
    target versions after signature/license checks. Key rotation requires an
    overlap manifest signed by the currently trusted key; an unknown new key
    cannot reset rollback protection.
+   The overlap manifest is the new key's manifest carrying
+   `keyRotation: { previousPublicKey, signature }`, where `signature` is the
+   previous key's Ed25519 signature over the RFC 8785 form of
+   `{ type: "mibbeacon-pack-key-rotation-v1", publisher, keyId, keyFingerprint,
+   previousKeyFingerprint }` (`sha256:<hex>` fingerprints of the raw keys). The
+   operator still adds the new key through the trust dialog. Without a valid
+   statement the refresh fails; with one, the previous key is retired and can no
+   longer publish. A key the operator revoked cannot vouch for a successor.
 4. Store license URL/name/hash and the exact consent timestamp/version.
 5. Reuse content-addressed cache blobs; never duplicate payloads in SQLite.
 6. Removing a pack unloads only modules whose content is not referenced by a

@@ -20,3 +20,11 @@ smallest sanitized proof available. If the private form is unavailable, wait
 for a private channel to be restored rather than publishing exploit details.
 
 No bounty, response-time SLA, or guarantee of a fix is currently offered.
+
+## Server appliance
+
+Run the appliance only on a management network, behind a TLS reverse proxy, on a rootless
+container runtime. Keep the master key outside the data volume and the backup identity off
+the appliance. Deployment, backup, key rotation, and incident procedures are in the
+[appliance operations guide](docs/APPLIANCE-OPERATIONS.md). No data is sent to a hosted
+service.

@@ -37,7 +37,7 @@ describe('web LAN runtime', () => {
 
     expect(readme).toContain('its own bridge network');
     expect(readme).toContain('rootful Docker socket is equivalent to root');
-    expect(readme).toContain('published by Compose');
+    expect(readme).toContain('The server publishes TCP 8899');
     expect(readme).toContain('Linux');
   });
 

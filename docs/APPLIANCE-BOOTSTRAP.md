@@ -40,3 +40,8 @@ OIDC-only identity. Disabling it requires a different enabled local
 appliance-admin and an exact confirmation naming that replacement username.
 All bootstrap and break-glass changes are recorded in the redacted control
 audit stream.
+
+## Next steps
+
+Create a backup key pair and take a first backup as described in the
+[appliance operations guide](APPLIANCE-OPERATIONS.md#backup).

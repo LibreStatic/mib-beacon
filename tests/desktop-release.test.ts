@@ -1,3 +1,4 @@
+import { settingsSource } from '../packages/app/src/settings-source.testkit';
 import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -177,13 +178,12 @@ describe('desktop Linux packaging', () => {
   });
 
   it('gives every Settings switch a stable accessible name', () => {
-    const settings = readFileSync(
-      new URL('../packages/app/src/screens/SettingsScreen.tsx', import.meta.url),
-      'utf8',
-    );
+    const settings = settingsSource();
     expect(settings).toContain('accessibilityLabel={label}');
     expect(settings).toContain('accessibilityLabel={`Enable ${source.name}`}');
-    expect(settings.match(/<ThemedSwitch/g)).toHaveLength(2);
+    const switches = settings.match(/<ThemedSwitch\b[\s\S]*?\/>/g) ?? [];
+    expect(switches.length).toBeGreaterThanOrEqual(2);
+    for (const control of switches) expect(control).toContain('accessibilityLabel=');
     expect(settings.match(/accessibilityLabel=/g)?.length).toBeGreaterThanOrEqual(2);
   });
 });

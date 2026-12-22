@@ -1,3 +1,4 @@
+import { settingsSource } from '../packages/app/src/settings-source.testkit';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -330,7 +331,7 @@ describe('release identity', () => {
       'Reliability, accessibility, and cross-platform workflow release',
     );
     expect(read('packages/app/src/generated/release-info.ts')).toContain('/tree/v0.6.0');
-    expect(read('packages/app/src/screens/SettingsScreen.tsx')).toContain('Dependency licenses');
+    expect(settingsSource()).toContain('Dependency licenses');
     expect(readme).toContain(
       'The tag workflow distributes a clearly named unsigned Windows beta installer by default.',
     );

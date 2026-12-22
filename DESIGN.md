@@ -372,6 +372,18 @@ If users may reasonably want to change a new behavior, expose it in Settings.
 Global commands may accelerate configuration but do not replace the durable
 Settings surface.
 
+Settings shows one category at a time, grouped as General, SNMP, Privacy and data, and
+App, with search over category names and keywords. Wide layouts keep the category list
+beside the open category; phones start from the list with each current value. Every
+settings-backed entry of the preference catalog names a control that a mounted test
+finds in its category.
+
+Use a segmented control for two to five exclusive choices, a dropdown for lists that
+grow (themes, agents, languages), and a switch for on/off values. Selected, checked,
+expanded and busy state goes through `a11yState`, which adds the ARIA attribute valid
+for the control's role. Shared animated components read the resolved motion preference
+from `MotionProvider`.
+
 Settings controls must:
 
 - use the same terminology as the feature they govern;

@@ -70,43 +70,43 @@ later release, and **➕** marks a MIB Beacon differentiator. See the
 [product vision and feature matrix](docs/plans/00-product-vision.md) for the planning
 source and accepted gaps.
 
-| Category | Feature                                                                     | iReasoning            | MIB Beacon                                                                      |
-| -------- | --------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------- |
-| MIB      | SMIv1/v2 load and lenient parsing                                           | ✅ headline feature   | ✅ structured diagnostics showing what failed, where, and what was recovered ➕ |
-| MIB      | Module cap                                                                  | 10 in free tier       | ✅ none                                                                         |
-| MIB      | Persistent load list, module metadata, and unload                           | ✅                    | ✅                                                                              |
-| MIB      | **Online dependency auto-resolution**                                       | ❌                    | ✅ ➕                                                                           |
-| MIB      | **Custom MIB sources (FTP/HTTP/JSON catalog/GitHub)**                       | ❌                    | ✅ ➕                                                                           |
-| Browse   | Tree with node-type icons and properties panel                              | ✅                    | ✅                                                                              |
-| Browse   | Find in tree                                                                | ✅ by name            | ✅ fuzzy search across name, OID, and description ➕                            |
-| Browse   | Unknown numeric OID to online lookup                                        | ❌                    | ✅ ➕                                                                           |
-| Query    | Get/GetNext/GetBulk/Set/Walk/GetSubtree                                     | ✅                    | ✅                                                                              |
-| Query    | SNMPv1/v2c/v3 with SHA-2 auth and AES-256 privacy                           | ✅                    | ✅; AES-192 is an accepted engine gap                                           |
-| Query    | Per-agent credential memory and agent table                                 | ✅                    | ✅ encrypted at rest ➕                                                         |
-| Query    | Address groups for multi-agent operations                                   | ✅                    | ✅                                                                              |
-| Query    | Streaming results, cancellation, raw PDU view, and export                   | ✅                    | ✅                                                                              |
-| Query    | Actionable SNMPv3 error messages                                            | ❌ generic errors     | ✅ ➕                                                                           |
-| Table    | Index-decoded rows, polling, rotation, and CSV export                       | ✅                    | ✅                                                                              |
-| Table    | Cell Set and RowStatus row creation/deletion                                | ✅                    | ✅                                                                              |
-| Traps    | Receiver for v1/v2c/v3 and informs, with decode and detail views            | ✅ basic free support | ✅                                                                              |
-| Traps    | Trap persistence and search                                                 | ✅ paid               | ✅                                                                              |
-| Traps    | Sender for v1/v2c traps and informs, presets, and NOTIFICATION-TYPE prefill | ✅ $495 tier          | ✅                                                                              |
-| Traps    | Rules/actions engine: filter to sound, command, email, or forward           | ✅ paid               | 🔜 post-v1                                                                      |
-| Tools    | Performance graphs with rate/delta and export                               | ✅ paid               | ✅                                                                              |
-| Tools    | Watches and polls                                                           | ✅ paid               | ✅; threshold actions 🔜                                                        |
-| Tools    | Subnet discovery                                                            | ✅ paid               | ✅                                                                              |
-| Tools    | Compare two devices side by side                                            | ✅ paid               | ✅                                                                              |
-| Tools    | **Walk-file save/load and offline diff**                                    | Partial               | ✅ ➕                                                                           |
-| Tools    | Port view for interface utilization and errors                              | ✅ paid               | ✅                                                                              |
-| Tools    | Ping and traceroute                                                         | ✅ paid               | ✅ desktop; ping only on mobile                                                 |
-| Tools    | Switch port mapper and Cisco snapshot                                       | ✅ paid               | 🔜 post-v1                                                                      |
-| Platform | Windows, macOS, and Linux                                                   | ✅ Java               | ✅ native packages                                                              |
-| Platform | **Android/iOS phone and tablet**                                            | ❌                    | ✅ ➕                                                                           |
-| Platform | Dark mode, HiDPI, and responsive UI                                         | ❌                    | ✅ ➕                                                                           |
-| Export   | Prometheus `snmp_exporter` and Zabbix configuration exports                 | ❌                    | 🔜 post-v1 ➕                                                                   |
-| Misc     | Bookmarks combining agent, OID, and operation                               | ✅                    | ✅                                                                              |
-| Misc     | Log window with decoded packet exchange                                     | ✅                    | ✅                                                                              |
-| Misc     | CLI and scripting                                                           | ✅ bolted-on `.bat`   | 🔜 post-v1; the engine is already reusable                                      |
+| Category | Feature                                                                     | iReasoning            | MIB Beacon                                                                         |
+| -------- | --------------------------------------------------------------------------- | --------------------- | ---------------------------------------------------------------------------------- |
+| MIB      | SMIv1/v2 load and lenient parsing                                           | ✅ headline feature   | ✅ structured diagnostics showing what failed, where, and what was recovered ➕    |
+| MIB      | Module cap                                                                  | 10 in free tier       | ✅ none                                                                            |
+| MIB      | Persistent load list, module metadata, and unload                           | ✅                    | ✅                                                                                 |
+| MIB      | **Online dependency auto-resolution**                                       | ❌                    | ✅ ➕                                                                              |
+| MIB      | **Custom MIB sources (FTP/HTTP/JSON catalog/GitHub)**                       | ❌                    | ✅ ➕                                                                              |
+| Browse   | Tree with node-type icons and properties panel                              | ✅                    | ✅                                                                                 |
+| Browse   | Find in tree                                                                | ✅ by name            | ✅ fuzzy search across name, OID, and description ➕                               |
+| Browse   | Unknown numeric OID to online lookup                                        | ❌                    | ✅ ➕                                                                              |
+| Query    | Get/GetNext/GetBulk/Set/Walk/GetSubtree                                     | ✅                    | ✅                                                                                 |
+| Query    | SNMPv1/v2c/v3 with SHA-2 auth and AES-256 privacy                           | ✅                    | ✅; AES-192 is an accepted engine gap                                              |
+| Query    | Per-agent credential memory and agent table                                 | ✅                    | ✅ encrypted at rest ➕                                                            |
+| Query    | Address groups for multi-agent operations                                   | ✅                    | ✅                                                                                 |
+| Query    | Streaming results, cancellation, raw PDU view, and export                   | ✅                    | ✅                                                                                 |
+| Query    | Actionable SNMPv3 error messages                                            | ❌ generic errors     | ✅ ➕                                                                              |
+| Table    | Index-decoded rows, polling, rotation, and CSV export                       | ✅                    | ✅                                                                                 |
+| Table    | Cell Set and RowStatus row creation/deletion                                | ✅                    | ✅                                                                                 |
+| Traps    | Receiver for v1/v2c/v3 and informs, with decode and detail views            | ✅ basic free support | ✅                                                                                 |
+| Traps    | Trap persistence and search                                                 | ✅ paid               | ✅                                                                                 |
+| Traps    | Sender for v1/v2c traps and informs, presets, and NOTIFICATION-TYPE prefill | ✅ $495 tier          | ✅                                                                                 |
+| Traps    | Rules/actions engine: filter to sound, command, email, or forward           | ✅ paid               | ✅ preview; automation runs while the engine is running                            |
+| Tools    | Performance graphs with rate/delta and export                               | ✅ paid               | ✅                                                                                 |
+| Tools    | Watches and polls                                                           | ✅ paid               | ✅; threshold actions in preview                                                   |
+| Tools    | Subnet discovery                                                            | ✅ paid               | ✅                                                                                 |
+| Tools    | Compare two devices side by side                                            | ✅ paid               | ✅                                                                                 |
+| Tools    | **Walk-file save/load and offline diff**                                    | Partial               | ✅ ➕                                                                              |
+| Tools    | Port view for interface utilization and errors                              | ✅ paid               | ✅                                                                                 |
+| Tools    | Ping and traceroute                                                         | ✅ paid               | ✅ desktop hosts; not available on mobile                                          |
+| Tools    | Switch port mapper and Cisco snapshot                                       | ✅ paid               | ✅ preview; depends on the MIBs the device answers; not verified on Cisco hardware |
+| Platform | Windows, macOS, and Linux                                                   | ✅ Java               | ✅ native packages                                                                 |
+| Platform | **Android/iOS phone and tablet**                                            | ❌                    | ✅ ➕                                                                              |
+| Platform | Dark mode, HiDPI, and responsive UI                                         | ❌                    | ✅ ➕                                                                              |
+| Export   | Prometheus `snmp_exporter` and Zabbix configuration exports                 | ❌                    | ✅ preview; review the generated files before deploying ➕                         |
+| Misc     | Bookmarks combining agent, OID, and operation                               | ✅                    | ✅                                                                                 |
+| Misc     | Log window with decoded packet exchange                                     | ✅                    | ✅                                                                                 |
+| Misc     | CLI and scripting                                                           | ✅ bolted-on `.bat`   | 🔜 post-v1; the engine is already reusable                                         |
 
 ## Runtime kinds
 
@@ -451,9 +451,9 @@ The LAN server runs on one trusted host and serves the UI to browsers on the man
 network. It is the control plane: users sign in with a password (and a TOTP code when
 enrolled), pick a tenant, and work against that tenant's own engine worker over an
 authenticated WebSocket. SNMP, traps, resolver, and tool traffic originate from the
-workers on the server host. The user administration, OIDC, and backup/restore surfaces
-are not complete yet, so keep the server on a trusted, firewalled network and never
-forward its ports from a router.
+workers on the server host. Backup, restore, upgrade, and rollback are covered by the
+[appliance operations guide](docs/APPLIANCE-OPERATIONS.md). Keep the server on a trusted,
+firewalled network and never forward its ports from a router.
 
 Production needs a TLS reverse proxy in front of the server and a container runtime.
 `compose.yml` is the canonical deployment; `docker-compose.yml` is a compatibility
@@ -603,33 +603,40 @@ Keep the same key if you want to reuse the development data directory.
 
 #### Configuration variables
 
-| Variable                                 | Default                                   | Purpose                                                                           |
-| ---------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------- |
-| `MIB_BEACON_SERVER_HOST`                 | `0.0.0.0`; `127.0.0.1` in development     | Listen address. Development mode accepts loopback only                            |
-| `MIB_BEACON_SERVER_PORT`                 | `8899`                                    | HTTP and WebSocket port                                                           |
-| `MIB_BEACON_SERVER_BIND`                 | `127.0.0.1`                               | Compose: host address on which the port is published                              |
-| `MIB_BEACON_SERVER_DATA`                 | `~/.mibbeacon/server`; `/data` in Compose | Database and cache directory                                                      |
-| `MIB_BEACON_SERVER_SECRET_KEY`           | unset                                     | Base64 32-byte key that encrypts saved credentials                                |
-| `MIB_BEACON_SERVER_SECRET_KEY_FILE`      | unset; required by Compose                | Owner-only file holding that key                                                  |
-| `MIB_BEACON_SERVER_GENERATE_SECRET_KEY`  | `false`                                   | Let a development server create and store a key                                   |
-| `MIB_BEACON_SERVER_TRUSTED_TLS_PROXY`    | unset                                     | Must be `true` in production                                                      |
-| `MIB_BEACON_ALLOWED_ORIGINS`             | required in production                    | Comma-separated `https://` origins that browsers use                              |
-| `MIB_BEACON_BOOTSTRAP`                   | `0`                                       | `1` enables creation of the first administrator                                   |
-| `MIB_BEACON_SERVER_METRICS`              | `false`                                   | Enable admin-authenticated aggregate `/metrics`                                   |
-| `MIB_BEACON_SERVER_DEV_LOCALHOST`        | unset                                     | `true` selects loopback-only development mode                                     |
-| `MIB_BEACON_ENABLE_LEGACY_ENGINE_BRIDGE` | unset                                     | Development only: the unauthenticated `/ws` engine bridge                         |
-| `MIB_BEACON_TENANT_WORKER_RUNTIME`       | `in-process`; Compose sets `docker`       | Production requires `docker`                                                      |
-| `MIB_BEACON_WORKER_IMAGE`                | required with `docker`                    | Digest-pinned worker image                                                        |
-| `MIB_BEACON_WORKER_NETWORK`              | `mibbeacon-workers`                       | Prefix of the per-tenant bridge networks                                          |
-| `MIB_BEACON_WORKER_IPC_ROOT`             | required with `docker`                    | Absolute host path for worker sockets                                             |
-| `MIB_BEACON_WORKER_IPC_GID`              | `10001`                                   | Group shared with the workers for those sockets                                   |
-| `MIB_BEACON_WORKER_TRAP_PORTS`           | unset                                     | `<tenant-id>=<udp-port>` pairs, comma separated                                   |
-| `MIB_BEACON_DOCKER_ALLOW_ROOTFUL`        | `false`                                   | `true` accepts a rootful daemon                                                   |
-| `MIB_BEACON_DOCKER_DAEMON_TRUST`         | unset                                     | Optional assertion (`rootless` or `rootful`); startup fails if the daemon differs |
-| `MIB_BEACON_DOCKER_BINARY`               | `docker`                                  | Container CLI used by the server                                                  |
-| `MIB_BEACON_RUNTIME_SOCKET`              | required by Compose                       | Host path of the Podman or Docker socket                                          |
-| `MIB_BEACON_CONTAINER_USER`              | `0:0`                                     | Compose: user of the control container, unprivileged on the host under rootless   |
-| `DOCKER_GID`                             | required by `compose.rootful.yml`         | Group owning the rootful socket                                                   |
+| Variable                                       | Default                                   | Purpose                                                                           |
+| ---------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------- |
+| `MIB_BEACON_SERVER_HOST`                       | `0.0.0.0`; `127.0.0.1` in development     | Listen address. Development mode accepts loopback only                            |
+| `MIB_BEACON_SERVER_PORT`                       | `8899`                                    | HTTP and WebSocket port                                                           |
+| `MIB_BEACON_SERVER_BIND`                       | `127.0.0.1`                               | Compose: host address on which the port is published                              |
+| `MIB_BEACON_SERVER_DATA`                       | `~/.mibbeacon/server`; `/data` in Compose | Database and cache directory                                                      |
+| `MIB_BEACON_SERVER_SECRET_KEY`                 | unset                                     | Base64 32-byte key that encrypts saved credentials                                |
+| `MIB_BEACON_SERVER_SECRET_KEY_FILE`            | unset; required by Compose                | Owner-only file holding that key                                                  |
+| `MIB_BEACON_SERVER_GENERATE_SECRET_KEY`        | `false`                                   | Let a development server create and store a key                                   |
+| `MIB_BEACON_SERVER_TRUSTED_TLS_PROXY`          | unset                                     | Must be `true` in production                                                      |
+| `MIB_BEACON_ALLOWED_ORIGINS`                   | required in production                    | Comma-separated `https://` origins that browsers use                              |
+| `MIB_BEACON_BOOTSTRAP`                         | `0`                                       | `1` enables creation of the first administrator                                   |
+| `MIB_BEACON_SERVER_METRICS`                    | `false`                                   | Enable admin-authenticated aggregate `/metrics`                                   |
+| `MIB_BEACON_SERVER_DEV_LOCALHOST`              | unset                                     | `true` selects loopback-only development mode                                     |
+| `MIB_BEACON_ENABLE_LEGACY_ENGINE_BRIDGE`       | unset                                     | Development only: the unauthenticated `/ws` engine bridge                         |
+| `MIB_BEACON_TENANT_WORKER_RUNTIME`             | `in-process`; Compose sets `docker`       | Production requires `docker`                                                      |
+| `MIB_BEACON_WORKER_IMAGE`                      | required with `docker`                    | Digest-pinned worker image                                                        |
+| `MIB_BEACON_WORKER_NETWORK`                    | `mibbeacon-workers`                       | Prefix of the per-tenant bridge networks                                          |
+| `MIB_BEACON_WORKER_IPC_ROOT`                   | required with `docker`                    | Absolute host path for worker sockets                                             |
+| `MIB_BEACON_WORKER_IPC_GID`                    | `10001`                                   | Group shared with the workers for those sockets                                   |
+| `MIB_BEACON_WORKER_TRAP_PORTS`                 | unset                                     | `<tenant-id>=<udp-port>` pairs, comma separated                                   |
+| `MIB_BEACON_DOCKER_ALLOW_ROOTFUL`              | `false`                                   | `true` accepts a rootful daemon                                                   |
+| `MIB_BEACON_DOCKER_DAEMON_TRUST`               | unset                                     | Optional assertion (`rootless` or `rootful`); startup fails if the daemon differs |
+| `MIB_BEACON_DOCKER_BINARY`                     | `docker`                                  | Container CLI used by the server                                                  |
+| `MIB_BEACON_RUNTIME_SOCKET`                    | required by Compose                       | Host path of the Podman or Docker socket                                          |
+| `MIB_BEACON_CONTAINER_USER`                    | `0:0`                                     | Compose: user of the control container, unprivileged on the host under rootless   |
+| `DOCKER_GID`                                   | required by `compose.rootful.yml`         | Group owning the rootful socket                                                   |
+| `MIB_BEACON_BACKUP_DIR`                        | `<data>/backups`; `/backups` in Compose   | Where encrypted backup archives are written.                                      |
+| `MIB_BEACON_BACKUP_VOLUME`                     | `mibbeacon-server-backups`                | Compose volume or host directory mounted at `/backups`.                           |
+| `MIB_BEACON_BACKUP_KEEP`                       | `7`                                       | Archives of each kind to keep after a backup.                                     |
+| `MIB_BEACON_SERVER_ALLOW_UNVERIFIED_MIGRATION` | `false`                                   | Development escape hatch: migrate at start without a verified backup.             |
+| `MIB_BEACON_MAX_ACTIVE_WORKERS`                | `20`                                      | Tenant workers that may run at once.                                              |
+| `MIB_BEACON_PREWARM_TENANTS`                   | unset                                     | Comma-separated tenant IDs whose workers start with the server.                   |
+| `MIB_BEACON_WORKER_RSS_WARNING_BYTES`          | `536870912`                               | Worker memory use that logs a warning; 512 MiB is also the container limit.       |
 
 ## Run a hosted release build
 
