@@ -7,6 +7,7 @@
   },
   "include": [
     "src/server.ts",
+    "src/cli/main.ts",
     "src/transport-security.ts",
     "src/workers/protocol.ts",
     "src/workers/tenant-volume.ts",

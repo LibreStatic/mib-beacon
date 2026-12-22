@@ -7,6 +7,11 @@ import { InProcessTenantWorkerTransport } from './in-process-transport';
 import { createTenantWorkerIntegration, type TenantWorkerIntegration } from './integration';
 import { createTenantEngine } from './worker-process';
 
+/** Where the in-process runtime keeps the data a worker volume would hold. */
+export function localTenantDirectory(dataDir: string, tenantId: string, revision: number): string {
+  return path.join(dataDir, 'tenants', revision ? `${tenantId}.r${revision}` : tenantId);
+}
+
 /**
  * Localhost development only: one engine per tenant inside the server process. It keeps
  * data and keys per tenant but offers no process isolation, so production refuses it.
@@ -29,10 +34,14 @@ export function createLocalTenantWorkerIntegration(options: {
       }),
     },
     transportFactory: {
-      create: async (_spec, context) => {
+      create: async (spec, context) => {
         const envelope = options.controlPlane.getTenantKeyEnvelope(context.tenantId);
         if (!envelope) throw new Error('Tenant worker key provisioning is incomplete.');
-        const dataDir = path.join(options.dataDir, 'tenants', context.tenantId);
+        const dataDir = localTenantDirectory(
+          options.dataDir,
+          context.tenantId,
+          Number(spec.mounts[0]?.source?.match(/-r([0-9]+)$/)?.[1] ?? 0),
+        );
         await mkdir(dataDir, { recursive: true, mode: 0o700 });
         const tenantKey = decryptTenantKeyEnvelope(
           context.tenantId,

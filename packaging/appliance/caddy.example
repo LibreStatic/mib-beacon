@@ -1,0 +1,8 @@
+# TLS reverse proxy for the MIB Beacon appliance. Caddy forwards WebSockets and
+# X-Forwarded-For by default. Set MIB_BEACON_SERVER_TRUSTED_TLS_PROXY=true and add
+# this origin to MIB_BEACON_ALLOWED_ORIGINS.
+beacon.example.lan {
+	# Internal CA for a management network; remove to obtain a public certificate.
+	tls internal
+	reverse_proxy 127.0.0.1:8899
+}

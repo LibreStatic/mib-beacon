@@ -186,7 +186,7 @@ describe('server entry point', () => {
     expect(confirmed.status).toBe(200);
     const challenged = await signIn();
     expect(challenged.status).toBe(401);
-    expect(await challenged.json()).toEqual({ error: 'factor_required' });
+    expect(await challenged.json()).toMatchObject({ error: { code: 'factor_required' } });
     // The confirmation consumed the current step; the next one is inside the window.
     expect((await signIn({ totpCode: totpCode(secret, Date.now(), 1) })).status).toBe(200);
   }, 60_000);

@@ -134,7 +134,7 @@ export class AuthService {
   }
 
   /** Returns the one-time recovery codes, or null when the code does not match. */
-  confirmTotpEnrollment(identityId: string, code: string, requestId?: string | null): { recoveryCodes: string[] } | null {
+  confirmTotpEnrollment(identityId: string, code: string, requestId?: string | null, keepSessionId?: string): { recoveryCodes: string[] } | null {
     const recoveryCodes = generateRecoveryCodes();
     return this.store.transaction(() => {
       this.requireLocalIdentity(identityId);
@@ -145,19 +145,72 @@ export class AuthService {
       if (!result.accepted || result.acceptedStep === undefined) return null;
       this.store.setTotpFactor({ identityId, encryptedSecret: factor.encryptedSecret, enabled: true, lastAcceptedStep: result.acceptedStep });
       this.store.replaceRecoveryCodes({ identityId, codeHashes: recoveryCodes.map((item) => encodeRecoveryHash(hashRecoveryCode(item))) });
+      this.store.revokeOtherSessions(identityId, keepSessionId);
       this.audit(identityId, 'identity.totp.enable', 'success', requestId ?? null, 'identity', identityId);
       return { recoveryCodes };
     });
   }
 
-  disableTotp(identityId: string, requestId?: string | null): void {
+  disableTotp(identityId: string, requestId?: string | null, keepSessionId?: string): void {
     this.store.transaction(() => {
       this.requireLocalIdentity(identityId);
       const factor = this.store.getTotpFactor(identityId);
       if (factor) this.store.setTotpFactor({ identityId, encryptedSecret: factor.encryptedSecret, enabled: false, lastAcceptedStep: factor.lastAcceptedStep });
       this.store.replaceRecoveryCodes({ identityId, codeHashes: [] });
-      this.store.revokeOtherSessions(identityId);
+      this.store.revokeOtherSessions(identityId, keepSessionId);
       this.audit(identityId, 'identity.totp.disable', 'success', requestId ?? null, 'identity', identityId);
+    });
+  }
+
+  /** Replaces the recovery codes of an enabled factor; the old ones stop working. */
+  regenerateRecoveryCodes(identityId: string, requestId?: string | null): { recoveryCodes: string[] } | null {
+    const recoveryCodes = generateRecoveryCodes();
+    return this.store.transaction(() => {
+      this.requireLocalIdentity(identityId);
+      if (!this.store.getTotpFactor(identityId)?.enabled) return null;
+      this.store.replaceRecoveryCodes({ identityId, codeHashes: recoveryCodes.map((code) => encodeRecoveryHash(hashRecoveryCode(code))) });
+      this.audit(identityId, 'identity.totp.recovery-codes', 'success', requestId ?? null, 'identity', identityId);
+      return { recoveryCodes };
+    });
+  }
+
+  totpStatus(identityId: string): { enabled: boolean; recoveryCodesRemaining: number } {
+    return {
+      enabled: this.store.getTotpFactor(identityId)?.enabled === true,
+      recoveryCodesRemaining: this.store.listRecoveryCodeHashes(identityId).length,
+    };
+  }
+
+  /** Proves possession of the current password before a sensitive change, with login limits. */
+  async reauthenticate(identityId: string, password: string, ipAddress: string): Promise<'ok' | 'invalid_credentials' | 'rate_limited'> {
+    const identity = this.requireLocalIdentity(identityId);
+    const input = { username: identity.usernameNormalized, password, ipAddress };
+    const buckets: readonly RateBucket[] = [
+      { key: `r\u0000${identityId}`, limit: this.maxFailures, eager: true },
+      { key: `i\u0000${ipAddress}`, limit: this.maxFailures * 6, eager: false },
+    ];
+    if (this.reserve(buckets) !== null) return 'rate_limited';
+    try {
+      const credential = this.store.getPasswordCredential(identityId);
+      if (credential && (await verifyPassword(password, credential.passwordHash))) {
+        this.rates.delete(buckets[0]!.key);
+        return 'ok';
+      }
+      await this.recordFailure(buckets, input);
+      return 'invalid_credentials';
+    } finally {
+      this.release(buckets);
+    }
+  }
+
+  /** Self-service password change: every other session of the account ends. */
+  async changePassword(identityId: string, password: string, keepSessionId: string, requestId?: string | null): Promise<void> {
+    const record = await hashPassword(password);
+    this.store.transaction(() => {
+      this.requireLocalIdentity(identityId);
+      this.store.setPasswordCredential({ identityId, passwordHash: record.hash, parameters: record.parameters });
+      this.store.revokeOtherSessions(identityId, keepSessionId);
+      this.audit(identityId, 'identity.password.change', 'success', requestId ?? null, 'identity', identityId);
     });
   }
 

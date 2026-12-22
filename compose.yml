@@ -31,6 +31,10 @@ services:
       MIB_BEACON_BOOTSTRAP: ${MIB_BEACON_BOOTSTRAP:-0}
       MIB_BEACON_SERVER_METRICS: ${MIB_BEACON_SERVER_METRICS:-false}
       MIB_BEACON_WORKER_TRAP_PORTS: ${MIB_BEACON_WORKER_TRAP_PORTS:-}
+      MIB_BEACON_BACKUP_DIR: /backups
+      MIB_BEACON_BACKUP_KEEP: ${MIB_BEACON_BACKUP_KEEP:-7}
+      MIB_BEACON_MAX_ACTIVE_WORKERS: ${MIB_BEACON_MAX_ACTIVE_WORKERS:-}
+      MIB_BEACON_PREWARM_TENANTS: ${MIB_BEACON_PREWARM_TENANTS:-}
     secrets:
       - mibbeacon-server-key
     # Group shared with the worker image for the private IPC sockets.
@@ -38,6 +42,8 @@ services:
       - "10001"
     volumes:
       - mibbeacon-server-data:/data
+      # Encrypted archives. Point MIB_BEACON_BACKUP_VOLUME at a host directory or another disk.
+      - ${MIB_BEACON_BACKUP_VOLUME:-mibbeacon-server-backups}:/backups
       - type: bind
         source: ${MIB_BEACON_RUNTIME_SOCKET:?Set MIB_BEACON_RUNTIME_SOCKET to the rootless Podman or Docker socket}
         target: /var/run/docker.sock
@@ -68,6 +74,7 @@ services:
 
 volumes:
   mibbeacon-server-data:
+  mibbeacon-server-backups:
 
 secrets:
   mibbeacon-server-key:

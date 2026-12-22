@@ -1,4 +1,4 @@
-export const CONTROL_PLANE_SCHEMA_VERSION = 4 as const;
+export const CONTROL_PLANE_SCHEMA_VERSION = 5 as const;
 
 export interface ControlPlaneMigration {
   readonly id: number;
@@ -179,6 +179,28 @@ export const CONTROL_PLANE_MIGRATIONS: readonly ControlPlaneMigration[] = [
     name: 'control-plane-service-account-token-prefix',
     up: `
       CREATE INDEX IF NOT EXISTS service_accounts_token_prefix_idx ON service_accounts(token_prefix);
+    `,
+  },
+  {
+    id: 5,
+    name: 'control-plane-administration',
+    up: `
+      ALTER TABLE identities ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE tenants ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE memberships ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE memberships ADD COLUMN source TEXT NOT NULL DEFAULT 'manual';
+      ALTER TABLE oidc_providers ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
+      CREATE TABLE IF NOT EXISTS idempotency_keys (
+        scope TEXT NOT NULL,
+        key TEXT NOT NULL,
+        request_hash TEXT NOT NULL,
+        status INTEGER,
+        response_json TEXT,
+        expires_at INTEGER NOT NULL,
+        PRIMARY KEY (scope, key)
+      );
+      CREATE TRIGGER IF NOT EXISTS audit_events_append_only BEFORE DELETE ON audit_events
+        BEGIN SELECT RAISE(ABORT, 'audit events are append-only'); END;
     `,
   },
 ];

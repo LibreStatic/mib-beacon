@@ -24,6 +24,10 @@ export {
   type ControlSession,
   type ControlTotpFactor,
   type ControlServiceAccount,
+  type ControlOidcProviderRecord,
+  type ControlExternalIdentity,
+  type IdempotencyClaim,
+  ControlConflictError,
   CONTROL_WORKER_LIFECYCLE_STATES,
   isControlWorkerLifecycleState,
   type ControlWorkerLifecycle,
@@ -40,6 +44,7 @@ export {
 } from './authorization';
 export {
   ServiceAccountService,
+  SERVICE_ACCOUNT_SCOPES,
   type CreatedServiceAccount,
   type ServiceTokenCredentials,
 } from './service-accounts';
@@ -59,6 +64,16 @@ export {
   type OidcRole,
   type OidcValidatedClaims,
 } from './oidc';
+export {
+  OidcService,
+  OIDC_CALLBACK_PATH,
+  type OidcCompletion,
+  type OidcGrant,
+  type OidcProviderSettings,
+  type OidcProviderView,
+  type OidcServiceOptions,
+  type OidcTenantRole,
+} from './oidc-service';
 export {
   SessionService,
   DEFAULT_ABSOLUTE_SESSION_MS as DEFAULT_SESSION_ABSOLUTE_MS,
@@ -90,3 +105,4 @@ export {
   type CreatedTenantKeyEnvelope,
   type TenantKeyEnvelope,
 } from './tenant-keys';
+export { decryptTotpSecret, encryptTotpSecret } from './totp';

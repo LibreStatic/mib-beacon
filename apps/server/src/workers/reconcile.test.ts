@@ -26,6 +26,42 @@ describe('unclean shutdown', () => {
     controlPlane.close();
   });
 
+  it('waits until a removal that is already in progress has finished', async () => {
+    directory = await mkdtemp(path.join(os.tmpdir(), 'mib-reconcile-'));
+    const log = path.join(directory, 'calls');
+    const docker = path.join(directory, 'docker');
+    await writeFile(
+      docker,
+      `#!/bin/sh
+echo "$@" >> '${log}'
+if [ "$1" = ps ]; then echo leftover; fi
+if [ "$1" = rm ] && [ ! -e '${log}.busy' ]; then
+  : > '${log}.busy'
+  echo 'Error response from daemon: removal of container leftover is already in progress' >&2
+  exit 1
+fi
+`,
+    );
+    await chmod(docker, 0o700);
+    const controlPlane = new ControlPlaneStore();
+    const workers = createDockerTenantWorkerIntegration({
+      controlPlane,
+      tenantKeyMasterKey: Buffer.alloc(32),
+      workerImage: `registry.example/worker@sha256:${'a'.repeat(64)}`,
+      network: 'mib',
+      ipcRoot: directory,
+      daemonTrust: 'rootless',
+      dockerBinary: docker,
+      healthCheckIntervalMs: 0,
+    });
+    await workers.removeOrphans();
+    const removals = (await readFile(log, 'utf8'))
+      .split('\n')
+      .filter((line) => line.startsWith('rm'));
+    expect(removals).toEqual(['rm --force leftover', 'rm --force leftover']);
+    controlPlane.close();
+  });
+
   it('removes orphaned worker containers and resets persisted states', async () => {
     directory = await mkdtemp(path.join(os.tmpdir(), 'mib-reconcile-'));
     const log = path.join(directory, 'calls');

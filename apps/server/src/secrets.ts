@@ -121,6 +121,18 @@ export async function verifyServerSecretStore({
   }
 }
 
+/** Re-encrypts the whole server credential file under another master key, in memory. */
+export function reencryptServerSecrets(text: string, fromKey: string, toKey: string): string {
+  const from = createServerSecretCodec(fromKey);
+  const to = createServerSecretCodec(toKey);
+  const values = text.trim() ? (JSON.parse(text) as Record<string, string>) : {};
+  return JSON.stringify(
+    Object.fromEntries(
+      Object.entries(values).map(([name, value]) => [name, to.encrypt(from.decrypt(value))]),
+    ),
+  );
+}
+
 function createServerSecretCodec(key: string | undefined): SecretCodec {
   const encryptionKey = parseServerSecretKey(key);
   return {

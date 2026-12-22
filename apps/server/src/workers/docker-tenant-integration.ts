@@ -1,9 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import {
-  decryptTenantKeyEnvelope,
-  type ControlPlaneStore,
-} from '@mibbeacon/control-plane';
+import { decryptTenantKeyEnvelope, type ControlPlaneStore } from '@mibbeacon/control-plane';
 
 import { createTenantWorkerIntegration, type TenantWorkerIntegration } from './integration';
 import { createDockerWorkerTransportFactory } from './docker-worker-transport';
@@ -45,6 +42,7 @@ export interface DockerTenantWorkerIntegrationOptions extends DockerCliRuntimeOp
   readonly drainTimeoutMs?: number;
   readonly shutdownTimeoutMs?: number;
   readonly healthCheckIntervalMs?: number;
+  readonly rssWarningBytes?: number;
   readonly ipcGroupId?: number;
   readonly trapPorts?: ReadonlyMap<string, number>;
 }
@@ -55,6 +53,8 @@ export const DEFAULT_IPC_GROUP_ID = 10001;
 export interface DockerTenantWorkerIntegration extends TenantWorkerIntegration {
   /** Removes containers left behind by an unclean shutdown and resets persisted states. */
   reconcile(): Promise<void>;
+  /** Removes this appliance's worker containers. Only safe while no server owns them. */
+  removeOrphans(): Promise<void>;
 }
 
 /**
@@ -87,7 +87,12 @@ export function createDockerTenantWorkerIntegration(
   const applianceScope = createHash('sha256').update(options.ipcRoot).digest('hex').slice(0, 16);
   const run = createDockerCommandRunner(options);
   const removeContainer = async (name: string) => {
-    await run(['rm', '--force', name]);
+    // An exited `--rm` container keeps its name until Docker finishes removing it.
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const result = await run(['rm', '--force', name]);
+      if (!/removal of container .* is already in progress/i.test(result.stderr)) return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
   };
   const execute = createDockerCliExecutor({
     ...options,
@@ -151,6 +156,7 @@ export function createDockerTenantWorkerIntegration(
     initialGeneration: (tenantId) =>
       options.controlPlane.getWorkerLifecycleState(tenantId)?.generation ?? 0,
     healthCheckIntervalMs: options.healthCheckIntervalMs,
+    rssWarningBytes: options.rssWarningBytes,
     transportFactory,
     lifecycleStateStore: options.controlPlane,
     maxActiveWorkers: options.maxActiveWorkers,
@@ -160,19 +166,23 @@ export function createDockerTenantWorkerIntegration(
     drainTimeoutMs: options.drainTimeoutMs,
     shutdownTimeoutMs: options.shutdownTimeoutMs,
   });
+  const removeOrphans = async () => {
+    const listed = await run([
+      'ps',
+      '--all',
+      '--quiet',
+      '--filter',
+      `label=io.mibbeacon.appliance=${applianceScope}`,
+    ]);
+    if (listed.code !== 0)
+      throw new Error(`Could not list worker containers: ${listed.stderr.trim().slice(0, 256)}`);
+    for (const id of listed.stdout.split(/\s+/).filter(Boolean)) await removeContainer(id);
+  };
   return {
     ...integration,
+    removeOrphans,
     reconcile: async () => {
-      const listed = await run([
-        'ps',
-        '--all',
-        '--quiet',
-        '--filter',
-        `label=io.mibbeacon.appliance=${applianceScope}`,
-      ]);
-      if (listed.code !== 0)
-        throw new Error(`Could not list worker containers: ${listed.stderr.trim().slice(0, 256)}`);
-      for (const id of listed.stdout.split(/\s+/).filter(Boolean)) await removeContainer(id);
+      await removeOrphans();
       // No worker survives a restart, so nothing persisted as active is true any more.
       for (const worker of options.controlPlane.listWorkerLifecycleStates())
         if (worker.state !== 'stopped' && worker.state !== 'quarantined')
@@ -189,6 +199,7 @@ export function createDockerTenantWorkerIntegration(
 export function createDockerTenantWorkerSpec(
   tenantId: string,
   workerImage: string,
+  volumeRevision = 0,
 ): {
   tenantId: string;
   image: string;
@@ -207,7 +218,7 @@ export function createDockerTenantWorkerSpec(
     environment: 'production',
     mounts: [
       {
-        source: deriveTenantVolumeName(normalizedTenantId),
+        source: deriveTenantVolumeName(normalizedTenantId, volumeRevision),
         target: '/tenant',
         kind: 'tenant-volume',
       },
@@ -216,7 +227,10 @@ export function createDockerTenantWorkerSpec(
 }
 
 export class DockerTenantWorkerIntegrationError extends Error {
-  constructor(readonly code: 'MASTER_KEY' | 'WORKER_IMAGE' | 'TENANT_ID' | 'TENANT_KEY_MISSING' | 'IPC_ROOT', message: string) {
+  constructor(
+    readonly code: 'MASTER_KEY' | 'WORKER_IMAGE' | 'TENANT_ID' | 'TENANT_KEY_MISSING' | 'IPC_ROOT',
+    message: string,
+  ) {
     super(message);
     this.name = 'DockerTenantWorkerIntegrationError';
   }
@@ -224,8 +238,12 @@ export class DockerTenantWorkerIntegrationError extends Error {
 
 function resolveWorkerContext(plan: DockerLaunchPlan): DockerWorkerContext {
   const values = optionValues(plan.argv, '--env');
-  const tenantId = values.find((value) => WORKER_TENANT_ENV.test(value))?.match(WORKER_TENANT_ENV)?.[1];
-  const generationText = values.find((value) => WORKER_GENERATION_ENV.test(value))?.match(WORKER_GENERATION_ENV)?.[1];
+  const tenantId = values
+    .find((value) => WORKER_TENANT_ENV.test(value))
+    ?.match(WORKER_TENANT_ENV)?.[1];
+  const generationText = values
+    .find((value) => WORKER_GENERATION_ENV.test(value))
+    ?.match(WORKER_GENERATION_ENV)?.[1];
   const generation = generationText ? Number(generationText) : undefined;
   if (!tenantId || !TENANT_ID.test(tenantId) || !generation || !Number.isSafeInteger(generation)) {
     throw new Error('Docker worker runtime context is invalid.');

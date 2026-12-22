@@ -16,6 +16,8 @@ export const WORKER_METHODS = [
   // Full engine surface for the authenticated per-tenant UI socket. The control plane
   // authorizes the engine method name before it reaches the worker.
   'engine.call',
+  // Backup and restore. Only the supervisor's maintenance code sends it.
+  'maintenance',
 ] as const;
 export type WorkerMethod = (typeof WORKER_METHODS)[number];
 export type WorkerChannel = 'engine' | 'operations' | 'automation' | 'health';

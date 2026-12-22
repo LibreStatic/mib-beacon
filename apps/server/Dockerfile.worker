@@ -10,6 +10,7 @@ COPY packages packages
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
 RUN pnpm install --frozen-lockfile
 COPY apps/server apps/server
+COPY LICENSE ./
 RUN pnpm --filter @mibbeacon/server build:server \
   && node apps/server/collect-externals.mjs /externals
 
@@ -33,6 +34,10 @@ RUN groupadd --gid 10001 mibbeacon \
 COPY --from=build --chown=mibbeacon:mibbeacon /workspace/apps/server/dist/worker-process.cjs /app/worker-process.cjs
 COPY --from=build /workspace/apps/server/dist/node-worker.cjs /app/node-worker.cjs
 COPY --from=build /externals /app/node_modules
+COPY --from=build /workspace/LICENSE /app/LICENSE
+LABEL org.opencontainers.image.title="MIB Beacon tenant worker" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later" \
+      org.opencontainers.image.source="https://github.com/FacuM/openmibcatalog_2"
 COPY --chown=mibbeacon:mibbeacon apps/server/src/workers/worker-image-entrypoint.mjs /app/worker-image-entrypoint.mjs
 RUN chmod 0555 /app/worker-image-entrypoint.mjs
 USER mibbeacon

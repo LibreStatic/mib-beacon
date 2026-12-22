@@ -1,0 +1,12 @@
+# Run prebuilt images pinned by digest, with bounded logs:
+#   docker compose --project-directory . --env-file <your env file> \
+#     -f compose.yml -f packaging/appliance/compose.production.yml up -d --no-build
+services:
+  mibbeacon-server:
+    image: ${MIB_BEACON_SERVER_IMAGE:?Set MIB_BEACON_SERVER_IMAGE to a digest-pinned control image}
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '10'

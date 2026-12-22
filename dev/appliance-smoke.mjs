@@ -3,29 +3,37 @@
  * images, then signs in, runs SNMP operations through a tenant worker, receives a trap,
  * and verifies recovery from a killed worker and a restarted control plane.
  *
- *   node dev/appliance-smoke.mjs rootless|rootful
+ *   node dev/appliance-smoke.mjs rootless|rootful [--upgrade-from=<git ref>]
+ *
+ * It then drills the operations guide: hardening, encrypted backup of the running
+ * appliance, failure cases, rehearsal, an interrupted and a real restore, rollback,
+ * a single-tenant restore, key rotation, and disaster recovery onto an empty install.
+ * With --upgrade-from it first deploys that revision and upgrades it to this one.
  *
  * The container CLI follows DOCKER_HOST. Pass --keep to leave the deployment running.
  */
 /* global fetch, setTimeout, clearTimeout */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { generateX25519Identity, identityToRecipient } from 'age-encryption';
 import snmp from 'net-snmp';
 // The hoisted copy may be a CommonJS release, so only the default import is portable.
 import WebSocket from 'ws';
 
 const mode = process.argv[2] ?? 'rootless';
 const keep = process.argv.includes('--keep');
+const upgradeFrom = process.argv.find((value) => value.startsWith('--upgrade-from='))?.slice(15);
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const project = process.env.APPLIANCE_PROJECT ?? 'mibbeacon-smoke';
 const port = process.env.MIB_BEACON_SERVER_PORT ?? '8899';
 const trapPort = Number(process.env.APPLIANCE_TRAP_PORT ?? 11620);
 const work = mkdtempSync(path.join(process.env.APPLIANCE_WORK_PARENT ?? os.homedir(), '.smoke-'));
-const origin = process.env.MIB_BEACON_ALLOWED_ORIGINS?.split(',')[0] ?? 'https://beacon.example.lan';
+const origin =
+  process.env.MIB_BEACON_ALLOWED_ORIGINS?.split(',')[0] ?? 'https://beacon.example.lan';
 const base = `http://127.0.0.1:${port}`;
 const password = randomBytes(18).toString('base64url');
 
@@ -119,12 +127,21 @@ function prepare() {
 }
 
 let tenantId = '';
+/** Every tenant this run creates, so that cleanup removes exactly their resources. */
+const tenantIds = new Set();
 let cookie = '';
 let csrf = '';
 const request = async (method, route, body) => {
   const response = await fetch(`${base}${route}`, {
     method,
-    headers: { 'content-type': 'application/json', origin, cookie, 'x-csrf-token': csrf },
+    headers: {
+      'content-type': 'application/json',
+      origin,
+      cookie,
+      'x-csrf-token': csrf,
+      // The server is restarted often; a pooled connection to the old one fails.
+      connection: 'close',
+    },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
   const cookies = response.headers.getSetCookie().map((value) => value.split(';')[0]);
@@ -148,7 +165,10 @@ async function connect(tenantId) {
   socket.on('close', (code) => {
     state.closeCode = code || 1006;
     for (const settle of pending.values())
-      settle({ ok: false, error: { code: 'CLOSED', message: `socket closed (${state.closeCode})` } });
+      settle({
+        ok: false,
+        error: { code: 'CLOSED', message: `socket closed (${state.closeCode})` },
+      });
   });
   socket.on('message', (raw) => {
     const message = JSON.parse(raw.toString());
@@ -179,9 +199,509 @@ const connectWhenAvailable = (tenantId) =>
 const workerOf = (tenantId) =>
   docker('ps', '-q', '--filter', `label=io.mibbeacon.tenant-id=${tenantId}`);
 
+// --- operations drill ---------------------------------------------------------------
+
+const projectArgs = () => ['compose', '-p', project, ...files];
+const cli = (...args) =>
+  JSON.parse(compose('exec', '-T', 'mibbeacon-server', 'node', 'dist/cli.cjs', ...args));
+let identityFile = '';
+let recipient = '';
+
+async function createIdentity() {
+  const identity = await generateX25519Identity();
+  recipient = await identityToRecipient(identity);
+  identityFile = path.join(work, 'config', 'backup-identity.txt');
+  writeFileSync(identityFile, `${identity}\n`, { mode: 0o600 });
+  if (mode === 'rootful') sh('sudo', ['chown', '1000:1000', identityFile]);
+}
+
+/** A one-off maintenance container with the server's configuration and volumes. */
+function offlineArgs(args, extra = []) {
+  return [
+    ...projectArgs(),
+    'run',
+    '--rm',
+    '--no-deps',
+    '-T',
+    '-v',
+    `${identityFile}:/run/backup-identity:ro`,
+    ...extra,
+    'mibbeacon-server',
+    'node',
+    'dist/cli.cjs',
+    ...args,
+  ];
+}
+function offline(args, extra) {
+  const result = spawnSync('docker', offlineArgs(args, extra), {
+    cwd: repo,
+    env,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  return { status: result.status, out: result.stdout, err: result.stderr };
+}
+function succeed(args, extra) {
+  const result = offline(args, extra);
+  if (result.status !== 0) throw new Error(`${args[0]} failed: ${result.err}`);
+  return JSON.parse(result.out);
+}
+function refused(args, pattern, label, extra) {
+  const result = offline(args, extra);
+  if (result.status === 0 || !pattern.test(result.err))
+    throw new Error(`failed: ${label}: ${result.status} ${result.err.slice(-600)}`);
+  console.log(`ok: ${label}`);
+}
+
+async function signIn(admin) {
+  cookie = '';
+  csrf = '';
+  const response = await until(
+    async () => {
+      const result = await request('POST', '/api/v1/auth/login', admin);
+      return result.status === 200 ? result : undefined;
+    },
+    'sign in',
+    60_000,
+  );
+  return response;
+}
+const stopServer = () => compose('stop', 'mibbeacon-server');
+const startServer = () => compose('up', '-d', '--no-build', '--wait');
+const snmpAddress = () =>
+  docker(
+    'inspect',
+    `${project}-snmpd`,
+    '--format',
+    '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}',
+  ).split(' ')[0];
+
+function attachSnmpAgent(id) {
+  const network = docker(
+    'inspect',
+    workerOf(id),
+    '--format',
+    '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}',
+  );
+  spawnSync('docker', ['rm', '-f', `${project}-snmpd`], { env });
+  docker('run', '-d', '--name', `${project}-snmpd`, '--network', network, `${project}-snmpd`);
+}
+/** Reads a device with the stored community, which proves the restored secrets. */
+async function readsDevice(id, label) {
+  const engine = await connectWhenAvailable(id);
+  attachSnmpAgent(id);
+  const agents = await engine.call('agents.list');
+  const agent = agents.find((item) => item.name === 'Lab agent');
+  await engine.call('agents.update', agent.id, {
+    profile: { name: agent.name, host: snmpAddress(), version: 'v2c' },
+  });
+  const varbinds = await until(
+    () => engine.call('ops.get', { agentId: agent.id, oids: ['1.3.6.1.2.1.1.1.0'] }),
+    label,
+    60_000,
+  );
+  check(varbinds.length === 1, label);
+  engine.socket.close();
+  return agents.map((item) => item.name);
+}
+const agentNames = async (id) => {
+  const engine = await connectWhenAvailable(id);
+  const agents = await engine.call('agents.list');
+  engine.socket.close();
+  return agents.map((item) => item.name);
+};
+const addAgent = async (id, name) => {
+  const engine = await connectWhenAvailable(id);
+  await engine.call('agents.create', {
+    profile: { name, host: '192.0.2.10', version: 'v2c' },
+    secrets: { community: 'public' },
+  });
+  engine.socket.close();
+};
+
+function hardening(id) {
+  const inspect = (container) => JSON.parse(docker('inspect', container))[0];
+  const control = inspect(compose('ps', '-q', 'mibbeacon-server'));
+  const worker = inspect(workerOf(id));
+  for (const [label, item] of [
+    ['control', control],
+    ['worker', worker],
+  ]) {
+    check(item.HostConfig.ReadonlyRootfs, `${label} root filesystem is read-only`);
+    check(item.HostConfig.CapDrop.includes('ALL'), `${label} drops every capability`);
+    check(
+      item.HostConfig.SecurityOpt.some((value) => value.startsWith('no-new-privileges')),
+      `${label} cannot gain privileges`,
+    );
+    check(
+      !item.HostConfig.Privileged && item.HostConfig.PidMode !== 'host',
+      `${label} is confined`,
+    );
+  }
+  check(
+    worker.Mounts.map((mount) => mount.Destination)
+      .sort()
+      .join() === '/run/mibbeacon,/tenant',
+    'worker mounts only its tenant volume and IPC directory',
+  );
+  // Runs inside the worker, as a hostile shell action would.
+  const probe = docker(
+    'exec',
+    workerOf(id),
+    'sh',
+    '-c',
+    'for p in /data /backups /var/run/docker.sock /run/secrets; do [ -e "$p" ] && echo "$p"; done; ls /run/mibbeacon; touch /app/x 2>/dev/null && echo writable; true',
+  );
+  check(probe === 'worker.sock', 'a command in a worker sees no control data, socket, or secret');
+}
+
+async function drill(admin) {
+  await createIdentity();
+  docker('image', 'inspect', `${project}-snmpd`);
+  await signIn(admin);
+  let response = await request('POST', '/api/v1/tenants', { slug: 'other', name: 'Other' });
+  check(response.status === 201, 'second tenant created');
+  const otherId = (await response.json()).tenant.id;
+  tenantIds.add(otherId);
+  await addAgent(otherId, 'Lab agent');
+  await connectWhenAvailable(tenantId).then((engine) => engine.socket.close());
+  hardening(tenantId);
+
+  const generated = offline(['list'], ['-e', 'MIB_BEACON_SERVER_GENERATE_SECRET_KEY=true']);
+  check(generated.status === 0, 'maintenance commands run in one-off containers');
+  const refusal = spawnSync(
+    'docker',
+    [
+      ...projectArgs(),
+      'run',
+      '--rm',
+      '--no-deps',
+      '-T',
+      '-e',
+      'MIB_BEACON_SERVER_GENERATE_SECRET_KEY=true',
+      'mibbeacon-server',
+    ],
+    { cwd: repo, env, encoding: 'utf8' },
+  );
+  check(
+    refusal.status !== 0 && /refuses a generated master key/.test(refusal.stderr + refusal.stdout),
+    'production refuses a generated master key',
+  );
+
+  // Backup while the appliance keeps writing.
+  const writer = await connectWhenAvailable(tenantId);
+  let writing = true;
+  let written = 0;
+  const writes = (async () => {
+    while (writing) {
+      written += 1;
+      await writer.call('agents.create', {
+        profile: { name: `live-${written}`, host: '192.0.2.10', version: 'v2c' },
+        secrets: { community: 'public' },
+      });
+      await sleep(50);
+    }
+  })();
+  await sleep(500);
+  const backup = await new Promise((resolve, reject) => {
+    const child = spawn(
+      'docker',
+      [
+        ...projectArgs(),
+        'exec',
+        '-T',
+        'mibbeacon-server',
+        'node',
+        'dist/cli.cjs',
+        'backup',
+        '--recipient',
+        recipient,
+      ],
+      { cwd: repo, env },
+    );
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (chunk) => (out += chunk));
+    child.stderr.on('data', (chunk) => (err += chunk));
+    child.on('close', (status) =>
+      status === 0 ? resolve(JSON.parse(out)) : reject(new Error(`backup failed: ${err}`)),
+    );
+  });
+  writing = false;
+  await writes;
+  writer.socket.close();
+  check(backup.tenants === 2 && written > 1, `backup of the running appliance (${written} writes)`);
+  const archive = path.basename(backup.path);
+  compose(
+    'exec',
+    '-T',
+    'mibbeacon-server',
+    'sh',
+    '-c',
+    `cd /backups && sha256sum -c ${archive}.sha256`,
+  );
+  check(true, 'archive checksum file matches');
+  const tenantArchive = path.basename(
+    cli('backup', '--recipient', recipient, '--tenant', tenantId).path,
+  );
+  await addAgent(tenantId, 'after-backup');
+  const masterKey = ['--new-master-key-file', '/run/secrets/mibbeacon-server-key'];
+  const restore = (name, ...more) => [
+    'restore',
+    '--archive',
+    name,
+    '--identity-file',
+    '/run/backup-identity',
+    ...more,
+  ];
+  refused(restore(archive, ...masterKey), /LOCKED/, 'restore is refused while the server runs');
+  stopServer();
+
+  // Failures, none of which may change anything.
+  const damage = (script) =>
+    sh('docker', [
+      ...projectArgs(),
+      'run',
+      '--rm',
+      '--no-deps',
+      '-T',
+      'mibbeacon-server',
+      'node',
+      '-e',
+      script,
+    ]);
+  damage(
+    `const fs=require('fs');const b=fs.readFileSync('/backups/${archive}');fs.writeFileSync('/backups/truncated.mbbak',b.subarray(0,b.length-100));b[b.length>>1]^=1;fs.writeFileSync('/backups/tampered.mbbak',b)`,
+  );
+  for (const [name, label] of [
+    ['truncated.mbbak', 'a truncated archive is refused'],
+    ['tampered.mbbak', 'an altered archive is refused'],
+  ])
+    refused(restore(name, ...masterKey), /CORRUPT/, label);
+  const goodIdentity = readFileSync(identityFile);
+  writeFileSync(identityFile, `${await generateX25519Identity()}\n`);
+  refused(restore(archive, ...masterKey), /WRONG_KEY/, 'another identity cannot open the archive');
+  writeFileSync(identityFile, goodIdentity);
+  const tiny = `${project}-tiny`;
+  docker(
+    'volume',
+    'create',
+    '--opt',
+    'type=tmpfs',
+    '--opt',
+    'device=tmpfs',
+    '--opt',
+    'o=size=64k',
+    tiny,
+  );
+  refused(['backup', '--recipient', recipient], /NO_SPACE/, 'a full disk fails the backup', [
+    '-v',
+    `${tiny}:/tiny`,
+    '-e',
+    'MIB_BEACON_BACKUP_DIR=/tiny',
+  ]);
+  docker('volume', 'rm', tiny);
+
+  const rehearsal = succeed([
+    'rehearse',
+    '--archive',
+    archive,
+    '--identity-file',
+    '/run/backup-identity',
+    ...masterKey,
+  ]);
+  check(
+    rehearsal.tenants.length === 2 && rehearsal.tenants.every((tenant) => tenant.secrets > 0),
+    'rehearsal starts both tenants and decrypts their secrets',
+  );
+
+  // Kill the restore once it has started to build the new data.
+  const name = `${project}-interrupted`;
+  await new Promise((resolve) => {
+    const child = spawn('docker', offlineArgs(restore(archive, ...masterKey), ['--name', name]), {
+      cwd: repo,
+      env,
+    });
+    let killed = false;
+    child.stderr.on('data', (chunk) => {
+      if (!killed && String(chunk).includes('phase: tenant-restored')) {
+        killed = true;
+        spawnSync('docker', ['kill', name], { env });
+      }
+    });
+    child.on('close', (status) => {
+      check(killed && status !== 0, 'restore killed in the middle');
+      resolve();
+    });
+  });
+  spawnSync('docker', ['rm', '-f', name], { env });
+  startServer();
+  await signIn(admin);
+  check(
+    (await agentNames(tenantId)).includes('after-backup'),
+    'the interrupted restore left the installation unchanged',
+  );
+
+  stopServer();
+  const restored = succeed(restore(archive, ...masterKey));
+  check(restored.tenants.length === 2 && restored.sessionsRevoked > 0, 'full restore switched');
+  startServer();
+  check((await request('GET', '/api/v1/me')).status === 401, 'earlier sessions are invalid');
+  await signIn(admin);
+  const names = await readsDevice(tenantId, 'SNMP GET works with the restored community');
+  check(!names.includes('after-backup'), 'data is as it was at the backup');
+
+  stopServer();
+  succeed(['rollback']);
+  startServer();
+  await signIn(admin);
+  check(
+    (await agentNames(tenantId)).includes('after-backup'),
+    'rollback returns the replaced data',
+  );
+
+  stopServer();
+  const single = succeed(restore(tenantArchive));
+  const [copy] = single.tenants;
+  tenantIds.add(copy.id);
+  check(copy.id !== tenantId && copy.secrets > 0, 'single tenant restored under a new ID and key');
+  startServer();
+  await signIn(admin);
+  await readsDevice(copy.id, 'SNMP GET works for the restored tenant copy');
+
+  // Disaster recovery: every volume and the old master key are gone.
+  const saved = path.join(work, 'offsite');
+  mkdirSync(saved);
+  docker('cp', `${compose('ps', '-q', 'mibbeacon-server')}:/backups/${archive}`, saved);
+  removeDeployment();
+  const newKey = env.MIB_BEACON_SERVER_SECRET_KEY_FILE + '.new';
+  writeFileSync(newKey, `${randomBytes(32).toString('base64')}\n`, { mode: 0o600 });
+  if (mode === 'rootful') sh('sudo', ['chown', '1000:1000', newKey]);
+  env.MIB_BEACON_SERVER_SECRET_KEY_FILE = newKey;
+  env.MIB_BEACON_BOOTSTRAP = '0';
+  compose('create', '--no-build', 'mibbeacon-server');
+  docker(
+    'cp',
+    path.join(saved, archive),
+    `${compose('ps', '-aq', 'mibbeacon-server')}:/backups/${archive}`,
+  );
+  // A copied file keeps the sender's uid; give it to the appliance's own user.
+  docker(
+    'run',
+    '--rm',
+    '--user',
+    '0',
+    '-v',
+    `${project}_mibbeacon-server-backups:/backups`,
+    `${project}-mibbeacon-server`,
+    'chown',
+    mode === 'rootful' ? '1000:1000' : '0:0',
+    `/backups/${archive}`,
+  );
+  const recovered = succeed(restore(archive, ...masterKey));
+  check(recovered.tenants.length === 2, 'restore into an empty installation with a new master key');
+  startServer();
+  await signIn(admin);
+  await readsDevice(tenantId, 'SNMP GET works after disaster recovery');
+
+  // Master key rotation.
+  stopServer();
+  const rotated = newKey + '2';
+  writeFileSync(rotated, `${randomBytes(32).toString('base64')}\n`, { mode: 0o600 });
+  if (mode === 'rootful') sh('sudo', ['chown', '1000:1000', rotated]);
+  succeed(
+    ['rotate-master-key', '--new-master-key-file', '/run/rotated-key'],
+    ['-v', `${rotated}:/run/rotated-key:ro`],
+  );
+  env.MIB_BEACON_SERVER_SECRET_KEY_FILE = rotated;
+  // Compose keeps the old secret mount unless the container is recreated.
+  compose('up', '-d', '--no-build', '--force-recreate', '--wait');
+  await signIn(admin);
+  await readsDevice(tenantId, 'SNMP GET works after rotating the master key');
+}
+
+/** Deploys an earlier revision, upgrades its data to this one, and rolls back. */
+async function upgradeDrill() {
+  const old = path.join(work, 'old');
+  mkdirSync(old);
+  sh('sh', ['-c', 'git archive "$1" | tar -x -C "$2"', 'sh', upgradeFrom, old]);
+  const oldWorker = `${project}-old-worker`;
+  docker('build', '-f', path.join(old, 'apps/server/Dockerfile.worker'), '-t', oldWorker, old);
+  const current = env.MIB_BEACON_WORKER_IMAGE;
+  const previous = docker('image', 'inspect', oldWorker, '--format', '{{index .RepoDigests 0}}');
+  const controlImage = `${project}-mibbeacon-server`;
+  const oldCompose = (...args) =>
+    docker(
+      'compose',
+      '-p',
+      project,
+      '--project-directory',
+      old,
+      '-f',
+      path.join(old, 'compose.yml'),
+      ...args,
+    );
+
+  env.MIB_BEACON_WORKER_IMAGE = previous;
+  oldCompose('up', '-d', '--build', '--wait');
+  docker('tag', controlImage, `${project}-old-control`);
+  const { token } = JSON.parse(
+    oldCompose('exec', '-T', 'mibbeacon-server', 'cat', '/data/bootstrap.token'),
+  );
+  const admin = { username: 'admin', password };
+  let response = await request('POST', '/setup/bootstrap', {
+    token,
+    ...admin,
+    displayName: 'Administrator',
+  });
+  check(response.status === 201, 'old release: administrator created');
+  await signIn(admin);
+  response = await request('POST', '/api/v1/tenants', { slug: 'lab', name: 'Lab' });
+  const id = (await response.json()).tenant.id;
+  tenantId = id;
+  tenantIds.add(id);
+  await addAgent(id, 'Lab agent');
+  check(true, 'old release: tenant and agent created');
+  oldCompose('stop', 'mibbeacon-server');
+
+  env.MIB_BEACON_WORKER_IMAGE = current;
+  env.MIB_BEACON_BOOTSTRAP = '0';
+  compose('build', 'mibbeacon-server');
+  await createIdentity();
+  compose('up', '-d', '--no-build', '--force-recreate');
+  await until(
+    () => /needs an upgrade/.test(compose('logs', 'mibbeacon-server')),
+    'refusal to start on old data',
+    60_000,
+  );
+  check(true, 'new release refuses to migrate without a verified backup');
+  stopServer();
+  const upgraded = succeed(['upgrade', '--identity-file', '/run/backup-identity']);
+  check(upgraded.upgraded && upgraded.tenants === 1, 'upgrade backed up, rehearsed, and switched');
+  startServer();
+  await signIn(admin);
+  check((await agentNames(id)).includes('Lab agent'), 'data is present after the upgrade');
+
+  stopServer();
+  succeed(['rollback']);
+  env.MIB_BEACON_WORKER_IMAGE = previous;
+  docker('tag', `${project}-old-control`, controlImage);
+  oldCompose('up', '-d', '--no-build', '--force-recreate', '--wait');
+  await signIn(admin);
+  check((await agentNames(id)).includes('Lab agent'), 'previous release runs after rollback');
+  removeDeployment();
+  env.MIB_BEACON_WORKER_IMAGE = current;
+  env.MIB_BEACON_BOOTSTRAP = '1';
+  compose('build', 'mibbeacon-server');
+  cookie = '';
+  csrf = '';
+}
 async function run() {
   prepare();
+  if (upgradeFrom) await upgradeDrill();
   compose('up', '-d', '--build', '--wait');
+  // A pooled connection to a deployment the upgrade drill removed fails once.
+  await until(async () => (await fetch(`${base}/api/v1/health`)).ok, 'server reachable');
   check((await fetch(`${base}/%`)).status === 400, 'malformed percent escape answers 400');
   check((await fetch(`${base}/api/v1/health`)).status === 200, 'server survives it');
 
@@ -200,6 +720,7 @@ async function run() {
   response = await request('POST', '/api/v1/tenants', { slug: 'lab', name: 'Lab' });
   check(response.status === 201, 'tenant created');
   tenantId = (await response.json()).tenant.id;
+  tenantIds.add(tenantId);
   if (keep)
     writeFileSync(
       path.join(work, 'session.json'),
@@ -287,8 +808,28 @@ async function run() {
   session.close();
   check(true, 'trap sent to the published port reaches the tenant');
   engine.socket.close();
+  await drill(admin);
 
   if (keep) console.log(`deployment left running; details in ${work}/session.json`);
+}
+
+/** Removes the containers, volumes, and networks of this deployment only. */
+function removeDeployment() {
+  // Only this deployment's tenants; other appliances may share the daemon.
+  const owned = (args, id) =>
+    docker(...args, '--filter', `label=io.mibbeacon.tenant-id=${id}`)
+      .split('\n')
+      .filter(Boolean);
+  spawnSync('docker', ['rm', '-f', `${project}-snmpd`], { env });
+  // A running server would start the removed workers again.
+  compose('stop');
+  for (const id of tenantIds)
+    for (const worker of owned(['ps', '-aq'], id)) docker('rm', '-f', worker);
+  compose('down', '-v', '--remove-orphans');
+  for (const id of tenantIds)
+    for (const volume of owned(['volume', 'ls', '-q'], id)) docker('volume', 'rm', volume);
+  const networks = docker('network', 'ls', '-q', '--filter', `name=${project}-workers`);
+  if (networks) spawnSync('docker', ['network', 'rm', ...networks.split('\n')], { env });
 }
 
 function cleanup() {
@@ -299,17 +840,8 @@ function cleanup() {
       // Nothing to remove.
     }
   };
-  quietly(() => docker('rm', '-f', `${project}-snmpd`, `${project}-registry`));
-  quietly(() => compose('down', '-v'));
-  quietly(() => {
-    // Only this deployment's tenant; other appliances may share the daemon.
-    const workers = docker('ps', '-aq', '--filter', `label=io.mibbeacon.tenant-id=${tenantId}`);
-    if (workers) docker('rm', '-f', ...workers.split('\n'));
-  });
-  quietly(() => {
-    const networks = docker('network', 'ls', '-q', '--filter', `name=${project}-workers`);
-    if (networks) docker('network', 'rm', ...networks.split('\n'));
-  });
+  quietly(() => docker('rm', '-f', `${project}-registry`));
+  quietly(removeDeployment);
   quietly(() =>
     mode === 'rootful' ? sh('sudo', ['rm', '-rf', work]) : rmSync(work, { recursive: true }),
   );

@@ -65,10 +65,24 @@ export class TenantVolumeError extends Error {
 }
 
 /** The UUID is represented only by its one-way volume-name derivation. */
-export function deriveTenantVolumeName(tenantId: string): string {
+export function deriveTenantVolumeName(tenantId: string, revision = 0): string {
   const normalizedTenantId = normalizeTenantId(tenantId);
+  if (!Number.isSafeInteger(revision) || revision < 0)
+    throw new TenantVolumeError('INVALID_REVISION', 'Tenant volume revision is invalid.');
   const digest = createHash('sha256').update(`tenant-volume:${normalizedTenantId}`, 'utf8').digest('hex');
-  return `${TENANT_VOLUME_PREFIX}${digest.slice(0, 32)}`;
+  // A restore writes a new volume and keeps the previous one as the rollback target.
+  return `${TENANT_VOLUME_PREFIX}${digest.slice(0, 32)}${revision ? `-r${revision}` : ''}`;
+}
+
+/** True for the tenant's volume at any restore revision, and for no other name. */
+export function isTenantVolumeName(tenantId: string, name: unknown): name is string {
+  const base = deriveTenantVolumeName(tenantId);
+  if (name === base) return true;
+  return (
+    typeof name === 'string' &&
+    name.startsWith(`${base}-r`) &&
+    /^[1-9][0-9]{0,8}$/.test(name.slice(base.length + 2))
+  );
 }
 
 export function createTenantVolumeSpec(tenantId: string): TenantVolumeSpec {

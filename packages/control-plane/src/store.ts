@@ -26,6 +26,7 @@ export interface ControlIdentity {
   enabled: boolean;
   createdAt: number;
   updatedAt: number;
+  revision: number;
 }
 
 export interface ControlTenant {
@@ -35,6 +36,7 @@ export interface ControlTenant {
   enabled: boolean;
   createdAt: number;
   updatedAt: number;
+  revision: number;
 }
 
 export interface ControlTenantKeyEnvelope {
@@ -52,6 +54,47 @@ export interface ControlMembership {
   enabled: boolean;
   createdAt: number;
   updatedAt: number;
+  revision: number;
+  /** 'manual', or 'oidc:<providerId>' for a grant owned by a claim mapping. */
+  source: string;
+}
+
+export interface ControlOidcProviderRecord {
+  id: string;
+  issuer: string;
+  clientId: string;
+  encryptedClientSecret: string | null;
+  config: Record<string, unknown>;
+  enabled: boolean;
+  revision: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ControlExternalIdentity {
+  id: string;
+  providerId: string;
+  issuer: string;
+  subject: string;
+  identityId: string;
+  createdAt: number;
+}
+
+export type IdempotencyClaim =
+  | { state: 'new' }
+  | { state: 'mismatch' }
+  | { state: 'pending' }
+  | { state: 'done'; status: number; body: unknown };
+
+/** An administrative change the store refuses because it would break an invariant. */
+export class ControlConflictError extends Error {
+  constructor(
+    readonly code: 'last_admin' | 'break_glass' | 'duplicate' | 'not_found' | 'last_tenant_admin',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ControlConflictError';
+  }
 }
 
 export interface ControlAuditEvent {
@@ -126,6 +169,7 @@ interface IdentityRow {
   enabled: number;
   created_at: number;
   updated_at: number;
+  revision: number;
 }
 
 interface TenantRow {
@@ -135,6 +179,7 @@ interface TenantRow {
   enabled: number;
   created_at: number;
   updated_at: number;
+  revision: number;
 }
 
 interface TenantKeyEnvelopeRow {
@@ -152,6 +197,29 @@ interface MembershipRow {
   enabled: number;
   created_at: number;
   updated_at: number;
+  revision: number;
+  source: string;
+}
+
+interface OidcProviderRow {
+  id: string;
+  issuer: string;
+  client_id: string;
+  encrypted_client_secret: string | null;
+  config_json: string;
+  enabled: number;
+  revision: number;
+  created_at: number;
+  updated_at: number;
+}
+
+interface ExternalIdentityRow {
+  id: string;
+  provider_id: string;
+  issuer: string;
+  subject: string;
+  identity_id: string;
+  created_at: number;
 }
 
 interface PasswordCredentialRow {
@@ -548,7 +616,9 @@ export class ControlPlaneStore {
     if (!enabled && identity.enabled && identity.applianceAdmin && this.countEnabledAdmins() <= 1)
       throw new Error('The last enabled appliance-admin cannot be disabled.');
     const result = this.db
-      .prepare('UPDATE identities SET enabled = ?, updated_at = ? WHERE id = ?')
+      .prepare(
+        'UPDATE identities SET enabled = ?, updated_at = ?, revision = revision + 1 WHERE id = ?',
+      )
       .run(enabled ? 1 : 0, this.now(), id);
     if (Number(result.changes) !== 1) throw new Error(`Unknown identity: ${id}`);
     return this.getIdentity(id)!;
@@ -758,15 +828,25 @@ export class ControlPlaneStore {
     identityId: string;
     role: ControlRole;
     enabled?: boolean;
+    source?: string;
   }): ControlMembership {
     const now = this.now();
     this.db
       .prepare(
-        `INSERT INTO memberships (tenant_id, identity_id, role, enabled, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-      ON CONFLICT(tenant_id, identity_id) DO UPDATE SET role = excluded.role, enabled = excluded.enabled, updated_at = excluded.updated_at`,
+        `INSERT INTO memberships (tenant_id, identity_id, role, enabled, created_at, updated_at, source)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(tenant_id, identity_id) DO UPDATE SET role = excluded.role, enabled = excluded.enabled,
+        updated_at = excluded.updated_at, source = excluded.source, revision = memberships.revision + 1`,
       )
-      .run(input.tenantId, input.identityId, input.role, input.enabled === false ? 0 : 1, now, now);
+      .run(
+        input.tenantId,
+        input.identityId,
+        input.role,
+        input.enabled === false ? 0 : 1,
+        now,
+        now,
+        input.source ?? 'manual',
+      );
     return this.getMembership(input.tenantId, input.identityId)!;
   }
 
@@ -933,6 +1013,233 @@ export class ControlPlaneStore {
     return event;
   }
 
+  /** Profile, privilege, and enablement changes; losing access ends every session. */
+  updateIdentity(
+    id: string,
+    patch: { displayName?: string; applianceAdmin?: boolean; enabled?: boolean },
+  ): ControlIdentity {
+    return this.transaction(() => {
+      const current = this.getIdentity(id);
+      if (!current) throw new ControlConflictError('not_found', 'Unknown identity.');
+      const displayName = patch.displayName?.trim() ?? current.displayName;
+      if (!displayName) throw new Error('Identity display name cannot be blank.');
+      const applianceAdmin = patch.applianceAdmin ?? current.applianceAdmin;
+      const enabled = patch.enabled ?? current.enabled;
+      const losesAdmin = current.applianceAdmin && current.enabled && (!applianceAdmin || !enabled);
+      if (current.breakGlass && (!applianceAdmin || !enabled))
+        throw new ControlConflictError(
+          'break_glass',
+          'The break-glass administrator needs a confirmed replacement first.',
+        );
+      if (losesAdmin && this.countEnabledAdmins() <= 1)
+        throw new ControlConflictError(
+          'last_admin',
+          'The last enabled appliance administrator cannot be removed.',
+        );
+      this.db
+        .prepare(
+          `UPDATE identities SET display_name = ?, appliance_admin = ?, enabled = ?,
+             updated_at = ?, revision = revision + 1 WHERE id = ?`,
+        )
+        .run(displayName, applianceAdmin ? 1 : 0, enabled ? 1 : 0, this.now(), id);
+      if (applianceAdmin !== current.applianceAdmin || enabled !== current.enabled)
+        this.revokeOtherSessions(id);
+      return this.getIdentity(id)!;
+    });
+  }
+
+  updateTenant(id: string, patch: { name?: string; enabled?: boolean }): ControlTenant {
+    const current = this.getTenant(id);
+    if (!current) throw new ControlConflictError('not_found', 'Unknown tenant.');
+    const name = patch.name?.trim() ?? current.name;
+    if (!name) throw new Error('Tenant name cannot be blank.');
+    this.db
+      .prepare(
+        'UPDATE tenants SET name = ?, enabled = ?, updated_at = ?, revision = revision + 1 WHERE id = ?',
+      )
+      .run(name, (patch.enabled ?? current.enabled) ? 1 : 0, this.now(), id);
+    return this.getTenant(id)!;
+  }
+
+  /** Sessions that can still authenticate. */
+  listActiveSessions(identityId?: string): ControlSession[] {
+    const now = this.now();
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM sessions WHERE revoked_at IS NULL AND idle_expires_at > ?
+           AND absolute_expires_at > ? AND (? IS NULL OR identity_id = ?)
+         ORDER BY last_seen_at DESC, id`,
+      )
+      .all(now, now, identityId ?? null, identityId ?? null);
+    return (rows as unknown as SessionRow[]).map(session);
+  }
+
+  pageAuditEvents(input: {
+    tenantId?: string;
+    after?: { createdAt: number; id: string };
+    limit: number;
+  }): ControlAuditEvent[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM audit_events WHERE (? IS NULL OR tenant_id = ?)
+           AND (? IS NULL OR created_at < ? OR (created_at = ? AND id < ?))
+         ORDER BY created_at DESC, id DESC LIMIT ?`,
+      )
+      .all(
+        input.tenantId ?? null,
+        input.tenantId ?? null,
+        input.after?.createdAt ?? null,
+        input.after?.createdAt ?? null,
+        input.after?.createdAt ?? null,
+        input.after?.id ?? null,
+        input.limit,
+      );
+    return (rows as unknown as AuditRow[]).map(audit);
+  }
+
+  listOidcProviders(): ControlOidcProviderRecord[] {
+    return (
+      this.db
+        .prepare('SELECT * FROM oidc_providers ORDER BY created_at, id')
+        .all() as unknown as OidcProviderRow[]
+    ).map(oidcProvider);
+  }
+
+  getOidcProvider(id: string): ControlOidcProviderRecord | null {
+    const row = this.db.prepare('SELECT * FROM oidc_providers WHERE id = ?').get(id) as
+      OidcProviderRow | undefined;
+    return row ? oidcProvider(row) : null;
+  }
+
+  saveOidcProvider(input: {
+    id?: string;
+    issuer: string;
+    clientId: string;
+    encryptedClientSecret: string | null;
+    config: Record<string, unknown>;
+    enabled: boolean;
+  }): ControlOidcProviderRecord {
+    const id = input.id ?? randomUUID();
+    const now = this.now();
+    if (this.listOidcProviders().some((other) => other.issuer === input.issuer && other.id !== id))
+      throw new ControlConflictError('duplicate', 'A provider with this issuer already exists.');
+    this.db
+      .prepare(
+        `INSERT INTO oidc_providers
+           (id, issuer, client_id, encrypted_client_secret, config_json, enabled, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET issuer = excluded.issuer, client_id = excluded.client_id,
+           encrypted_client_secret = excluded.encrypted_client_secret,
+           config_json = excluded.config_json, enabled = excluded.enabled,
+           updated_at = excluded.updated_at, revision = oidc_providers.revision + 1`,
+      )
+      .run(
+        id,
+        input.issuer,
+        input.clientId,
+        input.encryptedClientSecret,
+        JSON.stringify(input.config),
+        input.enabled ? 1 : 0,
+        now,
+        now,
+      );
+    return this.getOidcProvider(id)!;
+  }
+
+  findExternalIdentity(issuer: string, subject: string): ControlExternalIdentity | null {
+    const row = this.db
+      .prepare('SELECT * FROM external_identities WHERE issuer = ? AND subject = ?')
+      .get(issuer, subject) as ExternalIdentityRow | undefined;
+    return row ? externalIdentity(row) : null;
+  }
+
+  listExternalIdentities(identityId: string): ControlExternalIdentity[] {
+    return (
+      this.db
+        .prepare('SELECT * FROM external_identities WHERE identity_id = ? ORDER BY created_at, id')
+        .all(identityId) as unknown as ExternalIdentityRow[]
+    ).map(externalIdentity);
+  }
+
+  linkExternalIdentity(input: {
+    providerId: string;
+    issuer: string;
+    subject: string;
+    identityId: string;
+  }): ControlExternalIdentity {
+    const existing = this.findExternalIdentity(input.issuer, input.subject);
+    if (existing) {
+      if (existing.identityId === input.identityId) return existing;
+      throw new ControlConflictError('duplicate', 'This external account is already linked.');
+    }
+    this.db
+      .prepare(
+        `INSERT INTO external_identities (id, provider_id, issuer, subject, identity_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        randomUUID(),
+        input.providerId,
+        input.issuer,
+        input.subject,
+        input.identityId,
+        this.now(),
+      );
+    return this.findExternalIdentity(input.issuer, input.subject)!;
+  }
+
+  unlinkExternalIdentity(identityId: string, id: string): boolean {
+    const result = this.db
+      .prepare('DELETE FROM external_identities WHERE id = ? AND identity_id = ?')
+      .run(id, identityId);
+    return Number(result.changes) === 1;
+  }
+
+  /** Reserves an idempotency key, or reports what the earlier request with it did. */
+  claimIdempotencyKey(input: {
+    scope: string;
+    key: string;
+    requestHash: string;
+    expiresAt: number;
+  }): IdempotencyClaim {
+    return this.transaction((): IdempotencyClaim => {
+      this.db.prepare('DELETE FROM idempotency_keys WHERE expires_at <= ?').run(this.now());
+      const row = this.db
+        .prepare(
+          'SELECT request_hash, status, response_json FROM idempotency_keys WHERE scope = ? AND key = ?',
+        )
+        .get(input.scope, input.key) as
+        { request_hash: string; status: number | null; response_json: string | null } | undefined;
+      if (!row) {
+        this.db
+          .prepare(
+            'INSERT INTO idempotency_keys (scope, key, request_hash, expires_at) VALUES (?, ?, ?, ?)',
+          )
+          .run(input.scope, input.key, input.requestHash, input.expiresAt);
+        return { state: 'new' };
+      }
+      if (row.request_hash !== input.requestHash) return { state: 'mismatch' };
+      if (row.status === null) return { state: 'pending' };
+      return {
+        state: 'done',
+        status: row.status,
+        body: row.response_json === null ? null : (JSON.parse(row.response_json) as unknown),
+      };
+    });
+  }
+
+  completeIdempotencyKey(scope: string, key: string, status: number, body: unknown): void {
+    this.db
+      .prepare(
+        'UPDATE idempotency_keys SET status = ?, response_json = ? WHERE scope = ? AND key = ?',
+      )
+      .run(status, body === undefined ? null : JSON.stringify(body), scope, key);
+  }
+
+  releaseIdempotencyKey(scope: string, key: string): void {
+    this.db.prepare('DELETE FROM idempotency_keys WHERE scope = ? AND key = ?').run(scope, key);
+  }
+
   count(table: string): number {
     if (!/^[a-z_]+$/.test(table)) throw new Error('Invalid control-plane table name.');
     const row = this.db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get() as {
@@ -975,6 +1282,7 @@ function identity(row: IdentityRow): ControlIdentity {
     enabled: asBool(row.enabled),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    revision: row.revision,
   };
 }
 
@@ -986,6 +1294,32 @@ function tenant(row: TenantRow): ControlTenant {
     enabled: asBool(row.enabled),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    revision: row.revision,
+  };
+}
+
+function oidcProvider(row: OidcProviderRow): ControlOidcProviderRecord {
+  return {
+    id: row.id,
+    issuer: row.issuer,
+    clientId: row.client_id,
+    encryptedClientSecret: row.encrypted_client_secret,
+    config: JSON.parse(row.config_json) as Record<string, unknown>,
+    enabled: asBool(row.enabled),
+    revision: row.revision,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function externalIdentity(row: ExternalIdentityRow): ControlExternalIdentity {
+  return {
+    id: row.id,
+    providerId: row.provider_id,
+    issuer: row.issuer,
+    subject: row.subject,
+    identityId: row.identity_id,
+    createdAt: row.created_at,
   };
 }
 
@@ -1007,6 +1341,8 @@ function membership(row: MembershipRow): ControlMembership {
     enabled: asBool(row.enabled),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    revision: row.revision,
+    source: row.source,
   };
 }
 

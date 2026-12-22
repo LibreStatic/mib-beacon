@@ -18,6 +18,7 @@ import type { TenantEngineSubscription } from '../workers/tenant-engine-client';
 import { TenantEngineClientError } from '../workers/tenant-engine-client';
 import type { TenantWorkerIntegration } from '../workers/integration';
 import { isReadOnlyMethod, requiredPermissions } from './engine-methods';
+import { waitForWorker } from '../api/engine-gateway';
 
 export const ENGINE_SOCKET_PROTOCOL = 'mibbeacon.v1';
 export const ENGINE_SOCKET_CSRF_PREFIX = 'mibbeacon.csrf.';
@@ -209,7 +210,7 @@ export function createEngineSocketServer(options: EngineSocketOptions): EngineSo
     });
 
     await options.startWorker(tenantId);
-    await waitUntilReady(tenantId);
+    await waitForWorker(options.workers, tenantId);
     const generation = options.workers.supervisor.getWorker(tenantId)?.generation;
     let verifiedAt = Date.now();
     const subscription = await options.workers.client.subscribe(
@@ -233,6 +234,8 @@ export function createEngineSocketServer(options: EngineSocketOptions): EngineSo
     let ticks = 0;
     const interval = options.checkIntervalMs ?? 2_000;
     session.timer = setInterval(() => {
+      // Shutdown closes the control plane before the close handshake completes.
+      if (ws.readyState !== WebSocket.OPEN) return;
       if (!authenticate(token, tenantId, false)) return ws.close(SOCKET_UNAUTHENTICATED);
       const worker = options.workers.supervisor.getWorker(tenantId);
       // The client reconnects and reloads its state from the replacement worker.
@@ -248,18 +251,6 @@ export function createEngineSocketServer(options: EngineSocketOptions): EngineSo
     }, interval);
     send({ type: 'ready', tenantId });
     markReady();
-  }
-
-  /** Another caller may have started the launch; wait for it to settle. */
-  async function waitUntilReady(tenantId: string): Promise<void> {
-    const deadline = Date.now() + 30_000;
-    for (;;) {
-      const state = options.workers.supervisor.getWorker(tenantId)?.state;
-      if (state === 'ready') return;
-      if (state !== 'starting' || Date.now() > deadline)
-        throw new Error('Tenant worker is not ready.');
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
   }
 
   function audit(identityId: string, tenantId: string, method: string, result: unknown): void {

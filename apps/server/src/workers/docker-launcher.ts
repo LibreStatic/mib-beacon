@@ -1,4 +1,4 @@
-import { deriveTenantVolumeName } from './tenant-volume';
+import { isTenantVolumeName } from './tenant-volume';
 import {
   normalizeWorkerLaunchSpec,
   type NormalizedWorkerLaunchSpec,
@@ -115,11 +115,11 @@ export function buildDockerLaunchPlan(
       'IMAGE_DIGEST_REQUIRED',
       'Production Docker workers require an explicit image digest.',
     );
-  const expectedVolume = deriveTenantVolumeName(spec.tenantId);
+  const expectedVolume = spec.mounts[0]?.source;
   if (
     spec.mounts.length !== 1 ||
     spec.mounts[0]?.kind !== 'tenant-volume' ||
-    spec.mounts[0].source !== expectedVolume ||
+    !isTenantVolumeName(spec.tenantId, expectedVolume) ||
     spec.mounts[0].target !== '/tenant'
   ) {
     throw new DockerLauncherError(

@@ -29,14 +29,22 @@ import {
 } from './bootstrap';
 import { createControlPlaneHttpHandler } from './control-plane-http';
 import { assertLegacyEngineBridgeAllowed, legacyEngineBridgeEnabled } from './legacy-bridge';
+import { DEFAULT_BACKUP_KEEP } from './operations/backup';
 import {
-  createDockerTenantWorkerIntegration,
-  createDockerTenantWorkerSpec,
-} from './workers/docker-tenant-integration';
-import { resolveDaemonTrust } from './workers/daemon-probe';
-import { createDockerCommandRunner } from './workers/docker-runtime';
-import { createLocalTenantWorkerIntegration } from './workers/local-tenant-integration';
+  acquireInstallationLock,
+  assertMasterKeyOpensTenants,
+  assertStartableInstallation,
+  MaintenanceGate,
+  volumeRevision,
+  writeStamp,
+} from './operations/installation';
+import { createMaintenanceHttpHandler, startAdminSocket } from './operations/routes';
+import { createApplianceRuntime, positiveSetting } from './operations/runtime';
+import { createMaintenanceService } from './operations/service';
 import { createEngineSocketServer } from './events/socket';
+import { createPublicEventServer } from './events/public-events';
+import { TenantEventHub } from './events/tenant-events';
+import { createTenantEngineGateway } from './api/engine-gateway';
 import { serveStatic } from './static';
 import {
   createServerSecretStore,
@@ -49,8 +57,6 @@ const PORT = Number(process.env.MIB_BEACON_SERVER_PORT ?? 8899);
 const DEV_LOCALHOST = process.env.MIB_BEACON_SERVER_DEV_LOCALHOST === 'true';
 const HOST = process.env.MIB_BEACON_SERVER_HOST ?? (DEV_LOCALHOST ? '127.0.0.1' : '0.0.0.0');
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
-// Only used to derive the in-process worker spec, which never pulls an image.
-const LOCAL_WORKER_IMAGE = `local/worker@sha256:${'0'.repeat(64)}`;
 const WEB_DIR = path.resolve(import.meta.dirname, '../dist/web');
 const DATA_DIR =
   process.env.MIB_BEACON_SERVER_DATA ?? path.join(os.homedir(), '.mibbeacon', 'server');
@@ -76,7 +82,17 @@ async function main() {
     throw new Error(
       'Set MIB_BEACON_ALLOWED_ORIGINS to the https:// origin that browsers use to reach this server.',
     );
+  if (production && process.env.MIB_BEACON_SERVER_GENERATE_SECRET_KEY === 'true')
+    throw new Error(
+      'Production refuses a generated master key. Mount one with MIB_BEACON_SERVER_SECRET_KEY_FILE.',
+    );
   await mkdir(DATA_DIR, { recursive: true });
+  // Excludes a second server and every offline maintenance command.
+  const releaseInstallation = await acquireInstallationLock(DATA_DIR);
+  assertStartableInstallation(
+    DATA_DIR,
+    !production || process.env.MIB_BEACON_SERVER_ALLOW_UNVERIFIED_MIGRATION === 'true',
+  );
   const secretStoreOptions = {
     filePath: path.join(DATA_DIR, 'credentials.json'),
     key: await resolveServerSecretKey({
@@ -86,9 +102,14 @@ async function main() {
       allowGeneratedKey: process.env.MIB_BEACON_SERVER_GENERATE_SECRET_KEY === 'true',
     }),
   };
+  if (production && new Set(Buffer.from(secretStoreOptions.key, 'base64')).size < 8)
+    throw new Error(
+      'Production refuses a placeholder master key; generate one with openssl rand -base64 32.',
+    );
   await verifyServerSecretStore(secretStoreOptions);
   const secrets = createServerSecretStore(secretStoreOptions);
   const controlPlane = new ControlPlaneStore(path.join(DATA_DIR, 'control.db'));
+  await writeStamp(DATA_DIR);
   const bootstrap = new BootstrapService(controlPlane, {
     tokenFilePath: path.join(DATA_DIR, 'bootstrap.token'),
   });
@@ -99,27 +120,16 @@ async function main() {
   else if (!bootstrapStart.enabled && controlPlane.count('identities') === 0)
     console.log(describeBootstrapStart(bootstrapStart));
   const controlPlaneKey = Buffer.from(secretStoreOptions.key, 'base64');
+  // A replaced key file is not remounted into an existing container; fail here, not per tenant.
+  assertMasterKeyOpensTenants(controlPlane, controlPlaneKey);
   const auth = new AuthService(controlPlane, { encryptionKey: controlPlaneKey });
   const sessions = new SessionService(controlPlane);
   const authorization = new AuthorizationService(controlPlane);
   const serviceAccounts = new ServiceAccountService(controlPlane, authorization);
-  const workerRuntime = process.env.MIB_BEACON_TENANT_WORKER_RUNTIME ?? 'in-process';
-  if (workerRuntime !== 'docker' && workerRuntime !== 'in-process')
-    throw new Error('MIB_BEACON_TENANT_WORKER_RUNTIME must be docker or in-process.');
-  if (production && workerRuntime !== 'docker')
+  if (production && process.env.MIB_BEACON_TENANT_WORKER_RUNTIME !== 'docker')
     throw new Error('Production requires MIB_BEACON_TENANT_WORKER_RUNTIME=docker.');
-  const workerImage =
-    workerRuntime === 'docker'
-      ? requiredEnvironment('MIB_BEACON_WORKER_IMAGE')
-      : LOCAL_WORKER_IMAGE;
-  const tenantWorkers =
-    workerRuntime === 'docker'
-      ? await createDockerWorkers(controlPlane, controlPlaneKey, workerImage)
-      : createLocalTenantWorkerIntegration({
-          controlPlane,
-          tenantKeyMasterKey: controlPlaneKey,
-          dataDir: DATA_DIR,
-        });
+  const runtime = await createApplianceRuntime(process.env, DATA_DIR);
+  const tenantWorkers = await runtime.createWorkers(controlPlane, controlPlaneKey);
   const engine = legacyBridgeEnabled
     ? createEngine(createNodeTransport({ host: 'desktop-daemon', dataDir: DATA_DIR, secrets }), {
         dbPath: path.join(DATA_DIR, 'mibbeacon.db'),
@@ -129,7 +139,7 @@ async function main() {
   const tenantEngine = {
     // Lazy start carries no privilege: it must never skip crash backoff.
     start: (tenantId: string) =>
-      tenantWorkers.start(createDockerTenantWorkerSpec(tenantId, workerImage)),
+      tenantWorkers.start(runtime.specFor(tenantId, volumeRevision(DATA_DIR, tenantId))),
     call: (
       authContext: { applianceAdmin?: boolean; tenantIds?: readonly string[] },
       tenantId: string,
@@ -146,6 +156,9 @@ async function main() {
     workers: tenantWorkers,
     startWorker: tenantEngine.start,
   });
+
+  const engineGateway = createTenantEngineGateway(tenantWorkers, tenantEngine.start);
+  const eventHub = new TenantEventHub(engineGateway);
 
   const handleBootstrap = createBootstrapRequestHandler(
     bootstrap,
@@ -172,6 +185,13 @@ async function main() {
     }),
     metricsEnabled: process.env.MIB_BEACON_SERVER_METRICS === 'true',
     tenantEngine,
+    engineGateway,
+    eventHub,
+    stopTenantWorker: (tenantId) => tenantWorkers.stop(tenantId, 'tenant disabled'),
+  });
+  const publicEvents = createPublicEventServer({
+    hub: eventHub,
+    authorize: handleControlPlaneHttp.authorizeEvents,
   });
   // Sampled off the request path so readiness stays synchronous.
   let freeDiskBytes: number | null = null;
@@ -187,7 +207,48 @@ async function main() {
   await sampleDisk();
   setInterval(() => void sampleDisk(), 30_000).unref();
 
+  const gate = new MaintenanceGate();
+  const maintenance = createMaintenanceService({
+    dataDir: DATA_DIR,
+    backupDirectory: process.env.MIB_BEACON_BACKUP_DIR?.trim() || path.join(DATA_DIR, 'backups'),
+    masterKey: controlPlaneKey,
+    store: controlPlane,
+    host: runtime.maintenanceHost(tenantWorkers),
+    gate,
+    keep: positiveSetting(process.env, 'MIB_BEACON_BACKUP_KEEP') ?? DEFAULT_BACKUP_KEEP,
+  });
+  const closeAdminSocket = await startAdminSocket(DATA_DIR, maintenance).catch((error: unknown) => {
+    console.warn(
+      `Maintenance socket unavailable: ${error instanceof Error ? error.message : 'unknown error'}`,
+    );
+    return async () => undefined;
+  });
+  const handleMaintenance = createMaintenanceHttpHandler({
+    service: maintenance,
+    store: controlPlane,
+    sessions,
+    csrfKey: controlPlaneKey,
+    allowedOrigins,
+  });
+  // Opening these now surfaces failures early; other tenants start on first use.
+  for (const tenantId of (process.env.MIB_BEACON_PREWARM_TENANTS ?? '').split(',')) {
+    if (tenantId.trim() && controlPlane.getTenant(tenantId.trim())?.enabled)
+      void tenantEngine
+        .start(tenantId.trim())
+        .catch(() => console.warn(`Tenant ${tenantId.trim()} could not be prewarmed.`));
+  }
+
   const handleRequest = async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    if (gate.blocks(req.method, req.url)) {
+      res.writeHead(503, { 'retry-after': '10', 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          error: { code: 'maintenance', message: 'A backup is running; retry shortly.' },
+        }),
+      );
+      return;
+    }
+    if (await handleMaintenance(req, res)) return;
     if (await handleControlPlaneHttp(req, res)) return;
     if (await handleBootstrap(req, res)) return;
     await serveStatic(WEB_DIR, req, res);
@@ -207,6 +268,7 @@ async function main() {
     : undefined;
   server.on('upgrade', (request, socket, head) => {
     if (engineSocket.handleUpgrade(request, socket, head)) return;
+    if (publicEvents.handleUpgrade(request, socket, head)) return;
     const origin = request.headers.origin;
     // Browsers always send Origin; refusing foreign ones blocks cross-site WebSockets.
     if (wss && request.url === '/ws' && (!origin || allowedOrigins.includes(origin))) {
@@ -252,9 +314,13 @@ async function main() {
     shuttingDown = true;
     for (const ws of clients) ws.close();
     engineSocket.close();
+    publicEvents.close();
+    eventHub.close();
+    await closeAdminSocket();
     await tenantWorkers.shutdown();
     await engine?.system.shutdown();
     controlPlane.close();
+    releaseInstallation();
     const closed = new Promise<void>((resolve) => server.close(() => resolve()));
     server.closeAllConnections();
     await closed;
@@ -285,69 +351,6 @@ async function main() {
         '\nAuthenticated appliance API is the only supported control path. SNMP is sent from this host.\n',
       );
   });
-}
-
-function requiredEnvironment(name: string): string {
-  const value = process.env[name]?.trim();
-  if (!value) throw new Error(`${name} is required for the configured worker runtime.`);
-  return value;
-}
-
-/** The daemon reports its own mode; MIB_BEACON_DOCKER_DAEMON_TRUST only asserts it. */
-async function createDockerWorkers(
-  controlPlane: ControlPlaneStore,
-  tenantKeyMasterKey: Buffer,
-  workerImage: string,
-) {
-  const dockerBinary = process.env.MIB_BEACON_DOCKER_BINARY;
-  const expected = process.env.MIB_BEACON_DOCKER_DAEMON_TRUST?.trim() || undefined;
-  if (expected !== undefined && expected !== 'rootful' && expected !== 'rootless')
-    throw new Error('MIB_BEACON_DOCKER_DAEMON_TRUST must be rootful or rootless.');
-  const allowRootful = process.env.MIB_BEACON_DOCKER_ALLOW_ROOTFUL === 'true';
-  const { trust, warnings } = await resolveDaemonTrust(
-    createDockerCommandRunner({ daemonTrust: 'rootless', dockerBinary }),
-    allowRootful,
-  );
-  if (expected !== undefined && expected !== trust)
-    throw new Error(
-      `MIB_BEACON_DOCKER_DAEMON_TRUST is ${expected}, but the daemon reports it is ${trust}.`,
-    );
-  for (const warning of warnings) console.warn(warning);
-  const workers = createDockerTenantWorkerIntegration({
-    controlPlane,
-    tenantKeyMasterKey,
-    workerImage,
-    network: process.env.MIB_BEACON_WORKER_NETWORK ?? 'mibbeacon-workers',
-    ipcRoot: requiredEnvironment('MIB_BEACON_WORKER_IPC_ROOT'),
-    daemonTrust: trust,
-    ...(trust === 'rootful' ? { allowRootful } : {}),
-    dockerBinary,
-    ipcGroupId: configuredIpcGroup(),
-    trapPorts: parseTrapPorts(process.env.MIB_BEACON_WORKER_TRAP_PORTS),
-  });
-  await workers.reconcile();
-  return workers;
-}
-
-function configuredIpcGroup(): number | undefined {
-  const value = process.env.MIB_BEACON_WORKER_IPC_GID?.trim();
-  if (!value) return undefined;
-  if (!/^[1-9][0-9]*$/.test(value))
-    throw new Error('MIB_BEACON_WORKER_IPC_GID must be a group ID.');
-  return Number(value);
-}
-
-/** `<tenant-id>=<udp-port>` pairs, comma separated. */
-function parseTrapPorts(value: string | undefined): Map<string, number> {
-  const ports = new Map<string, number>();
-  for (const entry of value?.split(',').filter((item) => item.trim()) ?? []) {
-    const match = entry.trim().match(/^([0-9a-f-]{36})=([0-9]{1,5})$/i);
-    const port = Number(match?.[2]);
-    if (!match || port < 1 || port > 65_535 || [...ports.values()].includes(port))
-      throw new Error('MIB_BEACON_WORKER_TRAP_PORTS must be unique <tenant-id>=<port> pairs.');
-    ports.set(match[1]!.toLowerCase(), port);
-  }
-  return ports;
 }
 
 function lanUrls(port: number): string[] {

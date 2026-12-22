@@ -272,6 +272,29 @@ describe('Docker CLI runtime', () => {
     );
   });
 
+  it('accepts a cleanup that Docker is already performing', async () => {
+    const children = [new FakeChild(), new FakeChild(), new FakeChild()];
+    const spawnProcess = vi.fn((_binary: string, argv: readonly string[]) => {
+      const child = children.shift();
+      if (!child) throw new Error('unexpected docker call');
+      queueMicrotask(() => {
+        if (argv[0] !== 'rm') return complete(child, argv[0] === 'run' ? 'a'.repeat(64) : '');
+        child.stderr.emit('data', 'removal of container abc is already in progress');
+        complete(child, '', 1);
+      });
+      return child;
+    });
+    const executor = createDockerCliExecutor({
+      ...options(),
+      spawnProcess,
+      ensureTenantVolume: async () => {},
+      resolveWorkerContext: () => ({ tenantId, generation: 1 }),
+    });
+    const handle = await executor(plan);
+
+    await expect(handle.stop?.('test reason')).resolves.toBeUndefined();
+  });
+
   it('kills a hanging CLI process within the configured bound', async () => {
     const child = new FakeChild();
     const spawnProcess = spawnSequence([child]);

@@ -8,6 +8,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY tsconfig.base.json ./
 COPY apps/server/package.json apps/server/package.json
 COPY packages/app/package.json packages/app/package.json
+COPY packages/appliance-client/package.json packages/appliance-client/package.json
 COPY packages/control-plane/package.json packages/control-plane/package.json
 COPY packages/core/package.json packages/core/package.json
 COPY packages/resolver/package.json packages/resolver/package.json
@@ -21,6 +22,7 @@ RUN pnpm install --frozen-lockfile
 
 COPY apps/server apps/server
 COPY packages packages
+COPY LICENSE ./
 
 RUN pnpm --filter @mibbeacon/server build \
   && node apps/server/collect-externals.mjs /externals
@@ -45,14 +47,19 @@ WORKDIR /app
 
 COPY --from=build --chown=node:node /workspace/apps/server/dist ./dist
 COPY --from=build /externals ./node_modules
+COPY --from=build /workspace/LICENSE ./LICENSE
 
 # GID 10001 is shared with the worker image for the private IPC sockets. The data
 # directory is group-writable so both the rootless (UID 0) and rootful (UID 1000) modes work.
 RUN groupadd --gid 10001 mibbeacon-ipc \
   && usermod --append --groups mibbeacon-ipc node \
-  && mkdir /data \
-  && chown node:mibbeacon-ipc /data \
-  && chmod 2770 /data
+  && mkdir /data /backups \
+  && chown node:mibbeacon-ipc /data /backups \
+  && chmod 2770 /data /backups
+
+LABEL org.opencontainers.image.title="MIB Beacon control plane" \
+      org.opencontainers.image.licenses="GPL-3.0-or-later" \
+      org.opencontainers.image.source="https://github.com/FacuM/openmibcatalog_2"
 
 USER node
 

@@ -19,6 +19,7 @@ export default defineConfig({
       join(root, 'packages/smi'),
       join(root, 'packages/resolver'),
       join(root, 'packages/control-plane'),
+      join(root, 'packages/appliance-client'),
       join(root, 'packages/ui'),
       join(root, 'packages/app'),
       join(root, 'apps/server'),

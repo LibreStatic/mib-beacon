@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { createEngine } from '@mibbeacon/core';
 import { dispatchEngineCall, ENGINE_EVENT_CHANNELS } from '@mibbeacon/core/bridge';
 import {
@@ -15,6 +16,16 @@ import {
 import { WorkerSocketServer } from './socket-transport';
 import { TenantWorkerRuntime, type TenantWorkerEngine } from './worker-main';
 import { MAX_WORKER_FRAME_BYTES, type WorkerHelloMessage } from './protocol';
+import {
+  assertSupportedEngineSchema,
+  beginTenantRestore,
+  commitTenantRestore,
+  createTenantSnapshot,
+  readEngineSchema,
+  readSnapshotChunk,
+  releaseTenantSnapshot,
+  writeTenantRestoreChunk,
+} from './worker-checkpoint';
 
 const WORKER_RUN = 'true';
 const WORKER_SOCKET_ROOT = '/run/mibbeacon/';
@@ -144,16 +155,96 @@ export function createTenantEngine(dataDir: string, tenantKey: Uint8Array): Tena
     filePath: `${dataDir}/credentials.json`,
     codec,
   });
-  const engine = createEngine(
-    createNodeTransport({ host: 'appliance', dataDir, secrets }),
-    { dbPath: `${dataDir}/mibbeacon.db`, automation: { enabled: true } },
-  );
+  let opened: ReturnType<typeof createEngine> | undefined;
+  let restoring = false;
+  // Opened on first use: opening migrates the database, and a backup must not.
+  const engine = () => {
+    if (restoring) throw new Error('This tenant volume is being restored.');
+    if (!opened) {
+      assertSupportedEngineSchema(`${dataDir}/mibbeacon.db`);
+      opened = createEngine(createNodeTransport({ host: 'appliance', dataDir, secrets }), {
+        dbPath: `${dataDir}/mibbeacon.db`,
+        automation: { enabled: true },
+      });
+    }
+    return opened;
+  };
+  const calls = new Set<Promise<unknown>>();
+  let quiesced: Promise<void> | undefined;
+
+  /** Holds new engine calls and waits for running ones, so the snapshot is consistent. */
+  async function snapshot(deadlineMs: number) {
+    if (quiesced) throw new Error('A tenant checkpoint is already running.');
+    let resume!: () => void;
+    quiesced = new Promise<void>((resolve) => (resume = resolve));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('Tenant checkpoint timed out waiting for running operations.')),
+          deadlineMs,
+        );
+      });
+      await Promise.race([Promise.allSettled([...calls]), timeout]);
+      return await createTenantSnapshot(dataDir);
+    } finally {
+      clearTimeout(timer);
+      quiesced = undefined;
+      resume();
+    }
+  }
+
+  async function engineCall(method: string, args: unknown[]) {
+    while (quiesced) await quiesced;
+    const call = Promise.resolve(dispatchEngineCall(engine(), method, args));
+    calls.add(call);
+    try {
+      return await call;
+    } finally {
+      calls.delete(call);
+    }
+  }
+
+  async function maintenance(operation: string, input: Record<string, unknown>) {
+    switch (operation) {
+      case 'snapshot':
+        return snapshot(Math.min(Math.max(Number(input.deadlineMs) || 0, 1), 10 * 60_000));
+      case 'read':
+        return readSnapshotChunk(dataDir, input.path, input.offset);
+      case 'release':
+        await releaseTenantSnapshot(dataDir);
+        return {};
+      case 'restore-begin':
+        restoring = true;
+        await opened?.system.shutdown();
+        opened = undefined;
+        await beginTenantRestore(dataDir);
+        return {};
+      case 'restore-write':
+        await writeTenantRestoreChunk(dataDir, input.path, input.offset, input.data);
+        return {};
+      case 'restore-commit':
+        await commitTenantRestore(dataDir, input.files);
+        restoring = false;
+        return {};
+      case 'verify':
+        // Migrates, then proves that this key still opens every stored credential.
+        await engine().system.info();
+        return {
+          engineSchema: readEngineSchema(`${dataDir}/mibbeacon.db`),
+          secrets: await verifyTenantSecrets(`${dataDir}/credentials.json`, codec),
+        };
+      default:
+        throw new Error('Unknown maintenance operation.');
+    }
+  }
+
   return {
     subscribe: (channel, listener) => {
       // One 'engine' subscription carries every engine event; the event names its channel.
       if (channel !== 'engine') return;
       const cleanups = ENGINE_EVENT_CHANNELS.map((name) =>
-        engine.events.subscribe(name, listener),
+        engine().events.subscribe(name, listener),
       );
       return () => {
         for (const cleanup of cleanups) cleanup();
@@ -162,39 +253,51 @@ export function createTenantEngine(dataDir: string, tenantKey: Uint8Array): Tena
     dispatch: async (method, args, _signal) => {
       switch (method) {
         case 'engine.call':
-          return dispatchEngineCall(
-            engine,
-            String(args[0]),
-            Array.isArray(args[1]) ? (args[1] as unknown[]) : [],
-          );
+          return engineCall(String(args[0]), Array.isArray(args[1]) ? (args[1] as unknown[]) : []);
+        case 'maintenance':
+          return maintenance(String(args[0]), (args[1] ?? {}) as Record<string, unknown>);
         case 'health.get':
-          return engine.system.info();
+          return { ...(await engine().system.info()), rssBytes: process.memoryUsage().rss };
         case 'mibs.list':
-          return engine.mibs.list();
+          return engine().mibs.list();
         case 'mibs.search':
-          return engine.mibs.search(
+          return engine().mibs.search(
             String(args[0] ?? ''),
             typeof args[1] === 'number' ? args[1] : undefined,
           );
         case 'resolver.resolve':
-          return engine.resolver.resolveModules(
+          return engine().resolver.resolveModules(
             Array.isArray(args[0]) ? args[0].map(String) : [],
             args[1] as never,
           );
         case 'automation.run':
-          return engine.automation.preview(args[0] as never);
+          return engine().automation.preview(args[0] as never);
         case 'tools.run':
           throw new Error('Generic tool dispatch is not available through the worker contract.');
       }
     },
     close: async () => {
       try {
-        await engine.system.shutdown();
+        await opened?.system.shutdown();
       } finally {
         codec.destroy();
       }
     },
   };
+}
+
+async function verifyTenantSecrets(filePath: string, codec: SecretCodec): Promise<number> {
+  let text: string;
+  try {
+    text = await readFile(filePath, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0;
+    throw error;
+  }
+  if (!text.trim()) return 0;
+  const values = Object.values(JSON.parse(text) as Record<string, string>);
+  for (const value of values) codec.decrypt(value);
+  return values.length;
 }
 
 export function createTenantKeyCodec(tenantKey: Uint8Array): SecretCodec & { destroy(): void } {

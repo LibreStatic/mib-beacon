@@ -19,6 +19,7 @@
     "@mibbeacon/core": "workspace:*",
     "@mibbeacon/transport": "workspace:*",
     "@mibbeacon/ui": "workspace:*",
+    "age-encryption": "^0.4.0",
     "net-snmp": "^3.26.3",
     "react": "19.1.0",
     "react-dom": "19.1.0",

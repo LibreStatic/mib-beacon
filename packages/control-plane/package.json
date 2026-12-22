@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "argon2": "0.45.1"
+    "argon2": "0.45.1",
+    "openid-client": "6.9.1"
   }
 }

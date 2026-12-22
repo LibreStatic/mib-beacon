@@ -7,17 +7,22 @@ import type {
   ControlPlaneStore,
   ControlServiceAccount,
   ControlSession,
-  ControlTenant,
   ServiceAccountService,
   SessionService,
 } from '@mibbeacon/control-plane';
-import { createTenantKeyEnvelope, PERMISSIONS } from '@mibbeacon/control-plane';
+import { OidcService, PERMISSIONS } from '@mibbeacon/control-plane';
 import {
   buildApplianceReadiness,
   renderApplianceMetrics,
   type ReadinessInputs,
 } from './operations/health';
-import { CONTROL_PLANE_OPENAPI_DOCUMENT } from './control-plane-openapi';
+import type { TenantEngineGateway } from './api/engine-gateway';
+import { buildOpenApiDocument } from './api/openapi';
+import { OperationRegistry } from './api/operations';
+import { ApiError, createApiRouter } from './api/router';
+import { apiRoutes } from './api/routes';
+import { OIDC_STATE_COOKIE, publicIdentity, publicTenant } from './api/routes-admin';
+import { TenantEventHub } from './events/tenant-events';
 import { CSRF_COOKIE, SESSION_COOKIE, deriveCsrf, safeEqual } from './http/csrf';
 
 const MAX_BEARER_FAILURES = 20;
@@ -53,6 +58,11 @@ export interface ControlPlaneHttpOptions {
   readinessInputs?: () => ReadinessInputs;
   /** Optional authenticated bridge to the isolated tenant worker runtime. */
   tenantEngine?: TenantEngineHttpAdapter;
+  /** Curated engine resources and events; without it they answer 503. */
+  engineGateway?: TenantEngineGateway;
+  eventHub?: TenantEventHub;
+  oidc?: OidcService;
+  stopTenantWorker?: (tenantId: string) => Promise<unknown>;
 }
 
 export interface TenantEngineHttpAdapter {
@@ -74,7 +84,101 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
   const readiness = () => buildApplianceReadiness(options.store, options.readinessInputs?.());
   const cookieAttributes = `Path=${options.cookiePath ?? '/'}; SameSite=${options.sameSite ?? 'Lax'}${options.secureCookies === false ? '' : '; Secure'}`;
 
-  return async function handleControlPlaneHttp(
+  const gateway = options.engineGateway ?? unavailableGateway();
+  const eventHub = options.eventHub ?? new TenantEventHub(gateway);
+  const oidc =
+    options.oidc ??
+    new OidcService(options.store, {
+      encryptionKey: options.tenantKeyMasterKey,
+      sessions: options.sessions,
+    });
+  const sessionCookies = (sessionId: string, token: string) => [
+    `${SESSION_COOKIE}=${token}; HttpOnly; ${cookieAttributes}`,
+    `${CSRF_COOKIE}=${deriveCsrf(options.csrfKey, sessionId, token)}; ${cookieAttributes}`,
+  ];
+  const routes = apiRoutes({
+    store: options.store,
+    auth: options.auth,
+    serviceAccounts: options.serviceAccounts,
+    oidc,
+    gateway,
+    operations: new OperationRegistry(gateway, eventHub),
+    tenantKeyMasterKey: options.tenantKeyMasterKey,
+    sessionCookies,
+    rotateSession: (token) => options.sessions.rotate(token),
+    // Lax regardless of the session cookie: the callback is a cross-site navigation.
+    oidcStateCookie: (state) =>
+      `${OIDC_STATE_COOKIE}=${state ?? ''}; HttpOnly; Path=/api/v1/auth/oidc; SameSite=Lax; Max-Age=${state ? 600 : 0}${options.secureCookies === false ? '' : '; Secure'}`,
+    stopTenantWorker: options.stopTenantWorker,
+    readiness,
+  });
+  const openApiDocument = buildOpenApiDocument(routes);
+  const router = createApiRouter(routes, {
+    store: options.store,
+    authorization: options.authorization,
+    authenticate,
+    checkCsrf: (req, actor) =>
+      validateRequestIntegrity(req, actor.session!.id, actor.token!, cookies(req)[CSRF_COOKIE]),
+    originAllowed,
+    clientAddress,
+    cookies,
+    bodyLimitBytes: bodyLimit,
+  });
+
+  /** Authenticates an event-stream handshake and returns a cheap revocation check. */
+  async function authorizeEvents(
+    req: IncomingMessage,
+    tenantId: string,
+  ): Promise<(() => boolean) | null> {
+    const actor = await authenticate(req);
+    if (!actor || !canReadTenant(actor, tenantId) || !options.store.getTenant(tenantId)?.enabled)
+      return null;
+    if (actor.account) {
+      const id = actor.account.id;
+      return () => {
+        const account = options.store.getServiceAccount(id);
+        return Boolean(
+          account &&
+          account.revokedAt === null &&
+          (account.expiresAt === null || account.expiresAt > Date.now()) &&
+          options.store.getTenant(tenantId)?.enabled,
+        );
+      };
+    }
+    // Cookies are sent cross-site, so a browser must also prove origin and CSRF.
+    const csrf = String(req.headers['sec-websocket-protocol'] ?? '')
+      .split(',')
+      .map((value) => value.trim())
+      .find((value) => value.startsWith('mibbeacon.csrf.'))
+      ?.slice('mibbeacon.csrf.'.length);
+    const origin = req.headers.origin;
+    const expected = deriveCsrf(options.csrfKey, actor.session!.id, actor.token!);
+    if (!origin || !(options.allowedOrigins ?? []).includes(origin)) return null;
+    if (!csrf || !safeEqual(csrf, expected)) return null;
+    const token = actor.token!;
+    return () => {
+      const session = options.sessions.validate(token, { touch: false });
+      const identity = session && options.store.getIdentity(session.identityId);
+      return Boolean(
+        identity &&
+        options.authorization.can({ identityId: identity.id, tenantId }, PERMISSIONS.readTenantData)
+          .allowed,
+      );
+    };
+  }
+
+  function originAllowed(req: IncomingMessage): boolean {
+    const origin = req.headers.origin;
+    const referer = req.headers.referer;
+    return Boolean(
+      (origin && (options.allowedOrigins ?? []).includes(origin)) ||
+      (referer && (options.allowedReferers ?? []).includes(referer)),
+    );
+  }
+
+  return Object.assign(handleControlPlaneHttp, { authorizeEvents });
+
+  async function handleControlPlaneHttp(
     req: IncomingMessage,
     res: ServerResponse,
   ): Promise<boolean> {
@@ -108,14 +212,6 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
       sendJson(res, 200, { bootstrapRequired: options.bootstrapRequired?.() === true });
       return true;
     }
-    if (url.pathname === '/api/v1/me/totp' && req.method === 'POST') {
-      await handleTotpBegin(req, res);
-      return true;
-    }
-    if (url.pathname === '/api/v1/me/totp/confirm' && req.method === 'POST') {
-      await handleTotpConfirm(req, res);
-      return true;
-    }
     if (url.pathname === '/api/v1/auth/login' && req.method === 'POST') {
       await handleLogin(req, res);
       return true;
@@ -136,10 +232,6 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
       await handleTenantList(req, res);
       return true;
     }
-    if (url.pathname === '/api/v1/tenants' && req.method === 'POST') {
-      await handleTenantCreate(req, res);
-      return true;
-    }
     const tenantEngineMatch = url.pathname.match(
       /^\/api\/v1\/tenants\/([0-9a-f-]+)\/engine\/(health|mibs)$/i,
     );
@@ -153,11 +245,12 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
       return true;
     }
     if (url.pathname.startsWith('/api/v1/')) {
+      if (await router(req, res, url)) return true;
       sendApiError(req, res, 404, 'not_found', 'The requested API route does not exist.');
       return true;
     }
     return false;
-  };
+  }
 
   async function handleMe(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const actor = await authenticate(req);
@@ -166,7 +259,14 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
       authKind: actor.authKind,
       identity: actor.identity ? publicIdentity(actor.identity) : undefined,
       tenantId: actor.tenantId,
-      tenants: visibleTenants(actor).map(publicTenant),
+      tenants: visibleTenants(actor).map((tenant) => ({
+        ...publicTenant(tenant),
+        role: actor.account
+          ? undefined
+          : actor.identity?.applianceAdmin
+            ? 'appliance-admin'
+            : options.store.getMembership(tenant.id, actor.identity!.id)?.role,
+      })),
       expiresAt: actor.session?.absoluteExpiresAt,
     });
   }
@@ -174,7 +274,7 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
   async function handleOpenApi(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const actor = await authenticate(req);
     if (!actor) return sendApiError(req, res, 401, 'unauthorized', 'Authentication is required.');
-    sendJson(res, 200, CONTROL_PLANE_OPENAPI_DOCUMENT, 'application/vnd.oai.openapi+json');
+    sendJson(res, 200, openApiDocument, 'application/vnd.oai.openapi+json');
   }
 
   async function handleReadiness(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -189,51 +289,6 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
       );
     }
     sendJson(res, 200, readiness());
-  }
-
-  /** A browser session with valid origin and CSRF token, or an error response. */
-  async function mutatingSession(req: IncomingMessage, res: ServerResponse) {
-    const actor = await authenticate(req);
-    if (
-      !actor ||
-      actor.authKind !== 'session' ||
-      !actor.identity ||
-      !actor.session ||
-      !actor.token
-    ) {
-      sendApiError(req, res, 401, 'unauthorized', 'Authentication is required.');
-      return null;
-    }
-    if (!validateRequestIntegrity(req, actor.session.id, actor.token, cookies(req)[CSRF_COOKIE])) {
-      sendApiError(req, res, 403, 'csrf_required', 'A valid origin and CSRF token are required.');
-      return null;
-    }
-    return actor.identity;
-  }
-
-  async function handleTotpBegin(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const identity = await mutatingSession(req, res);
-    if (!identity) return;
-    try {
-      const { secret } = options.auth.beginTotpEnrollment(identity.id);
-      sendJson(res, 200, {
-        secret,
-        uri: `otpauth://totp/MIB%20Beacon:${encodeURIComponent(identity.usernameNormalized)}?secret=${secret}&issuer=MIB%20Beacon`,
-      });
-    } catch {
-      sendApiError(req, res, 409, 'conflict', 'Two-factor authentication cannot be set up.');
-    }
-  }
-
-  async function handleTotpConfirm(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const identity = await mutatingSession(req, res);
-    if (!identity) return;
-    const body = await readJson(req, res);
-    if (!body) return;
-    const result = options.auth.confirmTotpEnrollment(identity.id, stringValue(body.code) ?? '');
-    if (!result)
-      return sendApiError(req, res, 400, 'invalid_code', 'The verification code does not match.');
-    sendJson(res, 200, result);
   }
 
   async function handleMetrics(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -317,83 +372,6 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
     }
   }
 
-  async function handleTenantCreate(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const actor = await authenticate(req);
-    if (
-      !actor ||
-      actor.authKind !== 'session' ||
-      !actor.identity ||
-      !actor.session ||
-      !actor.token
-    ) {
-      return sendApiError(
-        req,
-        res,
-        403,
-        'forbidden',
-        'Only an authenticated appliance administrator may create tenants.',
-      );
-    }
-    if (
-      !options.authorization.can({ identityId: actor.identity.id }, PERMISSIONS.manageTenants)
-        .allowed
-    ) {
-      return sendApiError(
-        req,
-        res,
-        403,
-        'forbidden',
-        'The authenticated identity cannot create tenants.',
-      );
-    }
-    if (!validateRequestIntegrity(req, actor.session.id, actor.token, cookies(req)[CSRF_COOKIE])) {
-      return sendApiError(
-        req,
-        res,
-        403,
-        'csrf_required',
-        'A valid origin and CSRF token are required.',
-      );
-    }
-    const body = await readJson(req, res);
-    if (!body) return;
-    const slug = stringValue(body.slug);
-    const name = stringValue(body.name);
-    if (!slug || !name)
-      return sendApiError(req, res, 400, 'invalid_request', 'Tenant slug and name are required.');
-    try {
-      const tenant = options.store.transaction(() => {
-        const created = options.store.createTenant({ slug, name });
-        const key = createTenantKeyEnvelope(created.id, options.tenantKeyMasterKey);
-        try {
-          options.store.setTenantKeyEnvelope({
-            tenantId: created.id,
-            keyVersion: 1,
-            encryptedKey: key.envelope,
-          });
-        } finally {
-          key.tenantKey.fill(0);
-        }
-        options.store.appendAudit({
-          actorIdentityId: actor.identity!.id,
-          authKind: 'local',
-          tenantId: created.id,
-          action: 'tenant.create',
-          targetType: 'tenant',
-          targetId: created.id,
-          outcome: 'success',
-          ipAddress: clientAddress(req),
-          requestId: requestId(req),
-          metadata: {},
-        });
-        return created;
-      });
-      sendJson(res, 201, { tenant: publicTenant(tenant) });
-    } catch {
-      sendApiError(req, res, 409, 'conflict', 'The tenant could not be created with those values.');
-    }
-  }
-
   async function authenticate(req: IncomingMessage): Promise<RequestActor | null> {
     const authorization = req.headers.authorization;
     if (authorization?.startsWith('Bearer ')) {
@@ -465,7 +443,8 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
     if (!body) return;
     const username = stringValue(body.username);
     const password = stringValue(body.password);
-    if (!username || !password) return sendJson(res, 400, { error: 'invalid_request' });
+    if (!username || !password)
+      return sendApiError(req, res, 400, 'invalid_request', 'Username and password are required.');
     const result = await options.auth.login({
       username,
       password,
@@ -475,10 +454,16 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
       ipAddress: clientAddress(req),
     });
     if (!result.ok)
-      return sendJson(
+      return sendApiError(
+        req,
         res,
-        result.reason === 'factor_required' ? 401 : result.reason === 'rate_limited' ? 429 : 401,
-        { error: result.reason === 'factor_required' ? 'factor_required' : 'invalid_credentials' },
+        result.reason === 'rate_limited' ? 429 : 401,
+        result.reason,
+        result.reason === 'factor_required'
+          ? 'A second factor is required.'
+          : result.reason === 'rate_limited'
+            ? 'Too many attempts. Wait and try again.'
+            : 'The sign-in was rejected.',
       );
     const csrf = deriveCsrf(options.csrfKey, result.session.id, result.sessionToken);
     setCookie(res, `${SESSION_COOKIE}=${result.sessionToken}; HttpOnly; ${cookieAttributes}`);
@@ -621,25 +606,18 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
 function stringValue(value: unknown): string | undefined {
   return typeof value === 'string' && value.length <= 512 ? value : undefined;
 }
-function publicIdentity(identity: ControlIdentity) {
-  return {
-    id: identity.id,
-    username: identity.usernameNormalized,
-    displayName: identity.displayName,
-    kind: identity.kind,
-    applianceAdmin: identity.applianceAdmin,
-  };
+function unavailableGateway(): TenantEngineGateway {
+  const fail = () =>
+    Promise.reject(
+      new ApiError(
+        503,
+        'worker_runtime_unavailable',
+        'The tenant worker runtime is not configured on this appliance.',
+      ),
+    );
+  return { call: fail, subscribe: fail, generation: () => null };
 }
-function publicTenant(tenant: ControlTenant) {
-  return {
-    id: tenant.id,
-    slug: tenant.slug,
-    name: tenant.name,
-    enabled: tenant.enabled,
-    createdAt: tenant.createdAt,
-    updatedAt: tenant.updatedAt,
-  };
-}
+
 function isTenantId(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }

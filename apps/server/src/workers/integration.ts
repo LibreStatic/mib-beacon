@@ -50,10 +50,13 @@ export interface TenantWorkerIntegrationOptions extends Omit<SupervisorOptions, 
   /** How often ready workers are probed; 0 disables the probe. */
   healthCheckIntervalMs?: number;
   healthCheckTimeoutMs?: number;
+  /** Resident memory that logs a warning. The container memory limit is the hard cap. */
+  rssWarningBytes?: number;
 }
 
 export const DEFAULT_HEALTH_CHECK_INTERVAL_MS = 30_000;
 export const DEFAULT_HEALTH_CHECK_TIMEOUT_MS = 10_000;
+export const DEFAULT_RSS_WARNING_BYTES = 512 * 1024 * 1024;
 
 /** Minimal persistence contract; keeps the worker package independent of SQLite. */
 export interface WorkerLifecycleStateStore {
@@ -117,9 +120,12 @@ export function createTenantWorkerIntegration(
       options.healthCheckTimeoutMs ?? DEFAULT_HEALTH_CHECK_TIMEOUT_MS,
     );
     try {
-      await client.call({ applianceAdmin: true }, tenantId, 'health.get', [], {
+      const health = (await client.call({ applianceAdmin: true }, tenantId, 'health.get', [], {
         signal: controller.signal,
-      });
+      })) as { rssBytes?: number } | undefined;
+      // Never stops a worker for this: it could be in the middle of a write.
+      if ((health?.rssBytes ?? 0) > (options.rssWarningBytes ?? DEFAULT_RSS_WARNING_BYTES))
+        console.warn(`Tenant ${tenantId} worker memory is above the warning level.`);
     } catch (error) {
       // A busy worker rejects on quota; only a failed round trip means it is gone.
       if (error instanceof TenantEngineClientError && LOST_ROUND_TRIP.has(error.code))

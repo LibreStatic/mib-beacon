@@ -4,6 +4,8 @@ import { isTenantUuid } from '@mibbeacon/control-plane';
 
 export const DEFAULT_CHECKPOINT_CHUNK_BYTES = 64 * 1024;
 export const DEFAULT_CHECKPOINT_MAX_BYTES = 256 * 1024 * 1024;
+/** Upper bound a caller may raise the limit to. */
+export const CHECKPOINT_BYTES_CEILING = 16 * 1024 * 1024 * 1024;
 
 export interface CheckpointChunk {
   readonly offset: number;
@@ -52,7 +54,7 @@ export async function streamTenantCheckpoint(worker: CheckpointWorker, options: 
     throw new CheckpointError('INVALID_INPUT', 'Checkpoint tenant and deadline are invalid.');
   }
   const chunkBytes = positiveBound(options.chunkBytes ?? DEFAULT_CHECKPOINT_CHUNK_BYTES, DEFAULT_CHECKPOINT_MAX_BYTES);
-  const maxBytes = positiveBound(options.maxBytes ?? DEFAULT_CHECKPOINT_MAX_BYTES, DEFAULT_CHECKPOINT_MAX_BYTES);
+  const maxBytes = positiveBound(options.maxBytes ?? DEFAULT_CHECKPOINT_MAX_BYTES, CHECKPOINT_BYTES_CEILING);
   const now = options.now ?? (() => Date.now());
   await bounded(() => worker.quiesce(options.deadlineAt), options.deadlineAt, now);
   try {

@@ -39,3 +39,15 @@ await build({
   external: nativeExternals,
   outfile: 'dist/worker-process.cjs',
 });
+
+// Backup, restore, and upgrade command line, run inside the control container.
+await build({
+  entryPoints: ['src/cli/main.ts'],
+  bundle: true,
+  platform: 'node',
+  target: 'node22',
+  format: 'cjs',
+  external: nativeExternals,
+  define: { 'import.meta.dirname': '__dirname', 'import.meta.url': 'undefined' },
+  outfile: 'dist/cli.cjs',
+});

@@ -1,0 +1,26 @@
+# TLS reverse proxy for the MIB Beacon appliance. Set
+# MIB_BEACON_SERVER_TRUSTED_TLS_PROXY=true and add this origin to
+# MIB_BEACON_ALLOWED_ORIGINS. Include this file in the http {} context.
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  ''      close;
+}
+
+server {
+  listen 443 ssl;
+  server_name beacon.example.lan;
+  ssl_certificate     /etc/nginx/tls/beacon.crt;
+  ssl_certificate_key /etc/nginx/tls/beacon.key;
+  ssl_protocols       TLSv1.2 TLSv1.3;
+  client_max_body_size 64m;
+
+  location / {
+    proxy_pass http://127.0.0.1:8899;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_read_timeout 3600s;
+  }
+}

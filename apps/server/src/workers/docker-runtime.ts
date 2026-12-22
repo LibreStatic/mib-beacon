@@ -4,7 +4,7 @@ import { basename, isAbsolute } from 'node:path';
 
 import type { DockerLaunchPlan } from './docker-launcher';
 import type { WorkerHandle } from './worker-launcher';
-import { deriveTenantVolumeName } from './tenant-volume';
+import { isTenantVolumeName } from './tenant-volume';
 
 /**
  * This is an operator-supplied trust declaration, not a daemon probe.
@@ -123,7 +123,8 @@ const MANAGED_NAME =
 const MANAGED_NETWORK = /^[a-z0-9][a-z0-9_.-]*$/i;
 const MANAGED_VOLUME = /^[a-z0-9][a-z0-9_.-]*:\/tenant:rw$/i;
 const MANAGED_IPC_MOUNT = /^type=bind,src=(\/[^,]+),dst=\/run\/mibbeacon$/;
-const WORKER_TENANT_ID = /^MIB_BEACON_WORKER_TENANT_ID=([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
+const WORKER_TENANT_ID =
+  /^MIB_BEACON_WORKER_TENANT_ID=([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
 const WORKER_GENERATION = /^MIB_BEACON_WORKER_GENERATION=([1-9][0-9]*)$/;
 const UNSAFE_ARGUMENT =
   /(?:docker\.sock|(?:^|[\\/])var[\\/]run[\\/]docker|(?:^|[\\/])run[\\/]docker|--privileged(?:=|$)|--cap-add(?:=|$)|--pid(?:=|$)host|--ipc(?:=|$)host|--uts(?:=|$)host)/i;
@@ -425,7 +426,7 @@ async function ensureDockerTenantVolume(
   volumeName: string,
   options: NormalizedRuntimeOptions,
 ): Promise<void> {
-  if (volumeName !== deriveTenantVolumeName(context.tenantId)) {
+  if (!isTenantVolumeName(context.tenantId, volumeName)) {
     throw new DockerRuntimeError(
       'INVALID_PLAN',
       'Docker worker volume does not match the authenticated tenant context.',
@@ -815,7 +816,7 @@ function asRuntimeError(
 }
 
 function isAlreadyGone(result: DockerCommandResult): boolean {
-  return /no such (?:container|volume)|not found|is not running|already stopped/i.test(
+  return /no such (?:container|volume)|not found|is not running|already stopped|removal of container \S+ is already in progress/i.test(
     `${result.stdout}\n${result.stderr}`,
   );
 }

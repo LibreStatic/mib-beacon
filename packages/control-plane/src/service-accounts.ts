@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import argon2 from 'argon2';
-import type { AuthorizationService, Permission } from './authorization';
+import { PERMISSIONS, type AuthorizationService, type Permission } from './authorization';
 import type { ControlPlaneStore, ControlServiceAccount } from './store';
 
 const TOKEN_PREFIX = 'mib_sa_';
@@ -18,6 +18,18 @@ export interface ServiceTokenCredentials {
   token: string;
   source?: 'authorization-header' | 'body' | 'query-string';
 }
+
+/**
+ * What automation may be granted. Administration of people and tokens, the appliance, and
+ * arbitrary actions stay with signed-in administrators.
+ */
+export const SERVICE_ACCOUNT_SCOPES: readonly Permission[] = [
+  PERMISSIONS.readTenantData,
+  PERMISSIONS.manageAgents,
+  PERMISSIONS.manageRules,
+  PERMISSIONS.manageTenantSettings,
+  PERMISSIONS.runActions,
+];
 
 /** Tenant-bound, one-time-display service credentials. */
 export class ServiceAccountService {
@@ -91,7 +103,12 @@ export class ServiceAccountService {
   }
 
   private permissionsForIssuer(identityId: string, tenantId: string): readonly Permission[] {
+    // An appliance administrator holds the tenant permissions without any membership.
+    if (this.store.getIdentity(identityId)?.applianceAdmin)
+      return SERVICE_ACCOUNT_SCOPES;
     const membership = this.store.getMembership(tenantId, identityId);
-    return membership ? this.authorization.permissionsForRole(membership.role) : [];
+    if (!membership?.enabled) return [];
+    const held = this.authorization.permissionsForRole(membership.role);
+    return SERVICE_ACCOUNT_SCOPES.filter((scope) => held.includes(scope));
   }
 }

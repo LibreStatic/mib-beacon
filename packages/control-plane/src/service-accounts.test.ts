@@ -20,6 +20,16 @@ describe('ServiceAccountService', () => {
     } finally { store.close(); }
   });
 
+  it('lets an appliance administrator issue accounts for a tenant without a membership', async () => {
+    const store = new ControlPlaneStore();
+    try {
+      const admin = store.createIdentity({ username: 'root@example.com', displayName: 'Root', applianceAdmin: true });
+      const tenant = store.createTenant({ slug: 'acme', name: 'Acme' });
+      const service = new ServiceAccountService(store, new AuthorizationService(store));
+      await expect(service.create({ issuerIdentityId: admin.id, tenantId: tenant.id, name: 'Exporter', scopes: [PERMISSIONS.readTenantData] })).resolves.toHaveProperty('token');
+    } finally { store.close(); }
+  });
+
   it('validates expiry, rejects query-string tokens, and supports authenticate/revoke/rotation', async () => {
     let now = 1_700_000_000_000;
     const store = new ControlPlaneStore();

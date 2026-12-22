@@ -23,6 +23,7 @@
     ]
   },
   "scripts": {
+    "generate:appliance-client": "node --import tsx dev/generate-appliance-client.mjs",
     "dev:desktop": "pnpm --filter @mibbeacon/desktop dev",
     "dev:mobile": "pnpm --filter @mibbeacon/mobile android",
     "dev:server": "pnpm --filter @mibbeacon/server dev",
@@ -51,6 +52,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^22.10.5",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
@@ -58,6 +60,7 @@
     "eslint-import-resolver-typescript": "^3.7.0",
     "eslint-plugin-import": "^2.31.0",
     "eslint-plugin-react-hooks": "^5.1.0",
+    "jsdom": "^31.3.0",
     "prettier": "^3.4.2",
     "react": "19.1.0",
     "react-dom": "19.1.0",
