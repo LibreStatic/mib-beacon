@@ -54,10 +54,30 @@ describe('runMigrations', () => {
     db.close();
   });
 
+  it('keeps watches and allows several per series after migration 21', () => {
+    const db = nodeStorageFactory.open(':memory:');
+    runMigrations(db, MIGRATIONS.filter(({ id }) => id <= 20));
+    db.run(
+      `INSERT INTO poll_series (id,name,agent_id,oid,interval_ms,mode,counter_bits,retention,paused,error_count,next_due_at,created_at,updated_at)
+       VALUES ('s','s','a','1.3',1000,'raw',64,10,0,0,0,1,1)`,
+    );
+    const insert = (id: string) =>
+      db.run(
+        `INSERT INTO poll_watches(id,series_id,name,breaching,created_at,updated_at) VALUES(?,'s',?,1,1,1)`,
+        [id, id],
+      );
+    insert('low');
+    runMigrations(db);
+    insert('high');
+    expect(db.all<{ id: string; breaching: number }>('SELECT id,breaching FROM poll_watches ORDER BY id'))
+      .toEqual([{ id: 'high', breaching: 1 }, { id: 'low', breaching: 1 }]);
+    db.close();
+  });
+
   it('adds resolver source health records as migration 17', () => {
     const db = nodeStorageFactory.open(':memory:');
     expect(runMigrations(db, MIGRATIONS.filter(({ id }) => id <= 16))).toBe(16);
-    expect(runMigrations(db)).toBe(4);
+    expect(runMigrations(db)).toBe(MIGRATIONS.length - 16);
     expect(db.all<{ name: string }>('PRAGMA table_info(resolver_source_health)').map(({ name }) => name))
       .toEqual(expect.arrayContaining(['source_id', 'run_id', 'state', 'stage', 'latency_ms', 'checked_at', 'next_due_at', 'response_metadata_json', 'error_message', 'revision']));
     db.close();
@@ -85,7 +105,7 @@ describe('runMigrations', () => {
         1,
       ],
     );
-    expect(runMigrations(db)).toBe(8);
+    expect(runMigrations(db)).toBe(MIGRATIONS.length - 12);
     const readActions = () =>
       JSON.parse(
         db.get<{ actions_json: string }>('SELECT actions_json FROM trap_rules WHERE id = ?', [
@@ -110,7 +130,7 @@ describe('runMigrations', () => {
         MIGRATIONS.filter(({ id }) => id <= 15),
       ),
     ).toBe(15);
-    expect(runMigrations(db)).toBe(5);
+    expect(runMigrations(db)).toBe(MIGRATIONS.length - 15);
     expect(runMigrations(db)).toBe(0);
 
     const documentColumns = db.all<{ name: string }>('PRAGMA table_info(mib_workspace_documents)');

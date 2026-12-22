@@ -1,28 +1,61 @@
+# Disposable validators for MIB Beacon monitoring exports. Driven by
+# dev/audit/monitoring-export-validation.mjs; nothing here is a deployment.
 services:
-  prometheus-generator:
+  generator:
     image: prom/snmp-generator:v0.30.1
-    profiles: [validators]
-    working_dir: /fixtures
+    profiles: [tools]
+    user: '${MONITORING_UID:-1000}:${MONITORING_GID:-1000}'
+    network_mode: none
+    environment:
+      MIBDIRS: /work/mibs
     volumes:
-      - ./prometheus:/fixtures/prometheus:ro
-    # External-gated: run only with an intentionally supplied validator image
-    # and fixture command. No credentials or deployment targets are mounted.
-    entrypoint: ["/bin/sh", "-c"]
-    command: >-
-      echo "snmp_exporter generator validator 0.30.1 is external-gated";
-      test -f /fixtures/prometheus/README.md
+      - ${MONITORING_WORKDIR:?set by the validation script}:/work
 
-  zabbix-validator:
-    image: zabbix/zabbix-appliance:7.4.0
-    profiles: [validators]
-    working_dir: /fixtures
+  exporter-check:
+    image: prom/snmp-exporter:v0.30.1
+    profiles: [tools]
+    network_mode: none
+    environment:
+      # Placeholders only, so the symbolic credentials in the file can expand.
+      SNMP_COMMUNITY: placeholder
+      SNMPV3_USERNAME: placeholder
+      SNMPV3_AUTH_PASSWORD: placeholder
+      SNMPV3_PRIV_PASSWORD: placeholder
     volumes:
-      - ./zabbix:/fixtures/zabbix:ro
-    # External-gated: a real import requires a disposable Zabbix appliance,
-    # its supported import path, and operator-approved runtime resources.
-    # This fixture deliberately supplies no database, user, password, host,
-    # community, or SNMPv3 secret.
-    entrypoint: ["/bin/sh", "-c"]
-    command: >-
-      echo "Zabbix validator 7.4.0 is external-gated";
-      test -f /fixtures/zabbix/README.md
+      - ${MONITORING_WORKDIR:?set by the validation script}:/work:ro
+
+  zabbix-db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: throwaway-validator
+      POSTGRES_DB: zabbix
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -U, zabbix]
+      interval: 3s
+      retries: 30
+
+  zabbix-server:
+    image: zabbix/zabbix-server-pgsql:alpine-7.4-latest
+    depends_on:
+      zabbix-db:
+        condition: service_healthy
+    environment:
+      DB_SERVER_HOST: zabbix-db
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: throwaway-validator
+      POSTGRES_DB: zabbix
+
+  zabbix-web:
+    image: zabbix/zabbix-web-nginx-pgsql:alpine-7.4-latest
+    depends_on: [zabbix-server]
+    environment:
+      DB_SERVER_HOST: zabbix-db
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: throwaway-validator
+      POSTGRES_DB: zabbix
+      ZBX_SERVER_HOST: zabbix-server
+    ports:
+      - '127.0.0.1::8080'

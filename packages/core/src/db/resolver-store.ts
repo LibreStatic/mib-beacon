@@ -1,4 +1,10 @@
-import type { FileStore, SecretStore, StorageAdapter, Transport } from '@mibbeacon/transport';
+import {
+  TransportError,
+  type FileStore,
+  type SecretStore,
+  type StorageAdapter,
+  type Transport,
+} from '@mibbeacon/transport';
 import {
   BUILTIN_SOURCE_CONFIGS,
   FtpSource,
@@ -384,13 +390,57 @@ export class ResolverSourceStore {
       if (value.kind === 'cache') throw new Error('Cache source is built-in only');
       configs.push(value);
     }
-    for (const value of configs) {
-      const existing = this.get(value.id);
-      if (existing?.builtIn) continue;
-      if (existing) await this.update(value.id, { config: value });
-      else await this.create({ config: value });
+    // Lower priority values are queried first; keep the file's relative order.
+    const ordered = configs
+      .map((value, index) => ({ value, index }))
+      .sort((a, b) => a.value.priority - b.value.priority || a.index - b.index)
+      .map(({ value }) => value);
+    const snapshot = this.db.all<Record<string, unknown>>('SELECT * FROM resolver_sources');
+    try {
+      const imported: string[] = [];
+      for (const value of ordered) {
+        const existing = this.get(value.id);
+        if (existing?.builtIn) continue;
+        if (existing) await this.update(value.id, { config: value });
+        else await this.create({ config: value });
+        imported.push(value.id);
+      }
+      this.placeFirst(imported);
+    } catch (error) {
+      this.restoreSources(snapshot);
+      throw error;
     }
     return this.list();
+  }
+
+  /** Give the listed custom sources, in order, priority over the other custom ones. */
+  private placeFirst(sourceIds: string[]): void {
+    const others = this.list()
+      .filter((source) => !source.builtIn && !sourceIds.includes(source.id))
+      .map((source) => source.priority);
+    const first = Math.min(0, ...others) - sourceIds.length;
+    this.db.transaction(() => {
+      sourceIds.forEach((id, index) => {
+        this.db.run('UPDATE resolver_sources SET priority = ?, updated_at = ? WHERE id = ?', [
+          first + index,
+          this.now(),
+          id,
+        ]);
+      });
+    });
+  }
+
+  private restoreSources(rows: readonly Record<string, unknown>[]): void {
+    this.db.transaction(() => {
+      this.db.run('DELETE FROM resolver_sources');
+      for (const row of rows) {
+        const columns = Object.keys(row);
+        this.db.run(
+          `INSERT INTO resolver_sources (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
+          columns.map((column) => row[column] as string | number | null),
+        );
+      }
+    });
   }
 
   instantiate(transport: Transport): ConfiguredMibSource[] {
@@ -423,7 +473,14 @@ export class ResolverSourceStore {
     if (config.kind === 'github-tree')
       return new GitHubTreeSource(config, transport.http, resolveSecret, this.indexStore(config.id));
     if (config.kind === 'json-catalog')
-      return new JsonCatalogSource(config, transport.http, resolveSecret, this.now, this.indexStore(config.id));
+      return new JsonCatalogSource(
+        config,
+        transport.http,
+        resolveSecret,
+        this.now,
+        this.indexStore(config.id),
+        transport.host === 'appliance' || transport.host === 'desktop-daemon',
+      );
     if (config.kind === 'ftp') return new FtpSource(config, ftpClient, resolveSecret);
     if (config.kind === 'webdav') return new WebDavSource(config, transport.http, resolveSecret);
     if (config.kind === 'cache') throw new Error('Cache source has no resolver implementation');
@@ -470,19 +527,32 @@ export class ResolverSourceStore {
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      const stage = /password|credential|secret|auth/i.test(message)
-        ? 'auth'
-        : /jsonpath|configuration|invalid.*(?:url|template|source)/i.test(message)
-          ? 'configuration'
-          : /connect|socket|dns|timed?\s*out|unreachable/i.test(message)
-            ? 'connect'
-            : 'fetch';
+      const typed = error instanceof TransportError ? error : undefined;
+      const stage =
+        typed?.stage === 'authentication'
+          ? 'auth'
+          : typed
+            ? typed.stage === 'index-list'
+              ? 'index'
+              : typed.stage
+            : /password|credential|secret|auth/i.test(message)
+              ? 'auth'
+              : /certificate|self[- ]signed|tls|host key/i.test(message)
+                ? 'tls-host-key'
+                : /jsonpath|configuration|invalid.*(?:url|template|source)/i.test(message)
+                  ? 'configuration'
+                  : /timed?\s*out/i.test(message)
+                    ? 'timeout'
+                    : /connect|socket|dns|unreachable/i.test(message)
+                      ? 'connect'
+                      : 'fetch';
       return {
         ok: false,
         sourceId,
         module,
         message,
         stage,
+        ...(typed?.httpStatus === undefined ? {} : { httpStatus: typed.httpStatus }),
       };
     }
   }
@@ -512,6 +582,7 @@ export class ResolverSourceStore {
       }
     }
     let rawSnippet = '';
+    let unapprovedHosts: string[] = [];
     const entries = await previewJsonCatalog(
       config,
       transport.http,
@@ -521,12 +592,16 @@ export class ResolverSourceStore {
       (snippet) => {
         rawSnippet = snippet;
       },
+      (hosts) => {
+        unapprovedHosts = hosts;
+      },
     );
     return {
       kind: 'source-preview',
       sourceId: config.id,
       entries,
       ...(rawSnippet ? { rawSnippet } : {}),
+      ...(unapprovedHosts.length ? { unapprovedHosts } : {}),
     };
   }
 
@@ -563,6 +638,22 @@ export class ResolverSourceStore {
     } finally {
       await Promise.all(ephemeralRefs.map((reference) => transport.secrets.delete(reference)));
     }
+  }
+
+  async readFile(
+    sourceId: string,
+    path: string,
+    transport: Transport,
+    signal?: AbortSignal,
+  ): Promise<{ name: string; text: string }> {
+    const source = this.instantiate(transport).find((candidate) => candidate.id === sourceId);
+    if (!source?.readFile)
+      throw new Error(`Resolver source ${sourceId} cannot retrieve files`);
+    const bytes = await source.readFile(path, { signal });
+    return {
+      name: path.split('/').filter(Boolean).pop() ?? 'remote-mib',
+      text: new TextDecoder().decode(bytes),
+    };
   }
 
   private async withEphemeralSecrets(
@@ -1045,6 +1136,15 @@ function assertValidSourceConfig(
     assertHttpUrl(value.catalogUrl, 'JSON catalog URL');
     assertJsonPath(value.urlQuery, 'URL JSONPath');
     if (value.nameQuery) assertJsonPath(value.nameQuery, 'Name JSONPath');
+    if (value.additionalHosts !== undefined) {
+      if (
+        !Array.isArray(value.additionalHosts) ||
+        value.additionalHosts.some(
+          (host) => typeof host !== 'string' || !/^(\[[0-9a-fA-F:.]+\]|[^\s/\\:@?#[\]]+)(:\d{1,5})?$/.test(host),
+        )
+      )
+        throw new Error('Additional download hosts must be host names, optionally with a port');
+    }
   }
   if (value.kind === 'ftp') {
     if (!value.host.trim() || /[\s/:]/.test(value.host)) {

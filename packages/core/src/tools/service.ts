@@ -28,7 +28,13 @@ import type { AgentStore } from '../db/agent-store';
 import type { QueryArtifactStore } from '../db/query-artifact-store';
 import { SnmpSession } from '../snmp/session';
 import { derivePollValue, interfaceUtilization, summarizeSamples } from './math';
-import { diffWalks, parseNumericSnmpwalk, type WalkValue } from './diff';
+import {
+  alignTableIndexes,
+  diffWalks,
+  parseNumericSnmpwalk,
+  parseNumericSnmpwalkDetailed,
+  type WalkValue,
+} from './diff';
 import { expandIpv4Target } from './discovery';
 import { buildPingArgs, parsePingSummary } from './reachability';
 import type { PacketTraceEvent } from '../packet-trace';
@@ -162,7 +168,8 @@ export class ToolService {
     private readonly agentTester?: (agent: AgentSpec, oids: string[]) => Promise<DecodedVarbind[]>,
     private readonly now: () => number = Date.now,
     private readonly onPacket?: (event: PacketTraceEvent) => void,
-    private readonly onWatchTransition?: (input: WatchActionTransition) => void,
+    /** Runs inside the transition's transaction and returns what to announce after it. */
+    private readonly onWatchTransition?: (input: WatchActionTransition) => (() => void) | void,
     switchMapStore?: SwitchMapStore,
     ciscoSnapshotStore?: CiscoSnapshotStore,
   ) {
@@ -219,6 +226,20 @@ export class ToolService {
         start: async (input) => this.startCompare(input),
         cancel: async (handleId) => this.cancelOperation(handleId),
         text: async (a, b) => diffWalks(parseNumericSnmpwalk(a), parseNumericSnmpwalk(b)),
+        textReport: async (a, b, options) => {
+          const left = parseNumericSnmpwalkDetailed(a);
+          const right = parseNumericSnmpwalkDetailed(b);
+          return {
+            rows: diffWalks(
+              left.rows,
+              options?.keyColumnOid
+                ? alignTableIndexes(left.rows, right.rows, options.keyColumnOid)
+                : right.rows,
+            ),
+            unrecognizedA: left.unrecognized,
+            unrecognizedB: right.unrecognized,
+          };
+        },
         snapshots: async (aId, bId) => this.compareSnapshots(aId, bId),
       },
       ports: {
@@ -361,53 +382,106 @@ export class ToolService {
   private async sampleGroup(series: PollSeries[]): Promise<void> {
     if (series.length === 0) return;
     const now = this.now();
-    const due = series.filter((item) => item.nextDueAt <= now);
+    // Timers fire with jitter: a tick slightly ahead of the due time still counts.
+    const due = series.filter(
+      (item) => item.nextDueAt - Math.min(500, item.intervalMs / 4) <= now,
+    );
     if (due.length === 0) return;
+    const oids = new Set(due.map((item) => item.oid));
+    // sysUpTime tells a device restart apart from a counter wrap.
+    if (due.some((item) => item.mode !== 'raw')) oids.add(SYS_UPTIME_OID);
+    let results: Map<string, DecodedVarbind | Error>;
     try {
-      const agent = await this.agents.resolve(due[0]!.agentId);
-      const values = await this.get(
-        agent,
-        due.map((item) => item.oid),
-      );
-      const byOid = new Map(values.map((value) => [value.oid, value]));
-      for (const item of due) {
-        const varbind = byOid.get(item.oid);
-        if (!varbind || varbind.isError)
-          throw new Error(varbind?.errorText ?? `No value for ${item.oid}`);
-        this.persistSample(item, varbind, now);
-      }
+      results = await this.getEach(await this.agents.resolve(due[0]!.agentId), [...oids]);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      for (const item of due) {
-        const errors = item.errorCount + 1;
-        const backoff = item.intervalMs * 2 ** Math.min(5, Math.max(0, errors - 1));
-        this.db.run(
-          'UPDATE poll_series SET error_count=?,last_error=?,next_due_at=?,updated_at=? WHERE id=?',
-          [errors, message, now + backoff, now, item.id],
-        );
-        this.bus.emit({
-          channel: 'tools',
-          kind: 'poll-error',
-          payload: { seriesId: item.id, message, degraded: errors >= 3 },
-        });
+      for (const item of due) this.recordPollError(item, errorText(error), now);
+      return;
+    }
+    const uptimeVarbind = results.get(SYS_UPTIME_OID);
+    const uptime =
+      uptimeVarbind && !(uptimeVarbind instanceof Error) && !uptimeVarbind.isError
+        ? Number(uptimeVarbind.rawValue ?? uptimeVarbind.value)
+        : Number.NaN;
+    for (const item of due) {
+      const result = results.get(item.oid);
+      try {
+        if (result instanceof Error) throw result;
+        if (!result || result.isError)
+          throw new Error(result?.errorText ?? `No value for ${item.oid}`);
+        this.persistSample(item, result, now, Number.isFinite(uptime) ? uptime : null);
+      } catch (error) {
+        this.recordPollError(item, errorText(error), now);
       }
     }
   }
 
-  private persistSample(series: PollSeries, varbind: DecodedVarbind, at: number): void {
+  /**
+   * One Get for the whole group. When the agent rejects the request as a whole
+   * (SNMPv1 noSuchName, tooBig) the OIDs are read one by one so that a single
+   * bad one does not fail the others. Timeouts stay group failures.
+   */
+  private async getEach(
+    agent: AgentSpec,
+    oids: string[],
+  ): Promise<Map<string, DecodedVarbind | Error>> {
+    const results = new Map<string, DecodedVarbind | Error>();
+    try {
+      for (const value of await this.get(agent, oids)) results.set(value.oid, value);
+    } catch (error) {
+      if (oids.length === 1 || /timeout|timed out/i.test(errorText(error))) throw error;
+      for (const oid of oids) {
+        try {
+          for (const value of await this.get(agent, [oid])) results.set(value.oid, value);
+        } catch (single) {
+          if (/timeout|timed out/i.test(errorText(single))) throw single;
+          results.set(oid, single instanceof Error ? single : new Error(String(single)));
+        }
+      }
+    }
+    return results;
+  }
+
+  private recordPollError(item: PollSeries, message: string, now: number): void {
+    const errors = item.errorCount + 1;
+    const backoff = item.intervalMs * 2 ** Math.min(5, Math.max(0, errors - 1));
+    this.db.run(
+      'UPDATE poll_series SET error_count=?,last_error=?,next_due_at=?,updated_at=? WHERE id=?',
+      [errors, message, now + backoff, now, item.id],
+    );
+    this.bus.emit({
+      channel: 'tools',
+      kind: 'poll-error',
+      payload: { seriesId: item.id, message, degraded: errors >= 3 },
+    });
+  }
+
+  private persistSample(
+    series: PollSeries,
+    varbind: DecodedVarbind,
+    at: number,
+    uptime: number | null,
+  ): void {
     const raw = String(varbind.rawValue ?? varbind.value);
     const previous = this.db.get<{ raw_value: string; sampled_at: number }>(
       'SELECT raw_value, sampled_at FROM poll_samples WHERE series_id=? ORDER BY sampled_at DESC,id DESC LIMIT 1',
       [series.id],
     );
+    const lastUptime = this.db.get<{ last_uptime: number | null }>(
+      'SELECT last_uptime FROM poll_series WHERE id=?',
+      [series.id],
+    )?.last_uptime;
+    const restarted = uptime !== null && lastUptime != null && uptime < lastUptime;
     let value: number | null = null;
     try {
       value = derivePollValue(
         series.mode,
         raw,
-        previous ? { raw: previous.raw_value, at: previous.sampled_at } : undefined,
+        previous && !(restarted && series.mode !== 'raw')
+          ? { raw: previous.raw_value, at: previous.sampled_at }
+          : undefined,
         at,
         series.counterBits,
+        varbind.typeName,
       );
     } catch {
       value = null;
@@ -417,8 +491,9 @@ export class ToolService {
       [series.id, at, raw, value, varbind.typeName],
     );
     this.db.run(
-      'UPDATE poll_series SET error_count=0,last_error=NULL,next_due_at=?,updated_at=? WHERE id=?',
-      [at + series.intervalMs, at, series.id],
+      `UPDATE poll_series SET error_count=0,last_error=NULL,next_due_at=?,updated_at=?,
+       last_uptime=COALESCE(?,last_uptime) WHERE id=?`,
+      [at + series.intervalMs, at, uptime, series.id],
     );
     this.pruneSamples(series.id, series.retention);
     const sample = this.db.get<PollSampleRow>(
@@ -454,11 +529,21 @@ export class ToolService {
     const rows = [
       'timestamp,raw_value,value,type,pattern_session_ids,pattern_active,pattern_event_count',
     ];
-    for (const sample of this.listSamples(id)) {
+    const hits = events.map(({ event }) => event.hitAt).sort((a, b) => a - b);
+    const samples = this.listSamples(id);
+    const { intervalMs } = this.requireSeries(id);
+    let hit = 0;
+    for (const [index, sample] of samples.entries()) {
+      const since = samples[index - 1]?.sampledAt ?? sample.sampledAt - intervalMs;
+      while (hit < hits.length && hits[hit]! <= since) hit += 1;
+      let eventCount = 0;
+      while (hit < hits.length && hits[hit]! <= sample.sampledAt) {
+        hit += 1;
+        eventCount += 1;
+      }
       const activeSessions = sessions.filter(
         (session) => session.startAt <= sample.sampledAt && sample.sampledAt < session.endAt,
       );
-      const eventCount = events.filter(({ event }) => event.hitAt === sample.sampledAt).length;
       rows.push(
         [
           new Date(sample.sampledAt).toISOString(),
@@ -578,7 +663,7 @@ export class ToolService {
   }
 
   private evaluateWatch(seriesId: string, sample: PollSample): void {
-    const row = this.db.get<{
+    const rows = this.db.all<{
       id: string;
       name: string;
       operator: PollWatch['operator'] | null;
@@ -588,31 +673,57 @@ export class ToolService {
       on_enter_actions_json: string;
       on_clear_actions_json: string;
     }>('SELECT * FROM poll_watches WHERE series_id=?', [seriesId]);
-    if (!row?.operator || row.threshold === null) return;
-    const candidate = row.threshold_mode === 'raw' ? Number(sample.rawValue) : sample.value;
-    const breaching =
-      candidate !== null &&
-      Number.isFinite(candidate) &&
-      compareThreshold(candidate, row.operator, row.threshold);
+    for (const row of rows) this.evaluateWatchRow(row, seriesId, sample);
+  }
+
+  private evaluateWatchRow(
+    row: {
+      id: string;
+      name: string;
+      operator: PollWatch['operator'] | null;
+      threshold: number | null;
+      threshold_mode: 'value' | 'raw';
+      breaching: number;
+      on_enter_actions_json: string;
+      on_clear_actions_json: string;
+    },
+    seriesId: string,
+    sample: PollSample,
+  ): void {
+    if (!row.operator || row.threshold === null) return;
+    const candidate =
+      row.threshold_mode !== 'raw'
+        ? sample.value
+        : sample.rawValue.trim()
+          ? Number(sample.rawValue)
+          : null;
+    // A missing or non-numeric sample says nothing about the threshold: keep the state.
+    if (candidate === null || !Number.isFinite(candidate)) return;
+    const breaching = compareThreshold(candidate, row.operator, row.threshold);
     if (breaching === Boolean(row.breaching)) return;
-    this.db.run('UPDATE poll_watches SET breaching=?,updated_at=? WHERE id=?', [
-      breaching ? 1 : 0,
-      this.now(),
-      row.id,
-    ]);
     const transition = breaching ? 'entered' : 'cleared';
-    this.onWatchTransition?.({
-      watch: {
-        id: row.id,
-        name: row.name,
-        seriesId,
-        operator: row.operator,
-        threshold: row.threshold,
-      },
-      transition,
-      sample: { sampledAt: sample.sampledAt, rawValue: sample.rawValue, value: sample.value },
-      actions: parseActions(breaching ? row.on_enter_actions_json : row.on_clear_actions_json),
+    const actions = parseActions(breaching ? row.on_enter_actions_json : row.on_clear_actions_json);
+    // The new state and its action runs commit together, so a crash cannot drop them.
+    const announce = this.db.transaction(() => {
+      this.db.run('UPDATE poll_watches SET breaching=?,updated_at=? WHERE id=?', [
+        breaching ? 1 : 0,
+        this.now(),
+        row.id,
+      ]);
+      return this.onWatchTransition?.({
+        watch: {
+          id: row.id,
+          name: row.name,
+          seriesId,
+          operator: row.operator!,
+          threshold: row.threshold!,
+        },
+        transition,
+        sample: { sampledAt: sample.sampledAt, rawValue: sample.rawValue, value: sample.value },
+        actions,
+      });
     });
+    announce?.();
     if (breaching) {
       this.bus.emit({
         channel: 'tools',
@@ -624,6 +735,10 @@ export class ToolService {
           value: candidate,
           operator: row.operator,
           threshold: row.threshold,
+          // Clients skip their generic alert when a notify action already covers it.
+          hasNotifyAction: actions.some(
+            (action) => action.enabled !== false && action.kind === 'notify',
+          ),
         },
       });
     } else {
@@ -1145,6 +1260,7 @@ export class ToolService {
   ): Promise<void> {
     let cursor = 0;
     let found = 0;
+    let completed = 0;
     this.bus.emit({
       channel: 'tools',
       handleId,
@@ -1171,7 +1287,7 @@ export class ToolService {
           channel: 'tools',
           handleId,
           kind: 'discovery-progress',
-          payload: { completed: index + 1, total: hosts.length, found },
+          payload: { completed: ++completed, total: hosts.length, found },
         });
       }
     };
@@ -1436,8 +1552,12 @@ export class ToolService {
       { name: `if${index} output errors`, oid: `1.3.6.1.2.1.2.2.1.20.${index}`, bits: 32 },
     ];
     return inputs.map((input) => {
+      // A raw or delta series on the same OID cannot feed a rate: keep it apart.
       const existing = this.listSeries().find(
-        (series) => series.agentId === agentId && series.oid === input.oid,
+        (series) =>
+          series.agentId === agentId &&
+          series.oid === input.oid &&
+          series.mode === 'rate-per-sec',
       );
       return (
         existing ??
@@ -1455,16 +1575,16 @@ export class ToolService {
 
   private decoratePortRates(agentId: string, port: PortViewRow): PortViewRow {
     const series = this.listSeries().filter(
-      (item) => item.agentId === agentId && item.oid.endsWith(`.${port.index}`),
+      (item) => item.agentId === agentId && item.mode === 'rate-per-sec',
     );
-    const latest = (needle: string) => {
-      const match = series.find((item) => item.oid.includes(needle));
+    const latest = (column: string) => {
+      const match = series.find((item) => item.oid === `1.3.6.1.2.1.${column}.${port.index}`);
       return match ? (this.listSamples(match.id, 1).at(-1)?.value ?? undefined) : undefined;
     };
-    const inOctetsPerSecond = latest(port.highCapacity ? '.31.1.1.1.6.' : '.2.2.1.10.');
-    const outOctetsPerSecond = latest(port.highCapacity ? '.31.1.1.1.10.' : '.2.2.1.16.');
-    const inErrorRate = latest('.2.2.1.14.');
-    const outErrorRate = latest('.2.2.1.20.');
+    const inOctetsPerSecond = latest(port.highCapacity ? '31.1.1.1.6' : '2.2.1.10');
+    const outOctetsPerSecond = latest(port.highCapacity ? '31.1.1.1.10' : '2.2.1.16');
+    const inErrorRate = latest('2.2.1.14');
+    const outErrorRate = latest('2.2.1.20');
     const inUtilization =
       inOctetsPerSecond === undefined || !port.speedBitsPerSecond
         ? null
@@ -1592,10 +1712,17 @@ export class ToolService {
     }
   }
 
+  private moduleResolver(): { has(module: string): boolean } {
+    return { has: (module) => this.mibStore.module(module) !== null };
+  }
+
   private async probeCiscoSnapshot(agentId: string) {
     const session = await this.ciscoSnapshotSession(agentId);
     try {
-      return await probeCiscoSnapshot({ client: session.client });
+      return await probeCiscoSnapshot({
+        client: session.client,
+        options: { modules: this.moduleResolver() },
+      });
     } finally {
       session.close();
     }
@@ -1628,7 +1755,10 @@ export class ToolService {
     let session: Awaited<ReturnType<typeof this.ciscoSnapshotSession>> | undefined;
     try {
       session = await this.ciscoSnapshotSession(input.agentId, controller.signal);
-      const probe = await probeCiscoSnapshot({ client: session.client });
+      const probe = await probeCiscoSnapshot({
+        client: session.client,
+        options: { modules: this.moduleResolver() },
+      });
       operation.status = { ...operation.status, probe };
       this.emitCiscoSnapshotStatus(operation.status);
       assertNotAborted(controller.signal);
@@ -1828,12 +1958,20 @@ export class ToolService {
     const client: SwitchMapWalkClient = {
       probe: async (rootOid, signal) => {
         assertNotAborted(signal);
-        const values = await session.get([rootOid]);
+        // A table root has no instance to Get: GetNext shows whether rows exist below it.
+        let values: DecodedVarbind[];
+        try {
+          values = await session.getNext([rootOid]);
+        } catch (error) {
+          // SNMPv1 reports the end of the MIB view as noSuchName.
+          if (!/no.?such/i.test(errorText(error))) throw error;
+          values = [];
+        }
         assertNotAborted(signal);
-        const errors = values.filter((value) => value.isError);
         return {
-          supported: values.some((value) => !value.isError),
-          ...(errors.length > 0 ? { partial: true, reason: errors.map((value) => value.errorText ?? 'SNMP error').join('; ') } : {}),
+          supported: values.some(
+            (value) => !value.isError && value.oid.startsWith(`${rootOid}.`),
+          ),
         };
       },
       walk: async (rootOid, options) => {
@@ -1873,6 +2011,12 @@ export class ToolService {
       get: async (oids) => {
         assertNotAborted(signal);
         const values = await session.get([...oids]);
+        assertNotAborted(signal);
+        return values;
+      },
+      getNext: async (oids) => {
+        assertNotAborted(signal);
+        const values = await session.getNext([...oids]);
         assertNotAborted(signal);
         return values;
       },
@@ -1950,6 +2094,12 @@ export class ToolService {
   private id(prefix: string): string {
     return `${prefix}-${[...this.transport.crypto.randomBytes(10)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`;
   }
+}
+
+const SYS_UPTIME_OID = '1.3.6.1.2.1.1.3.0';
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function assertNotAborted(signal?: AbortSignal): void {

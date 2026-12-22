@@ -13,6 +13,21 @@ const snapshotInput = {
   results: [],
 };
 
+describe('operation bookmarks', () => {
+  it('refuses to bookmark a Set, whose value is not stored', async () => {
+    const { transport, db } = await fixture();
+    const store = new QueryArtifactStore(db, transport);
+    expect(() =>
+      store.createBookmark({
+        name: 'Rename',
+        agentId: 'agent',
+        oid: '1.3.6.1.2.1.1.5.0',
+        operation: 'set',
+      }),
+    ).toThrow(/cannot be bookmarked/);
+  });
+});
+
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-query-artifact-atomic-'));
   const baseTransport = createNodeTransport({ host: 'cli-local', dataDir: directory });

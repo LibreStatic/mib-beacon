@@ -27,6 +27,20 @@ export function exportCiscoSnapshotCsv(snapshot: CiscoSnapshotCollected): string
 }
 export function exportCiscoSnapshotMarkdown(snapshot: CiscoSnapshotCollected): string { return ['# Cisco Snapshot', '', `Collected: ${snapshot.collectedAt}`, '', ...snapshot.sections.map((section) => `## ${section.section} — ${section.state}\n\n| OID | Index | Name | Value |\n| --- | --- | --- | --- |\n${section.values.slice().sort((a, b) => a.oid.localeCompare(b.oid, 'en')).map((value) => `| ${value.oid} | ${value.index ?? ''} | ${value.name ?? ''} | ${String(value.formattedValue ?? value.value).replaceAll('|', '\\|')} |`).join('\n')}`)].join('\n'); }
 function keyed(section?: CiscoSnapshotCollectedSection): Map<string, CiscoSnapshotCollectedValue> { return new Map((section?.values ?? []).map((value) => [`${value.index ?? value.name ?? value.oid}|${value.oid}`, value])); }
-function isVolatile(value: CiscoSnapshotCollectedValue): boolean { return /util|usage|percent|load|cpu|memory|temperature|fan|power|uptime/i.test(`${value.name ?? ''} ${value.oid}`); }
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+/** Table entry -> column arcs holding measurements. Every other column is structural. */
+const VOLATILE_COLUMNS: readonly [string, readonly number[]][] = [
+  ['1.3.6.1.4.1.9.9.109.1.1.1.1', [3, 4, 5, 6, 7, 8, ...range(10, 29)]], // cpmCPUTotalEntry
+  ['1.3.6.1.4.1.9.9.221.1.1.1.1', range(7, 24)], // cempMemPoolEntry used/free counters
+  ['1.3.6.1.2.1.25.2.3.1', [6]], // hrStorageUsed
+  ['1.3.6.1.2.1.99.1.1.1', [4, 7]], // entPhySensorValue, entPhySensorValueTimeStamp
+  ['1.3.6.1.4.1.9.9.91.1.1.1.1', [4, 6]], // entSensorValue, entSensorValueTimeStamp
+  ['1.3.6.1.4.1.9.9.13.1.2.1', [3]], // ciscoEnvMonVoltageStatusValue
+  ['1.3.6.1.4.1.9.9.13.1.3.1', [3]], // ciscoEnvMonTemperatureStatusValue
+  ['1.3.6.1.4.1.9.9.23.1.2.1.1', [24]], // cdpCacheLastChange
+];
+function isVolatile(value: CiscoSnapshotCollectedValue): boolean {
+  return VOLATILE_COLUMNS.some(([entry, columns]) => value.oid.startsWith(`${entry}.`) && columns.includes(Number(value.oid.slice(entry.length + 1).split('.')[0])));
+}
 function csv(value: string): string { return /[",\n\r]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value; }
 function compare(left: string, right: string): number { return left.localeCompare(right, 'en'); }

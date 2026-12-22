@@ -34,9 +34,18 @@ export interface CommandInvocation {
 const safeKey = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const secretKey = /(secret|password|token|community|authkey|privkey|credential)/i;
 
+/** Variables that change how the process or the shell loads and runs code. */
+const reservedKey = /^(PATH|HOME|SHELL|IFS|ENV|BASH_ENV|SHELLOPTS|BASHOPTS|LD_.*|DYLD_.*|NODE_.*)$/i;
+
 function assertSafeArguments(values: Record<string, string>): void {
   for (const [key, value] of Object.entries(values)) {
-    if (!safeKey.test(key) || secretKey.test(key) || secretKey.test(value) || /[\r\n]/.test(value)) {
+    if (
+      !safeKey.test(key) ||
+      reservedKey.test(key) ||
+      secretKey.test(key) ||
+      secretKey.test(value) ||
+      /[\r\n\0]/.test(value)
+    ) {
       throw new Error(`Unsafe command argument: ${key}`);
     }
   }
@@ -52,6 +61,10 @@ export function createDirectInvocation(
     throw new Error('Direct command actions are unavailable on this host.');
   }
   assertSafeArguments(values);
+  // Values come from received data: they must not be read as options.
+  for (const [key, value] of Object.entries(values)) {
+    if (value.startsWith('-')) throw new Error(`Unsafe command argument: ${key}`);
+  }
   const template = options.allowedTemplates?.find((candidate) => candidate.id === templateId);
   if (!template || !template.enabled)
     throw new Error(`Command template is not allowlisted: ${templateId}`);

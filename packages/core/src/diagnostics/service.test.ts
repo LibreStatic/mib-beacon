@@ -1,19 +1,19 @@
+import { createHash } from 'node:crypto';
+import { mkdtemp } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { unzipSync } from 'fflate';
 import { createNodeFileStore } from '@mibbeacon/transport/node';
 import { buildEngineCapabilities } from '../api/engine-api';
 import { CANARY_DIAGNOSTIC_INPUT, DIAGNOSTIC_CANARIES } from './canary-fixtures';
-import { DiagnosticsService } from './service';
+import { DIAGNOSTICS_RETENTION_MS, DiagnosticsService } from './service';
+import { collectDiagnostics, type DiagnosticSnapshot } from './collectors';
 import { scanForCanaries } from './redaction';
 
 function service() {
   const files = createNodeFileStore('/tmp/mibbeacon-diagnostic-test');
-  return {
-    files,
-    instance: new DiagnosticsService({
-      files,
-      now: () => 1_700_000_000_000,
-      snapshot: async () => ({
+  const snapshot: () => Promise<DiagnosticSnapshot> = async () => ({
         engine: {
           platform: 'node',
           host: 'cli-local',
@@ -27,22 +27,68 @@ function service() {
         settings: CANARY_DIAGNOSTIC_INPUT.settings,
         database: { schemaVersion: 14, tables: { traps: 2 } },
         logs: [{ id: 'log-1', timestamp: 1, level: 'error', message: 'Bearer diagnostic-token' }],
-      }),
+      });
+  return {
+    files,
+    snapshot,
+    instance: new DiagnosticsService({
+      files,
+      sha256: (data) => new Uint8Array(createHash('sha256').update(data).digest()),
+      now: () => 1_700_000_000_000,
+      snapshot,
     }),
   };
 }
 
 describe('diagnostic bundle service', () => {
+  it('purges bundles left behind for longer than the retention period', async () => {
+    const files = createNodeFileStore(await mkdtemp(join(tmpdir(), 'mibbeacon-retention-')));
+    let now = 1_700_000_000_000;
+    const create = () =>
+      new DiagnosticsService({
+        files,
+        sha256: (data) => new Uint8Array(createHash('sha256').update(data).digest()),
+        now: () => now,
+        snapshot: service().snapshot,
+      });
+    const first = create();
+    const preview = await first.preview();
+    const artifact = await first.create({ previewRevision: preview.revision, include: ['system'] });
+    const path = files.join(files.dataDir(), artifact.fileName);
+    now += DIAGNOSTICS_RETENTION_MS + 1;
+    create();
+    await vi.waitFor(async () => expect(await files.exists(path)).toBe(false));
+  });
+
+  it('keeps the newest log entries when the log section exceeds its limit', async () => {
+    const logs = Array.from({ length: 2_000 }, (_, index) => ({
+      id: `log-${index}`,
+      timestamp: index,
+      level: 'info' as const,
+      message: 'x'.repeat(200),
+    }));
+    const { sections } = await collectDiagnostics({
+      snapshot: { ...(await service().snapshot()), logs },
+    });
+    const section = sections.find(({ id }) => id === 'logs-redacted')!;
+    const kept = section.value as { id: string }[];
+    expect(section.truncated).toBe(true);
+    expect(section.byteLength).toBeLessThanOrEqual(256 * 1024 + 2_000);
+    expect(kept.at(-1)!.id).toBe('log-1999');
+    expect(kept.length).toBeGreaterThan(500);
+  });
+
   it('requires the exact preview revision and creates a canary-free local ZIP', async () => {
     const { instance, files } = service();
-    const preview = await instance.preview();
+    const userNote = 'please inspect community=super-secret-community';
+    const preview = await instance.preview({ userNote });
     await expect(
       instance.create({ previewRevision: 'stale', include: ['system'] }),
     ).rejects.toThrow(/preview expired/i);
     const artifact = await instance.create({
       previewRevision: preview.revision,
       include: ['system', 'settings-redacted', 'logs-redacted'],
-      userNote: 'please inspect community=super-secret-community',
+      userNote,
     });
     expect(artifact.fileName).toContain('mib-beacon-diagnostics-');
     expect(artifact.byteLength).toBeGreaterThan(0);
@@ -58,7 +104,7 @@ describe('diagnostic bundle service', () => {
         DIAGNOSTIC_CANARIES,
       ),
     ).toEqual([]);
-    instance.dispose(artifact.id);
+    await instance.dispose(artifact.id);
     expect(() => instance.readChunk(artifact.id, 0)).toThrow(/expired/i);
   });
 

@@ -46,6 +46,7 @@ export interface CiscoSnapshotProbeResponse {
 
 export interface CiscoSnapshotProbeClient {
   get(oids: readonly string[]): Promise<CiscoSnapshotProbeResponse | readonly DecodedVarbind[]>;
+  getNext(oids: readonly string[]): Promise<CiscoSnapshotProbeResponse | readonly DecodedVarbind[]>;
   walk?(rootOid: string): Promise<CiscoSnapshotProbeResponse | readonly DecodedVarbind[]>;
 }
 

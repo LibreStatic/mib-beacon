@@ -30,7 +30,7 @@ function identity() {
 describe('Cisco snapshot collectors', () => {
   it('collects identity and independent sections while preserving source/index/raw values', async () => {
     const client = {
-      get: async () => identity(),
+      get: async () => identity(), getNext: async () => [],
       walk: async (root: string) => [vb(`${root}.7`, 42, { rawValue: 42, formattedValue: '42 units' })],
     };
     const result = await collectCiscoSnapshot({ client, probe, options: { now: () => 100 } });
@@ -41,7 +41,7 @@ describe('Cisco snapshot collectors', () => {
   });
 
   it('marks a missing-MIB section without blocking standard sections', async () => {
-    const client = { get: async () => identity(), walk: async (root: string) => [vb(`${root}.1`, 1)] };
+    const client = { get: async () => identity(), getNext: async () => [], walk: async (root: string) => [vb(`${root}.1`, 1)] };
     const result = await collectCiscoSnapshot({ client, probe, options: { now: () => 100 } });
     expect(result.sections.find((section) => section.section === 'sensors')?.state).toBe('missing-mib');
     expect(result.sections.find((section) => section.section === 'inventory')?.state).toBe('supported');
@@ -49,7 +49,7 @@ describe('Cisco snapshot collectors', () => {
 
   it('bounds rows and isolates failed roots as partial', async () => {
     const client = {
-      get: async () => identity(),
+      get: async () => identity(), getNext: async () => [],
       walk: async (root: string) => {
         if (root === COLLECTOR_ROOTS.cpu[0]) throw new Error('timeout');
         return [vb(`${root}.1`, 1), vb(`${root}.2`, 2), vb(`${root}.3`, 3)];
@@ -66,14 +66,14 @@ describe('Cisco snapshot collectors', () => {
   it('honors cancellation before starting table walks', async () => {
     const controller = new AbortController();
     controller.abort();
-    const client = { get: async () => identity(), walk: async () => [vb('1.3.6.1.2.1.47.1.1.1.1.1', 1)] };
+    const client = { get: async () => identity(), getNext: async () => [], walk: async () => [vb('1.3.6.1.2.1.47.1.1.1.1.1', 1)] };
     const result = await collectCiscoSnapshot({ client, probe, options: { signal: controller.signal, now: () => 100 } });
     expect(result.sections.slice(1).every((section) => section.state === 'partial')).toBe(true);
   });
 
   it('collects identity plus only the explicitly enabled optional sections', async () => {
     const client = {
-      get: async () => identity(),
+      get: async () => identity(), getNext: async () => [],
       walk: async (root: string) => [vb(`${root}.1`, 1)],
     };
     const result = await collectCiscoSnapshot({
@@ -82,5 +82,19 @@ describe('Cisco snapshot collectors', () => {
       options: { enabledSections: ['cpu'], now: () => 100 },
     });
     expect(result.sections.map(({ section }) => section)).toEqual(['identity', 'cpu']);
+  });
+
+  it('marks sections whose walks return no rows as unsupported', async () => {
+    const client = {
+      get: async () => identity(),
+      getNext: async () => [],
+      walk: async (root: string) =>
+        root === COLLECTOR_ROOTS.neighbors[1] ? [vb(`${root}.1`, 1)] : [],
+    };
+    const result = await collectCiscoSnapshot({ client, options: { now: () => 100 } });
+    const state = (name: string) => result.sections.find((s) => s.section === name)?.state;
+    expect(state('inventory')).toBe('unsupported');
+    expect(state('software')).toBe('unsupported');
+    expect(state('neighbors')).toBe('supported');
   });
 });

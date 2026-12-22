@@ -7,12 +7,21 @@ import { dispatchEngineCall, ENGINE_EVENT_CHANNELS, ENGINE_METHODS } from './bri
 describe('engine bridge', () => {
   it('derives host-specific capability states without booting the engine', () => {
     const commands = {} as never;
+    // A host that can run commands still needs the explicit switch.
     expect(
       buildEngineCapabilities({ host: 'desktop-embedded', commands }).commandDirect.state,
+    ).toBe('requires-configuration');
+    expect(
+      buildEngineCapabilities(
+        { host: 'desktop-embedded', commands },
+        { commandActionsEnabled: true },
+      ).commandDirect.state,
     ).toBe('available');
     expect(buildEngineCapabilities({ host: 'android' }).commandDirect.state).toBe('unavailable');
     expect(buildEngineCapabilities({ host: 'ios' }).backgroundRuntime.state).toBe('unavailable');
-    expect(buildEngineCapabilities({ host: 'appliance', commands }).smtp.state).toBe('available');
+    const email = {} as never;
+    expect(buildEngineCapabilities({ host: 'appliance', email }).smtp.state).toBe('available');
+    expect(buildEngineCapabilities({ host: 'appliance', commands }).smtp.state).toBe('unavailable');
     expect(buildEngineCapabilities({ host: 'cli-remote' }).applianceApi.state).toBe('unavailable');
   });
 

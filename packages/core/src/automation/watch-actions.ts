@@ -11,7 +11,7 @@ export interface WatchActionTransition {
 
 export interface WatchAutomationBuildResult {
   runs: AutomationRunInput[];
-  errors: { watchId: string; actionId: string; message: string }[];
+  errors: { watchId: string; actionId: string; message: string; run: AutomationRunInput }[];
 }
 
 export function buildWatchAutomationRuns(input: WatchActionTransition): WatchAutomationBuildResult {
@@ -32,19 +32,21 @@ export function buildWatchAutomationRuns(input: WatchActionTransition): WatchAut
   const errors: WatchAutomationBuildResult['errors'] = [];
   for (const [actionOrdinal, action] of input.actions.entries()) {
     if (action.enabled === false || action.importRequired === true) continue;
+    const run: AutomationRunInput = {
+      trigger: { kind: 'watch-transition', watchId: input.watch.id, transition: input.transition },
+      actionId: action.id,
+      actionKind: action.kind,
+      actionOrdinal,
+      snapshot: {},
+    };
     try {
-      runs.push({
-        trigger: { kind: 'watch-transition', watchId: input.watch.id, transition: input.transition },
-        actionId: action.id,
-        actionKind: action.kind,
-        actionOrdinal,
-        snapshot: renderAction(action, context),
-      });
+      runs.push({ ...run, snapshot: renderAction(action, context) });
     } catch (error) {
       errors.push({
         watchId: input.watch.id,
         actionId: action.id,
         message: error instanceof Error ? error.message : String(error),
+        run,
       });
     }
   }

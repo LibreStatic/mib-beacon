@@ -1,5 +1,10 @@
 import type { EngineCapabilities, EngineInfo, LogEntry } from '../api/engine-api';
-import { redactDiagnostics, type RedactionOptions } from './redaction';
+import {
+  emptyRedactionCounts,
+  redactDiagnostics,
+  type KnownSensitiveValues,
+  type RedactionOptions,
+} from './redaction';
 
 export type DiagnosticSectionId =
   | 'system'
@@ -17,7 +22,10 @@ export type DiagnosticSectionId =
 export interface DiagnosticSnapshot {
   engine: Pick<EngineInfo, 'platform' | 'host' | 'engineVersion' | 'netSnmpVersion'>;
   capabilities: EngineCapabilities;
+  /** Rows of the engine settings table; only allowlisted keys are exported. */
   settings?: Record<string, unknown>;
+  /** UI preferences supplied by the host; only allowlisted keys are exported. */
+  appSettings?: Record<string, unknown>;
   database?: { schemaVersion: number; tables: Record<string, number> };
   runtimeHistory?: Record<string, unknown>;
   logs?: readonly LogEntry[];
@@ -30,6 +38,10 @@ export interface DiagnosticCollectorContext {
 export interface DiagnosticCollector {
   id: DiagnosticSectionId;
   maxBytes: number;
+  /** False when the collector builds a fixed schema whose keys are not user data. */
+  classifyKeys?: boolean;
+  /** Keep the newest items of an array instead of discarding an oversized section. */
+  keepTail?: boolean;
   collect(context: DiagnosticCollectorContext): unknown | Promise<unknown>;
 }
 
@@ -50,7 +62,22 @@ export interface CollectDiagnosticsOptions {
   collectors?: readonly DiagnosticCollector[];
   timeoutMs?: number;
   redaction?: RedactionOptions;
+  known?: KnownSensitiveValues;
 }
+
+const ENGINE_SETTING_KEYS = [
+  'resolver.settings',
+  'resolver.health.schedule',
+  'live-mibs.settings',
+] as const;
+const APP_SETTING_KEYS = [
+  'locale',
+  'themeMode',
+  'densityMode',
+  'motionPreference',
+  'openVsxThemeCatalog',
+  'notificationPreferences',
+] as const;
 
 const DEFAULT_MAX_BYTES = 256 * 1024;
 const DEFAULT_TIMEOUT_MS = 2_000;
@@ -61,19 +88,52 @@ function byteLength(value: unknown): number {
   return new TextEncoder().encode(serialized).byteLength;
 }
 
-function safeError(error: unknown): string {
-  const redacted = redactDiagnostics(String(error)).value;
+function safeError(error: unknown, known?: KnownSensitiveValues): string {
+  const redacted = redactDiagnostics(String(error), { known }).value;
   return typeof redacted === 'string' ? redacted : 'Collector failed';
+}
+
+/** Newest entries that fit in the limit when serialized one per line. */
+function newestThatFit(items: readonly unknown[], maxBytes: number): unknown[] {
+  let used = 0;
+  let start = items.length;
+  while (start > 0) {
+    const size = byteLength(items[start - 1]) + 1;
+    if (used + size > maxBytes) break;
+    used += size;
+    start--;
+  }
+  return items.slice(start);
 }
 
 function bounded(
   value: unknown,
   maxBytes: number,
+  keepTail = false,
 ): { value: unknown; byteLength: number; truncated: boolean } {
   const size = byteLength(value);
   if (size <= maxBytes) return { value, byteLength: size, truncated: false };
+  if (keepTail && Array.isArray(value)) {
+    const tail = newestThatFit(value, maxBytes);
+    return { value: tail, byteLength: byteLength(tail), truncated: true };
+  }
   const fallback = { truncated: true, originalByteLength: size, maxBytes };
   return { value: fallback, byteLength: byteLength(fallback), truncated: true };
+}
+
+function pick(source: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
+  return Object.fromEntries(
+    keys.filter((key) => source[key] !== undefined).map((key) => [key, source[key]]),
+  );
+}
+
+function settingsReport({ settings = {}, appSettings = {} }: DiagnosticSnapshot) {
+  const engine = pick(settings, ENGINE_SETTING_KEYS);
+  return {
+    engine,
+    app: pick(appSettings, APP_SETTING_KEYS),
+    omittedEngineSettings: Object.keys(settings).length - Object.keys(engine).length,
+  };
 }
 
 function withTimeout<T>(task: Promise<T>, timeoutMs: number): Promise<T> {
@@ -99,6 +159,7 @@ export function createDefaultDiagnosticCollectors(): DiagnosticCollector[] {
   return [
     {
       id: 'system',
+      classifyKeys: false,
       maxBytes: DEFAULT_MAX_BYTES,
       collect: ({ snapshot }) => ({
         platform: snapshot.engine.platform,
@@ -109,28 +170,35 @@ export function createDefaultDiagnosticCollectors(): DiagnosticCollector[] {
     },
     {
       id: 'capabilities',
+      classifyKeys: false,
       maxBytes: DEFAULT_MAX_BYTES,
       collect: ({ snapshot }) => snapshot.capabilities,
     },
     {
       id: 'settings-redacted',
       maxBytes: DEFAULT_MAX_BYTES,
-      collect: ({ snapshot }) => snapshot.settings ?? {},
+      collect: ({ snapshot }) => settingsReport(snapshot),
     },
     {
       id: 'database-summary',
+      classifyKeys: false,
       maxBytes: DEFAULT_MAX_BYTES,
       collect: ({ snapshot }) => snapshot.database ?? { schemaVersion: 0, tables: {} },
     },
     {
       id: 'runtime-history',
+      classifyKeys: false,
       maxBytes: DEFAULT_MAX_BYTES,
       collect: ({ snapshot }) => snapshot.runtimeHistory ?? {},
     },
     {
       id: 'logs-redacted',
       maxBytes: DEFAULT_MAX_BYTES,
-      collect: ({ snapshot }) => (snapshot.logs ?? []).slice(-LOG_LIMIT),
+      keepTail: true,
+      collect: ({ snapshot }) =>
+        (snapshot.logs ?? [])
+          .slice(-LOG_LIMIT)
+          .map(({ id, timestamp, level, message }) => ({ id, timestamp, level, message })),
     },
   ];
 }
@@ -145,8 +213,16 @@ export async function collectDiagnostics(
   for (const collector of collectors) {
     try {
       const raw = await withTimeout(Promise.resolve(collector.collect(context)), timeoutMs);
-      const redacted = redactDiagnostics(raw, options.redaction);
-      const boundedResult = bounded(redacted.value, Math.max(1, collector.maxBytes));
+      const redacted = redactDiagnostics(raw, {
+        ...options.redaction,
+        known: options.known,
+        classifyKeys: collector.classifyKeys,
+      });
+      const boundedResult = bounded(
+        redacted.value,
+        Math.max(1, collector.maxBytes),
+        collector.keepTail,
+      );
       sections.push({
         id: collector.id,
         value: boundedResult.value,
@@ -158,8 +234,8 @@ export async function collectDiagnostics(
       sections.push({
         id: collector.id,
         byteLength: 0,
-        redactionCounts: { secret: 0, network: 0, filesystem: 0, identity: 0, command: 0 },
-        error: safeError(error),
+        redactionCounts: emptyRedactionCounts(),
+        error: safeError(error, options.known),
         truncated: false,
       });
     }

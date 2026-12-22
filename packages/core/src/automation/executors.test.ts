@@ -23,9 +23,11 @@ describe('automation executors', () => {
   it('rejects unavailable capabilities before performing an action', async () => {
     const notify = vi.fn();
     const executor = createAutomationExecutor({});
-    await expect(executor.execute(run('notify', { title: 'x', body: 'y' }))).rejects.toThrow(
-      'Notification capability unavailable',
-    );
+    // Nothing was attempted, so this is a definite failure, never an uncertain one.
+    await expect(executor.execute(run('notify', { title: 'x', body: 'y' }))).resolves.toMatchObject({
+      state: 'failed',
+      errorCode: 'CAPABILITY_UNAVAILABLE',
+    });
     expect(notify).not.toHaveBeenCalled();
   });
 

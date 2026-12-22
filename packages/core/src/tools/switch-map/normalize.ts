@@ -15,6 +15,13 @@ import type { DecodedVarbind } from '../../snmp/types';
 import { SWITCH_MAP_ROOTS, type SwitchMapRoot } from './service';
 
 const MAC_OCTETS = 6;
+const MULTI_COLUMN_TABLES = new Set([
+  'dot1dTpFdbTable',
+  'dot1qTpFdbTable',
+  'ipNetToPhysicalTable',
+  'ipNetToMediaTable',
+  'lldpRemTable',
+]);
 
 export interface CollectedSwitchMapTable {
   root: string;
@@ -156,6 +163,8 @@ export function normalizeCollectedSwitchMapTables(
         diagnostics.push({ source: sourceForRoot(table.root), message: `Malformed table index in ${row.oid}` });
         continue;
       }
+      // Tables with several columns are assembled once all their rows are known.
+      if (MULTI_COLUMN_TABLES.has(table.root)) continue;
       if (table.root === 'dot1dBasePortIfIndex') {
         if (parts.length !== 1 || numberValue(row.value) === undefined) {
           diagnostics.push({ source: 'bridge-port', message: `Malformed bridge-port row ${row.oid}` });
@@ -170,36 +179,43 @@ export function normalizeCollectedSwitchMapTables(
         } else if (table.root === 'ifNameTable' || !interfaceNames.has(ifIndex)) {
           interfaceNames.set(ifIndex, name);
         }
-      } else if (table.root === 'dot1dTpFdbTable' || table.root === 'dot1qTpFdbTable') {
-        const parsed = parseFdbColumn(parts, row.value, table.root === 'dot1qTpFdbTable');
-        if (parsed) fdb.push(parsed);
-        else diagnostics.push({ source: table.root === 'dot1qTpFdbTable' ? 'dot1q-fdb' : 'dot1d-fdb', message: `Malformed FDB row ${row.oid}` });
       } else if (table.root === 'dot1qVlanFdbId') {
-        if (parts.length !== 1 || numberValue(row.value) === undefined) {
+        // INDEX { dot1qVlanTimeMark, dot1qVlanIndex }
+        const fdbId = numberValue(row.value);
+        if (parts.length !== 2 || fdbId === undefined) {
           diagnostics.push({ source: 'vlan', message: `Malformed VLAN/FDB row ${row.oid}` });
         } else {
-          vlans.push({ vlanId: parts[0]!, fdbId: numberValue(row.value)! });
+          vlans.push({ vlanId: parts[1]!, fdbId });
         }
-      } else if (table.root === 'ipNetToPhysicalTable') {
-        const parsed = parsePhysicalNeighbor(parts.slice(1), row.value);
-        if (parsed) neighbors.push({ ...parsed, source: 'ip-net-to-physical' });
-        else diagnostics.push({ source: 'ip-net-to-physical', message: `Malformed IP-MIB neighbor row ${row.oid}` });
-      } else if (table.root === 'ipNetToMediaTable') {
-        const parsed = parseLegacyNeighbor(parts.slice(1), row.value);
-        if (parsed) neighbors.push({ ...parsed, source: 'legacy-arp' });
-        else diagnostics.push({ source: 'legacy-arp', message: `Malformed legacy ARP row ${row.oid}` });
-      } else if (table.root === 'lldpRemTable') {
-        const entry = parseLldpRow(parts, row.value);
-        if (entry) lldp.push(entry);
-        else diagnostics.push({ source: 'lldp', message: `Malformed LLDP row ${row.oid}` });
       }
     }
+    if (table.root === 'dot1dTpFdbTable' || table.root === 'dot1qTpFdbTable') {
+      fdb.push(...parseFdbTable(table, diagnostics));
+    } else if (table.root === 'ipNetToPhysicalTable') {
+      neighbors.push(...parsePhysicalNeighbors(table, diagnostics));
+    } else if (table.root === 'ipNetToMediaTable') {
+      neighbors.push(...parseLegacyNeighbors(table, diagnostics));
+    } else if (table.root === 'lldpRemTable') {
+      lldp.push(...parseLldpTable(table, diagnostics));
+    }
   }
+  // Q-BRIDGE agents usually mirror some entries in BRIDGE-MIB: keep the VLAN-aware one.
+  const vlanAware = new Set(
+    fdb.filter((row) => row.source === 'dot1q-fdb').map((row) => `${String(row.mac)}|${row.bridgePort}`),
+  );
+  const uniqueFdb = fdb.filter(
+    (row) => row.source === 'dot1q-fdb' || !vlanAware.has(`${String(row.mac)}|${row.bridgePort}`),
+  );
+  const localPorts = lldpLocalInterfaces(tables, interfaceNames);
+  const resolvedLldp = lldp.map(({ localBridgePort, ...entry }) => {
+    const localIfIndex = localPorts.get(localBridgePort!);
+    return localIfIndex === undefined ? { ...entry, localBridgePort } : { ...entry, localIfIndex };
+  });
   const namedBridgePorts = bridgePorts.map((port) => {
     const interfaceName = interfaceNames.get(port.ifIndex);
     return interfaceName ? { ...port, interfaceName } : port;
   });
-  const result = correlateSwitchEvidence({ fdb, vlans, bridgePorts: namedBridgePorts, neighbors, lldp, missingTables });
+  const result = correlateSwitchEvidence({ fdb: uniqueFdb, vlans, bridgePorts: namedBridgePorts, neighbors, lldp: resolvedLldp, missingTables });
   return {
     ...result,
     diagnostics: [...result.diagnostics, ...diagnostics].sort(compareDiagnostics),
@@ -414,54 +430,198 @@ function numberValue(value: string | number): number | undefined {
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : undefined;
 }
 
-function parseFdbColumn(parts: number[], value: string | number, dot1q: boolean): FdbEvidence | null {
-  const column = parts[0];
-  const index = parts.slice(1);
-  const macIndex = dot1q ? index.slice(1) : index;
-  if (column !== 2 || macIndex.length !== MAC_OCTETS) return null;
+interface TableEntry {
+  index: number[];
+  columns: Map<number, DecodedVarbind>;
+  oid: string;
+}
+
+/** Group a walked table by row index. `columnAt` is the column position in the suffix. */
+function tableEntries(table: CollectedSwitchMapTable, columnAt = 0): TableEntry[] {
+  const root =
+    table.root in SWITCH_MAP_ROOTS ? SWITCH_MAP_ROOTS[table.root as SwitchMapRoot] : table.root;
+  const entries = new Map<string, TableEntry>();
+  for (const row of table.rows) {
+    if (row.isError) continue;
+    const parts = (relativeOid(row.oid, root)?.split('.') ?? []).map(Number);
+    const column = parts[columnAt];
+    if (column === undefined || parts.some((part) => !Number.isInteger(part) || part < 0)) continue;
+    const index = parts.slice(columnAt + 1);
+    const key = index.join('.');
+    const entry = entries.get(key) ?? { index, columns: new Map(), oid: row.oid };
+    entry.columns.set(column, row);
+    entries.set(key, entry);
+  }
+  return [...entries.values()];
+}
+
+/** Exact octets of an OCTET STRING: printable bytes are otherwise decoded as text. */
+function octets(varbind: DecodedVarbind): string {
+  return varbind.rawHex ?? String(varbind.value);
+}
+
+function macOf(varbind: DecodedVarbind): string | null {
   try {
-    const mac = decodeMacIndex(macIndex);
-    return {
-      source: dot1q ? 'dot1q-fdb' : 'dot1d-fdb',
-      mac,
-      ...(dot1q ? { fdbId: index[0] } : {}),
-      bridgePort: numberValue(value),
-    };
+    return normalizeMac(octets(varbind));
   } catch {
     return null;
   }
 }
 
-function parsePhysicalNeighbor(parts: number[], value: string | number): Omit<IpNeighborEvidence, 'source'> | null {
-  if (parts.length < 3 || parts[1] !== 1 || parts.length !== 6) return null;
-  const ipAddress = parts.slice(2).join('.');
-  try {
-    return { ipAddress, mac: normalizeMac(String(value)) };
-  } catch {
-    return null;
+function parseFdbTable(
+  table: CollectedSwitchMapTable,
+  diagnostics: SwitchMapDiagnostic[],
+): FdbEvidence[] {
+  const dot1q = table.root === 'dot1qTpFdbTable';
+  const source = dot1q ? 'dot1q-fdb' : 'dot1d-fdb';
+  const result: FdbEvidence[] = [];
+  for (const entry of tableEntries(table)) {
+    // dot1d index: MAC. dot1q index: FDB ID, MAC.
+    const macIndex = dot1q ? entry.index.slice(1) : entry.index;
+    if (macIndex.length !== MAC_OCTETS || macIndex.some((octet) => octet > 255)) {
+      diagnostics.push({ source, message: `Malformed FDB row ${entry.oid}` });
+      continue;
+    }
+    // Columns: port(2), status(3). Status invalid(2) marks an entry being aged out.
+    const portRow = entry.columns.get(2);
+    const status = entry.columns.get(3);
+    if (!portRow && !status) continue;
+    const bridgePort = portRow ? numberValue(portRow.value) : undefined;
+    result.push({
+      source,
+      mac: decodeMacIndex(macIndex),
+      ...(dot1q ? { fdbId: entry.index[0] } : {}),
+      ...(bridgePort ? { bridgePort } : {}),
+      ...(status && numberValue(status.value) === 2 ? { stale: true } : {}),
+    });
   }
+  return result;
 }
 
-function parseLegacyNeighbor(parts: number[], value: string | number): Omit<IpNeighborEvidence, 'source'> | null {
-  if (parts.length !== 5) return null;
-  const ipAddress = parts.slice(1).join('.');
-  try {
-    return { ipAddress, mac: normalizeMac(String(value)) };
-  } catch {
-    return null;
+const INET_ADDRESS_LENGTHS: Record<number, number> = { 1: 4, 2: 16, 3: 8, 4: 20 };
+
+function formatInetAddress(type: number, bytes: number[]): string {
+  const ipv4 = type === 1 || type === 3;
+  const size = ipv4 ? 4 : 16;
+  let address: string;
+  if (ipv4) address = bytes.slice(0, 4).join('.');
+  else {
+    const groups = Array.from({ length: 8 }, (_, i) =>
+      ((bytes[i * 2]! << 8) | bytes[i * 2 + 1]!).toString(16),
+    );
+    // RFC 5952: collapse the longest run of at least two zero groups.
+    let best = { start: -1, length: 1 };
+    for (let start = 0; start < 8; start += 1) {
+      let end = start;
+      while (end < 8 && groups[end] === '0') end += 1;
+      if (end - start > best.length) best = { start, length: end - start };
+    }
+    address =
+      best.start < 0
+        ? groups.join(':')
+        : `${groups.slice(0, best.start).join(':')}::${groups.slice(best.start + best.length).join(':')}`;
   }
+  // The zoned variants append a four-octet zone index.
+  if (bytes.length === size) return address;
+  const zone = bytes.slice(size).reduce((total, byte) => total * 256 + byte, 0);
+  return `${address}%${zone}`;
 }
 
-function parseLldpRow(parts: number[], value: string | number): LldpEvidence | null {
-  if (parts.length < 4) return null;
-  const column = parts[0];
-  const localBridgePort = parts.at(-2);
-  if (localBridgePort === undefined) return null;
-  const base = parts.slice(1).join('.');
-  const text = String(value);
-  if (column === 2) return { localBridgePort, chassisId: text };
-  if (column === 4) return { localBridgePort, portId: text };
-  if (column === 6) return { localBridgePort, systemName: text };
-  void base;
-  return null;
+function parsePhysicalNeighbors(
+  table: CollectedSwitchMapTable,
+  diagnostics: SwitchMapDiagnostic[],
+): IpNeighborEvidence[] {
+  const source = 'ip-net-to-physical';
+  const result: IpNeighborEvidence[] = [];
+  for (const entry of tableEntries(table)) {
+    // INDEX { ifIndex, InetAddressType, InetAddress (length-prefixed) }
+    const [, type = 0, length = 0, ...bytes] = entry.index;
+    const expected = INET_ADDRESS_LENGTHS[type];
+    if (expected !== length || bytes.length !== length || bytes.some((byte) => byte > 255)) {
+      diagnostics.push({ source, message: `Malformed IP-MIB neighbor row ${entry.oid}` });
+      continue;
+    }
+    // Columns: physAddress(4), type(6) where invalid(2) is a removed entry.
+    const phys = entry.columns.get(4);
+    if (!phys || numberValue(entry.columns.get(6)?.value ?? 0) === 2) continue;
+    const mac = macOf(phys);
+    if (mac) result.push({ source, ipAddress: formatInetAddress(type, bytes), mac });
+  }
+  return result;
+}
+
+function parseLegacyNeighbors(
+  table: CollectedSwitchMapTable,
+  diagnostics: SwitchMapDiagnostic[],
+): IpNeighborEvidence[] {
+  const source = 'legacy-arp';
+  const result: IpNeighborEvidence[] = [];
+  for (const entry of tableEntries(table)) {
+    // INDEX { ifIndex, IpAddress }. Columns: physAddress(2), type(4).
+    if (entry.index.length !== 5 || entry.index.some((part, i) => i > 0 && part > 255)) {
+      diagnostics.push({ source, message: `Malformed legacy ARP row ${entry.oid}` });
+      continue;
+    }
+    const phys = entry.columns.get(2);
+    if (!phys || numberValue(entry.columns.get(4)?.value ?? 0) === 2) continue;
+    const mac = macOf(phys);
+    if (mac) result.push({ source, ipAddress: entry.index.slice(1).join('.'), mac });
+  }
+  return result;
+}
+
+/** lldpChassisIdSubtype macAddress(4) and lldpPortIdSubtype macAddress(3). */
+function lldpId(id: DecodedVarbind | undefined, subtype: DecodedVarbind | undefined, mac: number) {
+  if (!id) return undefined;
+  if (subtype && numberValue(subtype.value) === mac) return macOf(id) ?? String(id.value);
+  return String(id.value) || undefined;
+}
+
+function parseLldpTable(
+  table: CollectedSwitchMapTable,
+  diagnostics: SwitchMapDiagnostic[],
+): LldpEvidence[] {
+  const result: LldpEvidence[] = [];
+  // The root is lldpRemTable, so the suffix is lldpRemEntry(1).column.index.
+  for (const entry of tableEntries(table, 1)) {
+    // INDEX { lldpRemTimeMark, lldpRemLocalPortNum, lldpRemIndex }
+    if (entry.index.length !== 3) {
+      diagnostics.push({ source: 'lldp', message: `Malformed LLDP row ${entry.oid}` });
+      continue;
+    }
+    const chassisId = lldpId(entry.columns.get(5), entry.columns.get(4), 4);
+    const portId = lldpId(entry.columns.get(7), entry.columns.get(6), 3);
+    const systemName = String(entry.columns.get(9)?.value ?? '') || undefined;
+    if (!chassisId && !portId && !systemName) continue;
+    result.push({
+      localBridgePort: entry.index[1],
+      ...(chassisId ? { chassisId } : {}),
+      ...(portId ? { portId } : {}),
+      ...(systemName ? { systemName } : {}),
+    });
+  }
+  return result;
+}
+
+/**
+ * lldpRemLocalPortNum is implementation-defined (bridge port, ifIndex or private).
+ * lldpLocPortTable names that port, which ties it to an interface.
+ */
+function lldpLocalInterfaces(
+  tables: readonly CollectedSwitchMapTable[],
+  interfaceNames: ReadonlyMap<number, string>,
+): Map<number, number> {
+  const byName = new Map([...interfaceNames].map(([ifIndex, name]) => [name, ifIndex]));
+  const result = new Map<number, number>();
+  for (const table of tables) {
+    if (table.root !== 'lldpLocPortTable') continue;
+    // INDEX { lldpLocPortNum }. Columns: portId(3), portDesc(4).
+    for (const entry of tableEntries(table, 1)) {
+      const ifIndex = [3, 4]
+        .map((column) => byName.get(String(entry.columns.get(column)?.value ?? '')))
+        .find((found) => found !== undefined);
+      if (ifIndex !== undefined) result.set(entry.index[0]!, ifIndex);
+    }
+  }
+  return result;
 }

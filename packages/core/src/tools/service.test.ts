@@ -290,7 +290,9 @@ describe('tools service', () => {
     let now = 0;
     let counter = '18446744073709551610';
     const tester = vi.fn(async (_agent, oids: string[]) =>
-      oids.map((oid) => varbind(oid, counter)),
+      oids.map((oid) =>
+        oid === '1.3.6.1.2.1.1.3.0' ? varbind(oid, now, 'TimeTicks') : varbind(oid, counter),
+      ),
     );
     const transport = createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() });
     const engine = createEngine(transport, {
@@ -338,7 +340,9 @@ describe('tools service', () => {
 
     await engine.tools.polls.sampleNow();
     expect(tester).toHaveBeenCalledTimes(1);
-    expect(tester.mock.calls[0]?.[1]).toHaveLength(2);
+    // Two series OIDs plus sysUpTime, which exposes restarts for delta/rate series.
+    expect(tester.mock.calls[0]?.[1]).toHaveLength(3);
+    expect(tester.mock.calls[0]?.[1]).toContain('1.3.6.1.2.1.1.3.0');
     now = 1_000;
     counter = '25';
     // Force due while preserving the production scheduler's persisted due field.

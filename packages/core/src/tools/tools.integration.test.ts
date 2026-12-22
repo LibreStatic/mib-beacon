@@ -343,4 +343,61 @@ describe('tools against real UDP agents', () => {
       }),
     ]);
   });
+
+  it('maps a switch over UDP: table roots are probed with GetNext and walked', async () => {
+    const port = await freePort();
+    const agent = await startFixture('127.0.0.1', port, 'switch', 'bridge');
+    const read = snmp.MaxAccess['read-only'];
+    const hidden = snmp.MaxAccess['not-accessible'];
+    const integer = (number: number, name: string, maxAccess = read) => ({
+      number,
+      name,
+      type: snmp.ObjectType.Integer,
+      maxAccess,
+    });
+    agent.getMib().registerProvider({
+      name: 'bridgePorts',
+      type: snmp.MibProviderType.Table,
+      oid: '1.3.6.1.2.1.17.1.4.1',
+      maxAccess: hidden,
+      tableColumns: [integer(1, 'port'), integer(2, 'portIfIndex')],
+      tableIndex: [{ columnName: 'port' }],
+    });
+    const octetNames = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
+    agent.getMib().registerProvider({
+      name: 'fdb',
+      type: snmp.MibProviderType.Table,
+      oid: '1.3.6.1.2.1.17.4.3.1',
+      maxAccess: hidden,
+      tableColumns: [
+        integer(2, 'fdbPort'),
+        integer(3, 'fdbStatus'),
+        ...octetNames.map((name, i) => integer(11 + i, name, hidden)),
+      ],
+      tableIndex: octetNames.map((columnName) => ({ columnName })),
+    });
+    agent.getMib().addTableRow('bridgePorts', [7, 101]);
+    agent.getMib().addTableRow('fdb', [7, 3, 0, 17, 34, 51, 68, 85]);
+
+    const engine = createEngine(
+      createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() }),
+      { dbPath: ':memory:' },
+    );
+    const profile = await engine.agents.create({
+      profile: { name: 'switch', host: '127.0.0.1', port, version: 'v2c' },
+      secrets: { community: 'switch' },
+    });
+    const probe = await engine.tools.switchMap.probe({ agentId: profile.id });
+    expect(probe.roots.dot1dTpFdbTable.state).toBe('supported');
+    expect(probe.roots.lldpRemTable.state).toBe('unsupported');
+    const { handleId } = await engine.tools.switchMap.start({ agentId: profile.id });
+    await expect
+      .poll(async () => (await engine.tools.switchMap.status(handleId))?.state, { timeout: 15_000 })
+      .toBe('completed');
+    const status = await engine.tools.switchMap.status(handleId);
+    expect(status?.result?.normalized?.endpoints).toEqual([
+      expect.objectContaining({ mac: '00:11:22:33:44:55', bridgePort: 7, ifIndex: 101 }),
+    ]);
+  });
 });
+

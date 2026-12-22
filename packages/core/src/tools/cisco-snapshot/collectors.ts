@@ -11,9 +11,9 @@ import type {
 
 export const COLLECTOR_ROOTS = {
   inventory: ['1.3.6.1.2.1.47.1.1.1.1'] as const,
-  sensors: ['1.3.6.1.2.1.99.1.1.1', '1.3.6.1.4.1.9.9.91.1.1.1', OIDS.ciscoEnvmon] as const,
+  sensors: [OIDS.entitySensor, OIDS.ciscoEntitySensor, OIDS.ciscoEnvmon] as const,
   cpu: [OIDS.ciscoProcess] as const,
-  memory: [OIDS.ciscoMemory, '1.3.6.1.2.1.25.2.3.1'] as const,
+  memory: [OIDS.ciscoMemory, OIDS.hostStorage] as const,
   software: [OIDS.ciscoImage] as const,
   neighbors: [OIDS.ciscoCdp, OIDS.lldp] as const,
   stack: [OIDS.stackwise] as const,
@@ -91,7 +91,7 @@ function toValue(vb: DecodedVarbind, sourceOid: string): CiscoSnapshotCollectedV
 function errorKind(error: unknown): { state: CiscoSnapshotSectionState; diagnostic: CiscoSnapshotDiagnostic } {
   const mapped = mapSnmpError(error);
   const message = mapped.message;
-  if (/no such|not found|unsupported/i.test(message)) return { state: 'unsupported', diagnostic: { code: 'not-found', message } };
+  if (/no.?such|not found|unsupported/i.test(message)) return { state: 'unsupported', diagnostic: { code: 'not-found', message } };
   if (mapped.code === 'TIMEOUT' || /timeout/i.test(message)) return { state: 'failed', diagnostic: { code: 'timeout', message } };
   if (/access denied|not authorized|no access|authorization/i.test(message)) return { state: 'failed', diagnostic: { code: 'access-denied', message } };
   return { state: 'failed', diagnostic: { code: 'probe-failed', message } };
@@ -101,8 +101,18 @@ function missingDiagnostic(capability: CiscoSnapshotSectionCapability | undefine
   return capability?.state === 'missing-mib' ? capability.diagnostics : [];
 }
 
+/** Probe sections that feed one collector section. */
+const CAPABILITIES: Partial<Record<string, readonly string[]>> = {
+  software: ['software-images'],
+  sensors: ['sensors-power'],
+  neighbors: ['neighbors', 'neighbors-standards'],
+};
+
 function capabilityFor(probe: CiscoSnapshotProbeResult | undefined, section: string): CiscoSnapshotSectionCapability | undefined {
-  return probe?.sections.find((candidate) => candidate.section === section || (section === 'software' && candidate.section === 'software-images') || (section === 'sensors' && candidate.section === 'sensors-power'));
+  const names = CAPABILITIES[section] ?? [section];
+  const found = probe?.sections.filter((candidate) => names.includes(candidate.section)) ?? [];
+  // Unsupported only when every capability behind the section is.
+  return found.find((candidate) => candidate.state !== 'unsupported') ?? found[0];
 }
 
 function aborted(signal?: AbortSignal): boolean { return signal?.aborted === true; }
@@ -128,7 +138,8 @@ async function collectSection(input: CiscoSnapshotCollectorInput, section: Cisco
     try {
       const response = await withTimeout(input.client.walk(root), options.sectionTimeoutMs, options.signal);
       const rows = values(response);
-      successfulRoots += 1;
+      // An agent answers a walk of an absent table with no rows, not with an error.
+      if (rows.some(usable)) successfulRoots += 1;
       for (const vb of rows) {
         if (!usable(vb)) continue;
         if (collected.length >= options.maxRows) { truncated = true; break; }
@@ -140,7 +151,9 @@ async function collectSection(input: CiscoSnapshotCollectorInput, section: Cisco
       diagnostics.push({ ...classified.diagnostic, oid: root });
     }
   }
-  const state: CiscoSnapshotSectionState = successfulRoots === 0 ? (diagnostics.some((d) => d.code === 'not-found') ? 'unsupported' : 'failed') : diagnostics.some((d) => d.code === 'timeout' || d.code === 'access-denied' || d.code === 'probe-failed') ? 'partial' : capability?.state === 'missing-mib' ? 'missing-mib' : truncated ? 'partial' : 'supported';
+  const failed = diagnostics.some((d) => d.code === 'timeout' || d.code === 'access-denied' || d.code === 'probe-failed');
+  if (successfulRoots === 0 && !failed && !diagnostics.some((d) => d.code === 'not-found')) diagnostics.push({ code: 'not-found', message: `The agent returned no rows for ${section}.` });
+  const state: CiscoSnapshotSectionState = successfulRoots === 0 ? (failed ? 'failed' : 'unsupported') : failed || truncated ? 'partial' : capability?.state === 'missing-mib' ? 'missing-mib' : 'supported';
   return { section, state, values: collected, sources: [...roots], diagnostics, collectedAt: options.now(), truncated };
 }
 

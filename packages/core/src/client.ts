@@ -12,7 +12,14 @@ export {
   type Unsubscribe,
 } from './events';
 export { MibBeaconError, type MibBeaconErrorCode } from './errors';
-export { inferWireType, validateVarbindInput } from './snmp/wire-types';
+export {
+  editableVarbindValue,
+  inferWireType,
+  isBitsSyntax,
+  parseHexOctets,
+  validateVarbindInput,
+} from './snmp/wire-types';
+export type { WireTypeHints } from './snmp/wire-types';
 export type { RowStatusCreateResult } from './ops/row-status';
 export { decodeTableIndex, normalizeNumericOid } from '@mibbeacon/smi/client';
 export type {
@@ -30,6 +37,7 @@ export type {
   AutomationProfileTestResult,
   AutomationRun,
   AutomationRunState,
+  AutomationSettings,
   AutomationTrigger,
   AutomationPreviewRequest,
   AutomationPreviewResult,
@@ -40,6 +48,7 @@ export type {
   DiagnosticsPreview,
   DiagnosticsPreviewRequest,
   MonitoringExportArtifact,
+  MonitoringExportPreview,
   MonitoringExportRecord,
   MonitoringExportRenderRequest,
   MonitoringExportSaveInput,
@@ -122,6 +131,11 @@ export type {
   ResolverSourceTestResult,
   ResolverSourcePreviewResult,
   ResolverSourceBrowseResult,
+  ResolverSourceHostKeyResult,
+  ResolverSourceFileResult,
+  ResolverPackPublisherDraft,
+  ResolverPackConsent,
+  ResolverPackSettings,
   ResolverOperationResult,
   ResolverCacheStats,
   OidLookupRequest,
@@ -202,6 +216,8 @@ export type {
   MonitoringExportValidation,
   MonitoringNodeSelection,
 } from './exports/monitoring-model';
+export { expandMonitoringNode, resolveMonitoringNode } from './exports/resolve-node';
+export type { MonitoringMibLookup } from './exports/resolve-node';
 export type { DiagnosticSectionId } from './diagnostics/collectors';
 export type { RedactionOptions } from './diagnostics/redaction';
 export type { SourceConfig, SourceKind } from '@mibbeacon/resolver';

@@ -47,6 +47,7 @@ import type {
   AutomationRun,
   AutomationRunInput,
   AutomationRunState,
+  AutomationSettings,
   AutomationTrigger,
 } from '../automation/types';
 import type { DiagnosticSectionId } from '../diagnostics/collectors';
@@ -110,6 +111,7 @@ export type {
   AutomationRun,
   AutomationRunInput,
   AutomationRunState,
+  AutomationSettings,
   AutomationTrigger,
 };
 /**
@@ -138,6 +140,8 @@ export type CapabilityAvailability =
 export interface EngineCapabilities {
   host: RuntimeHost;
   trapReceive: CapabilityAvailability;
+  notify: CapabilityAvailability;
+  sound: CapabilityAvailability;
   backgroundRuntime: CapabilityAvailability;
   commandDirect: CapabilityAvailability;
   commandShell: CapabilityAvailability;
@@ -151,6 +155,7 @@ export interface EngineCapabilities {
 }
 
 export interface EngineCapabilitiesConfiguration {
+  commandActionsEnabled?: boolean;
   shellActionsEnabled?: boolean;
   remoteCapabilities?: Omit<EngineCapabilities, 'host'>;
 }
@@ -173,7 +178,7 @@ const requiresConfiguration = (reason: string, settingsTarget: string): Capabili
  * booting SQLite, SNMP, or a platform runtime.
  */
 export function buildEngineCapabilities(
-  transport: Pick<Transport, 'host' | 'commands'>,
+  transport: Pick<Transport, 'host' | 'commands' | 'email' | 'ssh' | 'sounds'>,
   config: EngineCapabilitiesConfiguration = {},
 ): EngineCapabilities {
   const { host } = transport;
@@ -182,6 +187,8 @@ export function buildEngineCapabilities(
       host,
       ...(config.remoteCapabilities ?? {
         trapReceive: unavailable('Waiting for appliance capability registry.'),
+        notify: unavailable('Waiting for appliance capability registry.'),
+        sound: unavailable('Waiting for appliance capability registry.'),
         backgroundRuntime: unavailable('Waiting for appliance capability registry.'),
         commandDirect: unavailable('Waiting for appliance capability registry.'),
         commandShell: unavailable('Waiting for appliance capability registry.'),
@@ -200,15 +207,16 @@ export function buildEngineCapabilities(
   const appliance = host === 'appliance';
   const daemon = host === 'desktop-daemon';
   const mobile = host === 'android' || host === 'ios';
+  const commandSwitch = (enabled: boolean | undefined, reason: string) =>
+    enabled ? available() : requiresConfiguration(reason, 'security');
 
   return {
     host,
-    trapReceive: mobile
-      ? unavailable(
-          'Background UDP reception is unavailable on mobile.',
-          'Use foreground monitoring.',
-        )
-      : available(),
+    // Reception while the app is in the foreground; see backgroundRuntime for the rest.
+    trapReceive: available(),
+    // Hosts without their own notification sink deliver to connected clients.
+    notify: available(),
+    sound: transport.sounds ? available() : unavailable('Sound playback is unavailable on this host.'),
     backgroundRuntime:
       daemon || appliance
         ? available()
@@ -225,21 +233,22 @@ export function buildEngineCapabilities(
               ),
     commandDirect: mobile
       ? unavailable('Direct system commands are unavailable on mobile.')
-      : available(),
+      : !transport.commands
+        ? unavailable('This host has no command runner.')
+        : commandSwitch(
+            config.commandActionsEnabled,
+            'Command actions are disabled until explicitly enabled.',
+          ),
     commandShell:
-      config.shellActionsEnabled || (appliance && transport.commands)
-        ? available()
-        : requiresConfiguration('Shell actions are disabled until explicitly enabled.', 'security'),
-    smtp: appliance
-      ? available()
-      : unavailable('SMTP delivery is available from an appliance runtime.'),
-    trapForward: appliance
-      ? available()
-      : unavailable('Trap forwarding is available from an appliance runtime.'),
-    resolverSsh:
-      appliance || daemon
-        ? available()
-        : unavailable('SSH resolver sources require a daemon or appliance runtime.'),
+      !appliance || !transport.commands
+        ? unavailable('Shell scripts require an appliance runtime.')
+        : commandSwitch(
+            config.shellActionsEnabled,
+            'Shell actions are disabled until explicitly enabled.',
+          ),
+    smtp: transport.email ? available() : unavailable('This host cannot send email.'),
+    trapForward: available(),
+    resolverSsh: transport.ssh ? available() : unavailable('This host has no SSH client.'),
     resolverWebDav: mobile
       ? unavailable('WebDAV resolver sources are unavailable on mobile.')
       : available(),
@@ -350,6 +359,7 @@ export type GetRequest = AgentTarget & {
 export type WalkRequest = AgentTarget & {
   baseOid: string;
   maxRepetitions?: number;
+  maxVarbinds?: number;
 };
 
 export type SetRequest = AgentTarget & {
@@ -527,7 +537,10 @@ export interface ResolverSourceTestResult {
     | 'fetch'
     | 'validation'
     | 'not-found'
-    | 'retrieve';
+    | 'retrieve'
+    | 'tls-host-key'
+    | 'rate-limit'
+    | 'timeout';
   httpStatus?: number;
   responseExcerpt?: string;
 }
@@ -537,6 +550,22 @@ export interface ResolverSourcePreviewResult {
   sourceId: string;
   entries: { name: string; url: string }[];
   rawSnippet?: string;
+  /** Hosts the catalog lists for downloads that the source does not allow yet. */
+  unapprovedHosts?: string[];
+}
+
+export interface ResolverSourceHostKeyResult {
+  kind: 'source-host-key';
+  sourceId: string;
+  /** OpenSSH-style SHA-256 fingerprint, to be confirmed by the user. */
+  fingerprintSha256: string;
+}
+
+export interface ResolverSourceFileResult {
+  kind: 'source-file';
+  sourceId: string;
+  name: string;
+  fileText: string;
 }
 
 export interface ResolverSourceBrowseResult {
@@ -595,6 +624,8 @@ export interface OidLookupResult {
   oidBase: OidBaseRecord | null;
   oidRef: OidRefRecord | null;
   fromCache: boolean;
+  /** Online sources that could not be reached; the answer is partial and not cached. */
+  failedSources?: string[];
   candidates: { module: string; sourceId: string; location?: string }[];
 }
 
@@ -604,6 +635,8 @@ export type ResolverOperationResult =
   | OidLookupResult
   | VendorMibBrowseResult
   | ResolverSourceBrowseResult
+  | ResolverSourceHostKeyResult
+  | ResolverSourceFileResult
   | { kind: 'source-health'; sourceId: string; record: ResolverSourceHealthRecord }
   | ImportResult
   | {
@@ -636,26 +669,82 @@ export type ResolverPackState =
 
 export interface ResolverPackPublisher {
   publisher: string;
+  keyId: string;
   keyFingerprint: string;
+  manifestUrl?: string;
+  origin: 'release' | 'custom';
   state: 'trusted' | 'revoked' | 'unavailable';
+  lastCheckedAt?: number;
   diagnostic?: string;
 }
 
+/** A publisher the user trusts explicitly, by manifest URL and public key. */
+export interface ResolverPackPublisherDraft {
+  publisher: string;
+  keyId: string;
+  manifestUrl: string;
+  /** Raw Ed25519 public key, base64 or hexadecimal. */
+  publicKey: string;
+  /** The fingerprint the user confirmed in the trust dialog. */
+  keyFingerprint: string;
+  /** Further HTTPS origins that may serve this publisher's files and licenses. */
+  allowedOrigins?: string[];
+}
+
 export interface ResolverPackSummary {
+  /** `publisher/pack`, the identifier accepted by the pack operations. */
+  id: string;
   publisher: string;
   packId: string;
+  displayName: string;
   version?: string;
-  state: ResolverPackState;
+  installedVersion?: string;
+  state: 'available' | 'installed' | 'removed' | 'uncertain';
   updateAvailable?: boolean;
+  fileCount: number;
+  modules: string[];
+  downloadBytes: number;
+  installedBytes: number;
+  license?: { name: string; url: string; redistributable: boolean };
+  keyFingerprint?: string;
+  verifiedAt?: number;
+  expired?: boolean;
   diagnostic?: string;
 }
 
 export interface ResolverPackConsentPreview {
+  id: string;
   publisher: string;
   packId: string;
-  version?: string;
-  state: Extract<ResolverPackState, 'awaiting-consent' | 'unavailable'>;
-  diagnostic: string;
+  version: string;
+  keyFingerprint: string;
+  license: { name: string; url: string; hash: string; redistributable: boolean };
+  downloadBytes: number;
+  installedBytes: number;
+  fileCount: number;
+  modules: string[];
+  /** Every host that will be contacted to download the pack. */
+  hosts: string[];
+  installedVersion?: string;
+  downgrade: boolean;
+}
+
+export interface ResolverPackConsent {
+  confirmed: true;
+  version: string;
+  licenseName: string;
+  licenseUrl: string;
+  licenseHash: string;
+  downloadBytes: number;
+  installedBytes: number;
+  confirmDowngrade?: boolean;
+}
+
+export interface ResolverPackSettings {
+  /** Contact trusted publishers once a day to look for new versions. */
+  updateCheck: boolean;
+  /** Upper bound for the installed size of all packs. */
+  quotaMb: number;
 }
 
 export interface ResolverPackOperationHandle extends OperationHandle {
@@ -668,27 +757,29 @@ export interface ResolverPackOperationStatus {
   packId?: string;
   state: ResolverPackState;
   progress?: { completed: number; total?: number };
+  /** Hosts awaiting the user's consent before a publisher check can run. */
+  hosts?: string[];
   diagnostic?: string;
 }
 
-export interface ResolverPackEventPayload {
-  generation: number;
-  packId?: string;
-  state: ResolverPackState;
-  progress?: { completed: number; total?: number };
-  diagnostic?: string;
-}
+export type ResolverPackEventPayload = Omit<ResolverPackOperationStatus, 'handleId'>;
 
 export interface ResolverPacksAPI {
   publishers(): Promise<ResolverPackPublisher[]>;
+  fingerprint(publicKey: string): Promise<string>;
+  addPublisher(draft: ResolverPackPublisherDraft): Promise<ResolverPackPublisher>;
+  revokePublisher(publisher: string, keyId: string): Promise<void>;
+  removePublisher(publisher: string, keyId: string): Promise<void>;
   list(): Promise<ResolverPackSummary[]>;
-  refresh(): Promise<ResolverPackOperationHandle>;
-  previewConsent(packId: string): Promise<ResolverPackConsentPreview>;
-  install(packId: string, generation?: number): Promise<ResolverPackOperationHandle>;
-  update(packId: string, generation?: number): Promise<ResolverPackOperationHandle>;
-  remove(packId: string, generation?: number): Promise<ResolverPackOperationHandle>;
+  refresh(options?: { allowExternal?: boolean }): Promise<ResolverPackOperationHandle>;
+  previewConsent(id: string): Promise<ResolverPackConsentPreview>;
+  install(id: string, consent: ResolverPackConsent): Promise<ResolverPackOperationHandle>;
+  update(id: string, consent: ResolverPackConsent): Promise<ResolverPackOperationHandle>;
+  remove(id: string): Promise<ResolverPackOperationHandle>;
   status(handleId: string, generation?: number): Promise<ResolverPackOperationStatus | null>;
   cancel(handleId: string, generation?: number): Promise<void>;
+  settings(): Promise<ResolverPackSettings>;
+  updateSettings(patch: Partial<ResolverPackSettings>): Promise<ResolverPackSettings>;
 }
 
 export interface ResolverAPI {
@@ -706,6 +797,10 @@ export interface ResolverAPI {
     remove(sourceId: string): Promise<void>;
     reorder(sourceIds: string[]): Promise<SourceConfig[]>;
     test(sourceId: string, module: string): Promise<OperationHandle>;
+    /** Read an SSH server's host key without sending any credential. */
+    probeHostKey(draft: ResolverSourceDraft): Promise<OperationHandle>;
+    /** Retrieve one file of a saved source so it can be reviewed and imported. */
+    readFile(sourceId: string, path: string): Promise<OperationHandle>;
     browse(sourceIdOrDraft: string | ResolverSourceDraft, path?: string): Promise<OperationHandle>;
     preview(draft: ResolverSourceDraft): Promise<OperationHandle>;
     exportCustom(): Promise<string>;
@@ -738,6 +833,8 @@ export interface TrapReceiverStatus {
   count: number;
   drops: number;
   transports?: ('udp4' | 'udp6')[];
+  /** Dual stack was requested but only IPv4 could be bound. */
+  degraded?: boolean;
 }
 
 export interface TrapQuery {
@@ -747,6 +844,9 @@ export interface TrapQuery {
   trap?: string;
   version?: number;
   text?: string;
+  /** Matches the trap OID or name, the source address, or any varbind. */
+  search?: string;
+  severity?: 'info' | 'warning' | 'critical';
   unread?: boolean;
   limit?: number;
   offset?: number;
@@ -851,23 +951,37 @@ export interface AutomationAPI {
     export(id?: string): Promise<string>;
   };
   preview(request: AutomationPreviewRequest): Promise<AutomationPreviewResult>;
+  settings: {
+    get(): Promise<AutomationSettings>;
+    update(patch: Partial<AutomationSettings>): Promise<AutomationSettings>;
+  };
+  /** Queues one action against a synthetic trigger; it really runs. */
+  test(action: AutomationAction, trigger: 'trap' | 'watch'): Promise<AutomationRun>;
 }
 
 export interface DiagnosticsPreviewRequest {
   redaction?: RedactionOptions;
   timeoutMs?: number;
+  /** Optional note; the preview returns it redacted and create() exports that copy. */
+  userNote?: string;
+  /** UI preferences of the calling app; only allowlisted keys are exported. */
+  appSettings?: Record<string, unknown>;
 }
 
 export interface DiagnosticsPreview {
   revision: string;
   sections: {
     id: DiagnosticSectionId;
+    fileName: string;
     byteLength: number;
+    /** The exact redacted text that create() will put in this file. */
+    content: string;
     redactionCounts: Record<string, number>;
     error?: string;
     truncated: boolean;
   }[];
   warnings: string[];
+  userNote?: string;
 }
 
 export interface DiagnosticsCreateRequest {
@@ -888,6 +1002,10 @@ export interface DiagnosticsArtifact {
   id: string;
   fileName: string;
   byteLength: number;
+  /** Digest of the ZIP itself, quoted in the issue template. */
+  sha256: string;
+  /** When the engine deletes its copy if the artifact is not disposed earlier. */
+  expiresAt: number;
   manifest: DiagnosticsManifest;
   files: { name: string; byteLength: number }[];
 }
@@ -901,6 +1019,11 @@ export interface DiagnosticsAPI {
     limit?: number,
   ): Promise<{ base64: string; nextOffset: number; done: boolean }>;
   dispose(id: string): Promise<void>;
+}
+
+export interface MonitoringExportPreview {
+  validation: MonitoringExportValidation;
+  files: { name: string; content: string }[];
 }
 
 export interface MonitoringExportRecord {
@@ -941,6 +1064,8 @@ export interface MonitoringExportsAPI {
   save(input: MonitoringExportSaveInput): Promise<MonitoringExportRecord>;
   remove(id: string): Promise<void>;
   validate(draft: MonitoringExportDraft): Promise<MonitoringExportValidation>;
+  /** Renders an unsaved draft so its files can be inspected; nothing is written. */
+  preview(draft: MonitoringExportDraft): Promise<MonitoringExportPreview>;
   render(request: MonitoringExportRenderRequest): Promise<MonitoringExportArtifact>;
   readChunk(
     id: string,
@@ -952,6 +1077,8 @@ export interface MonitoringExportsAPI {
 
 export interface TrapRule {
   id: string;
+  /** Set when stored data was unreadable; the rule is then disabled until saved again. */
+  diagnostic?: string;
   name: string;
   enabled: boolean;
   priority: number;
@@ -961,8 +1088,12 @@ export interface TrapRule {
   updatedAt: number;
 }
 
-export type TrapRuleDraft = Omit<TrapRule, 'id' | 'createdAt' | 'updatedAt'>;
-export type NotificationAgentSendRequest = NotificationPayload & { agentId: string };
+export type TrapRuleDraft = Omit<TrapRule, 'id' | 'createdAt' | 'updatedAt' | 'diagnostic'>;
+export type NotificationAgentSendRequest = NotificationPayload & {
+  agentId: string;
+  /** Destination UDP port; the profile's SNMP port is never used. Default 162. */
+  port?: number;
+};
 
 export type PollMode = 'raw' | 'delta' | 'rate-per-sec';
 export interface PollSeries {
@@ -1236,6 +1367,15 @@ export interface ToolsAPI {
     start(input: { agentAId: string; agentBId: string; baseOid: string }): Promise<OperationHandle>;
     cancel(handleId: string): Promise<void>;
     text(a: string, b: string): Promise<WalkDiffRow[]>;
+    /**
+     * Like `text`, plus the lines that were not understood. `keyColumnOid` (for
+     * example ifDescr) aligns table indexes by that column's values.
+     */
+    textReport(
+      a: string,
+      b: string,
+      options?: { keyColumnOid?: string },
+    ): Promise<{ rows: WalkDiffRow[]; unrecognizedA: number; unrecognizedB: number }>;
     snapshots(aId: string, bId: string): Promise<WalkDiffRow[]>;
   };
   ports: {
@@ -1302,7 +1442,9 @@ export interface MibsAPI {
   /** Raw source retained for a loaded user module, or null for bundled modules. */
   source(moduleName: string): Promise<string | null>;
   moduleTree(moduleName: string, oid?: string): Promise<ModuleTreeNode[]>;
-  unload(moduleName: string): Promise<void>;
+  /** Loaded user modules that import, directly or transitively, from this module. */
+  dependents(moduleName: string): Promise<string[]>;
+  unload(moduleName: string, options?: { withDependents?: boolean }): Promise<void>;
   /** Children of an OID; omit for the tree roots. */
   tree(oid?: string): Promise<MibNodeSummary[]>;
   /** Detail for a numeric OID or symbol name. */
@@ -1408,6 +1550,8 @@ export interface LiveMibScanStatus {
   startedAt: number;
   updatedAt: number;
   errors: { oid: string; message: string }[];
+  /** The instance cap was reached and more values exist on the device. */
+  truncated?: boolean;
 }
 
 export type LiveMibWriteRequest = AgentTarget & {
@@ -1417,6 +1561,8 @@ export type LiveMibWriteRequest = AgentTarget & {
 
 export interface LiveMibWriteResult {
   value: DecodedVarbind;
+  /** The verification read differs from the requested value; `value` is what the device holds. */
+  mismatch?: boolean;
   verified: boolean;
 }
 

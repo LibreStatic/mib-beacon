@@ -109,7 +109,8 @@ describe('MibPackStore', () => {
       manifestJson: JSON.stringify(baseManifest),
     });
     expect(store.latestManifest('fixture-publisher', 'fixture-lineage')?.id).toBe(first.id);
-    expect(() =>
+    // The identical signed manifest is a retry, not a replay.
+    expect(
       store.saveManifest({
         publisher: 'fixture-publisher',
         keyId: 'fixture-2026',
@@ -118,6 +119,18 @@ describe('MibPackStore', () => {
         generatedAt: 20,
         expiresAt: 30,
         manifestHash: 'hash-1',
+        manifestJson: JSON.stringify(baseManifest),
+      }).id,
+    ).toBe(first.id);
+    expect(() =>
+      store.saveManifest({
+        publisher: 'fixture-publisher',
+        keyId: 'fixture-2026',
+        keyFingerprint: 'sha256:key',
+        lineageId: 'fixture-lineage',
+        generatedAt: 20,
+        expiresAt: 30,
+        manifestHash: 'hash-2',
         manifestJson: JSON.stringify(baseManifest),
       }),
     ).toThrowError(MibPackStoreError);

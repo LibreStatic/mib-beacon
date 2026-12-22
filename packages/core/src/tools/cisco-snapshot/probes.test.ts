@@ -15,6 +15,10 @@ function clientFor(values: Record<string, string>, failures = new Set<string>())
       if (oids.some((oid) => failures.has(oid))) throw new Error('SNMP access denied');
       return oids.map((oid) => varbind(oid, values[oid] ?? '1'));
     },
+    async getNext(oids) {
+      if (oids.some((oid) => failures.has(oid))) throw new Error('SNMP access denied');
+      return oids.map((oid) => varbind(`${oid}.1`, '1'));
+    },
   };
 }
 
@@ -56,8 +60,11 @@ describe('Cisco snapshot capability probes', () => {
     );
 
     const timeoutClient: CiscoSnapshotProbeClient = {
-      async get(oids) {
+      async getNext(oids) {
         if (oids.includes(OIDS.ciscoMemory)) throw new Error('request timeout');
+        return oids.map((oid) => varbind(oid === OIDS.hostStorage ? '1.3.6.1.9' : `${oid}.1`, '1'));
+      },
+      async get(oids) {
         return oids.map((oid) =>
           varbind(
             oid,
@@ -70,5 +77,31 @@ describe('Cisco snapshot capability probes', () => {
     expect(timedOut.sections.find((section) => section.section === 'memory')).toEqual(
       expect.objectContaining({ state: 'failed' }),
     );
+  });
+
+  it('reports absent tables as unsupported when GetNext leaves the subtree', async () => {
+    const client = clientFor({ [OIDS.sysObjectId]: '1.3.6.1.4.1.9.1.1' });
+    client.getNext = async (oids) =>
+      oids.map((oid) => varbind(oid === OIDS.ciscoProcess ? `${oid}.1.3.1` : '1.3.6.1.6.3', '1'));
+    const result = await probeCiscoSnapshot({ client });
+    expect(Object.fromEntries(result.sections.map((s) => [s.section, s.state]))).toMatchObject({
+      cpu: 'supported',
+      inventory: 'unsupported',
+      'software-images': 'unsupported',
+    });
+  });
+
+  it('uses the ciscoMgmt arc each MIB module is registered under', () => {
+    const arcs = {
+      ciscoEnvmon: 13,
+      ciscoCdp: 23,
+      ciscoImage: 25,
+      ciscoEntitySensor: 91,
+      ciscoProcess: 109,
+      ciscoMemory: 221,
+      stackwise: 500,
+    } as const;
+    for (const [key, arc] of Object.entries(arcs))
+      expect(`${OIDS[key as keyof typeof arcs]}.`.startsWith(`1.3.6.1.4.1.9.9.${arc}.`)).toBe(true);
   });
 });

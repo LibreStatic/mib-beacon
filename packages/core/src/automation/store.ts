@@ -52,8 +52,8 @@ interface ProfileRow {
 
 const TERMINAL: AutomationRunState[] = ['succeeded', 'failed', 'uncertain', 'cancelled'];
 const TRANSITIONS: Record<AutomationRunState, AutomationRunState[]> = {
-  queued: ['running', 'cancelled'],
-  running: ['succeeded', 'failed', 'uncertain', 'cancelled'],
+  queued: ['running', 'cancelled', 'failed'],
+  running: ['queued', 'succeeded', 'failed', 'uncertain', 'cancelled'],
   succeeded: [],
   failed: [],
   uncertain: [],
@@ -75,6 +75,10 @@ function jsonObject(source: string | null): Record<string, unknown> | undefined 
   } catch {
     return undefined;
   }
+}
+
+export function sourceIdOf(trigger: AutomationRunInput['trigger']): string {
+  return trigger.kind === 'trap-rule' ? trigger.ruleId : trigger.watchId;
 }
 
 function record(row: RunRow): AutomationRun {
@@ -156,15 +160,65 @@ export class AutomationStore {
     private readonly now: () => number = Date.now,
   ) {}
 
+  /** Runs `work` in one transaction, for a trigger and its action runs. */
+  atomically<T>(work: () => T): T {
+    return this.db.transaction(work);
+  }
+
   enqueue(input: AutomationRunInput): AutomationRun {
+    return this.db.transaction(() => this.insert(input));
+  }
+
+  /** Records an action that could not be turned into work, so it stays visible. */
+  recordFailure(input: AutomationRunInput, code: string, message: string): AutomationRun {
+    return this.db.transaction(() => {
+      const run = this.insert(input);
+      return this.transition(run.id, 'queued', 'failed', {
+        errorCode: code,
+        errorMessage: message,
+        now: input.now,
+      });
+    });
+  }
+
+  /** Runs created for one rule or watch since `since`; manual retries are not counted. */
+  triggeredSince(sourceId: string, since: number): number {
+    return (
+      this.db.get<{ count: number }>(
+        `SELECT COUNT(*) AS count FROM automation_runs
+         WHERE source_id = ? AND created_at > ? AND retry_of_run_id IS NULL`,
+        [sourceId, since],
+      )?.count ?? 0
+    );
+  }
+
+  /** Puts a run that certainly had no side effect back on the queue. */
+  requeue(
+    id: string,
+    nextAttemptAt: number,
+    patch: { errorCode?: string; errorMessage?: string; now?: number } = {},
+  ): AutomationRun {
+    return this.transition(id, 'running', 'queued', { ...patch, nextAttemptAt });
+  }
+
+  renewLease(id: string, owner: string, expiresAt: number): boolean {
+    return (
+      this.db.run(
+        "UPDATE automation_runs SET lease_expires_at = ? WHERE id = ? AND state = 'running' AND lease_owner = ?",
+        [expiresAt, id, owner],
+      ).changes === 1
+    );
+  }
+
+  private insert(input: AutomationRunInput): AutomationRun {
     const now = input.now ?? this.now();
     const runId = input.id ?? id('automation-run');
     this.db.run(
       `INSERT INTO automation_runs
        (id, trigger_json, action_id, action_kind, action_ordinal, snapshot_json, state,
         attempt, next_attempt_at, lease_owner, lease_expires_at, created_at, updated_at,
-        error_code, error_message, retry_of_run_id, output_summary_json, revision)
-       VALUES (?, ?, ?, ?, ?, ?, 'queued', 0, ?, NULL, NULL, ?, ?, NULL, NULL, ?, NULL, 0)`,
+        error_code, error_message, retry_of_run_id, output_summary_json, revision, source_id)
+       VALUES (?, ?, ?, ?, ?, ?, 'queued', 0, ?, NULL, NULL, ?, ?, NULL, NULL, ?, NULL, 0, ?)`,
       [
         runId,
         JSON.stringify(input.trigger),
@@ -176,6 +230,7 @@ export class AutomationStore {
         now,
         now,
         input.retryOfRunId ?? null,
+        sourceIdOf(input.trigger),
       ],
     );
     this.appendEvent(runId, undefined, 'queued', now, { actionId: input.actionId });
@@ -494,12 +549,18 @@ export class AutomationStore {
     return JSON.stringify(output);
   }
 
+  /** Deletes finished runs older than `before`, together with their events. */
   prune(before: number): number {
-    const result = this.db.run(
-      `DELETE FROM automation_runs WHERE updated_at < ? AND state IN ('succeeded', 'failed', 'uncertain', 'cancelled')`,
-      [before],
-    );
-    return result.changes;
+    return this.db.transaction(() => {
+      const { changes } = this.db.run(
+        `DELETE FROM automation_runs WHERE updated_at < ? AND state IN ('succeeded', 'failed', 'uncertain', 'cancelled')`,
+        [before],
+      );
+      this.db.run(
+        'DELETE FROM automation_events WHERE run_id NOT IN (SELECT id FROM automation_runs)',
+      );
+      return changes;
+    });
   }
 
   private require(id: string): AutomationRun {

@@ -5,10 +5,18 @@ import type { NodeParserClient } from '@mibbeacon/smi/node';
 import { EventBus } from './events';
 import { MibBeaconError } from './errors';
 import { SnmpSession } from './snmp/session';
-import { TrapReceiver, type TrapRecord } from './snmp/receiver';
+import { TrapReceiver, type TrapRecord, type TrapV3User } from './snmp/receiver';
+
+/** IANA snmptrap port, used when sending to a saved agent. */
+const DEFAULT_TRAP_PORT = 162;
 import { runMigrations } from './db/migrate';
 import type { AgentSpec, DecodedVarbind, SnmpVarbindInput } from './snmp/types';
-import type { EngineAPI, EngineInfo, OperationStartRequest } from './api/engine-api';
+import type {
+  AutomationAction,
+  EngineAPI,
+  EngineInfo,
+  OperationStartRequest,
+} from './api/engine-api';
 import { ResolverService } from './resolver-service';
 import { validateMibFileBatch } from './mib-file-limits';
 import { AsyncMutationQueue } from './async-mutex';
@@ -20,18 +28,25 @@ import { QueryArtifactStore } from './db/query-artifact-store';
 import { createRowWithFallback } from './ops/row-status';
 import { TrapStore } from './db/trap-store';
 import { buildTrapAutomationRuns, evaluateTrapRules } from './traps/rules';
+import { AutomationSettingsStore } from './automation/settings';
+import { createCommandEffect, createTrapForwarder } from './automation/effects';
+import { validateActions, type AutomationTriggerKind } from './automation/validate';
+import { buildTestRun, checkAutomationProfile } from './automation/profiles';
+import { normalizeTrapRuleActions } from './automation/action-migration';
+import type { AutomationRun, AutomationRunInput } from './automation/types';
 import { ToolService } from './tools/service';
 import { ENGINE_VERSION } from './generated/version';
 import { LogService } from './logs';
 import { PacketTraceService, type PacketTraceEvent } from './packet-trace';
 import { LiveMibService } from './live-mibs/service';
 import { buildEngineCapabilities } from './api/engine-api';
-import { AutomationStore } from './automation/store';
+import { AutomationStore, sourceIdOf } from './automation/store';
 import { createAutomationExecutor } from './automation/executors';
 import { AutomationScheduler, type AutomationExecutor } from './automation/scheduler';
 import { renderTemplate, validateTemplate } from './automation/templates';
 import { buildWatchAutomationRuns } from './automation/watch-actions';
 import { DiagnosticsService } from './diagnostics/service';
+import { collectKnownSensitiveValues } from './diagnostics/known-values';
 import type { DiagnosticSnapshot } from './diagnostics/collectors';
 import { MonitoringExportStore } from './db/monitoring-export-store';
 import { MibWorkspaceStore } from './db/mib-workspace-store';
@@ -61,6 +76,7 @@ export interface EngineOptions {
     leaseMs?: number;
     concurrency?: number;
     shutdownGraceMs?: number;
+    retryDelaysMs?: readonly number[];
     now?: () => number;
     /** Test/host seam for injecting capabilities without widening Transport. */
     executor?: AutomationExecutor;
@@ -82,7 +98,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
   );
   const packetTraceReady = packetTrace.initialize();
   const tracePacket = (event: PacketTraceEvent) => packetTrace.record(event);
-  const logService = new LogService(bus, Date.now, 1_000, transport.files);
+  const logService = new LogService(bus, Date.now, 2_000, transport.files);
   const dbPath = opts.dbPath ?? transport.files.join(transport.files.dataDir(), 'mibbeacon.db');
   let db: StorageAdapter | null = null;
   try {
@@ -107,10 +123,12 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
   if (db) {
     try {
       const rows = db.all<{ name: string; content: string }>(
-        'SELECT name, content FROM mib_modules ORDER BY loaded_at',
+        'SELECT name, content FROM mib_modules ORDER BY loaded_at, rowid',
       );
       if (rows.length > 0) {
-        mibStore.importTexts(rows.map((r) => ({ name: r.name, content: r.content })));
+        for (const error of mibStore.restore(rows).errors) {
+          logService.write('error', `MIB reload failed for ${error.name}: ${error.message}`);
+        }
       }
     } catch (e) {
       logService.write('error', `MIB reload failed: ${String(e)}`);
@@ -139,6 +157,8 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
   let receiverPort: number | undefined;
   let receiverTransports: ('udp4' | 'udp6')[] = [];
   let receiverDrops = 0;
+  let receiverDegraded = false;
+  let receiverConfigUsers: TrapV3User[] = [];
   let receiverRingCap = 50_000;
 
   // --- active walk sessions, keyed by handleId, for cancellation ---
@@ -153,19 +173,62 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
     aes128: transport.crypto.hasCipher('aes-128-cfb'),
     aes256: transport.crypto.hasCipher('aes-256-cfb'),
   };
-  const capabilities = buildEngineCapabilities(transport);
 
   if (!db) throw new MibBeaconError('INTERNAL', 'Resolver requires an available storage adapter');
   const engineDb = db;
   const automationStore = new AutomationStore(db);
+  const automationSettings = new AutomationSettingsStore(db);
+  // The command and shell switches are runtime settings, so capabilities are derived on read.
+  const currentCapabilities = () => buildEngineCapabilities(transport, automationSettings.get());
+  const pruneRuns = () =>
+    automationStore.prune(Date.now() - automationSettings.get().retentionDays * 86_400_000);
+  const emitRun = (run: AutomationRun) =>
+    bus.emit({ channel: 'automation', kind: 'run', payload: run });
   const automationRuntime = opts.automation?.enabled
     ? (() => {
         const scheduler = new AutomationScheduler(
           automationStore,
           opts.automation?.executor ??
             createAutomationExecutor({
-              notifications: transport.notifications,
+              // Hosts without a sink of their own hand the message to connected clients.
+              notifications: transport.notifications ?? {
+                notify: async (message) => {
+                  bus.emit({ channel: 'automation', kind: 'notification', payload: message });
+                },
+              },
               sounds: transport.sounds,
+              notificationsAllowed: (trigger) => {
+                const current = automationSettings.get();
+                return trigger.kind === 'trap-rule'
+                  ? current.trapNotifications
+                  : current.watchNotifications;
+              },
+              forwardTrap: createTrapForwarder({
+                // A saved profile stores the query port (161), as in traps.send.
+                resolveAgent: async (agentId) => ({
+                  ...(await agentStore.resolve(agentId)),
+                  port: DEFAULT_TRAP_PORT,
+                }),
+                send: async (target, payload) => {
+                  const session = new SnmpSession(target, tracePacket);
+                  try {
+                    return await session.sendNotification(payload);
+                  } finally {
+                    session.close();
+                  }
+                },
+              }),
+              ...(transport.commands
+                ? {
+                    runCommand: createCommandEffect({
+                      commands: transport.commands,
+                      host: transport.host,
+                      workspace: transport.files.dataDir(),
+                      settings: () => automationSettings.get(),
+                      profile: (profileId) => automationStore.getProfileRecord(profileId),
+                    }),
+                  }
+                : {}),
               email: transport.email,
               secrets: transport.secrets,
               smtpProfile: async (profileId) => {
@@ -202,9 +265,16 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
               ? {}
               : { shutdownGraceMs: opts.automation.shutdownGraceMs }),
             ...(opts.automation?.now === undefined ? {} : { now: opts.automation.now }),
+            ...(opts.automation?.retryDelaysMs === undefined
+              ? {}
+              : { retryDelaysMs: opts.automation.retryDelaysMs }),
+            onRun: emitRun,
           },
         );
         scheduler.start();
+        pruneRuns();
+        const pruneTimer = setInterval(pruneRuns, 3_600_000);
+        (pruneTimer as unknown as { unref?: () => void }).unref?.();
         const intervalMs = Math.max(
           50,
           Math.min(60_000, Math.trunc(opts.automation?.intervalMs ?? 1_000)),
@@ -224,7 +294,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
             `Automation scheduler initial tick failed: ${error instanceof Error ? error.message : String(error)}`,
           );
         });
-        return { scheduler, timer };
+        return { scheduler, timer, pruneTimer };
       })()
     : null;
   const monitoringExports = new MonitoringExportStore(engineDb, transport);
@@ -234,6 +304,8 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
   });
   const diagnostics = new DiagnosticsService({
     files: transport.files,
+    sha256: (data) => transport.crypto.sha256(data),
+    knownValues: () => collectKnownSensitiveValues(engineDb, transport.secrets),
     snapshot: async (): Promise<DiagnosticSnapshot> => ({
       engine: {
         platform: transport.platform,
@@ -241,7 +313,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
         engineVersion: ENGINE_VERSION,
         netSnmpVersion: netSnmpVersion(),
       },
-      capabilities,
+      capabilities: currentCapabilities(),
       settings: Object.fromEntries(
         engineDb
           .all<{ key: string; value_json: string }>(
@@ -298,6 +370,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
     mibMutations,
     {
       ...opts.resolver,
+      onParserMode: (mode) => logService.write('info', `MIB parser mode: ${mode}`),
       parserClientFactory:
         opts.resolver?.parserClient || transport.platform !== 'node'
           ? undefined
@@ -321,25 +394,8 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
     opts.tools?.now,
     tracePacket,
     (input) => {
-      const automation = buildWatchAutomationRuns(input);
-      for (const runInput of automation.runs) {
-        try {
-          const run = automationStore.enqueue(runInput);
-          bus.emit({ channel: 'automation', kind: 'queued', payload: run });
-        } catch (error) {
-          bus.emit({
-            channel: 'automation',
-            kind: 'enqueue-error',
-            payload: {
-              actionId: runInput.actionId,
-              message: error instanceof Error ? error.message : String(error),
-            },
-          });
-        }
-      }
-      for (const error of automation.errors) {
-        bus.emit({ channel: 'automation', kind: 'action-error', payload: error });
-      }
+      // Runs inside the transition's transaction; announcements wait for the commit.
+      return queueAutomation(buildWatchAutomationRuns(input));
     },
   );
   const liveMibService = new LiveMibService(db, transport.files, transport.udp, mibStore, bus, {
@@ -353,12 +409,12 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
         session.close();
       }
     },
-    walk: async (agent, oid, onBatch, signal) => {
+    walk: async (agent, oid, onBatch, signal, options) => {
       const session = new SnmpSession(agent, tracePacket);
       const close = () => session.close();
       signal.addEventListener('abort', close, { once: true });
       try {
-        if (!signal.aborted) await session.walk(oid, onBatch);
+        if (!signal.aborted) await session.walk(oid, onBatch, options);
       } finally {
         signal.removeEventListener('abort', close);
         session.close();
@@ -375,6 +431,65 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
     },
     decorate: named,
   });
+
+  /**
+   * Queues the runs of one trap or watch transition, applying the per-source rate
+   * limit and persisting actions that could not be rendered. Returns the events to
+   * emit once the surrounding transaction has committed.
+   */
+  function queueAutomation(automation: {
+    runs: AutomationRunInput[];
+    errors: { actionId: string; message: string; run: AutomationRunInput }[];
+  }): () => void {
+    const announcements: Array<() => void> = [];
+    const queued = (run: AutomationRun) =>
+      announcements.push(() =>
+        bus.emit({ channel: 'automation', kind: 'queued', payload: run }),
+      );
+    const rejected = (kind: 'enqueue-error' | 'action-error', actionId: string, message: string) =>
+      announcements.push(() =>
+        bus.emit({ channel: 'automation', kind, payload: { actionId, message } }),
+      );
+    const limit = automationSettings.get().rateLimitPerMinute;
+    for (const input of automation.runs) {
+      try {
+        const sourceId = sourceIdOf(input.trigger);
+        const since = (input.now ?? Date.now()) - 60_000;
+        if (automationStore.triggeredSince(sourceId, since) >= limit) {
+          const message = `More than ${limit} runs were triggered within one minute.`;
+          emitRun(automationStore.recordFailure(input, 'RATE_LIMITED', message));
+          continue;
+        }
+        queued(automationStore.enqueue(input));
+      } catch (error) {
+        rejected(
+          'enqueue-error',
+          input.actionId,
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+    }
+    for (const error of automation.errors) {
+      try {
+        automationStore.recordFailure(error.run, 'RENDER_FAILED', error.message);
+      } catch (cause) {
+        logService.write('error', `Could not record a failed automation action: ${String(cause)}`);
+      }
+      rejected('action-error', error.actionId, error.message);
+    }
+    return () => announcements.forEach((announce) => announce());
+  }
+
+  function checkActions(actions: readonly AutomationAction[], trigger: AutomationTriggerKind): void {
+    validateActions(actions, {
+      trigger,
+      capabilities: currentCapabilities(),
+      profileKind: (profileId) => {
+        const profile = automationStore.getProfileRecord(profileId);
+        return profile?.enabled ? profile.kind : undefined;
+      },
+    });
+  }
 
   function decorateAndStoreTrap(record: TrapRecord): TrapRecord {
     named(record.varbinds);
@@ -408,30 +523,23 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
           .map(({ name, oid }) => name ?? oid);
       }
     }
-    const evaluation = evaluateTrapRules(trapStore.listRules(), record);
+    let evaluation: ReturnType<typeof evaluateTrapRules>;
+    try {
+      evaluation = evaluateTrapRules(trapStore.listRules(), record);
+    } catch (error) {
+      // A broken rule set must never cost the captured trap.
+      logService.write('error', `Trap rules could not be evaluated: ${String(error)}`);
+      evaluation = evaluateTrapRules([], record);
+    }
     record.matchedRuleIds = evaluation.matchedRuleIds;
     if (evaluation.actions.severity) record.severity = evaluation.actions.severity;
     if (evaluation.actions.color) record.color = evaluation.actions.color;
-    trapStore.insert(record, receiverRingCap);
-    const automation = buildTrapAutomationRuns(record, evaluation);
-    for (const input of automation.runs) {
-      try {
-        const run = automationStore.enqueue(input);
-        bus.emit({ channel: 'automation', kind: 'queued', payload: run });
-      } catch (error) {
-        bus.emit({
-          channel: 'automation',
-          kind: 'enqueue-error',
-          payload: {
-            actionId: input.actionId,
-            message: error instanceof Error ? error.message : String(error),
-          },
-        });
-      }
-    }
-    for (const error of automation.errors) {
-      bus.emit({ channel: 'automation', kind: 'action-error', payload: error });
-    }
+    // The trap and the work it triggers are stored together or not at all.
+    const announce = engineDb.transaction(() => {
+      trapStore.insert(record, receiverRingCap);
+      return queueAutomation(buildTrapAutomationRuns(record, evaluation));
+    });
+    announce();
     if (evaluation.notifyRules.length > 0) {
       bus.emit({
         channel: 'traps',
@@ -445,12 +553,20 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
     return record;
   }
 
+  async function refreshReceiverUsers(): Promise<void> {
+    const running = receiver;
+    if (!running) return;
+    const stored = await trapStore.resolveV3Users();
+    running.setV3Users([...stored, ...receiverConfigUsers]);
+  }
+
   let shutdownPromise: Promise<void> | undefined;
   async function shutdown(): Promise<void> {
     if (!shutdownPromise) {
       shutdownPromise = (async () => {
         if (automationRuntime) {
           clearInterval(automationRuntime.timer);
+          clearInterval(automationRuntime.pruneTimer);
           await automationRuntime.scheduler.stop();
         }
         if (receiver) {
@@ -531,6 +647,12 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
     ): Promise<number> => {
       const { agent, sessionKey } = await operationAgent(target);
       keys.add(sessionKey);
+      // The saved profile's GetBulk sizing applies to every bulk traversal.
+      const maxRepetitions =
+        ('maxRepetitions' in req ? req.maxRepetitions : undefined) ??
+        (target.agentId
+          ? (await agentStore.api.get(target.agentId))?.getBulkMaxRepetitions
+          : undefined);
       let agentCount = 0;
       const agentBatch = (batch: DecodedVarbind[]) => {
         agentCount += batch.length;
@@ -601,7 +723,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
           } else if (req.kind === 'getNext') {
             agentBatch(await session.getNext(req.oids));
           } else if (req.kind === 'getBulk') {
-            agentBatch(await session.getBulk(req.oids, req.nonRepeaters, req.maxRepetitions));
+            agentBatch(await session.getBulk(req.oids, req.nonRepeaters, maxRepetitions));
           } else if (req.kind === 'set') {
             agentBatch(await session.set(req.varbinds));
           } else if (
@@ -613,7 +735,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
               req.kind === 'table-fetch' && req.columnOids?.length ? req.columnOids : [req.baseOid];
             for (const baseOid of bases) {
               await session.walk(baseOid, agentBatch, {
-                maxRepetitions: req.maxRepetitions,
+                maxRepetitions,
                 maxVarbinds: req.maxVarbinds,
               });
             }
@@ -724,7 +846,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
           engineVersion: ENGINE_VERSION,
           netSnmpVersion: netSnmpVersion(),
           ciphers,
-          capabilities,
+          capabilities: currentCapabilities(),
         };
       },
       shutdown,
@@ -847,10 +969,14 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
         return mibStore.moduleChildren(moduleName, oid);
       },
 
-      async unload(moduleName) {
+      async dependents(moduleName) {
+        return mibStore.dependents(moduleName);
+      },
+
+      async unload(moduleName, options) {
         await mibMutations.run(async () => {
           const candidate = mibStore.fork();
-          candidate.unload(moduleName);
+          candidate.unload(moduleName, options);
           await persistCatalog(candidate);
           mibStore.adopt(candidate);
         });
@@ -1013,6 +1139,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
       async startReceiver(cfg) {
         if (receiver) await receiver.stop();
         const storedUsers = await trapStore.resolveV3Users();
+        receiverConfigUsers = cfg.v3Users ?? [];
         receiverRingCap = Math.max(100, Math.min(500_000, Math.trunc(cfg.ringCap ?? 50_000)));
         const nextReceiver = new TrapReceiver(
           (rec) => {
@@ -1051,7 +1178,10 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
           receiverPort = bound.port;
           receiverTransports = bound.transports;
           receiverDrops = nextReceiver.dropCount;
+          receiverDegraded =
+            (cfg.transport ?? 'dual') === 'dual' && !bound.transports.includes('udp6');
           const status = {
+            ...(receiverDegraded ? { degraded: true } : {}),
             running: true,
             port: bound.port,
             count: trapStore.count(),
@@ -1088,6 +1218,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
         if (receiver) receiverDrops = receiver.dropCount;
         return {
           running: receiver !== null,
+          ...(receiver && receiverDegraded ? { degraded: true } : {}),
           port: receiverPort,
           count: trapStore.count(),
           drops: receiverDrops,
@@ -1123,8 +1254,15 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
 
       v3Users: {
         list: async () => trapStore.listV3Users(),
-        upsert: async (draft) => trapStore.upsertV3User(draft),
-        remove: async (name) => trapStore.removeV3User(name),
+        upsert: async (draft) => {
+          const saved = await trapStore.upsertV3User(draft);
+          await refreshReceiverUsers();
+          return saved;
+        },
+        remove: async (name) => {
+          await trapStore.removeV3User(name);
+          await refreshReceiverUsers();
+        },
       },
 
       savedFilters: {
@@ -1141,19 +1279,31 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
 
       rules: {
         list: async () => trapStore.listRules(),
-        create: async (draft) => trapStore.createRule(draft),
-        update: async (id, draft) => trapStore.updateRule(id, draft),
+        create: async (draft) => {
+          checkActions(normalizeTrapRuleActions(draft.actions).actions.actions ?? [], 'trap');
+          return trapStore.createRule(draft);
+        },
+        update: async (id, draft) => {
+          if (draft.actions) {
+            checkActions(normalizeTrapRuleActions(draft.actions).actions.actions ?? [], 'trap');
+          }
+          return trapStore.updateRule(id, draft);
+        },
         remove: async (id) => trapStore.removeRule(id),
       },
 
       async send(req) {
         const target = 'agentId' in req ? await agentStore.resolve(req.agentId) : req.target;
         if ('agentId' in req) await agentStore.api.markUsed(req.agentId);
-        const session = new SnmpSession(target, tracePacket);
+        // A profile stores the query port (161); notifications go to the
+        // receiver's port, 162 unless the caller picks another one.
+        const destination =
+          'agentId' in req ? { ...target, port: req.port ?? DEFAULT_TRAP_PORT } : target;
+        const session = new SnmpSession(destination, tracePacket);
         try {
           const payload =
             'agentId' in req
-              ? (({ agentId: _agentId, ...value }) => value)(req)
+              ? (({ agentId: _agentId, port: _port, ...value }) => value)(req)
               : (({ target: _target, ...value }) => value)(req);
           return await session.sendNotification(payload);
         } finally {
@@ -1196,12 +1346,29 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
       },
     },
     resolver: resolverService.api,
-    tools: toolService.api,
+    tools: {
+      ...toolService.api,
+      watches: {
+        ...toolService.api.watches,
+        save: async (input) => {
+          const onEnter = input.onEnterActions ?? [];
+          const onClear = input.onClearActions ?? [];
+          if (onEnter.length + onClear.length && input.operator === undefined) {
+            throw new Error('Watch actions require an operator and a threshold.');
+          }
+          checkActions([...onEnter, ...onClear], 'watch');
+          return toolService.api.watches.save(input);
+        },
+      },
+    },
     logs: logService.api,
     automation: {
       profiles: {
         list: async () => automationStore.listProfiles(),
-        save: async (input) => automationStore.saveProfile(input, transport.secrets),
+        save: async (input) => {
+          checkAutomationProfile(input, currentCapabilities());
+          return automationStore.saveProfile(input, transport.secrets);
+        },
         remove: async (id) => automationStore.removeProfile(id, transport.secrets),
         test: async (id) => {
           const profile = automationStore.getProfileRecord(id);
@@ -1213,73 +1380,37 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
               phase: 'configuration',
               message: 'Automation profile is disabled.',
             };
-          switch (profile.kind) {
-            case 'smtp': {
-              const config = profile.config;
-              if (
-                typeof config.host !== 'string' ||
-                !config.host.trim() ||
-                typeof config.port !== 'number' ||
-                !Number.isInteger(config.port) ||
-                config.port < 1 ||
-                config.port > 65_535 ||
-                typeof config.username !== 'string' ||
-                !profile.secretRef
-              ) {
-                return {
-                  ok: false,
-                  phase: 'configuration',
-                  message: 'SMTP host, port, username, and password are required.',
-                };
-              }
-              if (!transport.email)
-                return {
-                  ok: false,
-                  phase: 'connect',
-                  message: 'SMTP is unavailable on this host.',
-                };
-              if (!(await transport.secrets.get(profile.secretRef))) {
-                return { ok: false, phase: 'secret', message: 'SMTP password is unavailable.' };
-              }
-              return {
-                ok: true,
-                phase: 'configuration',
-                message: 'SMTP profile is configured; no message was sent.',
-              };
-            }
-            case 'sound':
-              return transport.sounds
-                ? { ok: true, phase: 'configuration', message: 'Sound profile is available.' }
-                : {
-                    ok: false,
-                    phase: 'configuration',
-                    message: 'Sound playback is unavailable on this host.',
-                  };
-            case 'command-template':
-              return transport.commands
-                ? {
-                    ok: true,
-                    phase: 'configuration',
-                    message: 'Command runner is available; no command was executed.',
-                  }
-                : {
-                    ok: false,
-                    phase: 'configuration',
-                    message: 'Direct commands are unavailable on this host.',
-                  };
-            case 'shell-script':
-              return transport.host === 'appliance' && transport.commands
-                ? {
-                    ok: true,
-                    phase: 'configuration',
-                    message: 'Appliance shell runner is available; no script was executed.',
-                  }
-                : {
-                    ok: false,
-                    phase: 'configuration',
-                    message: 'Shell scripts require the appliance host and command capability.',
-                  };
+          try {
+            checkAutomationProfile(profile, currentCapabilities());
+          } catch (error) {
+            return {
+              ok: false,
+              phase: 'configuration',
+              message: error instanceof Error ? error.message : String(error),
+            };
           }
+          if (profile.kind === 'smtp') {
+            if (!profile.secretRef || !(await transport.secrets.get(profile.secretRef))) {
+              return { ok: false, phase: 'secret', message: 'SMTP password is unavailable.' };
+            }
+            return {
+              ok: true,
+              phase: 'configuration',
+              message: 'SMTP profile is configured; no message was sent.',
+            };
+          }
+          if (profile.kind === 'sound' && !transport.sounds) {
+            return {
+              ok: false,
+              phase: 'configuration',
+              message: 'Sound playback is unavailable on this host.',
+            };
+          }
+          return {
+            ok: true,
+            phase: 'configuration',
+            message: 'Profile is configured; nothing was executed.',
+          };
         },
       },
       runs: {
@@ -1294,6 +1425,20 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
         rendered: renderTemplate(request.template, request.context),
         fields: validateTemplate(request.template),
       }),
+      settings: {
+        get: async () => automationSettings.get(),
+        update: async (patch) => {
+          const next = automationSettings.update(patch);
+          pruneRuns();
+          return next;
+        },
+      },
+      test: async (action, trigger) => {
+        checkActions([{ ...action, enabled: true, importRequired: false }], trigger);
+        const run = automationStore.enqueue(buildTestRun(action, trigger));
+        bus.emit({ channel: 'automation', kind: 'queued', payload: run });
+        return run;
+      },
     },
     diagnostics: {
       preview: (request) => diagnostics.preview(request),
@@ -1308,6 +1453,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
         save: async (input) => monitoringExports.save(input),
         remove: async (id) => monitoringExports.remove(id),
         validate: async (draft) => monitoringExports.validate(draft),
+        preview: async (draft) => monitoringExports.preview(draft),
         render: async (request) => monitoringExports.render(request),
         readChunk: async (id, offset, limit) => monitoringExports.readChunk(id, offset, limit),
         dispose: async (id) => monitoringExports.dispose(id),

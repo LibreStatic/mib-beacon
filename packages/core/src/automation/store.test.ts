@@ -142,6 +142,8 @@ describe('AutomationStore', () => {
     store.enqueue({ ...input, id: 'queued' });
     expect(store.cancel('queued').state).toBe('cancelled');
     expect(store.prune(2_000)).toBe(1);
+    // The audit events of a pruned run go with it.
+    expect(store.events('queued')).toHaveLength(0);
     db.close();
   });
 });

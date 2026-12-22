@@ -38,6 +38,9 @@ export const ENGINE_METHODS: Record<string, Handler> = {
   'automation.runs.cancel': (e, id) => e.automation.runs.cancel(id as string),
   'automation.runs.export': (e, id) => e.automation.runs.export(id as string | undefined),
   'automation.preview': (e, request) => e.automation.preview(request as never),
+  'automation.settings.get': (e) => e.automation.settings.get(),
+  'automation.settings.update': (e, patch) => e.automation.settings.update(patch as never),
+  'automation.test': (e, action, trigger) => e.automation.test(action as never, trigger as never),
   'diagnostics.preview': (e, request) => e.diagnostics.preview(request as never),
   'diagnostics.create': (e, request) => e.diagnostics.create(request as never),
   'diagnostics.readChunk': (e, id, offset, limit) =>
@@ -48,6 +51,7 @@ export const ENGINE_METHODS: Record<string, Handler> = {
   'exports.monitoring.save': (e, input) => e.exports.monitoring.save(input as never),
   'exports.monitoring.remove': (e, id) => e.exports.monitoring.remove(id as string),
   'exports.monitoring.validate': (e, draft) => e.exports.monitoring.validate(draft as never),
+  'exports.monitoring.preview': (e, draft) => e.exports.monitoring.preview(draft as never),
   'exports.monitoring.render': (e, request) => e.exports.monitoring.render(request as never),
   'exports.monitoring.readChunk': (e, id, offset, limit) =>
     e.exports.monitoring.readChunk(id as string, offset as number, limit as number | undefined),
@@ -61,7 +65,8 @@ export const ENGINE_METHODS: Record<string, Handler> = {
   'mibs.module': (e, name) => e.mibs.module(name as string),
   'mibs.source': (e, name) => e.mibs.source(name as string),
   'mibs.moduleTree': (e, name, oid) => e.mibs.moduleTree(name as string, oid as string | undefined),
-  'mibs.unload': (e, name) => e.mibs.unload(name as string),
+  'mibs.dependents': (e, name) => e.mibs.dependents(name as string),
+  'mibs.unload': (e, name, options) => e.mibs.unload(name as string, options as never),
   'mibs.tree': (e, oid) => e.mibs.tree(oid as string | undefined),
   'mibs.node': (e, oidOrName, moduleName) =>
     e.mibs.node(oidOrName as string, moduleName as string | undefined),
@@ -123,6 +128,9 @@ export const ENGINE_METHODS: Record<string, Handler> = {
   'resolver.sources.reorder': (e, sourceIds) => e.resolver.sources.reorder(sourceIds as string[]),
   'resolver.sources.test': (e, sourceId, module) =>
     e.resolver.sources.test(sourceId as string, module as string),
+  'resolver.sources.probeHostKey': (e, draft) => e.resolver.sources.probeHostKey(draft as never),
+  'resolver.sources.readFile': (e, sourceId, path) =>
+    e.resolver.sources.readFile(sourceId as string, path as string),
   'resolver.sources.browse': (e, sourceIdOrDraft, path) =>
     e.resolver.sources.browse(sourceIdOrDraft as never, path as string | undefined),
   'resolver.sources.preview': (e, draft) => e.resolver.sources.preview(draft as never),
@@ -146,19 +154,20 @@ export const ENGINE_METHODS: Record<string, Handler> = {
   'resolver.lookupOid': (e, request) => e.resolver.lookupOid(request as never),
   'resolver.browseVendorMibs': (e, request) => e.resolver.browseVendorMibs(request as never),
   'resolver.packs.publishers': (e) => e.resolver.packs.publishers(),
+  'resolver.packs.fingerprint': (e, key) => e.resolver.packs.fingerprint(key as string),
+  'resolver.packs.addPublisher': (e, draft) => e.resolver.packs.addPublisher(draft as Parameters<EngineAPI['resolver']['packs']['addPublisher']>[0]),
+  'resolver.packs.revokePublisher': (e, publisher, keyId) => e.resolver.packs.revokePublisher(publisher as string, keyId as string),
+  'resolver.packs.removePublisher': (e, publisher, keyId) => e.resolver.packs.removePublisher(publisher as string, keyId as string),
   'resolver.packs.list': (e) => e.resolver.packs.list(),
-  'resolver.packs.refresh': (e) => e.resolver.packs.refresh(),
-  'resolver.packs.previewConsent': (e, packId) => e.resolver.packs.previewConsent(packId as string),
-  'resolver.packs.install': (e, packId, generation) =>
-    e.resolver.packs.install(packId as string, generation as number | undefined),
-  'resolver.packs.update': (e, packId, generation) =>
-    e.resolver.packs.update(packId as string, generation as number | undefined),
-  'resolver.packs.remove': (e, packId, generation) =>
-    e.resolver.packs.remove(packId as string, generation as number | undefined),
-  'resolver.packs.status': (e, handleId, generation) =>
-    e.resolver.packs.status(handleId as string, generation as number | undefined),
-  'resolver.packs.cancel': (e, handleId, generation) =>
-    e.resolver.packs.cancel(handleId as string, generation as number | undefined),
+  'resolver.packs.refresh': (e, options) => e.resolver.packs.refresh(options as { allowExternal?: boolean } | undefined),
+  'resolver.packs.previewConsent': (e, id) => e.resolver.packs.previewConsent(id as string),
+  'resolver.packs.install': (e, id, consent) => e.resolver.packs.install(id as string, consent as Parameters<EngineAPI['resolver']['packs']['install']>[1]),
+  'resolver.packs.update': (e, id, consent) => e.resolver.packs.update(id as string, consent as Parameters<EngineAPI['resolver']['packs']['install']>[1]),
+  'resolver.packs.remove': (e, id) => e.resolver.packs.remove(id as string),
+  'resolver.packs.status': (e, handleId, generation) => e.resolver.packs.status(handleId as string, generation as number | undefined),
+  'resolver.packs.cancel': (e, handleId, generation) => e.resolver.packs.cancel(handleId as string, generation as number | undefined),
+  'resolver.packs.settings': (e) => e.resolver.packs.settings(),
+  'resolver.packs.updateSettings': (e, patch) => e.resolver.packs.updateSettings(patch as Parameters<EngineAPI['resolver']['packs']['updateSettings']>[0]),
   'tools.polls.list': (e) => e.tools.polls.list(),
   'tools.polls.create': (e, draft) => e.tools.polls.create(draft as never),
   'tools.polls.update': (e, id, patch) => e.tools.polls.update(id as string, patch as never),
@@ -186,6 +195,8 @@ export const ENGINE_METHODS: Record<string, Handler> = {
   'tools.compare.start': (e, input) => e.tools.compare.start(input as never),
   'tools.compare.cancel': (e, id) => e.tools.compare.cancel(id as string),
   'tools.compare.text': (e, a, b) => e.tools.compare.text(a as string, b as string),
+  'tools.compare.textReport': (e, a, b, options) =>
+    e.tools.compare.textReport(a as string, b as string, options as never),
   'tools.compare.snapshots': (e, a, b) => e.tools.compare.snapshots(a as string, b as string),
   'tools.ports.inspect': (e, id) => e.tools.ports.inspect(id as string),
   'tools.ports.start': (e, id) => e.tools.ports.start(id as string),

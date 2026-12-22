@@ -17,13 +17,16 @@ export function renderYaml(value: unknown, indent = 0): string {
   if (typeof value === 'object') {
     return Object.entries(value as Record<string, unknown>)
       .map(([key, item]) => {
+        // Quote keys that are not plain identifiers so they cannot change the structure.
+        const name = /^[A-Za-z_][A-Za-z0-9_-]*$/.test(key) ? key : JSON.stringify(key);
         if (item && typeof item === 'object' && !Array.isArray(item)) {
-          return `${pad}${key}:\n${renderYaml(item, indent + 2)}`;
+          if (Object.keys(item).length === 0) return `${pad}${name}: {}`;
+          return `${pad}${name}:\n${renderYaml(item, indent + 2)}`;
         }
-        if (Array.isArray(item) && item.length > 0 && item.some((child) => child && typeof child === 'object')) {
-          return `${pad}${key}:\n${renderYaml(item, indent + 2)}`;
+        if (Array.isArray(item) && item.length > 0) {
+          return `${pad}${name}:\n${renderYaml(item, indent + 2)}`;
         }
-        return `${pad}${key}: ${renderYaml(item, 0)}`;
+        return `${pad}${name}: ${renderYaml(item, 0)}`;
       })
       .join('\n');
   }

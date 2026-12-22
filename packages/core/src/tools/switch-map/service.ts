@@ -16,6 +16,7 @@ export const SWITCH_MAP_ROOTS = {
   ipNetToPhysicalTable: '1.3.6.1.2.1.4.35.1',
   ipNetToMediaTable: '1.3.6.1.2.1.4.22.1',
   lldpRemTable: '1.0.8802.1.1.2.1.4.1',
+  lldpLocPortTable: '1.0.8802.1.1.2.1.3.7',
 } as const;
 
 export type SwitchMapRoot = keyof typeof SWITCH_MAP_ROOTS;
@@ -90,6 +91,7 @@ const PROBE_ORDER: readonly SwitchMapRoot[] = [
   'ipNetToPhysicalTable',
   'ipNetToMediaTable',
   'lldpRemTable',
+  'lldpLocPortTable',
 ];
 
 const ROOT_SOURCE: Record<SwitchMapRoot, SwitchMapDiagnosticSource> = {
@@ -102,6 +104,7 @@ const ROOT_SOURCE: Record<SwitchMapRoot, SwitchMapDiagnosticSource> = {
   ipNetToPhysicalTable: 'ip-net-to-physical',
   ipNetToMediaTable: 'legacy-arp',
   lldpRemTable: 'lldp',
+  lldpLocPortTable: 'lldp',
 };
 
 export const SWITCH_MAP_ROOT_SOURCES = ROOT_SOURCE;
@@ -170,7 +173,12 @@ export class SwitchMapCollectionService {
           (table) =>
             table.root === 'ipNetToPhysicalTable' &&
             table.state === 'supported' &&
-            table.rows.some((row) => !row.isError),
+            // physAddress column, InetAddressType ipv4(1) or ipv4z(3)
+            table.rows.some(
+              (row) =>
+                !row.isError &&
+                /^\.4\.\d+\.[13]\./.test(row.oid.slice(SWITCH_MAP_ROOTS.ipNetToPhysicalTable.length)),
+            ),
         )
       ) {
         // Legacy ARP is a fallback, not a second source to duplicate every IP.

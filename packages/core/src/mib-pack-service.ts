@@ -5,6 +5,8 @@ import type { MibPackFileRecord, MibPackInstalled, MibPackStore } from './db/mib
 import { sha256Utf8 } from './db/mib-workspace-store';
 import { parseModules, type ParsedBatch } from '@mibbeacon/smi';
 
+export const PACK_DOWNLOAD_CONCURRENCY = 3;
+
 export interface PackInstallConsent {
   confirmed: true;
   version: string;
@@ -15,6 +17,20 @@ export interface PackInstallConsent {
   installedBytes: number;
   consentVersion: number;
   consentedAt?: number;
+  /** Required to replace a newer installed version with an older one. */
+  confirmDowngrade?: boolean;
+}
+
+/** A candidate catalog that already contains the pack but is not active yet. */
+export interface StagedPackCatalog {
+  commit(): Promise<void>;
+  /** Restore the catalog that was active before `commit`. */
+  rollback(): Promise<void>;
+}
+
+export interface PackCatalog {
+  /** Build the candidate catalog. Throws when the pack cannot be loaded as a whole. */
+  stage(files: Array<{ name: string; content: string }>, packKey: string): Promise<StagedPackCatalog>;
 }
 
 export interface MibPackServiceOptions {
@@ -25,6 +41,10 @@ export interface MibPackServiceOptions {
   /** The manifest verifier owns the publisher trust decision; this identifies its key lineage. */
   lineageId?: string;
   parse?: (files: Array<{ name: string; content: string }>) => ParsedBatch | Promise<ParsedBatch>;
+  /** When present, installed packs are activated into the MIB catalog. */
+  catalog?: PackCatalog;
+  /** Serialises activation with other catalog mutations. */
+  exclusive?: <T>(task: () => Promise<T>) => Promise<T>;
 }
 
 export interface PackInstallProgress {
@@ -54,6 +74,8 @@ export class MibPackServiceError extends Error {
   }
 }
 
+type Pack = VerifiedPackManifest['manifest']['packs'][number];
+
 export class MibPackService {
   private readonly now: () => number;
   private readonly parse: NonNullable<MibPackServiceOptions['parse']>;
@@ -63,6 +85,29 @@ export class MibPackService {
     this.parse = options.parse ?? ((files) => parseModules(files));
   }
 
+  /** Record a verified manifest: publisher key, lineage, and replay protection. */
+  recordManifest(verified: VerifiedPackManifest) {
+    const publisher = this.options.store.registerPublisher({
+      publisher: verified.publisher,
+      keyId: verified.keyId,
+      keyFingerprint: verified.keyFingerprint,
+      lineageId: this.options.lineageId ?? verified.publisher,
+      now: this.now(),
+    });
+    return this.options.store.saveManifest({
+      publisher: verified.publisher,
+      keyId: verified.keyId,
+      keyFingerprint: verified.keyFingerprint,
+      lineageId: publisher.lineageId,
+      generatedAt: Date.parse(verified.manifest.generatedAt),
+      expiresAt: Date.parse(verified.manifest.expiresAt),
+      manifestHash: sha256Utf8(new TextDecoder().decode(verified.canonicalBytes)),
+      manifestJson: JSON.stringify(verified.manifest),
+      now: this.now(),
+    });
+  }
+
+  /** Install or update one pack. Nothing changes unless every file checks out. */
   async install(
     verified: VerifiedPackManifest,
     packId: string,
@@ -82,25 +127,7 @@ export class MibPackService {
       options.onProgress?.({ ...progress, packId });
     emit({ stage: 'queued', completed: 0, total: pack.files.length });
 
-    const manifestHash = sha256Utf8(new TextDecoder().decode(verified.canonicalBytes));
-    const publisher = this.options.store.registerPublisher({
-      publisher: verified.publisher,
-      keyId: verified.keyId,
-      keyFingerprint: verified.keyFingerprint,
-      lineageId: this.options.lineageId ?? verified.publisher,
-      now: this.now(),
-    });
-    const snapshot = this.options.store.saveManifest({
-      publisher: verified.publisher,
-      keyId: verified.keyId,
-      keyFingerprint: verified.keyFingerprint,
-      lineageId: publisher.lineageId,
-      generatedAt: Date.parse(verified.manifest.generatedAt),
-      expiresAt: Date.parse(verified.manifest.expiresAt),
-      manifestHash,
-      manifestJson: JSON.stringify(verified.manifest),
-      now: this.now(),
-    });
+    const snapshot = this.recordManifest(verified);
     this.options.store.saveConsent({
       publisher: verified.publisher,
       packId,
@@ -112,18 +139,73 @@ export class MibPackService {
       consentVersion: consent.consentVersion,
     });
 
-    const downloaded = new Map<string, string>();
-    const cacheBefore = new Map<string, CachedMib | undefined>();
-    let totalBytes = 0;
+    let downloaded = new Map<string, string>();
     try {
-      for (const [index, file] of pack.files.entries()) {
-        this.assertNotCancelled(signal);
-        emit({ stage: 'downloading', completed: index, total: pack.files.length, module: file.module });
+      downloaded = await this.download(pack, signal, emit);
+      this.assertNotCancelled(signal);
+      emit({ stage: 'parsing', completed: pack.files.length, total: pack.files.length });
+      const files = [...downloaded.entries()].map(([name, content]) => ({ name, content }));
+      // With a catalog the staged import is the parse, so dependencies that are
+      // already loaded are taken into account.
+      if (!this.options.catalog) {
+        const parsed = await this.parse(files);
+        if (parsed.files.some((file) => file.status === 'failed') || parsed.loaded.length === 0) {
+          throw new MibPackServiceError('PARSER_REJECTED', `Pack ${pack.id} was rejected by the parser.`);
+        }
+      }
+      this.assertNotCancelled(signal);
+      const exclusive =
+        this.options.exclusive ?? (<T>(task: () => Promise<T>): Promise<T> => task());
+      const installed = await exclusive(() =>
+        this.activate(verified, pack, snapshot.id, downloaded, consent, signal, emit),
+      );
+      emit({ stage: 'completed', completed: pack.files.length, total: pack.files.length });
+      return installed;
+    } catch (error) {
+      const serviceError = error instanceof MibPackServiceError
+        ? error
+        : signal?.aborted
+          ? new MibPackServiceError('CANCELLED', 'MIB pack installation was cancelled.')
+          : new MibPackServiceError('ACTIVATION_FAILED', error instanceof Error ? error.message : String(error));
+      emit({
+        stage: serviceError.code === 'CANCELLED' ? 'cancelled' : 'failed',
+        completed: downloaded.size,
+        total: pack.files.length,
+        error: serviceError.message,
+      });
+      throw serviceError;
+    }
+  }
+
+  private async download(
+    pack: Pack,
+    signal: AbortSignal | undefined,
+    emit: (progress: Omit<PackInstallProgress, 'packId'>) => void,
+  ): Promise<Map<string, string>> {
+    // The first failure stops the other downloads.
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    signal?.addEventListener('abort', abort, { once: true });
+    const contents = new Array<string>(pack.files.length);
+    const allowed = new Set(pack.files.map((file) => new URL(file.url).origin));
+    let next = 0;
+    let completed = 0;
+    let totalBytes = 0;
+    let failure: unknown;
+    const worker = async () => {
+      while (next < pack.files.length && !controller.signal.aborted) {
+        const index = next++;
+        const file = pack.files[index]!;
+        emit({ stage: 'downloading', completed, total: pack.files.length, module: file.module });
         const response = await this.options.http.fetch({
           url: file.url,
           method: 'GET',
-          signal,
+          signal: controller.signal,
           maxBytes: file.bytes,
+          checkUrl: (url) => {
+            if (!allowed.has(url.origin))
+              throw new Error(`Pack download redirected to untrusted origin ${url.origin}`);
+          },
         });
         if (!response.ok || response.status < 200 || response.status >= 300) {
           throw new MibPackServiceError('DOWNLOAD_FAILED', `Pack file ${file.module} returned HTTP ${response.status}.`);
@@ -136,84 +218,109 @@ export class MibPackService {
         if (totalBytes > pack.downloadBytes) {
           throw new MibPackServiceError('DOWNLOAD_CAP_EXCEEDED', `Pack ${pack.id} exceeded its signed download cap.`);
         }
-        emit({ stage: 'verifying', completed: index, total: pack.files.length, module: file.module });
+        emit({ stage: 'verifying', completed, total: pack.files.length, module: file.module });
         if (sha256Utf8(response.text) !== file.sha256) {
           throw new MibPackServiceError('HASH_MISMATCH', `Pack file ${file.module} hash does not match its signed hash.`);
         }
-        downloaded.set(file.module, response.text);
+        contents[index] = response.text;
+        completed += 1;
       }
-      this.assertNotCancelled(signal);
-      emit({ stage: 'parsing', completed: pack.files.length, total: pack.files.length });
-      const parsed = await this.parse(
-        [...downloaded.entries()].map(([name, content]) => ({ name, content })),
+    };
+    try {
+      await Promise.all(
+        Array.from({ length: Math.min(PACK_DOWNLOAD_CONCURRENCY, pack.files.length) }, () =>
+          worker().catch((error: unknown) => {
+            failure ??= error;
+            controller.abort();
+          }),
+        ),
       );
-      if (parsed.files.some((file) => file.status === 'failed') || parsed.loaded.length === 0) {
-        throw new MibPackServiceError('PARSER_REJECTED', `Pack ${pack.id} was rejected by the parser.`);
-      }
-      this.assertNotCancelled(signal);
-      emit({ stage: 'activating', completed: pack.files.length, total: pack.files.length });
-      const records: MibPackFileRecord[] = [...downloaded.entries()].map(([module, content]) => ({
-        module,
-        sha256: sha256Utf8(content),
-        contentKey: contentAddress(content),
-        bytes: new TextEncoder().encode(content).byteLength,
-      }));
+    } finally {
+      signal?.removeEventListener('abort', abort);
+    }
+    this.assertNotCancelled(signal);
+    if (failure) throw failure;
+    return new Map(pack.files.map((file, index) => [file.module, contents[index]!]));
+  }
+
+  private async activate(
+    verified: VerifiedPackManifest,
+    pack: Pack,
+    snapshotId: string,
+    downloaded: ReadonlyMap<string, string>,
+    consent: PackInstallConsent,
+    signal: AbortSignal | undefined,
+    emit: (progress: Omit<PackInstallProgress, 'packId'>) => void,
+  ): Promise<MibPackInstalled> {
+    this.assertNotCancelled(signal);
+    const packKey = `${verified.publisher}/${pack.id}`;
+    const staged = await this.options.catalog?.stage(
+      [...downloaded.entries()].map(([name, content]) => ({ name, content })),
+      packKey,
+    );
+    this.assertNotCancelled(signal);
+    emit({ stage: 'activating', completed: pack.files.length, total: pack.files.length });
+    const records: MibPackFileRecord[] = [...downloaded.entries()].map(([module, content]) => ({
+      module,
+      sha256: sha256Utf8(content),
+      contentKey: contentAddress(content),
+      bytes: new TextEncoder().encode(content).byteLength,
+    }));
+    const cacheBefore = new Map<string, CachedMib | undefined>();
+    let committed = false;
+    try {
       for (const [module, content] of downloaded) {
         const manifestFile = pack.files.find((file) => file.module === module)!;
         cacheBefore.set(module, await this.options.cache.get(module));
         await this.options.cache.put({
           module,
           content,
-          sourceId: `pack:${verified.publisher}/${pack.id}`,
+          sourceId: `pack:${packKey}`,
           location: manifestFile.url,
           warnings: [],
           storedAt: this.now(),
         });
       }
-      const installed = this.options.store.install({
+      if (staged) {
+        await staged.commit();
+        committed = true;
+      }
+      const current = this.options.store.getInstalled(verified.publisher, pack.id);
+      return this.options.store.install({
         publisher: verified.publisher,
-        packId,
+        packId: pack.id,
         version: pack.version,
-        manifestSnapshotId: snapshot.id,
+        manifestSnapshotId: snapshotId,
         files: records,
         now: this.now(),
+        ...(consent.confirmDowngrade && current
+          ? {
+              downgradeConfirmation: {
+                currentVersion: current.version,
+                targetVersion: pack.version,
+                confirmedAt: this.now(),
+              },
+            }
+          : {}),
       });
-      emit({ stage: 'completed', completed: pack.files.length, total: pack.files.length });
-      return installed;
     } catch (error) {
-      let normalizedError: unknown = error;
-      if (cacheBefore.size > 0) {
-        try {
-          for (const [module, previous] of cacheBefore) {
-            if (previous) await this.options.cache.put(previous);
-            else await this.options.cache.delete(module);
-          }
-        } catch (rollbackError) {
-          normalizedError = new Error(
-            `Pack cache rollback is uncertain: ${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}`,
-            { cause: error },
-          );
+      try {
+        if (committed) await staged!.rollback();
+        for (const [module, previous] of cacheBefore) {
+          if (previous) await this.options.cache.put(previous);
+          else await this.options.cache.delete(module);
         }
+      } catch (rollbackError) {
+        throw new Error(
+          `Pack rollback is uncertain: ${rollbackError instanceof Error ? rollbackError.message : String(rollbackError)}`,
+          { cause: error },
+        );
       }
-      const serviceError = normalizedError instanceof MibPackServiceError
-        ? normalizedError
-        : signal?.aborted
-          ? new MibPackServiceError('CANCELLED', 'MIB pack installation was cancelled.')
-          : new MibPackServiceError('ACTIVATION_FAILED', normalizedError instanceof Error ? normalizedError.message : String(normalizedError));
-      emit({
-        stage: serviceError.code === 'CANCELLED' ? 'cancelled' : 'failed',
-        completed: downloaded.size,
-        total: pack.files.length,
-        error: serviceError.message,
-      });
-      throw serviceError;
+      throw error;
     }
   }
 
-  private matchesConsent(
-    pack: VerifiedPackManifest['manifest']['packs'][number],
-    consent: PackInstallConsent,
-  ): boolean {
+  private matchesConsent(pack: Pack, consent: PackInstallConsent): boolean {
     return (
       consent.version === pack.version &&
       consent.licenseName === pack.license.name &&

@@ -236,7 +236,8 @@ describe('engine mibs domain', () => {
       files: [{ name: 'replacement.mib', content: replacement }],
       replaceModules: ['TOY-MIB'],
     });
-    for (let index = 0; index < 100; index += 1) {
+    // The replacement runs in the parser worker, whose cold start takes seconds.
+    for (let index = 0; index < 4_000; index += 1) {
       const status = await engine2.resolver.status(operation.handleId);
       if (status && ['done', 'error'].includes(status.state)) break;
       await new Promise((resolve) => setTimeout(resolve, 5));

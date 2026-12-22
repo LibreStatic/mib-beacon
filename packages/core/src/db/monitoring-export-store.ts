@@ -2,6 +2,7 @@ import { strToU8, zipSync } from 'fflate';
 import type { StorageAdapter, Transport } from '@mibbeacon/transport';
 import type {
   MonitoringExportArtifact,
+  MonitoringExportPreview,
   MonitoringExportRecord,
   MonitoringExportRenderRequest,
   MonitoringExportSaveInput,
@@ -9,8 +10,10 @@ import type {
 import {
   buildMonitoringExportModel,
   type MonitoringExportDraft,
+  type MonitoringExportModel,
   type MonitoringExportValidation,
 } from '../exports/monitoring-model';
+import { redactDiagnostics } from '../diagnostics/redaction';
 import { renderPrometheusGenerator } from '../exports/prometheus';
 import { renderZabbixTemplate } from '../exports/zabbix';
 
@@ -34,9 +37,6 @@ interface StoredArtifact {
 const SECRET_KEY = /(community|password|secret|token|credential|authkey|privkey|privatekey)/i;
 const SECRET_ASSIGNMENT =
   /\b(?:community|password|secret|token|credential|authKey|privKey)\b\s*[:=]\s*["']?(?!\$\{[^}]+\}|\{\$[^}]+\}|<SET_IN_ZABBIX>)[^\s,"'}]+/i;
-// Do not mistake the first four arcs of a longer numeric OID for an IPv4
-// address when scanning imported MIB descriptions and duplicate-OID warnings.
-const IPV4 = /(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/;
 const AUTHENTICATED_URL = /https?:\/\/[^\s/@:]+(?::[^\s/@]*)?@/i;
 
 function message(error: unknown): string {
@@ -71,13 +71,21 @@ function record(row: MonitoringExportRow): MonitoringExportRecord {
   };
 }
 
+/** Loaded MIB metadata is published text; only what the user typed can name a deployment. */
+const MIB_METADATA = /^draft\.selectedNodes\[\d+\]\.node\./;
+const OID_VALUE = /\.(?:oid|source|target)$|^draft\.walkRoots\[\d+\]$/;
+
+/** IPv4, IPv6, MAC addresses and qualified host names, using the diagnostics patterns. */
+function namesNetworkTarget(value: string): boolean {
+  return redactDiagnostics(value).counts.network > 0;
+}
+
 function assertSafeValue(value: unknown, path = 'draft'): void {
   if (typeof value === 'string') {
-    const isOid = path.endsWith('.oid');
     if (
       SECRET_ASSIGNMENT.test(value) ||
       AUTHENTICATED_URL.test(value) ||
-      (!isOid && IPV4.test(value))
+      (!MIB_METADATA.test(path) && !OID_VALUE.test(path) && namesNetworkTarget(value))
     ) {
       throw new Error(`Monitoring export contains deployment-sensitive value at ${path}.`);
     }
@@ -113,6 +121,16 @@ function base64(bytes: Uint8Array): string {
     binary += String.fromCharCode(...bytes.slice(offset, offset + 0x8000));
   }
   return btoa(binary);
+}
+
+function renderFiles(model: MonitoringExportModel): { name: string; content: string }[] {
+  if (model.format === 'zabbix')
+    return [{ name: 'template.yaml', content: renderZabbixTemplate(model).yaml }];
+  const rendered = renderPrometheusGenerator(model);
+  return [
+    { name: 'generator.yml', content: rendered.yaml },
+    { name: 'README.md', content: rendered.readme },
+  ];
 }
 
 export class MonitoringExportStore {
@@ -206,6 +224,17 @@ export class MonitoringExportStore {
     return buildMonitoringExportModel(draft).validation;
   }
 
+  preview(draft: MonitoringExportDraft): MonitoringExportPreview {
+    assertSafeValue(draft);
+    const built = buildMonitoringExportModel(draft);
+    const files = built.model ? renderFiles(built.model) : [];
+    for (const file of files) assertSafeRenderedText(file.content, file.name);
+    return {
+      validation: built.validation,
+      files,
+    };
+  }
+
   async render(request: MonitoringExportRenderRequest): Promise<MonitoringExportArtifact> {
     const stored = this.get(request.id);
     if (!stored) throw new Error('Monitoring export not found.');
@@ -219,19 +248,7 @@ export class MonitoringExportStore {
     if (!built.model || built.validation.errors.length) {
       throw new Error(built.validation.errors.join(' ') || 'Monitoring export draft is invalid.');
     }
-    const files =
-      built.model.format === 'prometheus'
-        ? (() => {
-            const rendered = renderPrometheusGenerator(built.model);
-            return [
-              { name: 'generator.yml', content: rendered.yaml },
-              { name: 'README.md', content: rendered.readme },
-            ];
-          })()
-        : (() => {
-            const rendered = renderZabbixTemplate(built.model);
-            return [{ name: 'template.yaml', content: rendered.yaml }];
-          })();
+    const files = renderFiles(built.model);
     for (const file of files) assertSafeRenderedText(file.content, file.name);
     const artifactId = this.id('artifact');
     const root = `mib-beacon-monitoring-export-${artifactId}`;

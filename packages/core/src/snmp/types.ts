@@ -12,6 +12,8 @@ export interface V3Credentials {
   privProtocol?: PrivProtocol;
   privKey?: string;
   context?: string;
+  /** Hex contextEngineID, for agents that proxy several engines. */
+  contextEngineId?: string;
 }
 
 export interface AgentSpec {

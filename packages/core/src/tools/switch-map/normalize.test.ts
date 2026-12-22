@@ -98,7 +98,7 @@ describe('switch-map evidence normalization', () => {
       },
       {
         root: 'dot1qVlanFdbId',
-        rows: [row('1.3.6.1.2.1.17.7.1.4.2.1.3.10', 17)],
+        rows: [row('1.3.6.1.2.1.17.7.1.4.2.1.3.0.10', 17)],
       },
       {
         root: 'dot1qTpFdbTable',
@@ -106,14 +106,14 @@ describe('switch-map evidence normalization', () => {
       },
       {
         root: 'ipNetToPhysicalTable',
-        rows: [row('1.3.6.1.2.1.4.35.1.4.101.1.192.0.2.10', '00:11:22:33:44:55')],
+        rows: [row('1.3.6.1.2.1.4.35.1.4.101.1.4.192.0.2.10', '00:11:22:33:44:55')],
       },
       {
         root: 'lldpRemTable',
         rows: [
-          row('1.0.8802.1.1.2.1.4.1.2.101.7.1', 'switch-b'),
-          row('1.0.8802.1.1.2.1.4.1.4.101.7.1', 'Gi1/0/7'),
-          row('1.0.8802.1.1.2.1.4.1.6.101.7.1', 'access-b'),
+          row('1.0.8802.1.1.2.1.4.1.1.5.101.7.1', 'switch-b'),
+          row('1.0.8802.1.1.2.1.4.1.1.7.101.7.1', 'Gi1/0/7'),
+          row('1.0.8802.1.1.2.1.4.1.1.9.101.7.1', 'access-b'),
         ],
       },
     ]);
@@ -151,5 +151,60 @@ describe('switch-map evidence normalization', () => {
       },
     ]);
     expect(result.endpoints[0]).toMatchObject({ interfaceName: 'Gi1/0/1', ifIndex: 101 });
+  });
+
+  it('handles FDB status, IPv6 neighbors, binary LLDP identifiers and unused columns', () => {
+    const row = (oid: string, value: string | number, rawHex?: string) => ({
+      oid,
+      value,
+      type: 4,
+      typeName: 'OctetString',
+      isError: false,
+      ...(rawHex ? { rawHex, rawValue: rawHex } : {}),
+    });
+    const mac = '0.17.34.51.68.85';
+    const ipv6 = '254.128.0.0.0.0.0.0.0.0.0.0.0.0.0.1';
+    const result = normalizeCollectedSwitchMapTables([
+      { root: 'dot1dBasePortIfIndex', rows: [row('1.3.6.1.2.1.17.1.4.1.2.7', 101)] },
+      {
+        root: 'dot1dTpFdbTable',
+        rows: [
+          row(`1.3.6.1.2.1.17.4.3.1.1.${mac}`, 'ignored', '00 11 22 33 44 55'),
+          row(`1.3.6.1.2.1.17.4.3.1.2.${mac}`, 7),
+          row(`1.3.6.1.2.1.17.4.3.1.3.${mac}`, 2),
+        ],
+      },
+      {
+        // Printable octets are decoded as text; the MAC must come from rawHex.
+        root: 'ipNetToPhysicalTable',
+        rows: [
+          row(`1.3.6.1.2.1.4.35.1.4.101.2.16.${ipv6}`, '"3DUfw', '00 11 22 33 44 55'),
+          row(`1.3.6.1.2.1.4.35.1.6.101.2.16.${ipv6}`, 3),
+          row('1.3.6.1.2.1.4.35.1.4.101.1.4.192.0.2.99', 'x', '00 11 22 33 44 55'),
+          row('1.3.6.1.2.1.4.35.1.6.101.1.4.192.0.2.99', 2),
+        ],
+      },
+      {
+        root: 'lldpRemTable',
+        rows: [
+          row('1.0.8802.1.1.2.1.4.1.1.4.0.7.1', 4),
+          row('1.0.8802.1.1.2.1.4.1.1.5.0.7.1', 'ABCDEF', '41 42 43 44 45 46'),
+          row('1.0.8802.1.1.2.1.4.1.1.6.0.7.1', 5),
+          row('1.0.8802.1.1.2.1.4.1.1.7.0.7.1', 'eth0'),
+          row('1.0.8802.1.1.2.1.4.1.1.8.0.7.1', 'uplink'),
+          row('1.0.8802.1.1.2.1.4.1.1.10.0.7.1', 'Linux'),
+        ],
+      },
+    ]);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.warnings).toContainEqual(expect.objectContaining({ code: 'stale-fdb' }));
+    expect(result.endpoints).toEqual([
+      expect.objectContaining({
+        mac: '00:11:22:33:44:55',
+        confidence: 'low',
+        ipAddresses: ['fe80::1'],
+        neighbor: { chassisId: '41:42:43:44:45:46', portId: 'eth0' },
+      }),
+    ]);
   });
 });

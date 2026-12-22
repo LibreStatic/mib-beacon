@@ -95,6 +95,26 @@ describe('monitoring export store', () => {
     db.close();
   });
 
+  it.each(['fe80::1', '2001:db8::7', 'core1.corp.example.com', '10.1.2.3', 'aa:bb:cc:dd:ee:ff'])(
+    'rejects the network target %s in user-entered values',
+    (target) => {
+      const { db, instance } = store();
+      expect(() => instance.save({ draft: draft({ labels: { site: target } }) })).toThrow(
+        /sensitive/i,
+      );
+      db.close();
+    },
+  );
+
+  it('previews an unsaved draft without persisting or writing anything', () => {
+    const { db, instance } = store();
+    const preview = instance.preview(draft());
+    expect(preview.files.map(({ name }) => name)).toEqual(['generator.yml', 'README.md']);
+    expect(preview.files[0]!.content).toContain('walk:');
+    expect(instance.list()).toEqual([]);
+    db.close();
+  });
+
   it('does not classify numeric OIDs in imported node warnings as IPv4 targets', () => {
     const { db, instance } = store();
     expect(() =>

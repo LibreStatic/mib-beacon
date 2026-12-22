@@ -433,7 +433,7 @@ END`;
     expect(http.fetch).not.toHaveBeenCalled();
   });
 
-  it('serializes a direct catalog mutation behind a consent-delayed resolver import', async () => {
+  it('lets a direct catalog mutation run while consent is pending, and keeps both', async () => {
     const engine = createEngine(transportWith(fixtureHttp()), { dbPath: ':memory:' });
     await enableResolver(engine);
     await engine.resolver.sources.create(sourceDraft());
@@ -441,21 +441,15 @@ END`;
       files: [{ name: 'root.mib', content: ROOT }],
     });
     await waitForState(engine, operation.handleId, 'awaiting-consent');
-    let directFinished = false;
-    const direct = engine.mibs
-      .importTexts([{ name: 'concurrent.mib', content: CONCURRENT }])
-      .then((result) => {
-        directFinished = true;
-        return result;
-      });
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(directFinished).toBe(false);
+    // Waiting for the user's answer must not hold the catalog.
+    await expect(
+      engine.mibs.importTexts([{ name: 'concurrent.mib', content: CONCURRENT }]),
+    ).resolves.toMatchObject({ loaded: ['CONCURRENT-MIB'] });
 
     await engine.resolver.respondConsent(operation.handleId, { allow: true, askAgain: true });
     await expect(waitForTerminal(engine, operation.handleId)).resolves.toMatchObject({
       state: 'done',
     });
-    await expect(direct).resolves.toMatchObject({ loaded: ['CONCURRENT-MIB'] });
     expect(await engine.mibs.node('rootNode')).not.toBeNull();
     expect(await engine.mibs.node('concurrentNode')).not.toBeNull();
   });

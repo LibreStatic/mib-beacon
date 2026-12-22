@@ -78,6 +78,16 @@ export interface AutomationProfileTestResult {
   message: string;
 }
 
+export interface AutomationSettings {
+  commandActionsEnabled: boolean;
+  shellActionsEnabled: boolean;
+  /** Maximum action runs queued per rule or watch in any 60 seconds. */
+  rateLimitPerMinute: number;
+  retentionDays: number;
+  trapNotifications: boolean;
+  watchNotifications: boolean;
+}
+
 export class AutomationStateConflictError extends Error {
   readonly code = 'AUTOMATION_STATE_CONFLICT';
 

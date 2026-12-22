@@ -29,6 +29,31 @@ describe('SerializedSessionPool', () => {
     expect(events).toEqual(['first:1', 'other:2', 'second:1']);
   });
 
+  it('gives queued work a fresh session when the active one is cancelled', async () => {
+    let created = 0;
+    const closed = new Set<number>();
+    const pool = new SerializedSessionPool<{ id: number; close(): void }>();
+    const create = () => {
+      const id = ++created;
+      return { id, close: () => void closed.add(id) };
+    };
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const first = pool.run('agent-a', create, () => gate);
+    const second = pool.run('agent-a', create, async (session) => ({
+      id: session.id,
+      closed: closed.has(session.id),
+    }));
+    await Promise.resolve();
+    pool.invalidate('agent-a');
+    release();
+    await first;
+    await expect(second).resolves.toEqual({ id: 2, closed: false });
+    expect(closed.has(1)).toBe(true);
+  });
+
   it('drops and closes an invalidated session after queued work settles', async () => {
     const closed: number[] = [];
     let created = 0;

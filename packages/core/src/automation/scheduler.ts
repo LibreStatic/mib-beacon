@@ -6,6 +6,8 @@ export interface AutomationExecutionResult {
   errorCode?: string;
   errorMessage?: string;
   outputSummary?: Record<string, unknown>;
+  /** Set only when nothing was delivered and trying again is safe. */
+  retryable?: boolean;
 }
 
 export interface AutomationExecutor {
@@ -19,6 +21,13 @@ export interface AutomationSchedulerOptions {
   now?: () => number;
   /** Maximum time to wait for executors before reconciling owned leases. */
   shutdownGraceMs?: number;
+  /** Delay before each retry of a retryable failure; the last one repeats. */
+  retryDelaysMs?: readonly number[];
+  maxAttempts?: number;
+  /** A run still executing after this is no longer renewed and becomes uncertain. */
+  maxExecutionMs?: number;
+  /** Called after every state change made by this scheduler. */
+  onRun?: (run: AutomationRun) => void;
 }
 
 type AutomationSchedulerLifecycle = 'stopped' | 'running' | 'stopping';
@@ -87,31 +96,67 @@ export class AutomationScheduler {
   }
 
   private async executeOne(run: AutomationRun): Promise<void> {
+    const now = () => this.options.now?.() ?? Date.now();
+    const leaseMs = this.options.leaseMs ?? 30_000;
+    const started = Date.now();
+    // Keep the lease while the executor is working, up to a hard limit.
+    const heartbeat = setInterval(
+      () => {
+        if (Date.now() - started > (this.options.maxExecutionMs ?? 5 * 60_000)) return;
+        this.store.renewLease(run.id, this.options.owner, now() + leaseMs);
+      },
+      Math.max(10, Math.floor(leaseMs / 3)),
+    );
     try {
+      this.options.onRun?.(run);
       const result = await this.executor.execute(run);
-      this.store.transition(run.id, 'running', result.state, {
+      const patch = {
         errorCode: result.errorCode,
         errorMessage: result.errorMessage,
-        outputSummary: result.outputSummary,
-        now: this.options.now?.() ?? Date.now(),
-      });
+        now: now(),
+      };
+      if (
+        result.state === 'failed' &&
+        result.retryable &&
+        run.attempt < (this.options.maxAttempts ?? 3)
+      ) {
+        const delays = this.options.retryDelaysMs ?? [5_000, 30_000, 120_000];
+        const delay = delays[Math.min(run.attempt, delays.length) - 1] ?? 0;
+        this.announce(this.store.requeue(run.id, now() + delay, patch));
+      } else {
+        this.announce(
+          this.store.transition(run.id, 'running', result.state, {
+            ...patch,
+            outputSummary: result.outputSummary,
+          }),
+        );
+      }
     } catch (error) {
       try {
-        this.store.transition(run.id, 'running', 'uncertain', {
-          errorCode: 'EXECUTOR_UNKNOWN',
-          errorMessage: error instanceof Error ? error.message : String(error),
-          now: this.options.now?.() ?? Date.now(),
-        });
+        this.announce(
+          this.store.transition(run.id, 'running', 'uncertain', {
+            errorCode: 'EXECUTOR_UNKNOWN',
+            errorMessage: error instanceof Error ? error.message : String(error),
+            now: now(),
+          }),
+        );
       } catch {
         // A lease expiry or another worker won the CAS race; its state is authoritative.
       }
     } finally {
+      clearInterval(heartbeat);
       this.inFlight -= 1;
       if (this.inFlight === 0) {
         for (const resolve of this.drainWaiters) resolve();
         this.drainWaiters.clear();
       }
     }
+  }
+
+  // The state change must happen whether or not anyone listens, so it is never
+  // written as an argument of an optional call.
+  private announce(run: AutomationRun): void {
+    this.options.onRun?.(run);
   }
 
   private waitForDrainOrTimeout(timeoutMs: number): Promise<boolean> {

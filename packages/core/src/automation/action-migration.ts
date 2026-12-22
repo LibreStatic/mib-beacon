@@ -27,7 +27,9 @@ export function normalizeTrapRuleActions(
   const diagnostics: string[] = [];
   const severity = raw.severity === 'info' || raw.severity === 'warning' || raw.severity === 'critical' ? raw.severity : undefined;
   const color = typeof raw.color === 'string' ? raw.color : undefined;
-  if (raw.version === 2) {
+  // An action list is version 2 even when the caller omits the marker; reading it
+  // as a legacy shape would silently drop every action.
+  if (raw.version === 2 || (raw.version === undefined && Array.isArray(raw.actions))) {
     const actions: AutomationAction[] = [];
     const seen = new Set<string>();
     if (!Array.isArray(raw.actions)) diagnostics.push('Version-2 action list is malformed.');

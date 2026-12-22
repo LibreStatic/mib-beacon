@@ -34,14 +34,13 @@ describe('monitoring export model', () => {
     expect(JSON.stringify(result.model)).not.toMatch(/community|password|secret/i);
   });
 
-  it('blocks inaccessible and index-unknown table metadata instead of guessing', () => {
-    const validation = validateMonitoringExportDraft(draft({
-      selectedNodes: [{ node: node({ kind: 'table', name: 'ifTable', access: 'not-accessible' }) }],
-    }));
-    expect(validation.errors).toEqual(expect.arrayContaining([
+  it('accepts not-accessible tables as walk roots but not unreadable columns', () => {
+    const table = node({ oid: '1.3.6.1.2.1.2.2', kind: 'table', name: 'ifTable', access: 'not-accessible' });
+    expect(validateMonitoringExportDraft(draft({ selectedNodes: [{ node: table }] })).errors).toEqual([]);
+    const column = node({ kind: 'column', name: 'hidden', access: 'not-accessible' });
+    expect(validateMonitoringExportDraft(draft({ selectedNodes: [{ node: column }] })).errors).toEqual([
       expect.stringContaining('not accessible'),
-      expect.stringContaining('no index metadata'),
-    ]));
+    ]);
   });
 
   it('rejects secret-like labels, invalid walk roots, and version mismatches', () => {

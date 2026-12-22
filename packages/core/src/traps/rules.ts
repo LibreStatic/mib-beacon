@@ -55,7 +55,8 @@ export function evaluateTrapRules(rules: readonly TrapRule[], trap: TrapRecord):
 
 export interface TrapAutomationBuildResult {
   runs: AutomationRunInput[];
-  errors: { ruleId: string; actionId: string; message: string }[];
+  /** `run` lets a render failure be recorded in the run history. */
+  errors: { ruleId: string; actionId: string; message: string; run: AutomationRunInput }[];
 }
 
 /**
@@ -86,19 +87,36 @@ export function buildTrapAutomationRuns(
   for (const rule of evaluation.matchedRules) {
     for (const [actionOrdinal, action] of (rule.actions.actions ?? []).entries()) {
       if (action.enabled === false || action.importRequired === true) continue;
+      const run: AutomationRunInput = {
+        trigger: { kind: 'trap-rule', trapId: record.id, ruleId: rule.id },
+        actionId: action.id,
+        actionKind: action.kind,
+        actionOrdinal,
+        snapshot: {},
+      };
       try {
-        runs.push({
-          trigger: { kind: 'trap-rule', trapId: record.id, ruleId: rule.id },
-          actionId: action.id,
-          actionKind: action.kind,
-          actionOrdinal,
-          snapshot: renderAction(action, context),
-        });
+        const snapshot = renderAction(action, context);
+        // Forwarding needs the notification itself, not only the action settings.
+        if (action.kind === 'forward-trap') {
+          snapshot.trap = {
+            trapOid: record.trapOid,
+            upTime: record.sysUpTime,
+            varbinds: record.varbinds.map(({ oid, typeName, value, rawValue, rawHex }) => ({
+              oid,
+              typeName,
+              value,
+              rawValue,
+              rawHex,
+            })),
+          };
+        }
+        runs.push({ ...run, snapshot });
       } catch (error) {
         errors.push({
           ruleId: rule.id,
           actionId: action.id,
           message: error instanceof Error ? error.message : String(error),
+          run,
         });
       }
     }

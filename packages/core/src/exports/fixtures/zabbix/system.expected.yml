@@ -1,8 +1,12 @@
 zabbix_export:
   version: "7.4"
+  template_groups:
+    -
+      uuid: "025d3c165f8b49fb882830918a76ea41"
+      name: "Templates/MIB Beacon"
   templates:
     -
-      uuid: "025d3c16-bb8a-4d8e-8596-c7489018b258"
+      uuid: "025d3c16bb8a4d8e8596c7489018b258"
       template: "System"
       name: "System"
       groups:
@@ -10,19 +14,17 @@ zabbix_export:
           name: "Templates/MIB Beacon"
       items:
         -
-          uuid: "025d3c16-dfbe-48b5-86c3-718bcc49bc9b"
+          uuid: "025d3c16dfbe48b586c3718bcc49bc9b"
           name: "sysUpTime"
           type: "SNMP_AGENT"
+          snmp_oid: "get[1.3.6.1.2.1.1.3.0]"
           key: "mibbeacon.sysUpTime"
           delay: "60s"
-          interface_ref: "if1"
-          snmp_oid: "1.3.6.1.2.1.1.3.0"
           value_type: "FLOAT"
           tags:
             -
               tag: "source"
               value: "mib-beacon"
-      discovery_rules: []
       macros:
         -
           macro: "{$SNMP_COMMUNITY}"

@@ -557,6 +557,43 @@ export const MIGRATIONS: Migration[] = [
         ON cisco_snapshot_snapshots(agent_id, captured_at DESC, id DESC);
     `,
   },
+  {
+    id: 21,
+    name: 'poll_watches_many_per_series',
+    up: `
+      ALTER TABLE poll_series ADD COLUMN last_uptime INTEGER;
+      CREATE TABLE poll_watches_next (
+        id TEXT PRIMARY KEY,
+        series_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        operator TEXT,
+        threshold REAL,
+        threshold_mode TEXT NOT NULL DEFAULT 'value',
+        breaching INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        on_enter_actions_json TEXT NOT NULL DEFAULT '[]',
+        on_clear_actions_json TEXT NOT NULL DEFAULT '[]',
+        FOREIGN KEY(series_id) REFERENCES poll_series(id) ON DELETE CASCADE
+      );
+      INSERT INTO poll_watches_next
+        SELECT id,series_id,name,operator,threshold,threshold_mode,breaching,created_at,updated_at,
+               on_enter_actions_json,on_clear_actions_json
+        FROM poll_watches;
+      DROP TABLE poll_watches;
+      ALTER TABLE poll_watches_next RENAME TO poll_watches;
+      CREATE INDEX poll_watches_series_idx ON poll_watches(series_id);
+    `,
+  },
+  {
+    id: 22,
+    name: 'automation_run_source',
+    up: `
+      ALTER TABLE automation_runs ADD COLUMN source_id TEXT;
+      CREATE INDEX IF NOT EXISTS automation_runs_source_idx
+        ON automation_runs(source_id, created_at);
+    `,
+  },
 ];
 
 function migrateLegacyTrapActions(db: StorageAdapter): void {

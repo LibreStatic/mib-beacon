@@ -8,6 +8,16 @@ export interface MonitoringNodeSelection {
   name?: string;
   /** Include this node in the generated walk set. */
   walk?: boolean;
+  /** User corrections applied on top of the MIB definition. */
+  override?: MonitoringMetricOverride;
+}
+
+export const METRIC_OVERRIDE_TYPES = ['gauge', 'counter', 'DisplayString', 'OctetString'] as const;
+
+export interface MonitoringMetricOverride {
+  type?: (typeof METRIC_OVERRIDE_TYPES)[number];
+  scale?: number;
+  help?: string;
 }
 
 export interface MonitoringExportDraft {
@@ -35,6 +45,9 @@ export interface MonitoringExportNode {
   impliedIndexes?: string[];
   augments?: string[];
   description?: string;
+  /** Module that defines the object; the Prometheus generator must load it. */
+  module?: string;
+  override?: MonitoringMetricOverride;
   walk: boolean;
 }
 
@@ -76,6 +89,16 @@ function normalizedName(selection: MonitoringNodeSelection): string {
   return identifier(selection.name?.trim() || selection.node.name, `oid_${selection.node.oid.replaceAll('.', '_')}`);
 }
 
+/** OID a GET can actually read: scalar objects need their ".0" instance. */
+export function exportOid(node: Pick<MibNodeDetail, 'oid' | 'kind'>): string {
+  return node.kind === 'scalar' && !node.oid.endsWith('.0') ? `${node.oid}.0` : node.oid;
+}
+
+/** Conceptual tables and rows are never read directly, so not-accessible is expected on them. */
+function isContainer(node: MibNodeDetail): boolean {
+  return node.kind === 'table' || node.kind === 'entry';
+}
+
 function hasNotAccessible(node: MibNodeDetail): boolean {
   return node.access?.toLocaleLowerCase().includes('not-accessible') ?? false;
 }
@@ -87,6 +110,12 @@ function validateVersion(draft: MonitoringExportDraft, errors: string[]): void {
   if (draft.format === 'zabbix' && draft.version !== '7.4') {
     errors.push('Zabbix exports require YAML version 7.4.');
   }
+}
+
+function hasColumnOf(draft: MonitoringExportDraft, oid: string): boolean {
+  return draft.selectedNodes.some(
+    (selection) => selection?.node?.kind === 'column' && selection.node.oid.startsWith(`${oid}.`),
+  );
 }
 
 export function validateMonitoringExportDraft(draft: MonitoringExportDraft): MonitoringExportValidation {
@@ -113,11 +142,16 @@ export function validateMonitoringExportDraft(draft: MonitoringExportDraft): Mon
     }
     if (!OID.test(node.oid)) errors.push(`Invalid numeric OID: ${node.oid}`);
     if (oids.has(node.oid)) errors.push(`Duplicate selected OID: ${node.oid}`);
+    const override = selection.override;
+    if (override?.type && !METRIC_OVERRIDE_TYPES.includes(override.type))
+      errors.push(`Unsupported type override for ${node.name}: ${override.type}`);
+    if (override?.scale !== undefined && !(Number.isFinite(override.scale) && override.scale > 0))
+      errors.push(`Scale override for ${node.name} must be a positive number.`);
     oids.add(node.oid);
     if (!VALID_KINDS.has(node.kind)) errors.push(`Unsupported node kind for export: ${node.kind}`);
-    if (hasNotAccessible(node)) errors.push(`Node ${node.name} is not accessible and cannot be polled.`);
-    if ((node.kind === 'table' || node.kind === 'entry') && (!node.indexes || node.indexes.length === 0)) {
-      errors.push(`Table node ${node.name} has no index metadata; export will not guess an index.`);
+    if (!isContainer(node) && hasNotAccessible(node)) errors.push(`Node ${node.name} is not accessible and cannot be polled.`);
+    if (draft.format === 'zabbix' && isContainer(node) && !hasColumnOf(draft, node.oid)) {
+      errors.push(`Table ${node.name} needs at least one of its columns for a Zabbix discovery rule.`);
     }
     const name = normalizedName(selection);
     const previous = names.get(name);
@@ -135,9 +169,22 @@ export function validateMonitoringExportDraft(draft: MonitoringExportDraft): Mon
   for (const root of draft.walkRoots ?? []) {
     if (!OID.test(root) || !oids.has(root)) errors.push(`Walk root must reference a selected numeric OID: ${root}`);
   }
+  const columns = new Map(
+    (draft.selectedNodes ?? [])
+      .filter((selection) => selection?.node?.kind === 'column')
+      .map((selection) => [selection.node.oid, selection.node]),
+  );
   for (const lookup of draft.lookups ?? []) {
     if (!oids.has(lookup.source) || !oids.has(lookup.target)) {
       errors.push('Lookup source and target must reference selected nodes.');
+      continue;
+    }
+    const source = columns.get(lookup.source);
+    const target = columns.get(lookup.target);
+    if (!source?.indexes?.length || !target) {
+      errors.push('Lookups need an indexed source column and a target column.');
+    } else if (target.indexes?.join() !== source.indexes.join()) {
+      errors.push(`Lookup ${source.name} to ${target.name} needs columns that share the same indexes.`);
     }
   }
   return { errors: [...new Set(errors)], warnings: [...new Set(warnings)] };
@@ -152,8 +199,10 @@ export function buildMonitoringExportModel(draft: MonitoringExportDraft): Monito
       const node = selection.node;
       return {
         name: normalizedName(selection),
-        oid: node.oid,
+        oid: exportOid(node),
         kind: node.kind,
+        ...(node.module ? { module: node.module } : {}),
+        ...(selection.override ? { override: { ...selection.override } } : {}),
         ...(node.syntax ? { syntax: node.syntax } : {}),
         ...(node.access ? { access: node.access } : {}),
         ...(node.units ? { units: node.units } : {}),

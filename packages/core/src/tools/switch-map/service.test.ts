@@ -39,6 +39,7 @@ describe('switch-map bounded collection', () => {
       SWITCH_MAP_ROOTS.ipNetToPhysicalTable,
       SWITCH_MAP_ROOTS.ipNetToMediaTable,
       SWITCH_MAP_ROOTS.lldpRemTable,
+      SWITCH_MAP_ROOTS.lldpLocPortTable,
     ]);
     expect(agent.walks).not.toContain(SWITCH_MAP_ROOTS.dot1qTpFdbTable);
     expect(result.probe.roots.dot1qTpFdbTable?.state).toBe('unsupported');

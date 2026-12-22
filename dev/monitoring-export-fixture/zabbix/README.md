@@ -1,9 +1,10 @@
 # Zabbix validator fixture
 
-This directory is intentionally credential-free. It documents the external
-validator boundary for Zabbix YAML pinned to `7.4` (the optional Compose image
-uses the explicit `7.4.0` tag).
+The `zabbix-*` services in `../compose.yml` start a disposable Zabbix 7.4
+(PostgreSQL, server and web API). The validation script imports the rendered
+template through `configuration.import`, checks that items, discovery rules and
+item prototypes exist, and removes the containers and volumes.
 
-Import validation requires a disposable Zabbix environment and an approved
-import mechanism. The Docker service in `../compose.yml` is external-gated;
-the local audit never invents credentials or contacts a deployment target.
+```sh
+MONITORING_EXPORT_RUN_DOCKER=1 node dev/audit/monitoring-export-validation.mjs
+```

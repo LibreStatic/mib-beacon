@@ -163,6 +163,26 @@ describe('live MIB engine API', () => {
     expect(events).toEqual(expect.arrayContaining(['started', 'batch', 'done']));
   });
 
+  it('reports a scan cut off by the instance limit as truncated', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-live-scan-limit-'));
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: directory }), {
+      dbPath: join(directory, 'mibbeacon.db'),
+      agentTester: async (_agent, oids) => oids.map((oid) => varbind(oid, 3)),
+    });
+    await engine.mibs.importTexts([{ name: 'LIVE-TEST-MIB', content: LIVE_MIB }]);
+    const { handleId } = await engine.liveMibs.scan.start({
+      agent: { host: '127.0.0.1', version: 'v2c', community: 'public' },
+      scopeOid: '1.3.6.1.4.1.99123',
+      concurrency: 1,
+      includeReadOnly: true,
+      maxInstances: 1,
+    });
+    await expect(waitForLiveScan(engine, handleId)).resolves.toMatchObject({
+      count: 1,
+      truncated: true,
+    });
+  });
+
   it('returns the scan handle before publishing events for fast remote scans', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-live-scan-order-'));
     const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: directory }), {
@@ -269,7 +289,7 @@ describe('live MIB engine API', () => {
     ).resolves.toMatchObject({ verified: true, value: { rawHex: '65 64 67 65' } });
   });
 
-  it('rejects a Set when authoritative read-back differs from the requested value', async () => {
+  it('reports a mismatch and returns the device value when read-back differs', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-live-mismatch-'));
     const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: directory }), {
       dbPath: join(directory, 'mibbeacon.db'),
@@ -283,7 +303,7 @@ describe('live MIB engine API', () => {
         varbind: { oid: '1.3.6.1.4.1.99123.1.0', type: 'Integer', value: '7' },
         verify: true,
       }),
-    ).rejects.toThrow(/read-back.*6.*requested.*7/i);
+    ).resolves.toMatchObject({ verified: false, mismatch: true, value: { value: 6 } });
   });
 
   it('rejects a Set outside structured MIB constraints before contacting the agent', async () => {

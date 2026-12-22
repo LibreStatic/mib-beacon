@@ -6,35 +6,61 @@ export interface PrometheusExportResult {
   readme: string;
 }
 
-function syntaxType(node: MonitoringExportNode): string {
-  const syntax = node.syntax?.toLocaleLowerCase() ?? '';
-  if (syntax.includes('counter')) return 'counter';
-  if (syntax.includes('gauge') || syntax.includes('integer') || syntax.includes('unsigned')) return 'gauge';
-  return 'DisplayString';
+/**
+ * The generator addresses MIB objects, not scalar instances: given a scalar
+ * object it emits the ".0" GET itself and rejects an explicit "x.0".
+ */
+const objectOid = (node: MonitoringExportNode) =>
+  node.kind === 'scalar' ? node.oid.replace(/\.0$/, '') : node.oid;
+
+function walkList(model: MonitoringExportModel): string[] {
+  const chosen = (
+    model.walkRoots.length > 0
+      ? model.nodes.filter(
+          (node) =>
+            model.walkRoots.includes(node.oid) || model.walkRoots.includes(objectOid(node)),
+        )
+      : model.nodes
+  ).map(objectOid);
+  // A selected table already covers its columns.
+  return chosen.filter((oid) => !chosen.some((other) => oid.startsWith(`${other}.`)));
 }
 
-function metric(node: MonitoringExportNode): Record<string, unknown> {
+function lookups(model: MonitoringExportModel): Record<string, unknown>[] {
+  const byOid = new Map(model.nodes.map((node) => [node.oid, node]));
+  const entries = model.lookups.flatMap(({ source, target }) => {
+    const indexes = byOid.get(source)?.indexes;
+    return indexes?.length ? [{ source_indexes: indexes, lookup: target }] : [];
+  });
+  // Several source columns of one table describe the same lookup only once.
+  return [...new Map(entries.map((entry) => [JSON.stringify(entry), entry])).values()];
+}
+
+function override(node: MonitoringExportNode): Record<string, unknown> | undefined {
+  const { type, scale, help } = node.override ?? {};
+  if (!type && scale === undefined && !help) return undefined;
   return {
-    name: node.name,
-    oid: node.oid,
-    type: syntaxType(node),
-    help: node.description ?? `MIB metric ${node.name}`,
-    ...(node.units ? { scale: 1, offset: 0 } : {}),
-    ...(node.indexes?.length
-      ? {
-          indexes: node.indexes.map((label) => ({ labelname: label, type: 'DisplayString' })),
-        }
-      : {}),
-    ...(node.enumValues
-      ? { enum_values: Object.fromEntries(Object.entries(node.enumValues).sort(([a], [b]) => a.localeCompare(b))) }
-      : {}),
-    ...(node.units ? { overrides: { units: node.units } } : {}),
+    ...(type ? { type } : {}),
+    ...(scale !== undefined ? { scale } : {}),
+    ...(help ? { help } : {}),
   };
 }
 
 export function renderPrometheusGenerator(model: MonitoringExportModel): PrometheusExportResult {
-  const moduleName = model.name.toLocaleLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_|_$/g, '') || 'mibbeacon';
-  const walk = model.walkRoots.length > 0 ? model.walkRoots : model.nodes.filter((node) => node.walk).map((node) => node.oid);
+  const moduleName =
+    model.name
+      .toLocaleLowerCase()
+      .replace(/[^a-z0-9_]+/g, '_')
+      .replace(/^_|_$/g, '') || 'mibbeacon';
+  const renderedLookups = lookups(model);
+  const overrides = Object.fromEntries(
+    model.nodes.flatMap((node) => {
+      const value = override(node);
+      // Overrides are matched by metric (object) name or OID.
+      return value ? [[objectOid(node), value]] : [];
+    }),
+  );
+  // Only fields of generator v0.30.1's Config and ModuleConfig: it parses strictly.
   const ast = {
     auths: {
       replace_me_v2c: {
@@ -53,11 +79,14 @@ export function renderPrometheusGenerator(model: MonitoringExportModel): Prometh
     },
     modules: {
       [moduleName]: {
-        walk,
-        metrics: model.nodes.map(metric),
+        walk: walkList(model),
+        ...(renderedLookups.length ? { lookups: renderedLookups } : {}),
+        ...(Object.keys(overrides).length ? { overrides } : {}),
       },
     },
   };
+  const modules = [...new Set(model.nodes.flatMap((node) => (node.module ? [node.module] : [])))].sort();
+  const labels = Object.entries(model.labels);
   return {
     yaml: `${renderYaml(ast)}\n`,
     readme: [
@@ -68,6 +97,24 @@ export function renderPrometheusGenerator(model: MonitoringExportModel): Prometh
       '',
       `Polling interval: ${model.intervalSeconds}s`,
       `Metrics: ${model.nodes.length}`,
+      `MIB modules the generator must load: ${modules.join(', ') || 'the modules defining the selected OIDs'}`,
+      '',
+      'Suggested Prometheus scrape settings (targets belong to your deployment):',
+      '',
+      '```yaml',
+      `scrape_interval: ${model.intervalSeconds}s`,
+      'params:',
+      `  module: [${moduleName}]`,
+      ...(labels.length
+        ? [
+            'relabel_configs:',
+            ...labels.flatMap(([key, value]) => [
+              `  - target_label: ${key}`,
+              `    replacement: ${JSON.stringify(value)}`,
+            ]),
+          ]
+        : []),
+      '```',
     ].join('\n'),
   };
 }

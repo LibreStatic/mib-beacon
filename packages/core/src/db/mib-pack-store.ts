@@ -236,6 +236,15 @@ export class MibPackStore {
        WHERE publisher = ? AND lineage_id = ? ORDER BY generated_at DESC LIMIT 1`,
       [input.publisher, input.lineageId],
     );
+    // The same signed manifest may be presented again (a retry, or a second pack
+    // from it); only older or different content at that time is a replay.
+    const current = this.latestManifest(input.publisher, input.lineageId);
+    if (
+      current &&
+      current.generatedAt === input.generatedAt &&
+      current.manifestHash === input.manifestHash
+    )
+      return current;
     if (latest && input.generatedAt <= latest.generated_at) {
       throw new MibPackStoreError(
         'MANIFEST_REPLAY',
