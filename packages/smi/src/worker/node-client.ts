@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
@@ -79,9 +80,13 @@ function createDefaultWorker(): NodeParserWorkerLike {
   // The server bundle is CommonJS and places a standalone worker next to the
   // entrypoint.  Prefer that artifact when __dirname is available; source
   // development remains ESM/tsx and uses the TypeScript worker URL below.
-  const workerUrl = typeof __dirname === 'string'
-    ? pathToFileURL(join(__dirname, 'node-worker.cjs'))
-    : new URL('./node-worker.ts', import.meta.url);
+  // Some source runners (Vitest) define __dirname too, next to the .ts worker.
+  const fromSource =
+    typeof __dirname !== 'string' ||
+    (!existsSync(join(__dirname, 'node-worker.cjs')) && existsSync(join(__dirname, 'node-worker.ts')));
+  const workerUrl = fromSource
+    ? new URL('./node-worker.ts', import.meta.url)
+    : pathToFileURL(join(__dirname, 'node-worker.cjs'));
   // Vitest/Node source runs type-stripped .ts workers without the bundler
   // resolver, so extensionless internal imports need the workspace TS loader.
   // Built desktop/server artifacts use .js worker URLs and must not inherit a
@@ -129,6 +134,8 @@ interface Slot {
   job?: Job;
   retiring: boolean;
   handlingFailure: boolean;
+  /** Set once the worker answered; until then a failure means it never loaded. */
+  responded?: boolean;
   handlers: {
     message: (message: unknown) => void;
     error: (error: unknown) => void;
@@ -137,6 +144,7 @@ interface Slot {
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+const MAX_CONSECUTIVE_RESTARTS = 3;
 
 function boundedMessage(value: unknown): string {
   const message = value instanceof Error ? value.message : String(value);
@@ -196,6 +204,8 @@ class NodeParserClientImpl implements NodeParserClient {
   private readonly timeoutMs: number;
   private sequence = 0;
   private closed = false;
+  private unavailable = false;
+  private failures = 0;
 
   constructor(options: NodeParserClientOptions = {}) {
     const poolSize = Math.max(1, Math.min(2, Math.trunc(options.poolSize ?? nodeParserPoolSize())));
@@ -226,6 +236,8 @@ class NodeParserClientImpl implements NodeParserClient {
     this.jobs.set(id, job);
     if (this.closed) {
       this.failJob(job, new ParserWorkerError('PARSER_SHUTDOWN', 'Parser client is shut down', id));
+    } else if (this.unavailable) {
+      this.failJob(job, new ParserWorkerError('PARSER_WORKER_UNAVAILABLE', 'Parser worker is unavailable', id));
     } else {
       this.queue.push(job);
       this.drain();
@@ -347,6 +359,7 @@ class NodeParserClientImpl implements NodeParserClient {
   }
 
   private onMessage(slot: Slot, message: unknown): void {
+    slot.responded = true;
     if (!slot.job || !message || typeof message !== 'object') return;
     const job = slot.job;
     const response = message as Partial<NodeParserWorkerResponse>;
@@ -369,6 +382,7 @@ class NodeParserClientImpl implements NodeParserClient {
         if (result.protocolVersion !== job.request.protocolVersion || result.snapshot.inputHash !== job.request.inputHash) {
           throw new Error('Parser worker returned a result for a different request');
         }
+        this.failures = 0;
         this.resolveJob(job, result);
       } catch (error) {
         this.failJob(job, new ParserWorkerError('PARSER_PROTOCOL', boundedMessage(error), job.id));
@@ -417,8 +431,36 @@ class NodeParserClientImpl implements NodeParserClient {
     job.slot = undefined;
   }
 
+  private disable(message: string): void {
+    this.unavailable = true;
+    for (const slot of this.slots.splice(0)) {
+      slot.retiring = true;
+      this.detach(slot);
+      // A worker that failed to load may still emit a late error.
+      slot.worker.on('error', () => undefined);
+      void Promise.resolve(slot.worker.terminate()).catch(() => undefined);
+    }
+    this.queue.length = 0;
+    for (const job of [...this.jobs.values()]) {
+      this.finishJob(job);
+      job.reject(new ParserWorkerError('PARSER_WORKER_UNAVAILABLE', message, job.id));
+    }
+  }
+
   private onFailure(slot: Slot, code: ParserWorkerFailureCode, message: string): void {
     if (slot.retiring || slot.handlingFailure) return;
+    if (!slot.responded && slot.job === undefined) {
+      this.disable(`Parser worker is unavailable: ${message}`);
+      return;
+    }
+    if (!slot.responded && /cannot find module|module_not_found/i.test(message)) {
+      this.disable(`Parser worker is unavailable: ${message}`);
+      return;
+    }
+    if (++this.failures > MAX_CONSECUTIVE_RESTARTS) {
+      this.disable(`Parser worker is unavailable after repeated failures: ${message}`);
+      return;
+    }
     slot.handlingFailure = true;
     const job = slot.job;
     if (job) this.failJob(job, new ParserWorkerError(code, message, job.id));

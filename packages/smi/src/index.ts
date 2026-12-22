@@ -1,4 +1,5 @@
 export { MibStore } from './mib-store';
+export type { CompiledDocument, CompiledMibs, ImportOptions } from './mib-store';
 export { OidIndex } from './oid-index';
 export { normalizeNumericOid } from './oid';
 export {

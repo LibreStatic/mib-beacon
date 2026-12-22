@@ -42,6 +42,20 @@ export function extractSyntaxConstraints(
 }
 
 /**
+ * Enumeration members as label/number pairs. net-snmp stores them as number to
+ * label ({ "1": "up" }); the label to number shape is accepted as well.
+ */
+function enumEntries(detail: unknown): [string, number][] {
+  if (!detail || typeof detail !== 'object') return [];
+  return Object.entries(detail as Record<string, unknown>).flatMap(
+    ([key, value]): [string, number][] => {
+      if (typeof value === 'number') return [[key, value]];
+      return typeof value === 'string' && /^-?\d+$/.test(key) ? [[value, Number(key)]] : [];
+    },
+  );
+}
+
+/**
  * Render a parsed SYNTAX clause as a compact human string.
  * net-snmp stores it either as a plain string ("Integer32") or as an object
  * keyed by the type name whose value carries constraints:
@@ -68,12 +82,11 @@ export function formatSyntax(syntax: MibModuleEntry['SYNTAX']): string | undefin
       const r = d.ranges[0] as { min?: number; max?: number };
       return `${typeName} (${r.min ?? '?'}..${r.max ?? '?'})`;
     }
-    // enum map: label -> number
-    const enums = Object.entries(d).filter(([, v]) => typeof v === 'number');
+    const enums = enumEntries(d).sort(([, left], [, right]) => left - right);
     if (enums.length > 0) {
       const shown = enums
         .slice(0, 4)
-        .map(([label, num]) => `${label}(${num as number})`)
+        .map(([label, num]) => `${label}(${num})`)
         .join(', ');
       return `${typeName} { ${shown}${enums.length > 4 ? ', …' : ''} }`;
     }
@@ -88,10 +101,7 @@ export function enumLabel(syntax: MibModuleEntry['SYNTAX'], value: number): stri
   if (!typeName) return undefined;
   const detail = (syntax as Record<string, unknown>)[typeName];
   if (!detail || typeof detail !== 'object') return undefined;
-  for (const [label, num] of Object.entries(detail as Record<string, unknown>)) {
-    if (num === value) return label;
-  }
-  return undefined;
+  return enumEntries(detail).find(([, num]) => num === value)?.[0];
 }
 
 export function enumValues(
@@ -102,10 +112,6 @@ export function enumValues(
   if (!typeName) return undefined;
   const detail = (syntax as Record<string, unknown>)[typeName];
   if (!detail || typeof detail !== 'object') return undefined;
-  const values = Object.fromEntries(
-    Object.entries(detail as Record<string, unknown>).filter(
-      (entry): entry is [string, number] => typeof entry[1] === 'number',
-    ),
-  );
+  const values = Object.fromEntries(enumEntries(detail));
   return Object.keys(values).length > 0 ? values : undefined;
 }

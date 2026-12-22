@@ -88,6 +88,7 @@ interface Job {
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+const MAX_CONSECUTIVE_RESTARTS = 3;
 
 function boundedMessage(value: unknown): string {
   const message = value instanceof Error ? value.message : String(value);
@@ -129,9 +130,19 @@ class WebParserClientImpl implements WebParserClient {
   private sequence = 0;
   private active: Job | undefined;
   private closed = false;
+  /** A worker that never answered could not be loaded; recreating it would loop. */
+  private responded = false;
+  private unavailable = false;
+  private failures = 0;
   private usingEventListeners = false;
   private readonly onMessage = (event: { data: unknown }) => this.handleMessage(event.data);
-  private readonly onError = (event: unknown) => this.failActive('PARSER_WORKER_CRASHED', `Parser worker crashed: ${boundedMessage(event)}`);
+  private readonly onError = (event: unknown) => {
+    // A script that cannot be fetched or evaluated reports an Event before any
+    // message; a running worker always answers a job before it can fail.
+    if (this.responded || event instanceof Error)
+      this.failActive('PARSER_WORKER_CRASHED', `Parser worker crashed: ${boundedMessage(event)}`);
+    else this.disable(`Parser worker is unavailable: it failed to load (${boundedMessage(event)})`);
+  };
   private readonly onMessageError = (event: unknown) => this.failActive('PARSER_WORKER_MESSAGE', `Parser worker message failed: ${boundedMessage(event)}`);
 
   constructor(options: WebParserClientOptions = {}) {
@@ -161,6 +172,7 @@ class WebParserClientImpl implements WebParserClient {
     };
     this.jobs.set(id, job);
     if (this.closed) this.failJob(job, new WebParserWorkerError('PARSER_SHUTDOWN', 'Parser client is shut down', id));
+    else if (this.unavailable) this.failJob(job, new WebParserWorkerError('PARSER_WORKER_UNAVAILABLE', 'Parser worker is unavailable', id));
     else { this.queue.push(job); this.drain(); }
     return { id, promise, cancel: (reason?: string) => this.cancel(job, reason) };
   }
@@ -247,6 +259,7 @@ class WebParserClientImpl implements WebParserClient {
     if (!job || !message || typeof message !== 'object') return;
     const response = message as Partial<WebParserWorkerResponse>;
     if (response.jobId !== job.id) return;
+    this.responded = true;
     if (response.type === 'progress') {
       const progress = response.progress as ParserJobProgress | undefined;
       if (!progress || progress.protocolVersion !== job.request.protocolVersion || progress.inputHash !== job.request.inputHash) {
@@ -262,6 +275,7 @@ class WebParserClientImpl implements WebParserClient {
         if (!result) throw new Error('Parser worker returned no result');
         validateParserSnapshot(result.snapshot);
         if (result.protocolVersion !== job.request.protocolVersion || result.snapshot.inputHash !== job.request.inputHash) throw new Error('Parser worker returned a result for a different request');
+        this.failures = 0;
         this.resolveJob(job, result);
       } catch (error) {
         this.failJob(job, new WebParserWorkerError('PARSER_PROTOCOL', boundedMessage(error), job.id));
@@ -307,8 +321,24 @@ class WebParserClientImpl implements WebParserClient {
     this.replaceWorker();
   }
 
+  private disable(message: string): void {
+    this.unavailable = true;
+    this.detach();
+    this.worker.terminate();
+    this.active = undefined;
+    this.queue.length = 0;
+    for (const job of [...this.jobs.values()]) {
+      this.finishJob(job);
+      job.reject(new WebParserWorkerError('PARSER_WORKER_UNAVAILABLE', message, job.id));
+    }
+  }
+
   private replaceWorker(): void {
-    if (this.closed) return;
+    if (this.closed || this.unavailable) return;
+    if (++this.failures > MAX_CONSECUTIVE_RESTARTS) {
+      this.disable('Parser worker is unavailable after repeated failures');
+      return;
+    }
     this.detach();
     this.worker.terminate();
     this.active = undefined;
@@ -319,16 +349,22 @@ class WebParserClientImpl implements WebParserClient {
       return;
     }
     this.worker = next;
+    this.responded = false;
     this.usingEventListeners = false;
     this.attach();
     this.drain();
   }
 }
 
+// The renderer-safe typecheck has no DOM lib; hosts without Worker fail the guard.
+declare const Worker: new (url: URL, options: { type: 'module' }) => unknown;
+
 function defaultWorker(): WebParserWorkerLike {
-  const WorkerConstructor = (globalThis as unknown as { Worker?: new (url: URL, options: { type: 'module' }) => WebParserWorkerLike }).Worker;
-  if (!WorkerConstructor) throw new Error('Web Worker is unavailable');
-  return new WorkerConstructor(new URL('./web-worker.ts', import.meta.url), { type: 'module' });
+  if (typeof Worker !== 'function') throw new Error('Web Worker is unavailable');
+  // Bundlers only compile a worker when they see this literal expression.
+  return new Worker(new URL('./web-worker.ts', import.meta.url), {
+    type: 'module',
+  }) as unknown as WebParserWorkerLike;
 }
 
 export function createWebParserClient(options?: WebParserClientOptions): WebParserClient {

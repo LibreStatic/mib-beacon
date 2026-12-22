@@ -1,11 +1,16 @@
 import type { ParseDiagnostic } from '../diagnostics';
-import type { MibTextFile } from '../types';
+import type { CompiledMibs } from '../mib-store';
+import type { ImportResult, MibTextFile } from '../types';
 
 export const PARSER_PROTOCOL_VERSION = 1 as const;
 export const PARSER_HASH_ALGORITHM = 'fnv1a-64' as const;
 
 export interface ParserOptions {
   yieldEvery?: number;
+  /** Already compiled user modules the batch may import from. Never reparsed. */
+  context?: CompiledMibs;
+  /** Loaded modules the batch replaces. */
+  replaceModules?: string[];
 }
 
 export interface ParserProgress {
@@ -66,6 +71,11 @@ export interface ParserSnapshot {
   imports: ParserImport[];
   progress: ParserProgress;
   errors: ParserError[];
+  /** Compiled modules added by this job; installable without parsing again. */
+  compiled?: CompiledMibs;
+  /** Context modules that a replacement removed. */
+  removed?: string[];
+  result?: ImportResult;
 }
 
 export interface ParserJobProgress {
@@ -79,16 +89,31 @@ export interface ParserJobResult {
   snapshot: ParserSnapshot;
 }
 
+/**
+ * FNV-1a 64 over UTF-16 code units, computed in four 16-bit limbs: a BigInt per
+ * character blocks the owner thread for seconds on multi-megabyte sources.
+ */
 export function hashParserInput(files: readonly MibTextFile[]): string {
-  let hash = 0xcbf29ce484222325n;
+  // Offset basis 0xcbf29ce484222325; the FNV prime is 0x100000001b3.
+  let h0 = 0x2325;
+  let h1 = 0x8422;
+  let h2 = 0x9ce4;
+  let h3 = 0xcbf2;
   for (const file of files) {
     const value = `${file.name}\0${file.relativePath ?? ''}\0${file.content}\0`;
     for (let index = 0; index < value.length; index += 1) {
-      hash ^= BigInt(value.charCodeAt(index));
-      hash = BigInt.asUintN(64, hash * 0x100000001b3n);
+      h0 ^= value.charCodeAt(index);
+      const t0 = h0 * 0x1b3;
+      const t1 = h1 * 0x1b3 + (t0 >>> 16);
+      const t2 = h2 * 0x1b3 + h0 * 0x100 + (t1 >>> 16);
+      const t3 = h3 * 0x1b3 + h1 * 0x100 + (t2 >>> 16);
+      h0 = t0 & 0xffff;
+      h1 = t1 & 0xffff;
+      h2 = t2 & 0xffff;
+      h3 = t3 & 0xffff;
     }
   }
-  return hash.toString(16).padStart(16, '0');
+  return [h3, h2, h1, h0].map((limb) => limb.toString(16).padStart(4, '0')).join('');
 }
 
 export function validateParserRequest(request: ParserJobRequest): void {

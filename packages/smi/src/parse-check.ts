@@ -1,6 +1,28 @@
+import { maskSmi } from './mask';
 import { MibStore } from './mib-store';
 
-export type MibParseCheck = { ok: true } | { ok: false; message: string };
+export type MibParseCheck =
+  | { ok: true; /** Declared definitions absent after the production parse path. */ lost?: string[] }
+  | { ok: false; message: string };
+
+/** Value definitions declared in the original text, with underscore recovery applied. */
+export function declaredDefinitions(content: string): string[] {
+  const structure = maskSmi(content)
+    .replace(/\bIMPORTS\b[^;]*;/g, ' ')
+    .replace(/\bMACRO\s*::=\s*BEGIN\b[\s\S]*?\bEND\b/g, ' ');
+  const names = structure.matchAll(
+    /(?<![-\w])([a-z][A-Za-z0-9_-]*)\s+(?:OBJECT\s+IDENTIFIER\s*::=|(?:OBJECT-TYPE|OBJECT-IDENTITY|MODULE-IDENTITY|NOTIFICATION-TYPE|OBJECT-GROUP|NOTIFICATION-GROUP|MODULE-COMPLIANCE)(?![-\w]))/g,
+  );
+  return [...new Set([...names].map((match) => match[1]!.replace(/_/g, '-')))];
+}
+
+function accepted(store: MibStore, loaded: string[], content: string): MibParseCheck {
+  const symbols = new Set(
+    Object.values(store.exportCompiled(loaded).symbols).flatMap((module) => Object.keys(module)),
+  );
+  const lost = declaredDefinitions(content).filter((name) => !symbols.has(name));
+  return lost.length > 0 ? { ok: true, lost } : { ok: true };
+}
 
 interface MissingImport {
   module: string;
@@ -9,8 +31,13 @@ interface MissingImport {
 
 /** Parse-check in an isolated store; temporary import stubs allow compilation without mutating the catalog. */
 export function parseCheckMibText(content: string): MibParseCheck {
-  const first = new MibStore().importTexts([{ name: 'resolver-check.mib', content }]);
-  if (first.loaded.length > 0) return { ok: true };
+  const isolated = new MibStore();
+  // Base modules are already loaded, so checking one of them must not be a collision.
+  const first = isolated.importTexts([{ name: 'resolver-check.mib', content }], {
+    existing: 'skip',
+  });
+  if (first.loaded.length > 0) return accepted(isolated, first.loaded, content);
+  if (first.errors.length === 0) return { ok: true };
   const missing = first.errors.flatMap((error) => error.missingImports ?? []);
   if (missing.length === 0 || first.errors.some((error) => error.code !== 'MIB_MISSING_IMPORTS')) {
     return { ok: false, message: first.errors[0]?.message ?? 'MIB parser rejected the document' };
@@ -37,9 +64,11 @@ export function parseCheckMibText(content: string): MibParseCheck {
   if (stubResult.errors.length > 0) {
     return { ok: false, message: `could not construct dependency parse stubs: ${stubResult.errors[0]!.message}` };
   }
-  const result = store.importTexts([{ name: 'resolver-check.mib', content }]);
+  const result = store.importTexts([{ name: 'resolver-check.mib', content }], {
+    existing: 'skip',
+  });
   return result.loaded.length > 0
-    ? { ok: true }
+    ? accepted(store, result.loaded, content)
     : { ok: false, message: result.errors[0]?.message ?? 'MIB parser rejected the document' };
 }
 

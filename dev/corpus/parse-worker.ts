@@ -11,11 +11,16 @@ parentPort.on('message', ({ id, content }: { id: number; content: string }) => {
   console.warn = (...values: unknown[]) => warnings.push(values.map(String).join(' '));
   try {
     const result = parseCheckMibText(content);
+    // Loading is not enough: every declared definition must survive normalization.
+    const verdict =
+      result.ok && result.lost
+        ? { ok: false as const, message: `definitions lost: ${result.lost.join(', ')}` }
+        : result;
     parentPort!.postMessage({
       id,
       durationMs: performance.now() - started,
       warnings,
-      ...result,
+      ...verdict,
     });
   } catch (error) {
     parentPort!.postMessage({

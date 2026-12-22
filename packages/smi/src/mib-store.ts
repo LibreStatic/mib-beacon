@@ -1,6 +1,9 @@
 /// <reference path="./net-snmp.d.ts" />
 import snmp from 'net-snmp';
 import type { ModuleStore } from 'net-snmp';
+import type { ParseDiagnostic } from './diagnostics';
+import { maskSmi, MODULE_HEADER } from './mask';
+import { normalizeMibSource } from './normalize';
 import { OidIndex } from './oid-index';
 import { BASE_MIBS } from './base-mibs.generated';
 import type {
@@ -13,52 +16,87 @@ import type {
   ModuleView,
 } from './types';
 
+/** A retained source document whose modules are already compiled. */
+export interface CompiledDocument {
+  /** Original text; normalization is applied only to what the parser sees. */
+  content: string;
+  modules: string[];
+  diagnostics: ParseDiagnostic[];
+}
+
+/** JSON-safe compiled modules that can cross a worker boundary and be installed without parsing. */
+export interface CompiledMibs {
+  documents: CompiledDocument[];
+  symbols: Record<string, Record<string, unknown>>;
+  /** MACRO definitions introduced by user modules. */
+  macros: Record<string, unknown>;
+}
+
+export interface ImportOptions {
+  /** What to do with definitions that are already loaded (or repeated in the batch). */
+  existing?: 'reject' | 'skip';
+  /** Called once per input file that reached a final outcome. */
+  onFile?: (completed: number, name: string) => void;
+}
+
+/** The parts of net-snmp's private parser state this store manages. */
+interface ParserInternals {
+  Modules: Record<string, Record<string, unknown>>;
+  MACROS: string[];
+  CharBuffer: { Table: object; ModuleName: object };
+  SymbolBuffer: object;
+  ParseModule(name: string, content: string): void;
+  ParseLine(name: string, line: string, row: number): void;
+  Serialize(): void;
+  [macro: string]: unknown;
+}
+
+const internals = (store: ModuleStore) => store.parser as unknown as ParserInternals;
+
+/** Lines handed to the parser between two cooperative yield points. */
+const RESUMABLE_LINES = 1_000;
+
+let baseSnapshot:
+  | { modules: ParserInternals['Modules']; macros: Record<string, unknown>; hints: Record<string, string> }
+  | undefined;
+
+/** The bundled base corpus is compiled once per process and shared read-only. */
+function compiledBase() {
+  if (baseSnapshot) return baseSnapshot;
+  const store = snmp.createModuleStore({ baseModules: [] });
+  for (const mib of BASE_MIBS) {
+    try {
+      store.parser.ParseModule(mib.name, mib.content);
+    } catch {
+      /* a base module failing to parse is non-fatal; others still load */
+    }
+  }
+  store.parser.Serialize();
+  const parser = internals(store);
+  baseSnapshot = {
+    modules: { ...parser.Modules },
+    macros: Object.fromEntries(parser.MACROS.map((name) => [name, parser[name]])),
+    hints: Object.assign({}, ...BASE_MIBS.map((mib) => displayHints(mib.content))),
+  };
+  return baseSnapshot;
+}
+
+interface PlannedFile {
+  file: MibTextFile;
+  diagnostics: ParseDiagnostic[];
+  documents: { module: string; content: string }[];
+  imports: ParsedImport[];
+  failed: boolean;
+}
+
 interface ParsedImport {
   module: string;
   symbols: string[];
 }
 
-/** Blank comments and quoted strings while preserving offsets/newlines. */
-function smiStructure(content: string): string {
-  // RegExp match.index and String.slice use UTF-16 code-unit offsets. Splitting
-  // by code point (`[...content]`) would shrink astral characters and corrupt
-  // every later module boundary.
-  const chars = content.split('');
-  let inString = false;
-  let inComment = false;
-  for (let index = 0; index < chars.length; index += 1) {
-    const char = chars[index]!;
-    const next = chars[index + 1];
-    if (inComment) {
-      if (char === '\n' || char === '\r') inComment = false;
-      else chars[index] = ' ';
-      continue;
-    }
-    if (inString) {
-      if (char === '"' && next === '"') {
-        chars[index] = chars[index + 1] = ' ';
-        index += 1;
-      } else if (char === '"') {
-        chars[index] = ' ';
-        inString = false;
-      } else if (char !== '\n' && char !== '\r') chars[index] = ' ';
-      continue;
-    }
-    if (char === '-' && next === '-') {
-      chars[index] = chars[index + 1] = ' ';
-      index += 1;
-      inComment = true;
-    } else if (char === '"') {
-      chars[index] = ' ';
-      inString = true;
-    }
-  }
-  return chars.join('');
-}
-
 /** Read the simple token grammar of an SMI IMPORTS clause without invoking net-snmp. */
 function parseImports(content: string): ParsedImport[] {
-  content = smiStructure(content);
+  content = maskSmi(content);
   const imports: ParsedImport[] = [];
   for (const clause of content.matchAll(/\bIMPORTS\b([\s\S]*?);/gi)) {
     const tokens = clause[1]?.replace(/--[^\r\n]*/g, '').match(/[A-Za-z][A-Za-z0-9-]*|,/g);
@@ -83,13 +121,7 @@ function parseImports(content: string): ParsedImport[] {
 }
 
 function definedModules(content: string): Set<string> {
-  return new Set(
-    [
-      ...smiStructure(content).matchAll(
-        /\b([A-Za-z][A-Za-z0-9-]*)\s+DEFINITIONS\s*::=\s*BEGIN\b/gi,
-      ),
-    ].flatMap((match) => (match[1] ? [match[1]] : [])),
-  );
+  return new Set([...maskSmi(content).matchAll(MODULE_HEADER)].map((match) => match[1]!));
 }
 
 function displayHints(content: string): Record<string, string> {
@@ -103,9 +135,7 @@ function displayHints(content: string): Record<string, string> {
 }
 
 function splitModuleTexts(content: string): { module: string; content: string }[] {
-  const matches = [
-    ...smiStructure(content).matchAll(/\b([A-Za-z][A-Za-z0-9-]*)\s+DEFINITIONS\s*::=\s*BEGIN\b/gi),
-  ];
+  const matches = [...maskSmi(content).matchAll(MODULE_HEADER)];
   return matches.map((match, index) => ({
     module: match[1]!,
     content: content.slice(match.index!, matches[index + 1]?.index ?? content.length),
@@ -156,166 +186,365 @@ function orderModuleTexts(
  * fs.readFileSync — which does not exist in React Native.
  */
 export class MibStore {
-  private store: ModuleStore;
-  private baseModuleNames: Set<string>;
-  /** Retained raw sources of user-loaded MIBs, keyed by module name. */
+  private store!: ModuleStore;
+  private baseModuleNames!: Set<string>;
+  /** Retained original sources of user-loaded MIBs, keyed by module name. */
   private sources = new Map<string, string>();
+  /** Normalization diagnostics, keyed by retained source. */
+  private diagnostics = new Map<string, ParseDiagnostic[]>();
+  /** Persisted documents that could not be restored; kept so they are never deleted. */
+  private unrestored: { name: string; content: string }[] = [];
   readonly index = new OidIndex();
 
-  constructor() {
-    this.store = snmp.createModuleStore({ baseModules: [] });
-    this.loadBaseModules();
-    this.baseModuleNames = new Set(this.store.getModuleNames(true));
-    this.reindex();
+  constructor(options: { deferIndex?: boolean } = {}) {
+    this.resetStore();
+    if (!options.deferIndex) this.reindex();
   }
 
-  private loadBaseModules(): void {
-    for (const mib of BASE_MIBS) {
-      try {
-        this.store.parser.ParseModule(mib.name, mib.content);
-      } catch {
-        /* a base module failing to parse is non-fatal; others still load */
-      }
+  private resetStore(): void {
+    const base = compiledBase();
+    this.store = snmp.createModuleStore({ baseModules: [] });
+    const parser = internals(this.store);
+    Object.assign(parser.Modules, base.modules);
+    for (const [name, definition] of Object.entries(base.macros)) {
+      parser[name] = definition;
+      parser.MACROS.push(name);
     }
-    this.store.parser.Serialize();
-    for (const moduleName of this.store.getModuleNames(true)) {
-      try {
-        this.store.addTranslationsForModule(moduleName);
-      } catch {
-        /* best-effort translations; the index is authoritative */
-      }
+    this.baseModuleNames = new Set(Object.keys(base.modules));
+  }
+
+  /**
+   * Parse one or more MIB texts. Every file is recovered with the same
+   * deterministic normalization; a defective file is reported and left out
+   * while the others still load. Already loaded modules are never redefined.
+   */
+  importTexts(files: MibTextFile[], options: ImportOptions = {}): ImportResult {
+    const steps = this.importSteps(files, options);
+    for (;;) {
+      const step = steps.next();
+      if (step.done) return step.value;
     }
   }
 
   /**
-   * Parse one or more MIB texts. Returns per-file results; a file that defines
-   * no new module is reported as an error. Multi-module files are supported
-   * (the parser splits on MODULE … DEFINITIONS internally).
+   * Cooperative variant for hosts without a parser worker. Call it on a staged
+   * store (see fork): a cancelled import leaves that store incomplete.
    */
-  importTexts(files: MibTextFile[]): ImportResult {
+  async importTextsResumable(
+    files: MibTextFile[],
+    options: ImportOptions & { yieldToHost?: () => Promise<void>; isCancelled?: () => boolean } = {},
+  ): Promise<ImportResult> {
+    const pause =
+      options.yieldToHost ?? (() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    const steps = this.importSteps(files, options);
+    for (;;) {
+      if (options.isCancelled?.()) throw new Error('Parser job cancelled');
+      const step = steps.next();
+      if (step.done) return step.value;
+      await pause();
+    }
+  }
+
+  private *importSteps(
+    files: MibTextFile[],
+    options: ImportOptions,
+  ): Generator<undefined, ImportResult> {
+    const existing = options.existing ?? 'reject';
     const loaded: string[] = [];
     const errors: ImportResult['errors'] = [];
-    if (files.length === 0) return { loaded, errors };
-    const available = new Set(this.store.getModuleNames(true));
-    const localModules = new Set(files.flatMap((file) => [...definedModules(file.content)]));
+    const diagnostics: ParseDiagnostic[] = [];
+    const plan: PlannedFile[] = [];
+    let completed = 0;
+    const done = (entry: PlannedFile) => options.onFile?.(++completed, entry.file.name);
+    const fail = (
+      entry: PlannedFile,
+      message: string,
+      extra: Partial<ImportResult['errors'][number]> = {},
+    ) => {
+      entry.failed = true;
+      errors.push({ name: entry.file.name, code: 'MIB_PARSE_FAILED', message, ...extra });
+      diagnostics.push({ severity: 'error', file: entry.file.name, message });
+      done(entry);
+    };
+
     for (const file of files) {
-      const missingImports = parseImports(file.content).filter(
-        (item) => !available.has(item.module) && !localModules.has(item.module),
-      );
-      if (missingImports.length > 0) {
-        const dependencyList = missingImports
-          .map(({ module, symbols }) => `${module} (${symbols.join(', ')})`)
-          .join('; ');
-        errors.push({
-          name: file.name,
-          code: 'MIB_MISSING_IMPORTS',
-          missingImports,
-          message: `Import dependencies first: ${dependencyList}`,
-        });
+      const normalized = normalizeMibSource(file);
+      diagnostics.push(...normalized.diagnostics);
+      const entry: PlannedFile = {
+        file,
+        diagnostics: normalized.diagnostics,
+        documents: splitModuleTexts(normalized.content),
+        imports: parseImports(normalized.content),
+        failed: false,
+      };
+      plan.push(entry);
+      if (entry.documents.length === 0) fail(entry, 'no MIB module definition found in file');
+      else if (
+        entry.documents.some(({ content }) => !/\bEND\s*$/i.test(maskSmi(content).trim()))
+      )
+        fail(entry, 'MIB module definition has no terminating END statement');
+      yield;
+    }
+
+    const owners = new Map<string, PlannedFile[]>();
+    for (const entry of plan) {
+      if (entry.failed) continue;
+      for (const { module } of entry.documents)
+        owners.set(module, [...(owners.get(module) ?? []), entry]);
+    }
+    if (existing === 'reject') {
+      for (const [module, entries] of owners) {
+        if (entries.length < 2) continue;
+        const names = entries.map((entry) => entry.file.name).join(', ');
+        const message = `duplicate module definition ${module}: ${names}`;
+        errors.push({ name: names, code: 'MIB_PARSE_FAILED', message });
+        diagnostics.push({ severity: 'error', file: names, module, message });
+        for (const entry of new Set(entries)) {
+          if (!entry.failed) done(entry);
+          entry.failed = true;
+        }
+      }
+    }
+    const claimed = new Set(Object.keys(internals(this.store).Modules));
+    for (const entry of plan) {
+      if (entry.failed) continue;
+      const taken = entry.documents.filter(({ module }) => claimed.has(module));
+      if (taken.length > 0 && existing === 'reject') {
+        const names = taken.map(({ module }) => module).join(', ');
+        fail(
+          entry,
+          `${names} ${taken.length > 1 ? 'are' : 'is'} already loaded; unload it first or review the file to replace it`,
+          { code: 'MIB_ALREADY_LOADED' },
+        );
         continue;
       }
-    }
-    // A batch is staged as one unit. Parsing only the files without direct
-    // missing imports would strand their intra-batch dependants and leak a
-    // partial catalog before the resolver can retry the exact batch.
-    if (errors.length > 0) return { loaded, errors };
-    const withoutDefinitions = files.filter((file) => definedModules(file.content).size === 0);
-    if (withoutDefinitions.length > 0) {
-      return {
-        loaded,
-        errors: withoutDefinitions.map((file) => ({
-          name: file.name,
-          code: 'MIB_PARSE_FAILED',
-          message: 'no MIB module definition found in file',
-        })),
-      };
-    }
-    const malformed = files.filter((file) =>
-      splitModuleTexts(file.content).some(
-        (document) => !/\bEND\s*$/i.test(smiStructure(document.content).trim()),
-      ),
-    );
-    if (malformed.length > 0) {
-      return {
-        loaded,
-        errors: malformed.map((file) => ({
-          name: file.name,
-          code: 'MIB_PARSE_FAILED',
-          message: 'MIB module definition has no terminating END statement',
-        })),
-      };
+      entry.documents = entry.documents.filter(({ module }) => !claimed.has(module));
+      for (const { module } of entry.documents) claimed.add(module);
     }
 
-    const definitions = new Map<string, string[]>();
-    for (const file of files) {
-      for (const { module } of splitModuleTexts(file.content)) {
-        const owners = definitions.get(module) ?? [];
-        owners.push(file.name);
-        definitions.set(module, owners);
-      }
+    const available = new Set(Object.keys(internals(this.store).Modules));
+    const batch = new Set(plan.flatMap((entry) => entry.documents.map(({ module }) => module)));
+    for (const entry of plan) {
+      if (entry.failed) continue;
+      const missingImports = entry.imports.filter(
+        (item) => !available.has(item.module) && !batch.has(item.module),
+      );
+      if (missingImports.length === 0) continue;
+      const list = missingImports
+        .map(({ module, symbols }) => `${module} (${symbols.join(', ')})`)
+        .join('; ');
+      fail(entry, `Import dependencies first: ${list}`, {
+        code: 'MIB_MISSING_IMPORTS',
+        missingImports,
+      });
     }
-    const duplicates = [...definitions].filter(([, owners]) => owners.length > 1);
-    if (duplicates.length > 0) {
-      return {
-        loaded,
-        errors: duplicates.map(([module, owners]) => ({
-          name: owners.join(', '),
-          code: 'MIB_PARSE_FAILED',
-          message: `duplicate module definition ${module}: ${owners.join(', ')}`,
-        })),
-      };
+    // Files that depend on a rejected batch member cannot compile either.
+    const unmet = (entry: PlannedFile) => {
+      const providers = new Set(
+        plan.flatMap((other) => (other.failed ? [] : other.documents.map(({ module }) => module))),
+      );
+      return entry.imports.find(
+        (item) => !available.has(item.module) && !providers.has(item.module),
+      );
+    };
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (const entry of plan) {
+        if (entry.failed) continue;
+        const missing = unmet(entry);
+        if (!missing) continue;
+        fail(entry, `depends on ${missing.module}, which could not be imported`);
+        changed = true;
+      }
     }
 
-    const before = new Set(this.store.getModuleNames(true));
-    try {
-      const documents = orderModuleTexts(files.flatMap((file) => splitModuleTexts(file.content)));
-      if (documents.length === 0) {
-        for (const file of files) {
-          this.store.parser.ParseModule(file.name.replace(/\.[^.]*$/, ''), file.content);
-        }
-      } else {
-        for (const document of documents) {
-          this.store.parser.ParseModule(document.module, document.content);
+    const pending = plan.filter((entry) => !entry.failed && entry.documents.length > 0);
+    const accept = (entry: PlannedFile, added: Set<string>) => {
+      const modules = entry.documents.map(({ module }) => module).filter((m) => added.has(m));
+      if (modules.length === 0) return fail(entry, 'no MIB module definition found in file');
+      for (const module of modules) {
+        this.sources.set(module, entry.file.content);
+        loaded.push(module);
+      }
+      this.diagnostics.set(entry.file.content, entry.diagnostics);
+      done(entry);
+    };
+    if (pending.length > 0) {
+      const ordered = orderModuleTexts(pending.flatMap((entry) => entry.documents));
+      try {
+        const added = yield* this.compile(ordered);
+        for (const entry of pending) accept(entry, added);
+      } catch {
+        // Isolate the defective file(s) so the rest of the batch still loads.
+        const rank = new Map(ordered.map(({ module }, index) => [module, index]));
+        const position = (entry: PlannedFile) =>
+          Math.max(...entry.documents.map(({ module }) => rank.get(module)!));
+        for (const entry of [...pending].sort((a, b) => position(a) - position(b))) {
+          const missing = unmet(entry);
+          if (missing) {
+            fail(entry, `depends on ${missing.module}, which could not be imported`);
+            continue;
+          }
+          try {
+            accept(entry, yield* this.compile(entry.documents));
+          } catch (e) {
+            fail(entry, (e as Error).message ?? String(e));
+          }
+          yield;
         }
       }
-      this.store.parser.Serialize();
-      const addedRaw = this.store.getModuleNames(true).filter((m) => !before.has(m));
-      // The parser registers a phantom empty module (even named "undefined")
-      // for unparseable input — prune those instead of reporting them loaded.
-      const added = addedRaw.filter((m) => {
-        const symbols = this.store.getModule(m);
-        const real = m !== 'undefined' && symbols && Object.keys(symbols).length > 0;
-        if (!real) delete this.store.parser.Modules[m];
-        return real;
-      });
-      if (added.length === 0) throw new Error('no MIB module definition found in file');
-      for (const moduleName of added) {
-        try {
-          this.store.addTranslationsForModule(moduleName);
-        } catch {
-          /* translation table is best-effort; the index below is authoritative */
-        }
-        const owner = files.find((file) => definedModules(file.content).has(moduleName));
-        if (owner) this.sources.set(moduleName, owner.content);
-        loaded.push(moduleName);
-      }
-    } catch (e) {
-      // ParseModule/Serialize mutate node-net-snmp's parser before throwing.
-      // Rebuild from known-good retained sources so a failed import cannot
-      // leak an empty/partial module into the catalog.
-      this.rebuildFromSources();
-      errors.push({
-        name: files.map((file) => file.name).join(', '),
-        code: 'MIB_PARSE_FAILED',
-        message: (e as Error).message ?? String(e),
-      });
     }
     if (loaded.length > 0) this.reindex();
-    return { loaded, errors };
+    return { loaded, errors, ...(diagnostics.length > 0 ? { diagnostics } : {}) };
+  }
+
+  /** Compile module texts as one unit; on failure the store is left unchanged. */
+  private *compile(
+    documents: { module: string; content: string }[],
+  ): Generator<undefined, Set<string>> {
+    const parser = internals(this.store);
+    const before = new Set(Object.keys(parser.Modules));
+    const macros = parser.MACROS.length;
+    const added = () => Object.keys(parser.Modules).filter((name) => !before.has(name));
+    try {
+      for (const document of documents) {
+        parser.ParseModule(document.module, '');
+        const lines = document.content.split('\n');
+        for (let row = 0; row < lines.length; row += 1) {
+          parser.ParseLine(document.module, lines[row]!, row);
+          if ((row + 1) % RESUMABLE_LINES === 0) yield;
+        }
+        yield;
+      }
+      parser.Serialize();
+      // The parser registers a phantom empty module (even named "undefined")
+      // for unparseable input; prune those instead of reporting them loaded.
+      for (const name of added()) {
+        if (name === 'undefined' || Object.keys(parser.Modules[name]!).length === 0)
+          delete parser.Modules[name];
+      }
+      return new Set(added());
+    } catch (error) {
+      for (const name of added()) delete parser.Modules[name];
+      parser.MACROS.length = macros;
+      throw error;
+    } finally {
+      // Serialize() re-reads every retained table, so drop what is compiled.
+      parser.CharBuffer.Table = {};
+      parser.CharBuffer.ModuleName = {};
+      parser.SymbolBuffer = {};
+    }
+  }
+
+  /**
+   * Restore persisted documents. Anything that cannot be loaded is retained so
+   * that a later persist never deletes it.
+   */
+  restore(rows: { name: string; content: string }[]): ImportResult {
+    const result = this.importTexts(rows, { existing: 'skip' });
+    const kept = new Set(this.sources.values());
+    this.unrestored = rows
+      .filter((row) => !kept.has(row.content))
+      .map(({ name, content }) => ({ name, content }));
+    return result;
+  }
+
+  /** Unrestored documents that no explicit import has superseded yet. */
+  unrestoredDocuments(): { name: string; content: string }[] {
+    const loaded = new Set(Object.keys(internals(this.store).Modules));
+    return this.unrestored.filter((document) => {
+      const modules = [...definedModules(document.content)];
+      return modules.length === 0 || modules.some((module) => !loaded.has(module));
+    });
+  }
+
+  exportCompiled(moduleNames: readonly string[] = this.userModuleNames()): CompiledMibs {
+    const parser = internals(this.store);
+    const base = compiledBase();
+    const documents = new Map<string, CompiledDocument>();
+    const symbols: CompiledMibs['symbols'] = {};
+    for (const module of moduleNames) {
+      const content = this.sources.get(module);
+      if (content === undefined) continue;
+      const document = documents.get(content) ?? {
+        content,
+        modules: [],
+        diagnostics: this.diagnostics.get(content) ?? [],
+      };
+      document.modules.push(module);
+      documents.set(content, document);
+      symbols[module] = parser.Modules[module]!;
+    }
+    return {
+      documents: [...documents.values()],
+      symbols,
+      macros: Object.fromEntries(
+        parser.MACROS.filter((name) => !(name in base.macros)).map((name) => [name, parser[name]]),
+      ),
+    };
+  }
+
+  /** Install modules compiled elsewhere (worker or another store) without parsing. */
+  installCompiled(compiled: CompiledMibs): string[] {
+    const parser = internals(this.store);
+    const installed: string[] = [];
+    for (const [name, definition] of Object.entries(compiled.macros)) {
+      parser[name] = definition;
+      if (!parser.MACROS.includes(name)) parser.MACROS.push(name);
+    }
+    for (const document of compiled.documents) {
+      for (const module of document.modules) {
+        if (this.baseModuleNames.has(module))
+          throw new Error(`${module} is a base module and cannot be replaced`);
+        parser.Modules[module] = compiled.symbols[module]!;
+        this.sources.set(module, document.content);
+        installed.push(module);
+      }
+      this.diagnostics.set(document.content, document.diagnostics);
+    }
+    this.reindex();
+    return installed;
+  }
+
+  /** Drop user modules (and nothing else) from this store. */
+  remove(moduleNames: Iterable<string>): void {
+    const parser = internals(this.store);
+    for (const module of moduleNames) {
+      if (!this.sources.delete(module)) continue;
+      delete parser.Modules[module];
+    }
+    this.reindex();
+  }
+
+  /** User modules that import, directly or transitively, from any of the given modules. */
+  dependents(moduleName: string): string[] {
+    const removed = new Set(this.replacementGroup(moduleName) ?? [moduleName]);
+    const found: string[] = [];
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (const [module, content] of this.sources) {
+        if (removed.has(module)) continue;
+        const normalized = normalizeMibSource({ name: module, content }).content;
+        if (!parseImports(normalized).some((item) => removed.has(item.module))) continue;
+        for (const peer of this.replacementGroup(module) ?? [module]) {
+          if (removed.has(peer)) continue;
+          removed.add(peer);
+          found.push(peer);
+          changed = true;
+        }
+      }
+    }
+    return found.sort();
   }
 
   /** Analyze a prospective batch using only its text and current metadata. */
-  inspectFiles(files: MibTextFile[]): MibFilesInspection {
+  inspectFiles(input: MibTextFile[]): MibFilesInspection {
+    const notes: ParseDiagnostic[][] = [];
+    const files = input.map((file) => {
+      const { diagnostics, ...normalized } = normalizeMibSource(file);
+      notes.push(diagnostics);
+      return normalized;
+    });
     const loaded = new Map(this.listModules().map((module) => [module.name, module]));
     const definitions = new Map<string, string[]>();
     for (const file of files) {
@@ -330,7 +559,7 @@ export class MibStore {
       .filter(([, owners]) => owners.length > 1)
       .map(([module, owners]) => ({ module, files: owners }));
     const external = new Map<string, { symbols: Set<string>; requestedBy: Set<string> }>();
-    const inspectedFiles = files.map((file) => {
+    const inspectedFiles = files.map((file, fileIndex) => {
       const modules = [...definedModules(file.content)];
       const imports = parseImports(file.content).map((item) => {
         const isExternal = !loaded.has(item.module) && !batchModules.has(item.module);
@@ -374,7 +603,7 @@ export class MibStore {
         ...(file.relativePath ? { relativePath: file.relativePath } : {}),
         modules,
         imports,
-        warnings: [],
+        warnings: notes[fileIndex]!.map((diagnostic) => diagnostic.message),
         errors,
         collisions,
       };
@@ -410,7 +639,9 @@ export class MibStore {
         if (peerSource === source) requested.add(peer);
       }
     }
-    const incoming = new Set(files.flatMap((file) => [...definedModules(file.content)]));
+    const incoming = new Set(
+      files.flatMap((file) => [...definedModules(normalizeMibSource(file).content)]),
+    );
     for (const moduleName of requested) {
       if (!incoming.has(moduleName)) {
         return {
@@ -425,33 +656,25 @@ export class MibStore {
         };
       }
     }
-    const retained = [...this.sources.entries()]
-      .filter(([moduleName]) => !requested.has(moduleName))
-      .filter(
-        (entry, index, entries) => entries.findIndex((other) => other[1] === entry[1]) === index,
-      )
-      .map(([name, content]) => ({ name, content }));
-    const candidate = new MibStore();
-    const result = candidate.importTexts([...retained, ...files]);
+    // Modules that import a replaced module must be recompiled against it.
+    const dependents = [...requested].flatMap((module) => this.dependents(module));
+    const stale = new Set(dependents.filter((module) => !incoming.has(module)));
+    const recompile = [...new Map([...stale].map((m) => [this.sources.get(m)!, m]))].map(
+      ([content, name]) => ({ name, content }),
+    );
+    const candidate = this.fork();
+    candidate.remove([...requested, ...dependents]);
+    const result = candidate.importTexts([...recompile, ...files]);
     if (result.errors.length > 0) return { loaded: [], errors: result.errors };
-    this.store = candidate.store;
-    this.baseModuleNames = candidate.baseModuleNames;
-    this.sources = candidate.sources;
-    this.reindex();
-    return { loaded: [...incoming], errors: [] };
+    this.adopt(candidate);
+    return { ...result, loaded: [...incoming] };
   }
 
   /** Build an isolated, equivalent catalog for transactional operations. */
   fork(): MibStore {
-    const candidate = new MibStore();
-    const uniqueSources = [...new Set(this.sources.values())].map((content, index) => ({
-      name: `catalog-${index}.mib`,
-      content,
-    }));
-    const result = candidate.importTexts(uniqueSources);
-    if (result.errors.length > 0) {
-      throw new Error(`failed to stage MIB catalog: ${result.errors[0]!.message}`);
-    }
+    const candidate = new MibStore({ deferIndex: true });
+    candidate.installCompiled(this.exportCompiled());
+    candidate.unrestored = [...this.unrestored];
     return candidate;
   }
 
@@ -460,7 +683,10 @@ export class MibStore {
     this.store = candidate.store;
     this.baseModuleNames = candidate.baseModuleNames;
     this.sources = new Map(candidate.sources);
-    this.reindex();
+    this.diagnostics = new Map(candidate.diagnostics);
+    this.unrestored = [...candidate.unrestored];
+    // The candidate is discarded, so its already built index moves over.
+    this.index.replaceWith(candidate.index);
   }
 
   userSources(): { name: string; content: string }[] {
@@ -488,38 +714,20 @@ export class MibStore {
       .sort();
   }
 
-  /** Unload a user module by rebuilding the store from the remaining sources. */
-  unload(moduleName: string): void {
+  /** Unload a user module; modules depending on it are only removed on request. */
+  unload(moduleName: string, options: { withDependents?: boolean } = {}): void {
     if (this.baseModuleNames.has(moduleName)) {
       throw new Error(`${moduleName} is a base module and cannot be unloaded`);
     }
-    const source = this.sources.get(moduleName);
-    if (!source) return;
-    for (const [peer, peerSource] of this.sources) {
-      if (peerSource === source) this.sources.delete(peer);
+    const group = this.replacementGroup(moduleName);
+    if (!group) return;
+    const dependents = this.dependents(moduleName);
+    if (dependents.length > 0 && !options.withDependents) {
+      throw new Error(
+        `Cannot unload ${moduleName}: ${dependents.join(', ')} ${dependents.length > 1 ? 'depend' : 'depends'} on it. Unload them together.`,
+      );
     }
-    this.rebuildFromSources();
-  }
-
-  private rebuildFromSources(): void {
-    const remaining = [...this.sources.entries()];
-    this.store = snmp.createModuleStore({ baseModules: [] });
-    this.loadBaseModules();
-    this.baseModuleNames = new Set(this.store.getModuleNames(true));
-    this.sources.clear();
-    const seenContent = new Set<string>();
-    const files = remaining
-      .filter(([, content]) => {
-        if (seenContent.has(content)) return false;
-        seenContent.add(content);
-        return true;
-      })
-      .map(([name, content]) => ({ name, content }));
-    const restored = this.importTexts(files);
-    if (restored.errors.length > 0) {
-      throw new Error(`failed to restore MIB catalog: ${restored.errors[0]!.message}`);
-    }
-    this.reindex();
+    this.remove([...group, ...dependents]);
   }
 
   listModules(): ModuleInfo[] {
@@ -549,9 +757,24 @@ export class MibStore {
           ...(typeof lastUpdated === 'string' ? { lastUpdated } : {}),
           ...(revision ? { revision } : {}),
           ...(typeof organization === 'string' ? { organization } : {}),
+          ...this.parseSummary(name),
         };
       })
       .sort((a, b) => Number(a.isBase) - Number(b.isBase) || a.name.localeCompare(b.name));
+  }
+
+  private parseSummary(module: string): Pick<ModuleInfo, 'parseStatus' | 'diagnosticCount'> {
+    const content = this.sources.get(module);
+    if (content === undefined) return {};
+    const diagnostics = this.diagnostics.get(content) ?? [];
+    return {
+      parseStatus: diagnostics.some(({ severity }) => severity === 'recovered')
+        ? 'recovered'
+        : diagnostics.length > 0
+          ? 'warnings'
+          : 'ok',
+      diagnosticCount: diagnostics.length,
+    };
   }
 
   module(moduleName: string): ModuleView | null {
@@ -563,7 +786,9 @@ export class MibStore {
     const dependencies: ModuleDependency[] = Object.entries(raw.IMPORTS ?? {})
       .map(([name, symbols]) => ({ name, symbols: [...symbols], loaded: loaded.has(name) }))
       .sort((a, b) => a.name.localeCompare(b.name));
-    return { module, dependencies };
+    const content = this.sources.get(moduleName);
+    const diagnostics = content === undefined ? [] : (this.diagnostics.get(content) ?? []);
+    return { module, dependencies, ...(diagnostics.length > 0 ? { diagnostics } : {}) };
   }
 
   moduleChildren(moduleName: string, oid?: string): ModuleTreeNode[] {
@@ -584,7 +809,7 @@ export class MibStore {
   private reindex(): void {
     const hints = Object.assign(
       {},
-      ...BASE_MIBS.map((mib) => displayHints(mib.content)),
+      compiledBase().hints,
       ...[...new Set(this.sources.values())].map(displayHints),
     ) as Record<string, string>;
     this.index.rebuild(this.store.getModules(true), hints);
