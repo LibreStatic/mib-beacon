@@ -16,7 +16,12 @@ import {
   ThemedSwitch,
   useTheme,
 } from '@mibbeacon/ui';
-import { inferWireType, MibBeaconError, validateVarbindInput } from '@mibbeacon/core/client';
+import {
+  editableVarbindValue,
+  inferWireType,
+  MibBeaconError,
+  validateVarbindInput,
+} from '@mibbeacon/core/client';
 import type {
   EngineInfo,
   AgentTarget,
@@ -45,6 +50,7 @@ import {
   inferLiveMibEditor,
   markLiveCellUncertain,
   mergeLiveCellRemote,
+  mismatchLiveCellWrite,
   resolveLiveMibSettings,
   succeedLiveCellWrite,
   type LiveMibCellState,
@@ -52,13 +58,21 @@ import {
 import {
   attachLiveMibMetadata,
   buildLiveMibDocumentGroups,
+  createLiveMibMetadataLoader,
   liveMibInstanceKey,
   mergeLiveMibRows,
   valueText,
   type LiveMibGridRow,
 } from '../live-mibs-grid';
 import { useFileImportAdapter } from '../file-import-context';
-import { bitIsSelected, mibRangeError, mibSizeError, toggleBitHex } from '../mib-set-editor';
+import {
+  bitIsSelected,
+  mibRangeError,
+  mibSizeError,
+  sameEditedValue,
+  toggleBitHex,
+} from '../mib-set-editor';
+import { useTranslate } from '../i18n/context';
 import { refreshAgentProfiles, saveAgentProfile } from '../actions';
 import { AgentProfileDialog } from '../components/AgentProfileDialog';
 import {
@@ -139,6 +153,7 @@ export function LiveMibsScreen({
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
+  const translate = useTranslate();
   const { mode } = useResponsiveLayout();
   const profiles = useAppStore((state) => state.agentProfiles);
   const selectedAgentId = useAppStore((state) => state.selectedAgentId);
@@ -364,19 +379,25 @@ export function LiveMibsScreen({
     };
   }, [engine, selectedAgentId]);
 
+  const metadataLoader = useMemo(
+    () =>
+      createLiveMibMetadataLoader({
+        resolve: (oid) => engine.mibs.resolve(oid),
+        node: (oid, module) => engine.mibs.node(oid, module),
+      }),
+    // A new scope reloads definitions, picking up modules imported meanwhile.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, scope],
+  );
+
   const hydrateMetadata = useCallback(
     async (batch: DecodedVarbind[]) => {
-      await Promise.all(
-        batch.map(async ({ oid }) => {
-          const resolved = await engine.mibs.resolve(oid);
-          if (!ownsEngine() || !resolved) return;
-          const detail = await engine.mibs.node(resolved.definitionOid, resolved.module);
-          if (ownsEngine() && detail)
-            setRows((current) => attachLiveMibMetadata(current, oid, detail));
-        }),
-      );
+      const entries = await metadataLoader(batch.map(({ oid }) => oid));
+      if (ownsEngine() && entries.length) {
+        setRows((current) => attachLiveMibMetadata(current, entries));
+      }
     },
-    [engine, ownsEngine],
+    [metadataLoader, ownsEngine],
   );
 
   useEffect(
@@ -820,6 +841,11 @@ export function LiveMibsScreen({
           </Label>
         </View>
       ) : null}
+      {scan?.truncated ? (
+        <View style={[styles.message, { backgroundColor: t.surfaceAlt }]}>
+          <Label tone="warn">{translate('snmp.scanTruncated', { count: scan.count })}</Label>
+        </View>
+      ) : null}
       {resultsIncomplete ? (
         <View style={[styles.message, { backgroundColor: t.surfaceAlt }]}>
           <Label tone="warn">
@@ -1068,8 +1094,8 @@ function LiveMibDocumentTree({
             depth={item.depth}
             cell={
               cellStates.get(item.row.oid) ?? {
-                confirmedValue: String(item.row.value.value),
-                draftValue: String(item.row.value.value),
+                confirmedValue: editableVarbindValue(item.row.value, item.row.metadata).value,
+                draftValue: editableVarbindValue(item.row.value, item.row.metadata).value,
                 phase: 'fresh',
                 requestId: 0,
               }
@@ -1127,7 +1153,11 @@ function LiveMibRow({
   const ownsEngine = useEngineOwnership();
   const adapter = useFileImportAdapter();
   const t = useTheme();
-  const confirmed = String(row.value.value);
+  const translate = useTranslate();
+  const editable = editableVarbindValue(row.value, row.metadata);
+  const confirmed = editable.value;
+  const encoding = cell.encoding ?? editable.encoding;
+  const wireType = inferWireType(row.metadata?.syntax, row.metadata?.textualConventionChain);
   const confirmedDisplay = valueText(row.value, settings.preferFormattedValues);
   const setCell = useCallback(
     (updater: (current: LiveMibCellState) => LiveMibCellState) =>
@@ -1155,11 +1185,12 @@ function LiveMibRow({
   const editorLabel = `Edit ${row.metadata?.name ?? row.value.name ?? row.oid} instance ${propertyKey}`;
   const validationError =
     mibRangeError(row.metadata, cell.draftValue) ??
-    mibSizeError(row.metadata, cell.draftValue) ??
+    mibSizeError(row.metadata, cell.draftValue, encoding) ??
     validateVarbindInput({
       oid: row.oid,
-      type: inferWireType(row.metadata?.syntax),
+      type: wireType,
       value: cell.draftValue,
+      encoding,
     });
 
   useEffect(() => {
@@ -1183,8 +1214,8 @@ function LiveMibRow({
   }, [engine, ownsEngine, row.metadata, row.oid, row.value.name]);
 
   useEffect(() => {
-    setCell((current) => mergeLiveCellRemote(current, confirmed));
-  }, [confirmed, setCell]);
+    setCell((current) => mergeLiveCellRemote(current, confirmed, editable.encoding));
+  }, [confirmed, editable.encoding, setCell]);
 
   const submit = useCallback(
     async (draftOverride?: string) => {
@@ -1192,11 +1223,12 @@ function LiveMibRow({
       const submittedValue = draftOverride ?? cell.draftValue;
       const submittedError =
         mibRangeError(row.metadata, submittedValue) ??
-        mibSizeError(row.metadata, submittedValue) ??
+        mibSizeError(row.metadata, submittedValue, encoding) ??
         validateVarbindInput({
           oid: row.oid,
-          type: inferWireType(row.metadata?.syntax),
+          type: wireType,
           value: submittedValue,
+          encoding,
         });
       if (submittedError) {
         setCell((current) => ({ ...current, phase: 'dirty', error: submittedError }));
@@ -1207,37 +1239,41 @@ function LiveMibRow({
       try {
         const result = await engine.liveMibs.writeCell({
           ...target,
-          varbind: {
-            oid: row.oid,
-            type: inferWireType(row.metadata?.syntax),
-            value: submittedValue,
-          },
+          varbind: { oid: row.oid, type: wireType, value: submittedValue, encoding },
           verify: settings.verifyWrites,
         });
-        setCell((current) => succeedLiveCellWrite(current, requestId, String(result.value.value)));
+        const device = editableVarbindValue(result.value, row.metadata).value;
+        setCell((current) =>
+          result.mismatch
+            ? mismatchLiveCellWrite(current, requestId, device, translate('snmp.deviceDiffers'))
+            : succeedLiveCellWrite(current, requestId, submittedValue),
+        );
       } catch (cause) {
         if (cause instanceof MibBeaconError && cause.code === 'TIMEOUT') {
           setCell((current) => markLiveCellUncertain(current, requestId, cause.message));
           try {
             const [reconciled] = await engine.ops.get({ ...target, oids: [row.oid] });
-            if (reconciled && String(reconciled.value) === submittedValue) {
+            if (!reconciled || reconciled.isError) throw new Error('no value');
+            const device = editableVarbindValue(reconciled, row.metadata).value;
+            if (sameEditedValue(device, submittedValue, encoding)) {
               setCell((current) => succeedLiveCellWrite(current, requestId, submittedValue));
+            } else if (device === cell.confirmedValue) {
+              setCell((current) =>
+                failLiveCellWrite(current, requestId, translate('snmp.setTimedOutUnchanged')),
+              );
             } else {
               setCell((current) =>
-                failLiveCellWrite(
+                mismatchLiveCellWrite(
                   current,
                   requestId,
-                  'The Set timed out and the device retained its previous value.',
+                  device,
+                  translate('snmp.deviceDiffers'),
                 ),
               );
             }
           } catch {
             setCell((current) =>
-              markLiveCellUncertain(
-                current,
-                requestId,
-                'The Set timed out and the device value could not be reconciled.',
-              ),
+              markLiveCellUncertain(current, requestId, translate('snmp.setTimedOutUnknown')),
             );
           }
           return;
@@ -1251,7 +1287,21 @@ function LiveMibRow({
         );
       }
     },
-    [cell.draftValue, cell.phase, engine, nextRequestId, row, setCell, settings, target, writable],
+    [
+      cell.confirmedValue,
+      cell.draftValue,
+      cell.phase,
+      encoding,
+      engine,
+      nextRequestId,
+      row,
+      setCell,
+      settings,
+      target,
+      translate,
+      wireType,
+      writable,
+    ],
   );
 
   useEffect(() => {
@@ -1369,6 +1419,7 @@ function LiveMibRow({
       draftValue: current.remoteValue!,
       phase: 'fresh',
       requestId: current.requestId,
+      encoding: current.encoding,
     }));
   };
 
@@ -1396,6 +1447,8 @@ function LiveMibRow({
             color={
               cell.phase === 'error-reverted' || cell.phase === 'conflict'
                 ? t.error
+                : cell.phase === 'mismatch' || cell.phase === 'uncertain'
+                  ? t.warn
                 : cell.phase === 'success'
                   ? t.ok
                   : cell.phase === 'updating'
@@ -1505,7 +1558,8 @@ function LiveMibRow({
         </Row>
         {cell.error ? (
           <Label tone="error" size={10}>
-            {cell.error} Previous value restored.
+            {cell.error}
+            {cell.phase === 'error-reverted' ? ` ${translate('snmp.previousRestored')}` : ''}
           </Label>
         ) : null}
         {!cell.error && validationError ? (

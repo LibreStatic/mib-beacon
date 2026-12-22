@@ -12,15 +12,10 @@ import {
   Text,
   useTheme,
 } from '@mibbeacon/ui';
-import type {
-  AuthProtocol,
-  EngineInfo,
-  PrivProtocol,
-  SecurityLevel,
-  SnmpVersion,
-} from '@mibbeacon/core/client';
+import type { EngineInfo, SnmpVersion } from '@mibbeacon/core/client';
 import { validateVarbindInput } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from '../engine-context';
+import { useTranslate } from '../i18n/context';
 import { useAppStore, type AgentForm } from '../store';
 import { refreshAgentProfiles, saveAgentProfile, sendNotification } from '../actions';
 import {
@@ -30,11 +25,12 @@ import {
 } from '../agent-profile-form';
 import { AgentProfileDialog } from './AgentProfileDialog';
 import { VarbindEditor } from './VarbindEditor';
+import { AUTH_PROTOCOLS, PRIV_PROTOCOLS, SECURITY_LEVELS } from '../snmp-protocols';
 
 const VERSIONS: SnmpVersion[] = ['v1', 'v2c', 'v3'];
-const LEVELS: SecurityLevel[] = ['noAuthNoPriv', 'authNoPriv', 'authPriv'];
-const AUTHS: AuthProtocol[] = ['md5', 'sha', 'sha256', 'sha512'];
-const PRIVS: PrivProtocol[] = ['des', 'aes', 'aes256b', 'aes256r'];
+const LEVELS = SECURITY_LEVELS;
+const AUTHS = AUTH_PROTOCOLS;
+const PRIVS = PRIV_PROTOCOLS;
 
 function editorFromNotificationTarget(target: AgentForm): AgentEditorState {
   return {
@@ -70,6 +66,8 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
   const open = useAppStore((s) => s.trapComposerOpen);
+  const notificationAgentPort = useAppStore((s) => s.notificationAgentPort);
+  const translate = useTranslate();
   const form = useAppStore((s) => s.notification);
   const busy = useAppStore((s) => s.sendBusy);
   const error = useAppStore((s) => s.sendError);
@@ -236,9 +234,21 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
             </Label>
           ) : null}
           {notificationAgentId ? (
-            <Label tone="ok">
-              Credentials are resolved inside the engine from the saved agent profile.
-            </Label>
+            <Row>
+              <View style={{ flex: 1 }}>
+                <Label tone="ok">
+                  Credentials are resolved inside the engine from the saved agent profile.
+                </Label>
+              </View>
+              <View style={{ width: 120 }}>
+                <Field
+                  label={translate('snmp.trapPort')}
+                  value={notificationAgentPort}
+                  keyboardType="number-pad"
+                  onChangeText={(port) => useAppStore.getState().setNotificationAgentPort(port)}
+                />
+              </View>
+            </Row>
           ) : (
             <Row>
               <Field

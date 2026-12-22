@@ -1,4 +1,4 @@
-import type { MibNodeDetail } from '@mibbeacon/core/client';
+import { parseHexOctets, type MibNodeDetail } from '@mibbeacon/core/client';
 
 export function mibRangeError(node: MibNodeDetail | null | undefined, value: string): string | null {
   if (node?.numericRanges?.length && /^-?\d+$/.test(value.trim())) {
@@ -16,12 +16,20 @@ export function mibRangeError(node: MibNodeDetail | null | undefined, value: str
   return numeric < min || numeric > max ? `Value must satisfy the MIB range ${min}..${max}.` : null;
 }
 
+/** Compare two editor values: octets for hex drafts, text otherwise. */
+export function sameEditedValue(left: string, right: string, encoding?: 'text' | 'hex'): boolean {
+  if (encoding !== 'hex') return left === right;
+  return parseHexOctets(left).join() === parseHexOctets(right).join();
+}
+
 export function mibSizeError(
   node: MibNodeDetail | null | undefined,
   value: string,
+  encoding?: 'text' | 'hex',
 ): string | null {
   if (!node?.sizeRanges?.length) return null;
-  const bytes = new TextEncoder().encode(value).length;
+  const bytes =
+    encoding === 'hex' ? parseHexOctets(value).length : new TextEncoder().encode(value).length;
   if (node.sizeRanges.some(({ min, max }) => bytes >= min && bytes <= max)) return null;
   return `Value must satisfy the MIB size ${node.sizeRanges
     .map(({ min, max }) => `${min}..${max} bytes`)

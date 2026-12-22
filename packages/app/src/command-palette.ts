@@ -1,3 +1,4 @@
+import { useAutomationUiCommands, type AutomationUiAction } from './automation-ui-commands';
 import type { NavigationTab } from './navigation';
 import type { QueryOperation, Tab, TrapMode } from './store';
 import type { AppAction } from './action-registry';
@@ -59,12 +60,14 @@ export type PaletteCommandEffect =
   | { kind: 'new-window' }
   | { kind: 'prepare-query'; operation: QueryOperation }
   | { kind: 'open-traps'; mode: TrapMode }
+  | { kind: 'automation'; action: AutomationUiAction }
   | { kind: 'unavailable'; reason: string };
 
 export interface PaletteCommand {
   id: PaletteCommandId;
   label: string;
-  group: 'Navigation' | 'Preferences' | 'Application' | 'Agents' | 'Query' | 'Traps';
+  group:
+    'Navigation' | 'Preferences' | 'Application' | 'Agents' | 'Query' | 'Traps' | 'Automation';
   glyph: string;
   keywords: readonly string[];
   enabled: AppAction['enabled'];
@@ -130,6 +133,10 @@ export function applyPaletteCommandEffect(
 ): void {
   if (effect.kind === 'unavailable') throw new Error(effect.reason);
   if (effect.kind === 'navigate') context.navigate(effect.tab);
+  else if (effect.kind === 'automation') {
+    context.navigate('settings');
+    useAutomationUiCommands.getState().request(effect.action);
+  }
   else if (effect.kind === 'focus-browse-search') {
     context.navigate('browse');
     context.focusBrowseSearch();
@@ -172,18 +179,10 @@ export type PaletteEntry =
 const ENABLED_PALETTE_COMMAND = { value: true } as const;
 
 export const PALETTE_UNAVAILABLE_REASONS = {
-  'automation:open-history':
-    'Select Automation in Settings to view run history; no palette history view is registered.',
   'automation:pause-queue':
     'Automation queue pause is unavailable because EngineAPI exposes no queue-control operation.',
   'automation:resume-queue':
     'Automation queue resume is unavailable because EngineAPI exposes no queue-control operation.',
-  'automation:test-profile':
-    'Run Test from a specific automation profile in Settings; no profile is selected in the palette.',
-  'automation:retry-run':
-    'Retry requires a failed or uncertain run selected in Settings; no run is selected in the palette.',
-  'automation:cancel-run':
-    'Cancel requires a queued run selected in Settings; no run is selected in the palette.',
   'resolver:browse-source':
     'Browse requires a resolver source selected in the source browser; no browser controller is registered with the palette.',
   'resolver:test-source':
@@ -317,16 +316,48 @@ export const STATIC_PALETTE_COMMANDS: readonly PaletteCommand[] = [
     enabled: ENABLED_PALETTE_COMMAND,
     effect: { kind: 'open-traps', mode: 'send' },
   },
+  {
+    id: 'automation:open-history',
+    label: 'Open automation history',
+    group: 'Automation',
+    glyph: '⚙',
+    keywords: ['automation', 'runs', 'history'],
+    enabled: ENABLED_PALETTE_COMMAND,
+    effect: { kind: 'automation', action: 'open-history' },
+  },
   ...(
     [
-      ['automation:open-history', 'Open automation history', ['automation', 'runs', 'history']],
       ['automation:pause-queue', 'Pause automation queue', ['automation', 'pause', 'queue']],
       ['automation:resume-queue', 'Resume automation queue', ['automation', 'resume', 'queue']],
-      ['automation:test-profile', 'Test automation profile', ['automation', 'smtp', 'test']],
-      ['automation:retry-run', 'Retry automation run', ['automation', 'retry', 'run']],
-      ['automation:cancel-run', 'Cancel queued automation run', ['automation', 'cancel', 'run']],
     ] as const
   ).map(([id, label, keywords]) => unavailablePaletteCommand(id, label, keywords, '⚙')),
+  {
+    id: 'automation:test-profile',
+    label: 'Test automation profile',
+    group: 'Automation',
+    glyph: '⚙',
+    keywords: ['automation', 'smtp', 'test'],
+    enabled: ENABLED_PALETTE_COMMAND,
+    effect: { kind: 'automation', action: 'test-profile' },
+  },
+  {
+    id: 'automation:retry-run',
+    label: 'Retry automation run',
+    group: 'Automation',
+    glyph: '⚙',
+    keywords: ['automation', 'retry', 'run'],
+    enabled: ENABLED_PALETTE_COMMAND,
+    effect: { kind: 'automation', action: 'retry-run' },
+  },
+  {
+    id: 'automation:cancel-run',
+    label: 'Cancel queued automation run',
+    group: 'Automation',
+    glyph: '⚙',
+    keywords: ['automation', 'cancel', 'run'],
+    enabled: ENABLED_PALETTE_COMMAND,
+    effect: { kind: 'automation', action: 'cancel-run' },
+  },
   ...(
     [
       [

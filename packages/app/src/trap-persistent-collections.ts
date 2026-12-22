@@ -905,7 +905,18 @@ function normalizeRuleDraft(draft: TrapRuleDraft) {
         ? { varbindSubstrings: draft.condition.varbindSubstrings }
         : {}),
     },
-    actions: draft.actions,
+    actions: normalizeRuleActions(draft.actions),
+  };
+}
+// The engine derives `notify` from the action list, so a draft never has to carry it.
+function normalizeRuleActions(actions: TrapRuleDraft['actions']): TrapRuleDraft['actions'] {
+  if (!actions.actions) return actions;
+  return {
+    ...actions,
+    version: 2,
+    notify: actions.actions.some(
+      (action) => action.enabled !== false && action.kind === 'notify',
+    ),
   };
 }
 function rulePatchMatches(item: TrapRule, patch: Partial<TrapRuleDraft>): boolean {

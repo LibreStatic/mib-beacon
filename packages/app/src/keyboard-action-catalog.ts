@@ -9,6 +9,17 @@ import type { Tab } from './store';
  * checking the subset that happened to be registered.
  */
 export const KEYBOARD_ACTION_IDS = {
+  query: [
+    'query:export-csv',
+    'query:export-json',
+    'query:copy-row',
+    'query:get-row',
+    'query:set-row',
+    'query:inspect-row',
+    'query:graph-row',
+    'query:edit-target',
+    'query:toggle-saved-work',
+  ],
   browse: [
     'browse:clear-module-focus',
     'browse:refresh',
@@ -58,6 +69,9 @@ export const KEYBOARD_ACTION_IDS = {
     'traps:export-csv',
     'traps:export-json',
     'traps:compose',
+    'traps:show-inbox',
+    'traps:show-rules',
+    'traps:show-v3-users',
     'traps:refresh',
     'traps:clear-capture',
   ],
@@ -149,6 +163,7 @@ export type CatalogKeyboardActionId = (typeof KEYBOARD_ACTION_IDS)[KeyboardActio
 
 const CATALOG_OWNER_ROUTES: Record<KeyboardActionOwner, Tab> = {
   browse: 'browse',
+  query: 'query',
   tools: 'tools',
   traps: 'traps',
   packets: 'browse',

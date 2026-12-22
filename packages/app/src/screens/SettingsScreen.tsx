@@ -29,10 +29,6 @@ import {
   useTheme,
 } from '@mibbeacon/ui';
 import type {
-  AutomationProfile,
-  AutomationProfileDraft,
-  AutomationRun,
-  ResolverSourceBrowseResult,
   EngineEvent,
   EngineInfo,
   LiveMibSettings,
@@ -44,11 +40,17 @@ import type {
 } from '@mibbeacon/core/client';
 import { CapabilityGate } from '../components/CapabilityGate';
 import { createTypedTranslator, isRtlLocale, type I18nInstance } from '../i18n';
+import { QueryResultLimitSetting } from '../components/query/QueryResultLimitSetting';
+import { getParserProgressSnapshot, subscribeParserProgress } from '../file-import';
 import { DiagnosticsExport } from '../components/DiagnosticsExport';
-import {
-  RemoteSourceBrowser,
-  type RemoteSourceBrowseResult,
-} from '../components/RemoteSourceBrowser';
+import { ResolverSourceBrowser } from '../components/ResolverSourceBrowser';
+import { MibPackManager } from '../components/MibPackManager';
+import { SshHostKeyProbe } from '../components/SshHostKeyProbe';
+import { CatalogDownloadHosts } from '../components/CatalogDownloadHosts';
+import { parseHostList } from '../resolver-hosts';
+import { useResolverUiCommands } from '../resolver-ui-commands';
+import { useAutomationUiCommands } from '../automation-ui-commands';
+import { AutomationSettingsCards } from '../components/AutomationSettingsCards';
 import { ResolverHealthDashboard } from '../components/ResolverHealthDashboard';
 import { capabilityLabel, type CapabilityKey } from '../capabilities';
 import type { SupportedLocale } from '../i18n/types';
@@ -144,6 +146,8 @@ const CAPABILITY_KEYS: CapabilityKey[] = [
   'commandShell',
   'smtp',
   'trapForward',
+  'notify',
+  'sound',
   'resolverSsh',
   'resolverWebDav',
   'localFileWorkspace',
@@ -218,6 +222,11 @@ export function SettingsScreen({
   const localePreference = useAppStore((s) => s.localePreference);
   const localeHydrated = useAppStore((s) => s.localeHydrated);
   const translate = useMemo(() => createTypedTranslator(i18n), [i18n]);
+  const parserMode = useSyncExternalStore(
+    subscribeParserProgress,
+    getParserProgressSnapshot,
+    getParserProgressSnapshot,
+  ).mode;
   const layoutDirectionAdapter = host?.layoutDirection;
   const requiredLayoutDirection = i18n ? (isRtlLocale(i18n.language) ? 'rtl' : 'ltr') : undefined;
   const activeLayoutDirection = layoutDirectionAdapter?.current();
@@ -241,16 +250,6 @@ export function SettingsScreen({
   const setMibWorkspacePreferences = useAppStore((s) => s.setMibWorkspacePreferences);
   const patternTraceColor = useAppStore((s) => s.patternTraceColor);
   const agentProfiles = useAppStore((s) => s.agentProfiles);
-  const [automationProfiles, setAutomationProfiles] = useState<AutomationProfile[]>([]);
-  const [automationRuns, setAutomationRuns] = useState<AutomationRun[]>([]);
-  const [automationProfileName, setAutomationProfileName] = useState('');
-  const [automationProfileHost, setAutomationProfileHost] = useState('');
-  const [automationProfileSecret, setAutomationProfileSecret] = useState('');
-  const [automationProfileStatus, setAutomationProfileStatus] = useState<
-    'queued' | 'updating' | 'success' | 'error' | 'uncertain' | 'conflict'
-  >('queued');
-  const [automationProfileMessage, setAutomationProfileMessage] = useState<string | null>(null);
-  const [automationBusy, setAutomationBusy] = useState(false);
   const [editing, setEditing] = useState<SourceConfig | 'new' | null>(null);
   const sourceCollectionController = useMemo(
     () => resolverSourceController(engine, ownsEngine, false),
@@ -416,7 +415,10 @@ export function SettingsScreen({
     }
   };
 
-  const externalSources = sources.filter((source) => source.kind !== 'cache');
+  const externalSources = useMemo(
+    () => sources.filter((source) => source.kind !== 'cache'),
+    [sources],
+  );
   useEffect(() => {
     sourceCollectionController.activate();
     void sourceCollectionController.load().catch(() => undefined);
@@ -427,93 +429,6 @@ export function SettingsScreen({
       void cacheClearController.load().catch(() => undefined);
     }
   }, [cacheClearController]);
-  useEffect(() => {
-    let active = true;
-    setAutomationProfileStatus('queued');
-    void Promise.all([engine.automation.profiles.list(), engine.automation.runs.list(25)])
-      .then(([profiles, runs]) => {
-        if (!active) return;
-        setAutomationProfiles(profiles);
-        setAutomationRuns(runs);
-        setAutomationProfileStatus('success');
-      })
-      .catch((cause) => {
-        if (!active) return;
-        setAutomationProfileStatus('error');
-        setAutomationProfileMessage(cause instanceof Error ? cause.message : String(cause));
-      });
-    return () => {
-      active = false;
-    };
-  }, [engine]);
-
-  const refreshAutomation = useCallback(async () => {
-    const [profiles, runs] = await Promise.all([
-      engine.automation.profiles.list(),
-      engine.automation.runs.list(25),
-    ]);
-    setAutomationProfiles(profiles);
-    setAutomationRuns(runs);
-  }, [engine]);
-
-  const saveAutomationProfile = useCallback(async () => {
-    const name = automationProfileName.trim();
-    const host = automationProfileHost.trim();
-    if (!name || !host) {
-      setAutomationProfileStatus('error');
-      setAutomationProfileMessage('SMTP profile name and host are required.');
-      return;
-    }
-    setAutomationBusy(true);
-    setAutomationProfileStatus('updating');
-    setAutomationProfileMessage(null);
-    try {
-      const draft: AutomationProfileDraft = {
-        kind: 'smtp',
-        name,
-        config: { host },
-        ...(automationProfileSecret ? { secret: automationProfileSecret } : {}),
-        enabled: true,
-      };
-      await engine.automation.profiles.save(draft);
-      setAutomationProfileSecret('');
-      setAutomationProfileStatus('success');
-      setAutomationProfileMessage(
-        'Profile saved. Secret material is write-only and was not returned.',
-      );
-      await refreshAutomation();
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : String(cause);
-      setAutomationProfileStatus(message.includes('CONFLICT') ? 'conflict' : 'error');
-      setAutomationProfileMessage(message);
-    } finally {
-      setAutomationBusy(false);
-    }
-  }, [
-    automationProfileHost,
-    automationProfileName,
-    automationProfileSecret,
-    engine,
-    refreshAutomation,
-  ]);
-
-  const testAutomationProfile = useCallback(
-    async (id: string) => {
-      setAutomationProfileStatus('updating');
-      setAutomationProfileMessage('Profile test queued…');
-      try {
-        const result = await engine.automation.profiles.test(id);
-        setAutomationProfileStatus(result.ok ? 'success' : 'error');
-        setAutomationProfileMessage(
-          `${result.ok ? 'Test succeeded' : 'Test failed'}${result.phase ? ` · ${result.phase}` : ''}: ${result.message}`,
-        );
-      } catch (cause) {
-        setAutomationProfileStatus('uncertain');
-        setAutomationProfileMessage(cause instanceof Error ? cause.message : String(cause));
-      }
-    },
-    [engine],
-  );
   useEffect(() => {
     updatePreferenceController.activate();
     updateStatusCoordinator.activate();
@@ -842,47 +757,6 @@ export function SettingsScreen({
     setEditing(null);
   };
 
-  const browseRemoteSource = useCallback(
-    async (
-      sourceId: string,
-      path: string,
-      signal: AbortSignal,
-    ): Promise<RemoteSourceBrowseResult> => {
-      const settings = await engine.resolver.settings.get();
-      if (!settings.externalConsentRemembered) {
-        throw new Error(
-          'External access consent is required. Enable remembered resolver consent or use the normal resolver consent prompt before browsing.',
-        );
-      }
-      const operation = await engine.resolver.sources.browse(sourceId, path);
-      const deadline = Date.now() + 30_000;
-      while (Date.now() < deadline) {
-        if (signal.aborted) {
-          await engine.resolver.cancel(operation.handleId).catch(() => undefined);
-          throw new Error('Remote browse cancelled');
-        }
-        const status = await engine.resolver.status(operation.handleId);
-        if (!status) throw new Error('Remote browse operation disappeared');
-        if (status.state === 'awaiting-consent')
-          throw new Error('Remote browse needs explicit resolver consent before it can continue.');
-        if (['done', 'partial', 'error', 'cancelled', 'expired'].includes(status.state)) {
-          const browseResult = status.result as ResolverSourceBrowseResult | undefined;
-          if (status.state !== 'done' || browseResult?.kind !== 'source-browse') {
-            throw new Error(status.failures[0]?.message ?? `Remote browse ${status.state}.`);
-          }
-          return {
-            entries: browseResult.entries,
-            currentPath: browseResult.path,
-          };
-        }
-        await new Promise((resolve) => setTimeout(resolve, 25));
-      }
-      await engine.resolver.cancel(operation.handleId).catch(() => undefined);
-      throw new Error('Remote browse timed out.');
-    },
-    [engine],
-  );
-
   const importConfiguration = async () => {
     setTransferMessage(null);
     try {
@@ -946,6 +820,30 @@ export function SettingsScreen({
       animated: true,
     });
   }, []);
+  const revealResolver = useResolverUiCommands((state) => state.reveal);
+  const automationOffset = useRef(0);
+  const automationRequest = useAutomationUiCommands((state) => state.pending);
+  useEffect(() => {
+    if (!automationRequest) return;
+    // Wait one frame so a freshly mounted screen has measured its sections.
+    const frame = requestAnimationFrame(() => {
+      setActiveSection('privacy');
+      settingsScroll.current?.scrollTo({
+        y: (sectionOffsets.current.privacy ?? 0) + automationOffset.current - 12,
+        animated: true,
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [automationRequest]);
+  useEffect(() => {
+    if (!revealResolver) return;
+    // Wait one frame so a freshly mounted screen has measured its sections.
+    const frame = requestAnimationFrame(() => {
+      scrollToSection(revealResolver);
+      useResolverUiCommands.getState().revealed();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [revealResolver, scrollToSection]);
   const reportActionError = useCallback((message: string) => {
     useAppStore.getState().pushToast({ tone: 'error', message });
   }, []);
@@ -1757,6 +1655,10 @@ export function SettingsScreen({
               {info ? (
                 <>
                   <Label size={11}>Host: {info.host}</Label>
+                  <Label size={11}>
+                    {translate('mibs.parserMode')}:{' '}
+                    {translate(`mibs.mode.${parserMode ?? 'idle'}`)}
+                  </Label>
                   <View style={styles.capabilityList}>
                     {CAPABILITY_KEYS.map((key) => {
                       const availability = info.capabilities[key];
@@ -1791,6 +1693,7 @@ export function SettingsScreen({
             </Card>
           </View>
           <View style={styles.sectionGroup} onLayout={captureSection('liveMibs')}>
+          <QueryResultLimitSetting />
             <Card>
               <View style={styles.sectionHead}>
                 <View style={styles.sectionHeadCopy}>
@@ -2807,132 +2710,14 @@ export function SettingsScreen({
                 </>
               )}
             </Card>
-            <Card>
-              <SectionTitle>Automation</SectionTitle>
-              <Label tone="dim" size={11}>
-                Delivery profiles and run history are managed through the current EngineAPI. Draft
-                values stay local until saved; confirmed values are reloaded after every operation.
-              </Label>
-              <Label size={11}>Operational limits</Label>
-              <Label tone="dim" size={11}>
-                Queue concurrency, 10 runs/minute per rule, and 30-day retention use engine defaults
-                in this build. No settings seam is exposed by EngineAPI yet, so this UI does not
-                pretend to change them. Add the engine settings seam before making these editable.
-              </Label>
-              <Label size={11}>SMTP delivery profile</Label>
-              <Field
-                label="Profile name"
-                value={automationProfileName}
-                onChangeText={setAutomationProfileName}
-                placeholder="Operations SMTP"
-                autoCapitalize="sentences"
-              />
-              <Field
-                label="SMTP host"
-                value={automationProfileHost}
-                onChangeText={setAutomationProfileHost}
-                placeholder="smtp.example.com"
-                autoCapitalize="none"
-              />
-              <Field
-                label="Password / token (write-only)"
-                value={automationProfileSecret}
-                onChangeText={setAutomationProfileSecret}
-                placeholder="Leave blank to keep the stored secret"
-                secureTextEntry
-                autoCapitalize="none"
-              />
-              <Row style={styles.wrap}>
-                <Button
-                  title="Save profile"
-                  small
-                  disabled={automationBusy}
-                  onPress={() => void saveAutomationProfile()}
-                />
-                <Button
-                  title="Refresh runs"
-                  small
-                  variant="ghost"
-                  disabled={automationBusy}
-                  onPress={() => void refreshAutomation().catch(() => undefined)}
-                />
-              </Row>
-              <Label
-                tone={
-                  ['error', 'uncertain', 'conflict'].includes(automationProfileStatus)
-                    ? 'error'
-                    : 'dim'
-                }
-                size={11}
-              >
-                {automationProfileMessage ?? `Automation state: ${automationProfileStatus}`}
-              </Label>
-              {automationProfiles.map((profile) => (
-                <View key={profile.id} style={styles.settingRow}>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={{ color: t.text, fontSize: 13, fontWeight: '700' }}>
-                      {profile.name}
-                    </Text>
-                    <Text style={{ color: t.textDim, fontSize: 11 }}>
-                      {profile.kind} · {profile.enabled ? 'enabled' : 'disabled'}
-                      {profile.credentialRequired ? ' · secret configured' : ''}
-                    </Text>
-                  </View>
-                  <Button
-                    title="Test"
-                    small
-                    variant="ghost"
-                    onPress={() => void testAutomationProfile(profile.id)}
-                  />
-                </View>
-              ))}
-              <Label size={11}>Recent runs</Label>
-              {automationRuns.length ? (
-                automationRuns.slice(0, 8).map((run) => (
-                  <View key={run.id} style={styles.settingRow}>
-                    <Text style={{ color: t.text, fontSize: 11, flex: 1 }}>
-                      {run.actionKind} · {run.state} · attempt {run.attempt}
-                    </Text>
-                    {run.state === 'queued' ? (
-                      <Button
-                        title="Cancel"
-                        small
-                        variant="danger"
-                        onPress={() =>
-                          void engine.automation.runs
-                            .cancel(run.id)
-                            .then(refreshAutomation)
-                            .catch(() => undefined)
-                        }
-                      />
-                    ) : null}
-                    {['failed', 'uncertain'].includes(run.state) ? (
-                      <Button
-                        title="Retry"
-                        small
-                        variant="ghost"
-                        onPress={() =>
-                          void engine.automation.runs
-                            .retry(run.id)
-                            .then(refreshAutomation)
-                            .catch(() => undefined)
-                        }
-                      />
-                    ) : null}
-                  </View>
-                ))
-              ) : (
-                <Label tone="dim" size={11}>
-                  No automation runs recorded.
-                </Label>
-              )}
-              <Label tone="dim" size={11}>
-                Direct commands require an administrator-allowlisted template. Shell scripts are a
-                separate appliance-admin capability and are unavailable from desktop/mobile local
-                Settings; neither gate can be enabled here. Secrets are never displayed or included
-                in run summaries.
-              </Label>
-            </Card>
+            <View
+              style={styles.sectionGroup}
+              onLayout={(event) => {
+                automationOffset.current = event.nativeEvent.layout.y;
+              }}
+            >
+              <AutomationSettingsCards />
+            </View>
             <CapabilityGate
               capability="diagnosticsExport"
               availability={
@@ -2944,7 +2729,13 @@ export function SettingsScreen({
               }
               onOpenSettings={() => scrollToSection('runtime')}
             >
-              <DiagnosticsExport engine={engine} ownsEngine={ownsEngine} />
+              <DiagnosticsExport
+                engine={engine}
+                ownsEngine={ownsEngine}
+                info={info}
+                i18n={i18n}
+                saveFile={host?.savePacketCapture}
+              />
             </CapabilityGate>
           </View>
 
@@ -3104,9 +2895,9 @@ export function SettingsScreen({
                   onEdit={() => openEditor(source)}
                 />
               ))}
-              <RemoteSourceBrowser
+              <ResolverSourceBrowser
                 sources={externalSources}
-                onBrowse={browseRemoteSource}
+                testModule={testModule}
                 onConfigureSources={() => openEditor('new')}
               />
               <ResolverHealthDashboard
@@ -3115,6 +2906,7 @@ export function SettingsScreen({
                 onConfigureSources={() => openEditor('new')}
                 onOpenPrivacy={() => scrollToSection('privacy')}
               />
+              <MibPackManager />
             </Card>
           </View>
 
@@ -3668,6 +3460,8 @@ interface FormState {
   storedCredential: boolean;
   clearStoredCredential: boolean;
   hostKeySha256: string;
+  additionalHosts: string;
+  allowPrivateNetwork: boolean;
 }
 
 function SourceEditor({
@@ -4032,11 +3826,13 @@ function SourceEditorBody({ source, onClose }: { source?: SourceConfig; onClose:
               placeholder="base64 fingerprint, without sha256:"
               autoCapitalize="none"
             />
-            <Label tone="dim" size={11}>
-              SSH never uses TOFU or a remote shell. Probe the host key first and save only after
-              explicitly confirming the exact SHA-256 fingerprint. SSH file sources require a Node,
-              Electron, daemon, or appliance engine host.
-            </Label>
+            <SshHostKeyProbe
+              kind={form.kind}
+              host={form.host}
+              port={form.port}
+              username={form.username}
+              onConfirm={(hostKeySha256) => patch({ hostKeySha256 })}
+            />
           </>
         ) : null}
 
@@ -4066,6 +3862,13 @@ function SourceEditorBody({ source, onClose }: { source?: SourceConfig; onClose:
               onChangeText={(refreshDays) => patch({ refreshDays })}
             />
             <HttpAuthFields form={form} patch={patch} />
+            <CatalogDownloadHosts
+              value={form.additionalHosts}
+              onChange={(additionalHosts) => patch({ additionalHosts })}
+              allowPrivate={form.allowPrivateNetwork}
+              onAllowPrivateChange={(allowPrivateNetwork) => patch({ allowPrivateNetwork })}
+              unapproved={catalogPreview?.result?.unapprovedHosts}
+            />
             <Button
               title={previewing ? 'Fetching preview…' : 'Preview catalog mapping'}
               small
@@ -4348,6 +4151,8 @@ function sourceToForm(source?: SourceConfig): FormState {
     storedCredential: false,
     clearStoredCredential: false,
     hostKeySha256: '',
+    additionalHosts: '',
+    allowPrivateNetwork: false,
   };
   if (!source || source.kind === 'cache') return shared;
   if (source.kind === 'http-template')
@@ -4380,6 +4185,8 @@ function sourceToForm(source?: SourceConfig): FormState {
       catalogUrl: source.catalogUrl,
       urlQuery: source.urlQuery,
       nameQuery: source.nameQuery ?? '',
+      additionalHosts: (source.additionalHosts ?? []).join(', '),
+      allowPrivateNetwork: Boolean(source.allowPrivateNetwork),
       refreshDays: String(source.refreshDays ?? 7),
       authKind: source.authKind,
       username: source.username ?? '',
@@ -4506,6 +4313,8 @@ function buildSourceDraft(form: FormState, source?: SourceConfig): ResolverSourc
       catalogUrl: form.catalogUrl.trim(),
       urlQuery: form.urlQuery.trim(),
       nameQuery: form.nameQuery.trim() || undefined,
+      additionalHosts: parseHostList(form.additionalHosts),
+      allowPrivateNetwork: form.allowPrivateNetwork,
       refreshDays: numberOrUndefined(form.refreshDays),
       authKind: form.authKind,
       username: form.username.trim() || undefined,

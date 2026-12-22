@@ -44,22 +44,31 @@ export type LegacyAutomationAction = {
 
 export type ActionIdFactory = (kind: AutomationAction['kind'], index: number) => string;
 
-const CAPABILITY_BY_KIND: Partial<
-  Record<AutomationAction['kind'], 'smtp' | 'trapForward' | 'commandDirect' | 'commandShell'>
-> = {
+type ActionCapabilityKey =
+  | 'notify'
+  | 'sound'
+  | 'smtp'
+  | 'trapForward'
+  | 'commandDirect'
+  | 'commandShell';
+
+const CAPABILITY_BY_KIND: Record<AutomationAction['kind'], ActionCapabilityKey> = {
+  notify: 'notify',
+  sound: 'sound',
   email: 'smtp',
   'forward-trap': 'trapForward',
   command: 'commandDirect',
   shell: 'commandShell',
 };
 
-const CAPABILITY_LABELS: Record<'smtp' | 'trapForward' | 'commandDirect' | 'commandShell', string> =
-  {
-    smtp: 'SMTP delivery',
-    trapForward: 'Trap forwarding',
-    commandDirect: 'Direct commands',
-    commandShell: 'Shell actions',
-  };
+const CAPABILITY_LABELS: Record<ActionCapabilityKey, string> = {
+  notify: 'Notifications',
+  sound: 'Sound playback',
+  smtp: 'SMTP delivery',
+  trapForward: 'Trap forwarding',
+  commandDirect: 'Direct commands',
+  commandShell: 'Shell actions',
+};
 
 function cloneAction(action: AutomationAction): AutomationAction {
   switch (action.kind) {
@@ -143,10 +152,17 @@ export function createActionDraftState(
   };
 }
 
-export function actionDefaults(kind: AutomationAction['kind'], id: string): AutomationAction {
+export function actionDefaults(
+  kind: AutomationAction['kind'],
+  id: string,
+  trigger: 'trap' | 'watch' = 'trap',
+): AutomationAction {
+  const watch = trigger === 'watch';
+  const subject = watch ? '{{watch.name}}' : '{{trap.name}}';
+  const body = watch ? '{{watch.name}} {{watch.transition}}: {{watch.value}}' : '{{trap.oid}}';
   switch (kind) {
     case 'notify':
-      return { id, kind, titleTemplate: 'MIB Beacon notification', bodyTemplate: '{{trap.oid}}' };
+      return { id, kind, titleTemplate: 'MIB Beacon notification', bodyTemplate: body };
     case 'sound':
       return { id, kind, soundId: 'default', repeat: 1 };
     case 'email':
@@ -155,8 +171,8 @@ export function actionDefaults(kind: AutomationAction['kind'], id: string): Auto
         kind,
         profileId: '',
         to: [],
-        subjectTemplate: '{{trap.name}}',
-        bodyTemplate: '{{trap.oid}}',
+        subjectTemplate: subject,
+        bodyTemplate: body,
       };
     case 'forward-trap':
       return { id, kind, agentId: '', mode: 'trap' };
@@ -198,6 +214,13 @@ export function validateAutomationAction(action: AutomationAction): string[] {
       break;
   }
   return errors;
+}
+
+/** True when an enabled action would be rejected on save. */
+export function hasActionErrors(actions: readonly AutomationAction[]): boolean {
+  return actions.some(
+    (action) => action.enabled !== false && validateAutomationAction(action).length > 0,
+  );
 }
 
 export function updateDraft(
@@ -440,9 +463,7 @@ export function reconcileActionDraft(
   };
 }
 
-export function actionCapability(
-  kind: AutomationAction['kind'],
-): 'smtp' | 'trapForward' | 'commandDirect' | 'commandShell' | null {
+export function actionCapability(kind: AutomationAction['kind']): ActionCapabilityKey | null {
   return CAPABILITY_BY_KIND[kind] ?? null;
 }
 

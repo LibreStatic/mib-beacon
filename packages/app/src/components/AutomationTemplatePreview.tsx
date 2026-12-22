@@ -70,22 +70,15 @@ function templatesForAction(action: AutomationAction): Record<string, string> {
   }
 }
 
+/** Only the root that the real trigger provides, so a wrong field fails like it would live. */
 function mergeContext(
   trigger: AutomationPreviewTrigger,
   context: Record<string, unknown> | undefined,
 ): Record<string, unknown> {
-  const fixture = syntheticAutomationContext(trigger);
-  const supplied = context ?? {};
   return {
-    ...fixture,
-    ...supplied,
-    trap: {
-      ...(fixture.trap as Record<string, unknown>),
-      ...(supplied.trap as Record<string, unknown> | undefined),
-    },
-    watch: {
-      ...(fixture.watch as Record<string, unknown>),
-      ...(supplied.watch as Record<string, unknown> | undefined),
+    [trigger]: {
+      ...(syntheticAutomationContext(trigger)[trigger] as Record<string, unknown>),
+      ...(context?.[trigger] as Record<string, unknown> | undefined),
     },
   };
 }

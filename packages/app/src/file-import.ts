@@ -2,6 +2,7 @@ import { Unzip, UnzipInflate, unzip } from 'fflate';
 import ClientMibParser from './vendor-net-snmp-mib-parser.js';
 import { BASE_MIBS as CLIENT_BASE_MIBS } from './client-base-mibs.generated';
 import type { ParserProgress as SmiParserProgress, ParserSnapshot } from '../../smi/src/worker/protocol';
+import { normalizeMibSource } from '../../smi/src/normalize';
 
 export type AppParserProgressStage =
   | 'queued'
@@ -11,7 +12,7 @@ export type AppParserProgressStage =
   | 'cancelled'
   | 'failed';
 
-export type ParserExecutionMode = 'worker' | 'direct' | 'fallback';
+export type ParserExecutionMode = 'worker' | 'direct' | 'fallback' | 'resumable';
 
 export interface ParserProgressSnapshot {
   handleId: string | null;
@@ -223,6 +224,37 @@ export function beginParserProgress(
 
 export function cancelActiveParserImport(reason?: string): boolean {
   return activeParserProgress?.cancel(reason) ?? false;
+}
+
+let engineParse: { handleId: string; controller: ParserProgressController } | null = null;
+
+/** Show the engine's own parse of an accepted import in the same progress model as the review. */
+export function publishEngineParserProgress(
+  handleId: string,
+  event: {
+    stage: AppParserProgressStage;
+    completed: number;
+    total: number;
+    file?: string;
+    mode?: ParserExecutionMode;
+  },
+): void {
+  if (
+    engineParse?.handleId !== handleId ||
+    !engineParse.controller.isCurrent() ||
+    event.total !== parserProgressSnapshot.total ||
+    (event.stage === 'queued' && parserTerminal(parserProgressSnapshot.stage))
+  ) {
+    engineParse = { handleId, controller: beginParserProgress(event.total, event.mode ?? 'direct') };
+  }
+  const { stage, completed, total, file, mode } = event;
+  engineParse.controller.publish({
+    stage,
+    completed,
+    total,
+    ...(file ? { file } : {}),
+    ...(mode ? { mode } : {}),
+  });
 }
 
 export interface ParserWorkerJobLike {
@@ -509,21 +541,21 @@ function requiredBaseMibs(candidates: readonly PreparedMibCandidate[]) {
     required.add(module);
     for (const dependency of scanMibMetadata(base.content).imports) visit(dependency.module);
   };
-  for (const candidate of candidates) for (const item of scanMibMetadata(candidate.text).imports) visit(item.module);
+  for (const candidate of candidates) for (const item of scanMibMetadata(effective(candidate).content).imports) visit(item.module);
   return CLIENT_BASE_MIBS.filter((mib) => required.has(mib.name));
 }
 
 function dependencyStubs(candidates: readonly PreparedMibCandidate[]): { name: string; content: string }[] {
   const imports = new Map<string, Set<string>>();
   for (const candidate of candidates) {
-    for (const item of scanMibMetadata(candidate.text).imports) {
+    for (const item of scanMibMetadata(effective(candidate).content).imports) {
       if (CLIENT_BASE_BY_NAME.has(item.module)) continue;
       const symbols = imports.get(item.module) ?? new Set<string>();
       item.symbols.forEach((symbol) => symbols.add(symbol));
       imports.set(item.module, symbols);
     }
   }
-  const usage = candidates.map((candidate) => maskImportClauses(lexicalSource(candidate.text))).join('\n');
+  const usage = candidates.map((candidate) => maskImportClauses(lexicalSource(effective(candidate).content))).join('\n');
   return [...imports].map(([module, symbols], moduleIndex) => ({
     name: `${module}.stub`,
     content: `${module} DEFINITIONS ::= BEGIN\n${[...symbols]
@@ -540,7 +572,7 @@ function dependencyStubs(candidates: readonly PreparedMibCandidate[]): { name: s
 
 function parseSemanticBatch(candidates: readonly PreparedMibCandidate[]): string | null {
   try {
-    if (candidates.some((candidate) => !hasRealDeclaration(candidate.text))) {
+    if (candidates.some((candidate) => !hasRealDeclaration(effective(candidate).content))) {
       return 'MIB module contains no real declaration assignment';
     }
     const parser = new ClientMibParser();
@@ -548,7 +580,7 @@ function parseSemanticBatch(candidates: readonly PreparedMibCandidate[]): string
     parser.Serialize();
     for (const stub of dependencyStubs(candidates)) parser.ParseModule(stub.name, stub.content);
     parser.Serialize();
-    for (const candidate of candidates) parser.ParseModule(candidate.id, candidate.text);
+    for (const candidate of candidates) parser.ParseModule(candidate.id, effective(candidate).content);
     parser.Serialize();
     return null;
   } catch (error) {
@@ -590,6 +622,18 @@ export async function semanticMibDiagnostics(
 
 const groupKey = (modules: readonly string[]) => [...modules].sort().join('|');
 
+const normalizedCandidates = new WeakMap<PreparedMibCandidate, ReturnType<typeof normalizeMibSource>>();
+
+/** What the engine will actually parse; the reviewed and imported text stays original. */
+function effective(candidate: PreparedMibCandidate) {
+  let result = normalizedCandidates.get(candidate);
+  if (!result) {
+    result = normalizeMibSource({ name: candidate.name, content: candidate.text });
+    normalizedCandidates.set(candidate, result);
+  }
+  return result;
+}
+
 export function buildFileImportReview(
   prepared: PreparedFileImport,
   acquisitionRejections: readonly FileAcquisitionRejection[],
@@ -598,7 +642,7 @@ export function buildFileImportReview(
   semanticErrors: ReadonlyMap<string, string[]> = new Map(),
 ): FileImportReview {
   const loaded = new Map(loadedModules.map((module) => [module.name, module]));
-  const scans = prepared.candidates.map((candidate) => ({ candidate, ...scanMibMetadata(candidate.text), structuralErrors: structuralMibDiagnostics(candidate.text) }));
+  const scans = prepared.candidates.map((candidate) => ({ candidate, ...scanMibMetadata(effective(candidate).content), structuralErrors: structuralMibDiagnostics(effective(candidate).content) }));
   const definitions = new Map<string, string[]>();
   for (const scan of scans) for (const module of scan.modules) definitions.set(module, [...(definitions.get(module) ?? []), scan.candidate.id]);
   const batchModules = new Set(definitions.keys());
@@ -631,7 +675,10 @@ export function buildFileImportReview(
       candidate,
       modules,
       imports: resolvedImports,
-      warnings: candidate.encoding === 'latin1' ? ['Decoded as Latin-1.'] : [],
+      warnings: [
+        ...(candidate.encoding === 'latin1' ? ['Decoded as Latin-1.'] : []),
+        ...effective(candidate).diagnostics.map((diagnostic) => diagnostic.message),
+      ],
       errors,
       collisions,
       blocked: errors.length > 0 || collisions.some((collision) => collision.kind === 'base'),
@@ -664,7 +711,7 @@ function workerSafeForReview(candidates: readonly PreparedMibCandidate[]): boole
   // modules or an ordered view of intra-batch dependencies. Those inputs stay
   // on the existing isolated direct path instead of producing false errors.
   return candidates.every((candidate) =>
-    scanMibMetadata(candidate.text).imports.every((item) => CLIENT_BASE_BY_NAME.has(item.module)),
+    scanMibMetadata(effective(candidate).content).imports.every((item) => CLIENT_BASE_BY_NAME.has(item.module)),
   );
 }
 
@@ -673,7 +720,7 @@ function semanticDiagnosticsFromSnapshot(
   snapshot: ParserSnapshot,
 ): Map<string, string[]> {
   const result = new Map<string, string[]>();
-  const idByName = new Map(candidates.map((candidate) => [candidate.name, candidate.id]));
+  const idByName = new Map(candidates.map((candidate) => [candidate.path, candidate.id]));
   for (const [index, file] of snapshot.parsedFiles.entries()) {
     const candidate = candidates[index];
     const id = candidate?.id ?? idByName.get(file.name);
@@ -726,7 +773,7 @@ async function semanticDiagnosticsForImport(
 
   progress.setMode('worker');
   const files = candidates.map((candidate) => ({
-    name: candidate.name,
+    name: candidate.path,
     relativePath: candidate.relativePath,
     content: candidate.text,
   }));
@@ -782,7 +829,7 @@ export async function stageAcquiredFileImport(
       mode: getParserProgressSnapshot().mode ?? 'direct',
     });
     const loadedUsers = new Set(loadedModules.filter((module) => !module.isBase).map((module) => module.name));
-    const colliding = new Set(prepared.candidates.flatMap((candidate) => scanMibMetadata(candidate.text).modules).filter((module) => loadedUsers.has(module)));
+    const colliding = new Set(prepared.candidates.flatMap((candidate) => scanMibMetadata(effective(candidate).content).modules).filter((module) => loadedUsers.has(module)));
     const groups = new Map<string, string[]>();
     await Promise.all([...colliding].map(async (module) => {
       if (progress.isCancelled()) return;
@@ -967,20 +1014,49 @@ function contentRejection(text: string, bytes: Uint8Array): Pick<FileImportRejec
   return null;
 }
 
-const unzipWorker = (bytes: Uint8Array) => new Promise<Record<string, Uint8Array>>((resolve, reject) => {
-  unzip(bytes, (error, data) => error ? reject(error) : resolve(data));
-});
+const expandedLimitError = (limit: number) =>
+  Object.assign(new Error(`Archive exceeds the ${limit} byte expanded limit.`), {
+    code: 'EXPANDED_LIMIT',
+  });
+// fflate's central-directory reader inflates into buffers of the declared size,
+// so a false size truncates instead of growing; reject any total over the limit.
+const unzipWorker = (bytes: Uint8Array, limits: UnzipLimits) =>
+  new Promise<Record<string, Uint8Array>>((resolve, reject) => {
+    unzip(bytes, (error, data) => {
+      if (error) return reject(error);
+      const total = Object.values(data).reduce((sum, entry) => sum + entry.length, 0);
+      if (total > limits.maxExpandedBytes) reject(expandedLimitError(limits.maxExpandedBytes));
+      else resolve(data);
+    });
+  });
 const yieldToHost = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-async function unzipReactNative(bytes: Uint8Array): Promise<Record<string, Uint8Array>> {
+/** Bounds on the bytes actually inflated; the sizes declared by an archive are not trusted. */
+export interface UnzipLimits {
+  maxExpandedBytes: number;
+}
+
+async function unzipReactNative(
+  bytes: Uint8Array,
+  limits: UnzipLimits,
+): Promise<Record<string, Uint8Array>> {
   const files: Record<string, Uint8Array> = {};
   let failure: unknown;
+  let expanded = 0;
   const streams: Promise<void>[] = [];
   const archive = new Unzip((file) => {
     const chunks: Uint8Array[] = [];
     streams.push(new Promise<void>((resolve, reject) => {
       file.ondata = (error, chunk, final) => {
         if (error) { failure = error; reject(error); return; }
+        expanded += chunk.length;
+        if (expanded > limits.maxExpandedBytes) {
+          failure = expandedLimitError(limits.maxExpandedBytes);
+          chunks.length = 0;
+          file.terminate();
+          reject(failure);
+          return;
+        }
         if (chunk.length) chunks.push(chunk);
         if (final) {
           const size = chunks.reduce((sum, item) => sum + item.length, 0);
@@ -1001,8 +1077,16 @@ async function unzipReactNative(bytes: Uint8Array): Promise<Record<string, Uint8
   for (let offset = 0; offset < bytes.length; offset += chunkBytes) {
     await yieldToHost();
     const end = Math.min(bytes.length, offset + chunkBytes);
-    archive.push(bytes.subarray(offset, end), end === bytes.length);
-    if (failure) throw failure;
+    try {
+      archive.push(bytes.subarray(offset, end), end === bytes.length);
+    } catch (error) {
+      failure ??= error;
+    }
+    if (failure) {
+      // Settle every stream before reporting so none rejects unobserved.
+      await Promise.allSettled(streams.map((stream) => Promise.race([stream, yieldToHost()])));
+      throw failure;
+    }
   }
   await Promise.all(streams);
   if (failure) throw failure;
@@ -1016,7 +1100,9 @@ const detectedUnzipRuntime = (): UnzipRuntime =>
 export const unzipForRuntime = (
   bytes: Uint8Array,
   runtime: UnzipRuntime = detectedUnzipRuntime(),
-): Promise<Record<string, Uint8Array>> => runtime === 'react-native' ? unzipReactNative(bytes) : unzipWorker(bytes);
+  limits: UnzipLimits = FILE_IMPORT_LIMITS,
+): Promise<Record<string, Uint8Array>> =>
+  runtime === 'react-native' ? unzipReactNative(bytes, limits) : unzipWorker(bytes, limits);
 
 export async function prepareFileImport(inputs: readonly RawSelectedFile[], overrides: Partial<FileImportLimits> = {}): Promise<PreparedFileImport> {
   const limits = { ...FILE_IMPORT_LIMITS, ...overrides };
@@ -1070,7 +1156,14 @@ export async function prepareFileImport(inputs: readonly RawSelectedFile[], over
     const expanded = metadata.reduce((sum, entry) => sum + entry.expanded, 0);
     if (expanded > limits.maxExpandedBytes - totalBytes) return reject(path, 'expanded-limit-exceeded', `Archive exceeds the ${limits.maxExpandedBytes} byte expanded limit.`);
     let entries: Record<string, Uint8Array>;
-    try { entries = await unzipForRuntime(input.bytes); } catch (error) { return reject(path, 'invalid-archive', error instanceof Error ? error.message : 'Invalid ZIP archive.'); }
+    try {
+      entries = await unzipForRuntime(input.bytes, undefined, {
+        maxExpandedBytes: limits.maxExpandedBytes - totalBytes,
+      });
+    } catch (error) {
+      const overLimit = (error as { code?: unknown })?.code === 'EXPANDED_LIMIT';
+      return reject(path, overLimit ? 'expanded-limit-exceeded' : 'invalid-archive', error instanceof Error ? error.message : 'Invalid ZIP archive.');
+    }
     const metadataByName = new Map(metadata.map((entry) => [normalizeSlashes(entry.name), entry]));
     let entryIndex = 0;
     for (const [rawName, bytes] of Object.entries(entries)) {

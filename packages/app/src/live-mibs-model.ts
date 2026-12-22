@@ -129,6 +129,7 @@ export type LiveMibCellPhase =
   | 'updating'
   | 'success'
   | 'error-reverted'
+  | 'mismatch'
   | 'uncertain';
 
 export interface LiveMibCellState {
@@ -138,14 +139,21 @@ export interface LiveMibCellState {
   requestId: number;
   error?: string;
   remoteValue?: string;
+  /** How the draft is sent; hex for BITS and binary octets. */
+  encoding?: 'text' | 'hex';
 }
 
 export function mergeLiveCellRemote(
   cell: LiveMibCellState,
   remoteValue: string,
+  encoding?: 'text' | 'hex',
 ): LiveMibCellState {
-  if (remoteValue === cell.confirmedValue) return cell;
-  if (['dirty', 'awaiting-confirmation', 'updating', 'conflict'].includes(cell.phase)) {
+  const editing = ['dirty', 'awaiting-confirmation', 'updating', 'conflict'].includes(cell.phase);
+  if (remoteValue === cell.confirmedValue) {
+    // A draft keeps the encoding it was typed in.
+    return editing || !encoding || cell.encoding === encoding ? cell : { ...cell, encoding };
+  }
+  if (editing) {
     return { ...cell, phase: 'conflict', remoteValue };
   }
   return {
@@ -153,6 +161,7 @@ export function mergeLiveCellRemote(
     draftValue: remoteValue,
     phase: 'fresh',
     requestId: cell.requestId,
+    ...(encoding ? { encoding } : {}),
   };
 }
 
@@ -174,6 +183,22 @@ export function succeedLiveCellWrite(
     draftValue: confirmedValue,
     phase: 'success',
     requestId,
+    ...(cell.encoding ? { encoding: cell.encoding } : {}),
+  };
+}
+
+/** The device answered with a value other than the requested one: show the device's. */
+export function mismatchLiveCellWrite(
+  cell: LiveMibCellState,
+  requestId: number,
+  deviceValue: string,
+  error: string,
+): LiveMibCellState {
+  if (requestId !== cell.requestId) return cell;
+  return {
+    ...succeedLiveCellWrite(cell, requestId, deviceValue),
+    phase: 'mismatch',
+    error,
   };
 }
 
@@ -189,6 +214,7 @@ export function failLiveCellWrite(
     phase: 'error-reverted',
     requestId,
     error,
+    ...(cell.encoding ? { encoding: cell.encoding } : {}),
   };
 }
 
@@ -204,5 +230,6 @@ export function markLiveCellUncertain(
     phase: 'uncertain',
     requestId,
     error,
+    ...(cell.encoding ? { encoding: cell.encoding } : {}),
   };
 }

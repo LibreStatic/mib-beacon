@@ -188,10 +188,9 @@ describe('automation action editor', () => {
     )[0]!;
     await act(async () => previewButton.props.onPress());
     expect(preview).toHaveBeenCalledTimes(2);
-    expect(preview.mock.calls[0]?.[1]).toMatchObject({
-      trap: { name: 'Preview trap' },
-      watch: { name: 'Preview watch' },
-    });
+    // Only the root of the real trigger exists, so a preview matches what the engine renders.
+    expect(preview.mock.calls[0]?.[1]).toMatchObject({ trap: { name: 'Preview trap' } });
+    expect(preview.mock.calls[0]?.[1]).not.toHaveProperty('watch');
     expect(onResult).toHaveBeenCalledWith(
       expect.objectContaining({
         actionId: 'notify-1',
@@ -199,6 +198,42 @@ describe('automation action editor', () => {
         values: expect.objectContaining({ title: expect.any(String), body: expect.any(String) }),
       }),
     );
+    act(() => renderer.unmount());
+  });
+
+  it('lets a second recipient be typed one character at a time', () => {
+    let actions: AutomationAction[] = [
+      {
+        id: 'mail-1',
+        kind: 'email',
+        enabled: true,
+        profileId: 'p1',
+        to: ['a@example.test'],
+        subjectTemplate: 'x',
+        bodyTemplate: 'y',
+      },
+    ];
+    const renderer = createRoot();
+    const render = () =>
+      renderer.render(
+        createElement(AutomationActionEditor, {
+          actions,
+          onChange: (next: AutomationAction[]) => {
+            actions = next;
+          },
+        }),
+      );
+    const field = () =>
+      renderer.container.queryAll(
+        (node) => node.type === 'Field' && String(node.props.label).startsWith('Recipients'),
+      )[0]!;
+    act(render);
+    for (const typed of ['a@example.test,', 'a@example.test, ', 'a@example.test, b']) {
+      act(() => field().props.onChangeText(typed));
+      act(render);
+      expect(field().props.value).toBe(typed);
+    }
+    expect(actions[0]).toMatchObject({ to: ['a@example.test', 'b'] });
     act(() => renderer.unmount());
   });
 

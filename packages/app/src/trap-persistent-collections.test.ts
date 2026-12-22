@@ -397,6 +397,31 @@ describe('TrapPersistentCollectionsController', () => {
     expect(controller.snapshot()).toMatchObject({ phase: 'success' });
   });
 
+  it('accepts a created rule whose notify flag the engine derived from its actions', async () => {
+    const api = fixture();
+    const actions = [
+      { id: 'n1', kind: 'notify' as const, titleTemplate: 't', bodyTemplate: 'b', enabled: true },
+    ];
+    api.api.rules.create.mockImplementationOnce(async (draft) => {
+      const stored = rule('derived-rule', {
+        ...draft,
+        actions: { version: 2, actions, notify: true },
+      });
+      api.set({ rules: [...api.get().rules, stored] });
+      return stored;
+    });
+    const controller = new TrapPersistentCollectionsController(api.engine);
+    await controller.load();
+    await controller.createRule({
+      name: 'derived',
+      enabled: true,
+      priority: 1,
+      condition: {},
+      actions: { version: 2, actions },
+    });
+    expect(controller.snapshot()).toMatchObject({ phase: 'success' });
+  });
+
   it('matches JSON-persisted presets when undefined payload properties are omitted', async () => {
     const api = fixture();
     api.api.presets.save.mockImplementationOnce(async (name, agentId, intended) => {

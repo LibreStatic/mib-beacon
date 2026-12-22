@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { useAutomationUiCommands } from './automation-ui-commands';
 import type { NavigationTab } from './navigation';
 import {
   PaletteHistoryController,
@@ -11,6 +12,7 @@ import {
   parsePaletteQuery,
   recordPaletteRecent,
   validatePaletteRecentOids,
+  type PaletteCommandContext,
   type PaletteHistoryStorage,
   type PaletteRecentItem,
 } from './command-palette';
@@ -65,6 +67,16 @@ describe('command palette inventory and filtering', () => {
     ]);
     expect(commands.some(({ id }) => id.startsWith('query:prepare-'))).toBe(false);
     expect(getPaletteCommands(tabs, false).some(({ id }) => id === 'window:new')).toBe(false);
+  });
+
+  it('sends automation commands to the automation settings', () => {
+    const navigate = vi.fn();
+    applyPaletteCommandEffect({ kind: 'automation', action: 'retry-run' }, {
+      navigate,
+    } as unknown as PaletteCommandContext);
+    expect(navigate).toHaveBeenCalledWith('settings');
+    expect(useAutomationUiCommands.getState().pending).toMatchObject({ action: 'retry-run' });
+    useAutomationUiCommands.getState().done();
   });
 
   it('ranks label prefixes before keyword and substring matches', () => {

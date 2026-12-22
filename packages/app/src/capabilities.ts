@@ -4,6 +4,8 @@ export type CapabilityKey = Exclude<keyof EngineCapabilities, 'host'>;
 
 const CAPABILITY_LABELS: Record<CapabilityKey, string> = {
   trapReceive: 'Trap receiving',
+  notify: 'Notifications',
+  sound: 'Sound playback',
   backgroundRuntime: 'Background runtime',
   commandDirect: 'Direct commands',
   commandShell: 'Shell actions',

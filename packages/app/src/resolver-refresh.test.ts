@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import type { EngineAPI } from '@omc/core/client';
+import type { EngineAPI } from '@mibbeacon/core/client';
 import {
   clearResolverCache,
   disposeResolverCacheClearController,

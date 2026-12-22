@@ -57,13 +57,15 @@ import {
 } from '../action-registry-react';
 import { keyboardAction } from '../keyboard-action-catalog';
 import { MonitoringExportWizard } from '../components/MonitoringExportWizard';
+import type { PacketCaptureExportReader } from '../AppRoot';
+import type { I18nInstance } from '../i18n';
 import { AutomationActionEditor } from '../components/AutomationActionEditor';
 import { SwitchPortMapper, type SwitchPortMapperHandle } from '../components/SwitchPortMapper';
 import { CiscoSnapshot, type CiscoSnapshotHandle } from '../components/CiscoSnapshot';
-import type {
-  AutomationProfileOption,
-  AutomationActionAuthorization,
-} from '../components/AutomationActionCard';
+import type { AutomationActionAuthorization } from '../components/AutomationActionCard';
+import { useAutomationSurface } from '../components/AutomationSurface';
+import { hasActionErrors } from '../automation/action-draft';
+import { useTranslate } from '../i18n/context';
 
 const WATCH_ACTION_AUTHORIZATION: Partial<
   Record<AutomationAction['kind'], AutomationActionAuthorization>
@@ -72,16 +74,6 @@ const WATCH_ACTION_AUTHORIZATION: Partial<
     allowed: false,
     reason: 'Trap forwarding is not supported as a watch transition action.',
     alternative: 'Use a notification or configured email delivery instead.',
-  },
-  command: {
-    allowed: false,
-    reason: 'Direct command execution is disabled for watch transitions.',
-    alternative: 'Use an allowlisted automation profile from a dedicated workflow.',
-  },
-  shell: {
-    allowed: false,
-    reason: 'Shell actions are disabled for watch transitions.',
-    alternative: 'Use a notification or sound action.',
   },
 };
 
@@ -152,9 +144,13 @@ const SECTIONS: { key: ToolSection; label: string }[] = [
 export function ToolsScreen({
   info,
   shareChartPng,
+  saveFile,
+  i18n,
 }: {
   info: EngineInfo | null;
   shareChartPng?: (capture: ChartPngExport) => Promise<void>;
+  saveFile?: (reader: PacketCaptureExportReader) => Promise<void>;
+  i18n?: I18nInstance;
 }) {
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
@@ -241,7 +237,9 @@ export function ToolsScreen({
   const [thresholdMode, setThresholdMode] = useState<'value' | 'raw'>('value');
   const [watchEnterActions, setWatchEnterActions] = useState<AutomationAction[]>([]);
   const [watchClearActions, setWatchClearActions] = useState<AutomationAction[]>([]);
-  const [automationProfiles, setAutomationProfiles] = useState<AutomationProfileOption[]>([]);
+  const automation = useAutomationSurface('watch');
+  const translate = useTranslate();
+  const [editingWatchId, setEditingWatchId] = useState<string | null>(null);
   const [target, setTarget] = useState('192.0.2.0/24');
   const [credentialIds, setCredentialIds] = useState<string[]>([]);
   const [communities, setCommunities] = useState('');
@@ -556,30 +554,6 @@ export function ToolsScreen({
     );
     setWorkflowCommandNotice(null);
   }, [ciscoSnapshotAgentId]);
-
-  useEffect(() => {
-    let current = true;
-    void engine.automation.profiles
-      .list()
-      .then((profiles) => {
-        if (!current) return;
-        setAutomationProfiles(
-          profiles.map((profile) => ({
-            id: profile.id,
-            name: profile.name,
-            kind: profile.kind,
-            enabled: profile.enabled,
-            credentialRequired: profile.credentialRequired,
-          })),
-        );
-      })
-      .catch(() => {
-        if (current) setAutomationProfiles([]);
-      });
-    return () => {
-      current = false;
-    };
-  }, [engine]);
 
   useEffect(
     () => () => {
@@ -1625,7 +1599,12 @@ export function ToolsScreen({
           </Card>
         ) : null}
         {section === 'exports' ? (
-          <MonitoringExportWizard engine={engine} ownsEngine={ownsEngine} />
+          <MonitoringExportWizard
+            engine={engine}
+            ownsEngine={ownsEngine}
+            saveFile={saveFile}
+            i18n={i18n}
+          />
         ) : null}
         {section === 'graphs' ? (
           <>
@@ -2011,13 +1990,11 @@ export function ToolsScreen({
                   When the threshold is breached
                 </Label>
                 <AutomationActionEditor
+                  {...automation.editorProps}
                   actions={watchEnterActions}
                   onChange={setWatchEnterActions}
                   disabled={persistentBlocked}
-                  profiles={automationProfiles}
-                  capabilities={info?.capabilities ?? {}}
                   authorization={WATCH_ACTION_AUTHORIZATION}
-                  onOpenSettings={() => useAppStore.getState().setTab('settings')}
                 />
               </View>
               <View style={styles.watchActionSection}>
@@ -2025,35 +2002,55 @@ export function ToolsScreen({
                   When the threshold clears
                 </Label>
                 <AutomationActionEditor
+                  {...automation.editorProps}
                   actions={watchClearActions}
                   onChange={setWatchClearActions}
                   disabled={persistentBlocked}
-                  profiles={automationProfiles}
-                  capabilities={info?.capabilities ?? {}}
                   authorization={WATCH_ACTION_AUTHORIZATION}
-                  onOpenSettings={() => useAppStore.getState().setTab('settings')}
                 />
               </View>
-              <Button
-                title="Save watch"
-                disabled={!watchSeries || persistentBlocked}
-                onPress={() =>
-                  void persistent
-                    .saveWatch(
-                      {
-                        seriesId: watchSeries,
-                        name: watchName,
-                        operator,
-                        threshold: Number(threshold),
-                        thresholdMode,
-                        onEnterActions: watchEnterActions,
-                        onClearActions: watchClearActions,
-                      },
-                      ownsEngine,
-                    )
-                    .catch(report)
-                }
-              />
+              <Row style={styles.wrap}>
+                <Button
+                  title="Save watch"
+                  disabled={
+                    !watchSeries ||
+                    persistentBlocked ||
+                    threshold.trim() === '' ||
+                    !Number.isFinite(Number(threshold)) ||
+                    hasActionErrors(watchEnterActions) ||
+                    hasActionErrors(watchClearActions)
+                  }
+                  onPress={() =>
+                    void persistent
+                      .saveWatch(
+                        {
+                          ...(editingWatchId ? { id: editingWatchId } : {}),
+                          seriesId: watchSeries,
+                          name: watchName,
+                          operator,
+                          threshold: Number(threshold),
+                          thresholdMode,
+                          onEnterActions: watchEnterActions,
+                          onClearActions: watchClearActions,
+                        },
+                        ownsEngine,
+                      )
+                      .then(() => setEditingWatchId(null))
+                      .catch(report)
+                  }
+                />
+                {editingWatchId ? (
+                  <Button
+                    title={translate('trapsUi.cancelEdit')}
+                    variant="ghost"
+                    onPress={() => {
+                      setEditingWatchId(null);
+                      setWatchEnterActions([]);
+                      setWatchClearActions([]);
+                    }}
+                  />
+                ) : null}
+              </Row>
             </Card>
             <View style={styles.grid}>
               {watches.map((watch) => (
@@ -2088,13 +2085,33 @@ export function ToolsScreen({
                       {persistent.statusFor(`watch:remove:${watch.id}`)}
                     </Label>
                   ) : null}
-                  <Button
-                    title="Delete"
-                    small
-                    variant="ghost"
-                    disabled={persistentBlocked}
-                    onPress={() => void persistent.removeWatch(watch.id, ownsEngine).catch(report)}
-                  />
+                  <Row style={styles.wrap}>
+                    <Button
+                      title={translate('trapsUi.edit')}
+                      small
+                      variant="ghost"
+                      disabled={persistentBlocked}
+                      onPress={() => {
+                        setEditingWatchId(watch.id);
+                        setWatchSeries(watch.seriesId);
+                        setWatchName(watch.name);
+                        setOperator(watch.operator ?? '>');
+                        setThreshold(String(watch.threshold ?? 0));
+                        setThresholdMode(watch.thresholdMode ?? 'value');
+                        setWatchEnterActions(watch.onEnterActions ?? []);
+                        setWatchClearActions(watch.onClearActions ?? []);
+                      }}
+                    />
+                    <Button
+                      title="Delete"
+                      small
+                      variant="ghost"
+                      disabled={persistentBlocked}
+                      onPress={() =>
+                        void persistent.removeWatch(watch.id, ownsEngine).catch(report)
+                      }
+                    />
+                  </Row>
                 </Card>
               ))}
             </View>
@@ -2577,6 +2594,7 @@ export function ToolsScreen({
         onSubmit={() => void createTarget()}
         onClose={cancelTargetSetup}
       />
+      {automation.dialogs}
     </View>
   );
 }

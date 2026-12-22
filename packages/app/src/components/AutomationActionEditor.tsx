@@ -15,6 +15,7 @@ import {
   ACTION_KIND_LABELS,
   AutomationActionCard,
   type AutomationActionAuthorization,
+  type AutomationAgentOption,
   type AutomationProfileKind,
   type AutomationProfileOption,
 } from './AutomationActionCard';
@@ -25,6 +26,9 @@ export interface AutomationActionEditorProps {
   onChange: (actions: AutomationAction[]) => void;
   disabled?: boolean;
   profiles?: readonly AutomationProfileOption[];
+  agents?: readonly AutomationAgentOption[];
+  /** What runs these actions; it decides the template fields and action kinds. */
+  trigger?: 'trap' | 'watch';
   capabilities?: Partial<Record<CapabilityKey, CapabilityAvailability>>;
   authorization?: Partial<Record<AutomationAction['kind'], AutomationActionAuthorization>>;
   validation?: ActionValidationMessages;
@@ -120,6 +124,8 @@ export function AutomationActionEditor({
   onChange,
   disabled = false,
   profiles = [],
+  agents,
+  trigger = 'trap',
   capabilities = {},
   authorization = {},
   validation = {},
@@ -163,7 +169,7 @@ export function AutomationActionEditor({
       index += 1;
       id = createActionId(kind, index);
     }
-    onChange([...actions, actionDefaults(kind, id)]);
+    onChange([...actions, actionDefaults(kind, id, trigger)]);
   };
 
   const handleTest = async (action: AutomationAction) => {
@@ -256,13 +262,13 @@ export function AutomationActionEditor({
             Add action
           </Label>
           <Row style={styles.wrap}>
-            {ACTION_KINDS.map((kind) => (
+            {ACTION_KINDS.filter((kind) => trigger === 'trap' || kind !== 'forward-trap').map((kind) => (
               <Button
                 key={kind}
                 title={`Add ${ACTION_KIND_LABELS[kind]}`}
                 small
                 variant="ghost"
-                disabled={disabled}
+                disabled={disabled || capabilities[actionCapability(kind)!]?.state === 'unavailable'}
                 onPress={() => add(kind)}
               />
             ))}
@@ -289,6 +295,7 @@ export function AutomationActionEditor({
               capability={capabilityKey ? capabilities[capabilityKey] : undefined}
               authorization={authorization[action.kind]}
               profiles={profiles}
+              agents={agents}
               onChange={(next) =>
                 onChange(actions.map((item) => (item.id === action.id ? next : item)))
               }
@@ -321,6 +328,7 @@ export function AutomationActionEditor({
           <AutomationTemplatePreview
             action={previewAction}
             engine={previewEngine}
+            trigger={trigger}
             context={previewContext}
             previewTemplate={previewTemplate}
           />

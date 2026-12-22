@@ -93,6 +93,8 @@ import { AppNavigation } from './components/AppNavigation';
 import { PacketConsole } from './components/PacketConsole';
 import { RegisteredQueryActions } from './components/RegisteredQueryActions';
 import { RegisteredResolverCacheActions } from './components/RegisteredResolverCacheActions';
+import { RegisteredResolverActions } from './components/RegisteredResolverActions';
+import { RegisteredApplianceActions } from './appliance-context';
 import { MOBILE_PACKET_CONSOLE_COLLAPSED_SIZE } from './packet-console';
 import {
   createInitialFileSelection,
@@ -119,12 +121,14 @@ import { catalogFallbackActions } from './keyboard-action-catalog';
 import { acquireBrowserThemeFiles } from './theme-file-picker';
 import { prepareThemeImports } from './theme-import';
 import { PacketBootstrapCoordinator } from './packet-bootstrap-coordinator';
+import { createFrameBatcher } from './frame-batcher';
+import { I18nContext } from './i18n/context';
 import { EngineEffectHarness } from './engine-effect-harness';
 import { runEngineOwnedContinuation } from './engine-owned-continuation';
 import { cleanupAcceptedEngineHandles } from './engine-start-arbitration';
 import {
   createBrowserNotificationAdapter,
-  notifyTrapRule,
+  showIfPermitted,
   notifyWatchAlert,
   type HostNotificationAdapter,
 } from './notification-delivery';
@@ -203,6 +207,9 @@ export interface AppHostAdapter {
 export interface PacketCaptureExportReader {
   fileName: string;
   byteLength: number;
+  /** Defaults to a packet capture when omitted. */
+  mimeType?: string;
+  dialogTitle?: string;
   readChunk(offset: number): Promise<{ base64: string; nextOffset: number; done: boolean }>;
 }
 
@@ -298,14 +305,16 @@ function ThemedAppRoot({
           platform={actionPlatform}
           authorizeConfirmation={authorizeActionConfirmation}
         >
-          <ResponsiveAppRoot
-            host={host}
-            paletteHistoryStorage={paletteHistoryStorage}
-            safeAreaBottomInset={safeAreaBottomInset}
-            i18n={i18nInstance}
-            onPreviewTheme={setPreviewTheme}
-            onClearThemePreview={() => setPreviewTheme(null)}
-          />
+          <I18nContext.Provider value={i18nInstance}>
+            <ResponsiveAppRoot
+              host={host}
+              paletteHistoryStorage={paletteHistoryStorage}
+              safeAreaBottomInset={safeAreaBottomInset}
+              i18n={i18nInstance}
+              onPreviewTheme={setPreviewTheme}
+              onClearThemePreview={() => setPreviewTheme(null)}
+            />
+          </I18nContext.Provider>
         </ActionRegistryProvider>
       </ThemeProvider>
     </SafeAreaBottomInsetProvider>
@@ -331,6 +340,16 @@ function ResponsiveAppRoot({
   const ownsEngine = useEngineOwnership();
   const actionRegistry = useActionRegistry();
   const actionPlatform = useActionPlatform();
+  const notificationPreferences = useAppStore((state) => state.notificationPreferences);
+  // The engine delivers rule notifications, so it has to know what the user muted.
+  useEffect(() => {
+    void engine.automation?.settings
+      ?.update({
+        trapNotifications: notificationPreferences.trapRules,
+        watchNotifications: notificationPreferences.watchAlerts,
+      })
+      .catch(() => undefined);
+  }, [engine, notificationPreferences.trapRules, notificationPreferences.watchAlerts]);
   const notificationAdapter = useMemo(
     () => host?.notifications ?? createBrowserNotificationAdapter(),
     [host?.notifications],
@@ -580,10 +599,17 @@ function ResponsiveAppRoot({
     const ownsToken = (token: Parameters<EngineEffectHarness['owns']>[0]) => lifetime.owns(token);
     const applyToken = (token: Parameters<EngineEffectHarness['apply']>[0], mutation: () => void) =>
       lifetime.apply(token, mutation);
+    // Every datagram is an event: apply them once per frame.
+    const packetFrames = createFrameBatcher<PacketTraceEvent>((events) => {
+      if (ownsEngine()) store().addPacketEvents(events);
+    });
     const packetBootstrap = new PacketBootstrapCoordinator({
       setHistory: (events) => ownsEngine() && store().setPacketEvents(events),
-      append: (event) => ownsEngine() && store().addPacketEvent(event),
-      clear: () => ownsEngine() && store().clearPacketEvents(),
+      append: (event) => packetFrames.push(event),
+      clear: () => {
+        packetFrames.clear();
+        if (ownsEngine()) store().clearPacketEvents();
+      },
       setStatus: (status) => ownsEngine() && store().setPacketStatus(status),
       clearStatus: () => ownsEngine() && store().setPacketStatus(null),
     });
@@ -611,14 +637,42 @@ function ResponsiveAppRoot({
         packetBootstrap.status(e.payload as PacketTraceServiceStatus);
       } else if (e.kind === 'cleared') packetBootstrap.cleared();
     });
+    const operationFrames = createFrameBatcher<EngineEvent>((events) => {
+      if (!ownsEngine()) return;
+      const s = store();
+      const pdus: unknown[] = [];
+      const batch: DecodedVarbind[] = [];
+      let batches = 0;
+      for (const event of events) {
+        if (event.handleId !== s.running) continue;
+        if (event.kind === 'pdu') pdus.push(event.payload);
+        else {
+          batches += 1;
+          for (const varbind of event.payload as DecodedVarbind[]) batch.push(varbind);
+        }
+      }
+      if (pdus.length) s.appendOperationPdus(pdus);
+      if (!batches) return;
+      s.appendResults(batch);
+      const stats = store().stats;
+      s.setStats({
+        count: stats.count + batch.length,
+        batches: stats.batches + batches,
+        ms: Date.now() - s.walkStart,
+      });
+    });
     const offOps = engine.events.subscribe('ops', (e: EngineEvent) => {
       const token = lifetime.capture('ops');
       if (!ownsToken(token)) return;
       const s = store();
       if (e.handleId !== s.running) return;
-      if (e.kind === 'pdu') {
-        s.appendOperationPdu(e.payload);
-      } else if (e.kind === 'agent-status') {
+      if (e.kind === 'pdu' || e.kind === 'batch') {
+        operationFrames.push(e);
+        return;
+      }
+      // Status and terminal events apply after the values that preceded them.
+      operationFrames.flush();
+      if (e.kind === 'agent-status') {
         const status = e.payload as {
           agentId: string;
           state: string;
@@ -629,15 +683,6 @@ function ResponsiveAppRoot({
           state: status.state,
           ...(status.count === undefined ? {} : { count: status.count }),
           ...(status.error ? { message: status.error.message ?? status.error.code } : {}),
-        });
-      } else if (e.kind === 'batch') {
-        const batch = e.payload as DecodedVarbind[];
-        s.appendResults(batch);
-        const st = store().stats;
-        s.setStats({
-          count: st.count + batch.length,
-          batches: st.batches + 1,
-          ms: Date.now() - s.walkStart,
         });
       } else if (e.kind === 'done') {
         const p = e.payload as { count?: number };
@@ -653,7 +698,12 @@ function ResponsiveAppRoot({
         s.setRunning(null);
       } else if (e.kind === 'error') {
         const p = e.payload as { message?: string; code?: string };
-        if (p.code !== 'CANCELLED') s.setQueryError(p.message ?? p.code ?? 'walk failed');
+        if (p.code !== 'CANCELLED') {
+          s.setQueryError(p.message ?? p.code ?? 'walk failed');
+          if (store().results.length > 0) {
+            s.setResultsGap(p.code === 'REQ_TOO_BIG' ? 'limit' : 'error');
+          }
+        }
         s.setRunning(null);
       }
     });
@@ -683,10 +733,6 @@ function ResponsiveAppRoot({
             });
           },
         );
-      } else if (e.kind === 'rule-notification') {
-        void notifyTrapRule(notificationAdapter, store().notificationPreferences, e.payload, () =>
-          ownsToken(eventLifetime),
-        ).catch(() => undefined);
       } else if (e.kind === 'status') {
         const status = e.payload as {
           running: boolean;
@@ -734,6 +780,17 @@ function ResponsiveAppRoot({
             store().setResolverError(error instanceof Error ? error.message : String(error)),
           );
         });
+    });
+
+    // Rule notify actions reach clients only when the engine host has no sink of its own.
+    const offAutomation = engine.events.subscribe('automation', (e: EngineEvent) => {
+      if (e.kind !== 'notification') return;
+      const token = lifetime.capture('trap-event-lifetime');
+      void showIfPermitted(
+        notificationAdapter,
+        e.payload as { title: string; body: string },
+        () => ownsToken(token),
+      ).catch(() => undefined);
     });
 
     const offTools = engine.events.subscribe('tools', (e: EngineEvent) => {
@@ -814,10 +871,13 @@ function ResponsiveAppRoot({
       disposeQueryArtifactCollectionsController(engine);
       disposePatternPersistentCollectionsController(engine);
       packetBootstrap.dispose();
+      operationFrames.clear();
+      packetFrames.clear();
       offOps();
       offTraps();
       offResolver();
       offTools();
+      offAutomation();
       offPackets();
     };
   }, [engine, notificationAdapter, ownsEngine]);
@@ -864,6 +924,8 @@ function ResponsiveAppRoot({
       <View style={styles.workbench}>
         <RegisteredQueryActions navigateToQuery={navigateToQuery} />
         <RegisteredResolverCacheActions />
+        <RegisteredResolverActions />
+        <RegisteredApplianceActions />
         {mode !== 'compact' ? (
           <AppNavigation
             expanded={mode === 'expanded'}
@@ -895,7 +957,12 @@ function ResponsiveAppRoot({
           {activeTab === 'agents' ? <AgentsScreen info={info} /> : null}
           {activeTab === 'traps' ? <TrapsScreen info={info} /> : null}
           {activeTab === 'tools' ? (
-            <ToolsScreen info={info} shareChartPng={host?.shareChartPng} />
+            <ToolsScreen
+              info={info}
+              shareChartPng={host?.shareChartPng}
+              saveFile={host?.savePacketCapture}
+              i18n={i18n}
+            />
           ) : null}
           {activeTab === 'mibs' ? <MibsScreen /> : null}
           {activeTab === 'settings' ? (

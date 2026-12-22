@@ -162,7 +162,7 @@ describe('EngineLifetimeCoordinator', () => {
     expect(source).toContain('refreshTrapReceiverStatus(engine, () => ownsToken(trapStatusToken))');
     expect(source).toContain("lifetime.begin('resolver')");
     expect(source).toContain('lifetime.owns(token)');
-    expect(source).toContain('notifyTrapRule(notificationAdapter');
+    expect(source).toContain('showIfPermitted(');
     expect(source).toContain('notifyWatchAlert(notificationAdapter');
     expect(source).toContain('ownsToken(eventLifetime)');
     expect(source).toContain('ownsToken(eventToken)');

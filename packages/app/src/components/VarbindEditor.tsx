@@ -3,7 +3,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { Button, Chip, Field, Label, Row, Text, useTheme } from '@mibbeacon/ui';
-import { validateVarbindInput } from '@mibbeacon/core/client';
+import { isBitsSyntax, validateVarbindInput } from '@mibbeacon/core/client';
 import type { MibNodeDetail, SnmpVarbindInput, SnmpWireType } from '@mibbeacon/core/client';
 import { bitIsSelected, mibRangeError, toggleBitHex } from '../mib-set-editor';
 
@@ -35,7 +35,7 @@ export function VarbindEditor({
   const t = useTheme();
   const binary = value.type === 'OctetString' || value.type === 'Opaque';
   const validationError = validateVarbindInput(value) ?? mibRangeError(metadata, value.value);
-  const isBits = /^BITS\b/i.test(metadata?.syntax ?? '');
+  const isBits = isBitsSyntax(metadata);
   return (
     <View style={[styles.editor, { borderColor: t.border, backgroundColor: t.surfaceAlt }]}>
       <Row style={styles.head}>

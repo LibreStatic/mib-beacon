@@ -119,6 +119,7 @@ describe('keyboard action catalog', () => {
     const ids = KEYBOARD_ACTION_CATALOG.map(({ id }) => id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(Object.keys(KEYBOARD_ACTION_IDS)).toEqual([
+      'query',
       'browse',
       'tools',
       'traps',

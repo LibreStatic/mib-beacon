@@ -19,7 +19,6 @@ vi.mock('@mibbeacon/ui', () => ({
   useTheme: () => ({}),
 }));
 import {
-  REMOTE_SOURCE_FILE_LIMITATION,
   isRemoteSourceKind,
   normalizeRemotePath,
   remoteSourceKindLabel,
@@ -55,9 +54,9 @@ describe('RemoteSourceBrowser contracts', () => {
     expect(source).toContain('accessibilityRole="radio"');
     expect(source).toContain('accessibilityRole="alert"');
     expect(source).toContain('contentContainerStyle={styles.entriesContent}');
-    expect(source).not.toContain('onSelectFile');
-    expect(source).toContain('accessible');
-    expect(source).toContain('Reference only');
-    expect(REMOTE_SOURCE_FILE_LIMITATION).toMatch(/cannot retrieve, copy, or directly import/i);
+    // Files are selectable and can be imported or have their path copied.
+    expect(source).toContain('onImportFile');
+    expect(source).toContain('onCopyPath');
+    expect(source).toContain('accessibilityState={{ checked: entry.path === selectedPath }}');
   });
 });

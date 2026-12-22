@@ -15,7 +15,14 @@ import {
 import type { ModuleInfo } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
-import { focusModule, importPastedText, importUrl, unloadModule } from '../actions';
+import { focusModule, importPastedText, importUrl } from '../actions';
+import {
+  MibModuleDetailsModal,
+  MibModuleDiagnostics,
+  ParseStatusChip,
+  UnloadModuleButton,
+} from '../components/MibModuleDetails';
+import { useTranslate } from '../i18n/context';
 import { FileImportFlow } from '../components/FileImportFlow';
 import { ImportProgressPanel } from '../components/ImportProgressPanel';
 import { MibImportModal } from '../components/MibCatalogControls';
@@ -40,6 +47,7 @@ export function MibsScreen() {
   const setWorkspaceOpen = useAppStore((state) => state.setMibWorkspaceOpen);
   const submittedPaste = useRef(false);
   const userCount = modules.filter((m) => !m.isBase).length;
+  const [detailsFor, setDetailsFor] = useState<string | null>(null);
 
   useEffect(() => {
     if (submittedPaste.current && importStatus?.state === 'done') {
@@ -132,6 +140,7 @@ export function MibsScreen() {
                     mod={item}
                     selected={item.name === selected?.name}
                     onSelect={() => setSelectedModule(item.name)}
+                   
                   />
                 )}
               />
@@ -163,18 +172,10 @@ export function MibsScreen() {
                       }
                     />
                     {!selected.isBase ? (
-                      <Button
-                        title="Unload"
-                        small
-                        variant="danger"
-                        onPress={() =>
-                          void unloadModule(engine, selected.name, ownsEngine).catch(
-                            () => undefined,
-                          )
-                        }
-                      />
+                      <UnloadModuleButton key={selected.name} name={selected.name} />
                     ) : null}
                   </View>
+                  <MibModuleDiagnostics module={selected} />
                 </Card>
               ) : null}
               {importCard}
@@ -241,10 +242,17 @@ export function MibsScreen() {
             </View>
           </>
         }
-        renderItem={({ item }) => <ModuleRow mod={item} />}
+        renderItem={({ item }) => (
+          <ModuleRow mod={item} onDetails={() => setDetailsFor(item.name)} />
+        )}
         ListFooterComponent={<View style={{ height: 20 }} />}
       />
       <MibImportModal />
+      <MibModuleDetailsModal
+        module={modules.find((module) => module.name === detailsFor) ?? null}
+        onClose={() => setDetailsFor(null)}
+       
+      />
     </View>
   );
 }
@@ -253,11 +261,14 @@ function ModuleRow({
   mod,
   selected,
   onSelect,
+  onDetails,
 }: {
   mod: ModuleInfo;
   selected?: boolean;
   onSelect?: () => void;
+  onDetails?: () => void;
 }) {
+  const translate = useTranslate();
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
@@ -291,18 +302,24 @@ function ModuleRow({
           <Mono dim size={10}>
             {mod.objectCount} objects · open focused tree
           </Mono>
+          <ParseStatusChip module={mod} />
         </View>
         <Text style={{ color: t.accent, fontSize: 18 }}>›</Text>
       </Pressable>
       {mod.isBase ? (
         <Pill text="base" />
       ) : (
-        <Button
-          title="Unload"
-          small
-          variant="danger"
-          onPress={() => void unloadModule(engine, mod.name, ownsEngine).catch(() => undefined)}
-        />
+        <View style={styles.rowActions}>
+          {onDetails ? (
+            <Button
+              title={translate('mibs.details')}
+              small
+              variant="ghost"
+              onPress={onDetails}
+            />
+          ) : null}
+          <UnloadModuleButton name={mod.name} />
+        </View>
       )}
     </View>
   );
@@ -349,5 +366,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  moduleText: { flex: 1, gap: 3 },
+  moduleText: { flex: 1, gap: 3, alignItems: 'flex-start' },
+  rowActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
 });

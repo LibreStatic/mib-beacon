@@ -19,6 +19,7 @@ import {
   actionCapabilityMessage,
   validateAutomationAction,
 } from '../automation/action-draft';
+import { useTranslate } from '../i18n/context';
 
 export type AutomationProfileKind = 'smtp' | 'command-template' | 'shell-script' | 'sound';
 
@@ -29,6 +30,11 @@ export interface AutomationProfileOption {
   kind: AutomationProfileKind;
   enabled?: boolean;
   credentialRequired?: boolean;
+}
+
+export interface AutomationAgentOption {
+  id: string;
+  name: string;
 }
 
 export interface AutomationActionAuthorization {
@@ -58,6 +64,8 @@ export interface AutomationActionCardProps {
   capability?: CapabilityAvailability;
   authorization?: AutomationActionAuthorization;
   profiles?: readonly AutomationProfileOption[];
+  /** Saved agents to forward to; without them the ID is typed. */
+  agents?: readonly AutomationAgentOption[];
   onChange: (action: AutomationAction) => void;
   onToggleCollapsed?: () => void;
   onRemove: () => void;
@@ -109,6 +117,45 @@ function parseArguments(value: string): Record<string, string> {
       .filter(([key]) => Boolean(key)),
   );
 }
+
+/**
+ * A field whose value is parsed from text. The typed text is kept while it still
+ * means the same value, so separators and new lines can be entered.
+ */
+function ParsedField<T>({
+  value,
+  format,
+  parse,
+  onChange,
+  ...field
+}: {
+  label: string;
+  multiline?: boolean;
+  value: T;
+  format: (value: T) => string;
+  parse: (text: string) => T;
+  onChange: (value: T) => void;
+}) {
+  const [text, setText] = useState(() => format(value));
+  const current = JSON.stringify(parse(text)) === JSON.stringify(value) ? text : format(value);
+  return (
+    <Field
+      {...field}
+      value={current}
+      onChangeText={(next) => {
+        setText(next);
+        onChange(parse(next));
+      }}
+    />
+  );
+}
+
+const formatRecipients = (to: string[]) => to.join(', ');
+const parseRecipients = (value: string) =>
+  value
+    .split(/[,;\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 
 function GateMessage({
   capability,
@@ -163,6 +210,7 @@ export function AutomationActionCard({
   capability,
   authorization,
   profiles = [],
+  agents,
   onChange,
   onToggleCollapsed,
   onRemove,
@@ -173,6 +221,7 @@ export function AutomationActionCard({
   onOpenSettings,
 }: AutomationActionCardProps) {
   const t = useTheme();
+  const translate = useTranslate();
   const [creatingProfile, setCreatingProfile] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const capabilityBlocked = capability?.state !== undefined && capability.state !== 'available';
@@ -195,6 +244,31 @@ export function AutomationActionCard({
       setCreatingProfile(false);
     }
   };
+
+  const profileChips = (
+    kind: AutomationProfileKind,
+    selected: string,
+    select: (id: string) => void,
+  ) => (
+    <>
+      <Label tone="dim" size={11}>
+        {translate('trapsUi.chooseProfile')}
+      </Label>
+      <Row style={styles.wrap}>
+        {profiles
+          .filter((profile) => profile.kind === kind && profile.enabled !== false)
+          .map((profile) => (
+            <Chip
+              key={profile.id}
+              label={profile.name}
+              active={selected === profile.id}
+              disabled={disabled}
+              onPress={() => select(profile.id)}
+            />
+          ))}
+      </Row>
+    </>
+  );
 
   const renderFields = () => {
     switch (action.kind) {
@@ -276,18 +350,12 @@ export function AutomationActionCard({
                 No SMTP profile is configured. Create one in context before enabling this action.
               </Label>
             ) : null}
-            <Field
+            <ParsedField
               label="Recipients (comma separated)"
-              value={action.to.join(', ')}
-              onChangeText={(value) =>
-                update({
-                  ...action,
-                  to: value
-                    .split(',')
-                    .map((item) => item.trim())
-                    .filter(Boolean),
-                })
-              }
+              value={action.to}
+              format={formatRecipients}
+              parse={parseRecipients}
+              onChange={(to) => update({ ...action, to })}
             />
             <Field
               label="Subject template"
@@ -306,11 +374,31 @@ export function AutomationActionCard({
       case 'forward-trap':
         return (
           <>
-            <Field
-              label="Saved agent ID"
-              value={action.agentId}
-              onChangeText={(value) => update({ ...action, agentId: value })}
-            />
+            {agents ? (
+              <>
+                <Label tone="dim" size={11}>
+                  {translate('trapsUi.chooseAgent')}
+                </Label>
+                <Row style={styles.wrap}>
+                  {agents.map((agent) => (
+                    <Chip
+                      key={agent.id}
+                      label={agent.name}
+                      active={action.agentId === agent.id}
+                      disabled={disabled}
+                      onPress={() => update({ ...action, agentId: agent.id })}
+                    />
+                  ))}
+                </Row>
+                {!agents.length ? <Label tone="warn">{translate('trapsUi.noAgents')}</Label> : null}
+              </>
+            ) : (
+              <Field
+                label="Saved agent ID"
+                value={action.agentId}
+                onChangeText={(value) => update({ ...action, agentId: value })}
+              />
+            )}
             <Label tone="dim" size={11}>
               Forward mode
             </Label>
@@ -330,32 +418,32 @@ export function AutomationActionCard({
       case 'command':
         return (
           <>
-            <Field
-              label="Allowlisted admin template ID"
-              value={action.templateId}
-              onChangeText={(value) => update({ ...action, templateId: value })}
-            />
-            <Field
+            {profileChips('command-template', action.templateId, (templateId) =>
+              update({ ...action, templateId }),
+            )}
+            <ParsedField
               label="Argument values (key=value per line)"
               multiline
-              value={formatArguments(action.arguments)}
-              onChangeText={(value) => update({ ...action, arguments: parseArguments(value) })}
+              value={action.arguments}
+              format={formatArguments}
+              parse={parseArguments}
+              onChange={(args) => update({ ...action, arguments: args })}
             />
           </>
         );
       case 'shell':
         return (
           <>
-            <Field
-              label="Saved appliance-admin script ID"
-              value={action.scriptId}
-              onChangeText={(value) => update({ ...action, scriptId: value })}
-            />
-            <Field
+            {profileChips('shell-script', action.scriptId, (scriptId) =>
+              update({ ...action, scriptId }),
+            )}
+            <ParsedField
               label="Environment inputs (key=value per line)"
               multiline
-              value={formatArguments(action.arguments)}
-              onChangeText={(value) => update({ ...action, arguments: parseArguments(value) })}
+              value={action.arguments}
+              format={formatArguments}
+              parse={parseArguments}
+              onChange={(args) => update({ ...action, arguments: args })}
             />
           </>
         );

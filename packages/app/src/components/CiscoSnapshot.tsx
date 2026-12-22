@@ -475,6 +475,11 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
               {item.kind}: {item.section} {item.key}
             </Mono>
           ))}
+          {diff.volatile.slice(0, 100).map((item, index) => (
+            <Mono key={`volatile-${item.section}-${item.key}-${index}`} size={9} dim>
+              {item.section} {item.key}: {item.before?.value ?? '-'} → {item.after?.value ?? '-'}
+            </Mono>
+          ))}
         </Card>
       ) : null}
     </Card>

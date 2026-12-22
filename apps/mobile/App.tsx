@@ -22,7 +22,8 @@ import {
 } from '@mibbeacon/app';
 import { acquireNativeMibDirectory, acquireNativeMibFiles } from './src/file-import';
 import { acquireNativeThemeFiles } from './src/theme-import';
-import { nativeNotifications, shareNativeChartPng } from './src/native-host';
+import { nativeAlerts, nativeNotifications, shareNativeChartPng } from './src/native-host';
+import { createMobileEffects } from './src/host-effects';
 import { installNativeEffectsAudit } from './src/native-audit';
 
 const nativeLayoutDirection = createReloadLayoutDirectionAdapter({
@@ -48,8 +49,8 @@ const SPIKE_HOST = '10.0.2.2';
 const SPIKE_PORT = 1611;
 
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldPlaySound: false,
+  handleNotification: async (notification) => ({
+    shouldPlaySound: notification.request.content.data?.mibbeaconSound === true,
     shouldSetBadge: false,
     shouldShowBanner: true,
     shouldShowList: true,
@@ -71,10 +72,15 @@ export default function App() {
 function MobileApp() {
   const insets = useSafeAreaInsets();
   const engine = useMemo(() => {
-    const transport = createReactNativeTransport({
-      host: Platform.OS === 'ios' ? 'ios' : 'android',
+    const transport = {
+      ...createReactNativeTransport({ host: Platform.OS === 'ios' ? 'ios' : 'android' }),
+      ...createMobileEffects(nativeAlerts),
+    };
+    return createEngine(transport, {
+      dbPath: `${transport.files.dataDir()}mibbeacon.db`,
+      // Without the scheduler, queued action runs would never execute.
+      automation: { enabled: true },
     });
-    return createEngine(transport, { dbPath: `${transport.files.dataDir()}mibbeacon.db` });
   }, []);
 
   useEffect(() => installNativeEffectsAudit(nativeNotifications, shareNativeChartPng), []);
@@ -163,8 +169,8 @@ function MobileApp() {
           handle.close();
         }
         await Sharing.shareAsync(file.uri, {
-          mimeType: 'application/vnd.tcpdump.pcap',
-          dialogTitle: 'Export MIB Beacon packet capture',
+          mimeType: capture.mimeType ?? 'application/vnd.tcpdump.pcap',
+          dialogTitle: capture.dialogTitle ?? 'Export MIB Beacon packet capture',
         });
       },
     }),

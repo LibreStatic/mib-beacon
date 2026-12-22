@@ -15,6 +15,7 @@ import {
 import { normalizeNumericOid } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
+import { useTranslate } from '../i18n/context';
 import { browseVendorMibs, loadLookupCandidate, lookupUnknownOid } from '../actions';
 import { observiumSearchUrl } from '../oid-lookup';
 import { shouldOfferVendorMibBrowse, vendorMibImportAction } from '../vendor-mib-browser';
@@ -24,6 +25,7 @@ export function OidLookupPanel({ oid, compact = false }: { oid: string; compact?
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
+  const translate = useTranslate();
   const normalized = normalizeNumericOid(oid) ?? '';
   const lookup = useAppStore((s) => s.oidLookups[normalized]);
   const running = Boolean(useAppStore((s) => s.lookupHandles[normalized]));
@@ -85,6 +87,22 @@ export function OidLookupPanel({ oid, compact = false }: { oid: string; compact?
               <Pill text={`cached · ${lookup.result.cached.name}`} color={t.warn} />
             ) : null}
           </Row>
+          {lookup.result.failedSources?.length ? (
+            <View accessibilityRole="alert" style={styles.vendorPrompt}>
+              <Label tone="warn" size={11}>
+                {translate('resolverUi.partialLookup', {
+                  sources: lookup.result.failedSources.join(', '),
+                })}
+              </Label>
+              <Button
+                title={translate('resolverUi.retryLookup')}
+                small
+                variant="ghost"
+                disabled={running}
+                onPress={() => void lookupUnknownOid(engine, normalized, ownsEngine)}
+              />
+            </View>
+          ) : null}
           {lookup.result.cached?.module ? (
             <Row>
               <View style={{ flex: 1 }}>
@@ -189,7 +207,8 @@ export function OidLookupPanel({ oid, compact = false }: { oid: string; compact?
           !lookup.result.enterprise &&
           !lookup.result.oidBase &&
           !lookup.result.oidRef &&
-          !lookup.result.candidates.length ? (
+          !lookup.result.candidates.length &&
+          !lookup.result.failedSources?.length ? (
             <Label tone="dim" size={11}>
               No matching loaded definition or external registry evidence was found.
             </Label>

@@ -32,7 +32,7 @@ import {
   restoreDrawerFocus,
   transferFocusForInactivePaneChange,
 } from './components/SplitWorkspace';
-import { TRAP_SPLIT_MINIMUMS } from './responsive-layout';
+import { SPLIT_DIVIDER_WIDTH, TRAP_SPLIT_MINIMUMS } from './responsive-layout';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -425,17 +425,19 @@ describe('mounted container-aware split transitions', () => {
     expect(mountCount).toBe(1);
     expect(one((node) => node.props.testID === 'trap-inspector')).toBeDefined();
     act(() => draftOwner().props.onTouchEnd('edited-before-measurement'));
-    act(() => measure.props.onLayout({ nativeEvent: { layout: { width: 748 } } }));
+    const splitWidth =
+      TRAP_SPLIT_MINIMUMS.minPrimary + SPLIT_DIVIDER_WIDTH + TRAP_SPLIT_MINIMUMS.minSecondary;
+    act(() => measure.props.onLayout({ nativeEvent: { layout: { width: splitWidth - 1 } } }));
     expect(draftOwner().props.accessibilityLabel).toBe('edited-before-measurement');
     expect(mountCount).toBe(1);
     expect(splitDirection()).toBe('column');
 
-    act(() => measure.props.onLayout({ nativeEvent: { layout: { width: 749 } } }));
+    act(() => measure.props.onLayout({ nativeEvent: { layout: { width: splitWidth } } }));
     expect(draftOwner().props.accessibilityLabel).toBe('edited-before-measurement');
     expect(mountCount).toBe(1);
     expect(splitDirection()).toBe('row');
 
-    act(() => measure.props.onLayout({ nativeEvent: { layout: { width: 748 } } }));
+    act(() => measure.props.onLayout({ nativeEvent: { layout: { width: splitWidth - 1 } } }));
     expect(draftOwner().props.accessibilityLabel).toBe('edited-before-measurement');
     expect(mountCount).toBe(1);
     expect(splitDirection()).toBe('column');

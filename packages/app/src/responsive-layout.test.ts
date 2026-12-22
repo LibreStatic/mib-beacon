@@ -149,7 +149,8 @@ describe('workspace defaults', () => {
 
   it('uses screen-specific proportions for the other workspaces', () => {
     expect(getWorkspaceDefaultRatio('query')).toBe(0.36);
-    expect(getWorkspaceDefaultRatio('traps')).toBe(0.42);
+    // The capture table is the main content; the inspector takes the narrower pane.
+    expect(getWorkspaceDefaultRatio('traps')).toBe(0.6);
     expect(getWorkspaceDefaultRatio('mibs')).toBe(0.36);
     expect(getWorkspaceDefaultRatio('settings')).toBe(0.28);
   });

@@ -57,28 +57,6 @@ export async function showIfPermitted(
   return true;
 }
 
-export async function notifyTrapRule(
-  adapter: HostNotificationAdapter | null | undefined,
-  preferences: NotificationPreferences,
-  payload: unknown,
-  owns: () => boolean = () => true,
-): Promise<boolean> {
-  if (!preferences.trapRules) return false;
-  const value = payload as {
-    record?: { trapName?: string; trapOid?: string; sourceAddress?: string };
-    rules?: { name: string }[];
-  };
-  if (!value.record) return false;
-  return showIfPermitted(
-    adapter,
-    {
-      title: value.record.trapName ?? value.record.trapOid ?? 'SNMP notification',
-      body: `${value.record.sourceAddress ?? 'unknown source'} · ${value.rules?.map(({ name }) => name).join(', ') ?? 'matched rule'}`,
-    },
-    owns,
-  );
-}
-
 export async function notifyWatchAlert(
   adapter: HostNotificationAdapter | null | undefined,
   preferences: NotificationPreferences,
@@ -86,7 +64,15 @@ export async function notifyWatchAlert(
   owns: () => boolean = () => true,
 ): Promise<boolean> {
   if (!preferences.watchAlerts) return false;
-  const value = payload as { name?: string; value?: number; operator?: string; threshold?: number };
+  const value = payload as {
+    name?: string;
+    value?: number;
+    operator?: string;
+    threshold?: number;
+    hasNotifyAction?: boolean;
+  };
+  // A notify action on the watch already tells the user, with their own text.
+  if (value.hasNotifyAction) return false;
   return showIfPermitted(
     adapter,
     {

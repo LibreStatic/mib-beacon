@@ -11,6 +11,7 @@ import {
   pickWebFiles,
   prepareFileImport,
   retainedFileReviewAction,
+  unzipForRuntime,
   stageAcquiredFileImport,
   type RawSelectedFile,
 } from './file-import';
@@ -271,6 +272,19 @@ describe('local file import review', () => {
 });
 
 describe('platform adapters', () => {
+  it('counts inflated bytes instead of trusting the size an archive declares', async () => {
+    const zip = zipSync({ 'big.mib': new Uint8Array(64 * 1024) });
+    const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+    for (let offset = 0; offset + 4 <= zip.length; offset += 1) {
+      const signature = view.getUint32(offset, true);
+      if (signature === 0x04034b50) view.setUint32(offset + 22, 1, true);
+      if (signature === 0x02014b50) view.setUint32(offset + 24, 1, true);
+    }
+    await expect(unzipForRuntime(zip, 'react-native', { maxExpandedBytes: 1024 })).rejects.toMatchObject({
+      code: 'EXPANDED_LIMIT',
+    });
+  });
+
   it('treats native picker cancellation as an empty result and reads bytes', async () => {
     const cancelled = await pickNativeFiles({ pick: async () => ({ canceled: true, assets: [] }), readBytes: async () => new Uint8Array() });
     expect(cancelled).toEqual({ status: 'cancelled', files: [] });

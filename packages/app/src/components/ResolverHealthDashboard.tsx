@@ -8,6 +8,7 @@ import type {
   SourceConfig,
 } from '@mibbeacon/core/client';
 import { Button, Card, Chip, Label, Pill, Row, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
+import { useResolverUiCommands } from '../resolver-ui-commands';
 
 const REFRESH_MS = 15_000;
 const TERMINAL_STATES = new Set(['done', 'partial', 'error', 'cancelled', 'expired']);
@@ -56,6 +57,8 @@ export function ResolverHealthDashboard({
   const [historySourceId, setHistorySourceId] = useState<string | null>(null);
   const [history, setHistory] = useState<ResolverSourceHealthRecord[]>([]);
   const [message, setMessage] = useState<string | null>(null);
+  const [focusedSourceId, setFocusedSourceId] = useState<string | null>(null);
+  const publish = useResolverUiCommands((state) => state.publish);
   const loadRevision = useRef(0);
   const sourceMap = useMemo(() => new Map(sources.map((source) => [source.id, source])), [sources]);
   const configuredSources = useMemo(
@@ -123,6 +126,7 @@ export function ResolverHealthDashboard({
   const checkSource = useCallback(
     async (sourceId: string) => {
       if (!(await requireConsent())) return;
+      setFocusedSourceId(sourceId);
       setBusySourceId(sourceId);
       setMessage(null);
       try {
@@ -158,6 +162,7 @@ export function ResolverHealthDashboard({
   const showHistory = useCallback(
     async (sourceId: string) => {
       setHistorySourceId(sourceId);
+      setFocusedSourceId(sourceId);
       try {
         setHistory(await engine.resolver.health.history(sourceId, 100));
       } catch (cause) {
@@ -193,6 +198,40 @@ export function ResolverHealthDashboard({
     },
     [engine, load, requireConsent],
   );
+
+  // Single-source palette commands follow the source last acted on.
+  const focused =
+    configuredSources.find((source) => source.id === focusedSourceId) ?? configuredSources[0];
+  const focusedId = focused?.id;
+  const focusedName = focused?.name;
+  const scheduleEnabled = schedule?.enabled;
+  useEffect(() => {
+    if (!focusedId || !focusedName) return;
+    const running = Object.keys(activeRuns);
+    publish('health', {
+      sourceName: focusedName,
+      checkSource: () => void checkSource(focusedId),
+      checkAll: () => void checkAll(),
+      cancel: running.length ? () => running.forEach((id) => void cancelSource(id)) : undefined,
+      openHistory: () => void showHistory(focusedId),
+      toggleSchedule:
+        scheduleEnabled === undefined
+          ? undefined
+          : () => void updateGlobalSchedule({ enabled: !scheduleEnabled }),
+    });
+    return () => publish('health', null);
+  }, [
+    activeRuns,
+    cancelSource,
+    checkAll,
+    checkSource,
+    focusedId,
+    focusedName,
+    publish,
+    scheduleEnabled,
+    showHistory,
+    updateGlobalSchedule,
+  ]);
 
   if (!configuredSources.length) {
     return (

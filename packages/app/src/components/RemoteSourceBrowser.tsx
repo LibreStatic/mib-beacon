@@ -12,6 +12,7 @@ import {
   Text,
   useTheme,
 } from '@mibbeacon/ui';
+import { useTranslate } from '../i18n/context';
 
 /**
  * Renderer-safe source data. The `kind` string intentionally remains open so
@@ -34,6 +35,8 @@ export interface RemoteSourceBrowseResult {
   entries: readonly RemoteSourceBrowserEntry[];
   /** The authoritative path returned by the backend, when it canonicalizes paths. */
   currentPath?: string;
+  /** The server holds more entries than one listing returns. */
+  truncated?: boolean;
 }
 
 export type RemoteSourceBrowse = (
@@ -49,14 +52,25 @@ export interface RemoteSourceBrowserProps {
   onBrowse?: RemoteSourceBrowse;
   /** Required so a missing source or backend capability always has an in-context action. */
   onConfigureSources: () => void;
+  /** Retrieve one listed file and hand it to the MIB import pipeline. */
+  onImportFile?: (sourceId: string, path: string, signal: AbortSignal) => Promise<void>;
+  onCopyPath?: (path: string) => Promise<void>;
+  /** Publishes the current selection and its commands, for the Command Palette. */
+  onCommandsChange?: (commands: RemoteSourceBrowserCommands | null) => void;
   initialSourceId?: string;
   initialPath?: string;
   title?: string;
   configureLabel?: string;
 }
 
-export const REMOTE_SOURCE_FILE_LIMITATION =
-  'Files are listed for reference only. The resolver API can browse directories, but it cannot retrieve, copy, or directly import a selected remote file.';
+export interface RemoteSourceBrowserCommands {
+  sourceId: string;
+  sourceName: string;
+  refresh: () => void;
+  /** Absent until a file is selected. */
+  copyPath?: () => void;
+  importSelected?: () => void;
+}
 
 export const REMOTE_SOURCE_KINDS = ['webdav', 'ssh', 'sftp', 'scp', 'ftp'] as const;
 
@@ -169,12 +183,21 @@ export function RemoteSourceBrowser({
   sources,
   onBrowse,
   onConfigureSources,
+  onImportFile,
+  onCopyPath,
+  onCommandsChange,
   initialSourceId,
   initialPath = '/',
   title = 'Remote MIB sources',
   configureLabel = 'Configure sources',
 }: RemoteSourceBrowserProps) {
   const t = useTheme();
+  const translate = useTranslate();
+  const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [retrieving, setRetrieving] = useState(false);
+  const [truncated, setTruncated] = useState(false);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const importAbortRef = useRef<AbortController | null>(null);
   const rootPath = useMemo(() => {
     try {
       return normalizeRemotePath(initialPath);
@@ -246,6 +269,7 @@ export function RemoteSourceBrowser({
       });
       setCurrentPath(returnedPath);
       setEntries(safeEntries);
+      setTruncated(Boolean(result.truncated));
       setState(safeEntries.length ? 'loaded' : 'empty');
     } catch (caught) {
       if (controller.signal.aborted || requestId !== requestRef.current) return;
@@ -260,6 +284,66 @@ export function RemoteSourceBrowser({
       abortRef.current?.abort();
     };
   }, [browse, reloadToken]);
+
+  // A selection belongs to one listing of one source.
+  const selectedFile =
+    state === 'loaded'
+      ? (entries.find((entry) => entry.kind === 'file' && entry.path === selectedPath) ?? null)
+      : null;
+  const selectedFilePath = selectedFile?.path;
+  useEffect(() => () => importAbortRef.current?.abort(), []);
+  useEffect(() => setNotice(null), [currentPath, sourceId]);
+
+  const importSelected = useCallback(async () => {
+    if (!onImportFile || !sourceId || !selectedFilePath) return;
+    const controller = new AbortController();
+    importAbortRef.current = controller;
+    setRetrieving(true);
+    setNotice(null);
+    try {
+      await onImportFile(sourceId, selectedFilePath, controller.signal);
+      setNotice({ tone: 'ok', text: translate('resolverUi.importStarted') });
+    } catch (caught) {
+      if (!controller.signal.aborted)
+        setNotice({ tone: 'error', text: caught instanceof Error ? caught.message : String(caught) });
+    } finally {
+      setRetrieving(false);
+    }
+  }, [onImportFile, selectedFilePath, sourceId, translate]);
+
+  const copyPath = useCallback(async () => {
+    if (!onCopyPath || !selectedFilePath) return;
+    try {
+      await onCopyPath(selectedFilePath);
+      setNotice({ tone: 'ok', text: translate('resolverUi.pathCopied') });
+    } catch {
+      setNotice({ tone: 'error', text: translate('resolverUi.copyUnavailable') });
+    }
+  }, [onCopyPath, selectedFilePath, translate]);
+
+  const sourceName = selectedSource?.name;
+  useEffect(() => {
+    if (!onCommandsChange || !sourceName || !sourceId) return;
+    onCommandsChange({
+      sourceId,
+      sourceName,
+      refresh: () => setReloadToken((value) => value + 1),
+      copyPath: selectedFilePath && onCopyPath ? () => void copyPath() : undefined,
+      importSelected:
+        selectedFilePath && onImportFile && !retrieving ? () => void importSelected() : undefined,
+    });
+    return () => onCommandsChange(null);
+  }, [
+    copyPath,
+    importSelected,
+    onCommandsChange,
+    onCopyPath,
+    onImportFile,
+    retrieving,
+    selectedFilePath,
+    sourceId,
+    sourceName,
+  ]);
 
   const selectSource = (nextSourceId: string) => {
     if (nextSourceId === sourceId) return;
@@ -304,7 +388,7 @@ export function RemoteSourceBrowser({
             Browse configured sources without leaving this workspace.
           </Label>
           <Label tone="dim" size={11}>
-            {REMOTE_SOURCE_FILE_LIMITATION}
+            {translate('resolverUi.browseHelp')}
           </Label>
         </View>
         {selectedSource && onBrowse ? (
@@ -366,7 +450,7 @@ export function RemoteSourceBrowser({
         </Card>
       ) : (
         <View style={styles.browser}>
-          <View style={styles.pathBar}>
+          <View style={[styles.pathBar, { borderColor: t.border }]}>
             <View style={styles.pathCopy}>
               <Label tone="dim" size={10}>
                 Path
@@ -384,6 +468,45 @@ export function RemoteSourceBrowser({
               }}
             />
           </View>
+
+          {state === 'loaded' && truncated ? (
+            <Label tone="warn" size={11}>
+              {translate('resolverUi.truncated', { count: String(entries.length) })}
+            </Label>
+          ) : null}
+          {selectedFile ? (
+            <View accessibilityLiveRegion="polite" style={styles.selection}>
+              <Label size={11}>
+                {translate('resolverUi.selectedFile', { name: selectedFile.name })}
+              </Label>
+              <View style={styles.selectionActions}>
+                {onImportFile ? (
+                  <Button
+                    title={translate('resolverUi.importSelected')}
+                    small
+                    loading={retrieving}
+                    loadingTitle={translate('resolverUi.retrieving')}
+                    onPress={() => void importSelected()}
+                  />
+                ) : null}
+                {onCopyPath ? (
+                  <Button
+                    title={translate('resolverUi.copyPath')}
+                    small
+                    variant="ghost"
+                    onPress={() => void copyPath()}
+                  />
+                ) : null}
+              </View>
+            </View>
+          ) : null}
+          {notice ? (
+            <View accessibilityRole="alert" accessibilityLiveRegion="polite">
+              <Label tone={notice.tone} size={11}>
+                {notice.text}
+              </Label>
+            </View>
+          ) : null}
 
           {state === 'loading' ? (
             <View accessibilityLiveRegion="polite" style={styles.status}>
@@ -453,15 +576,21 @@ export function RemoteSourceBrowser({
                     </View>
                   </Pressable>
                 ) : (
-                  <View
+                  <Pressable
                     key={`${entry.kind}:${entry.path}`}
-                    accessible
-                    accessibilityLabel={`Remote file ${entry.name}. ${REMOTE_SOURCE_FILE_LIMITATION}`}
-                    style={[
+                    accessibilityRole="radio"
+                    accessibilityLabel={entry.name}
+                    accessibilityState={{ checked: entry.path === selectedPath }}
+                    onPress={() => {
+                      setSelectedPath(entry.path);
+                      setNotice(null);
+                    }}
+                    style={({ pressed }) => [
                       styles.entry,
                       {
-                        borderColor: t.border,
-                        backgroundColor: t.surface,
+                        borderColor: entry.path === selectedPath ? t.accent : t.border,
+                        backgroundColor:
+                          entry.path === selectedPath || pressed ? t.accentSoft : t.surface,
                       },
                     ]}
                   >
@@ -469,10 +598,10 @@ export function RemoteSourceBrowser({
                     <View style={styles.entryCopy}>
                       <Text style={{ color: t.text, fontWeight: '700' }}>{entry.name}</Text>
                       <Label tone="dim" size={10}>
-                        Reference only · {detail}
+                        {detail}
                       </Label>
                     </View>
-                  </View>
+                  </Pressable>
                 );
               })}
             </ScrollView>
@@ -511,6 +640,8 @@ const styles = StyleSheet.create({
     borderRadius: 9,
   },
   pathCopy: { flex: 1, minWidth: 0, gap: 2 },
+  selection: { gap: 6 },
+  selectionActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   status: { gap: 8, padding: 10, alignItems: 'flex-start' },
   gate: { gap: 8, alignItems: 'flex-start' },
   entries: { minHeight: 0, flex: 1 },

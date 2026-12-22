@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EngineAPI, MibNodeDetail, MibSearchHit } from '@omc/core/client';
+import type { EngineAPI, MibNodeDetail, MibSearchHit } from '@mibbeacon/core/client';
 import {
   MibObjectNotFoundError,
   getOidAncestorPrefixes,

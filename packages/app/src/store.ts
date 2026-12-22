@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { matchesTrapQuery, TRAP_LIVE_WINDOW } from './trap-query';
 import type { FileImportReview } from './file-import';
 import type {
   DecodedVarbind,
@@ -13,6 +14,7 @@ import type {
   SecurityLevel,
   AuthProtocol,
   PrivProtocol,
+  TrapQuery,
   TrapRecord,
   NotificationKind,
   NotificationSendRequest,
@@ -36,6 +38,12 @@ import type {
   CiscoSnapshotCollectorSection,
 } from '@mibbeacon/core/client';
 import { upsertPacketTrace } from './packet-console';
+import {
+  parseQueryResultLimit,
+  QUERY_RESULT_LIMIT_KEY,
+  retainResults,
+  type QueryResultGap,
+} from './query-results';
 import { enqueueToast, toastDuration, type ToastInput, type ToastItem } from './toast-queue';
 import { normalizePatternTraceColor } from './pattern-trace-settings';
 import {
@@ -140,8 +148,6 @@ export interface AppNotificationPreferences {
   watchAlerts: boolean;
 }
 
-const RESULTS_CAP = 5000;
-const TRAPS_CAP = 200;
 
 export interface AgentForm {
   host: string;
@@ -176,6 +182,7 @@ export interface QueryResultTab {
   title: string;
   results: DecodedVarbind[];
   stats: WalkStats;
+  gap?: QueryResultGap | null;
   pinned: boolean;
   createdAt: number;
 }
@@ -183,7 +190,14 @@ export interface QueryResultTab {
 export interface TableViewState {
   entryOid: string;
   name: string;
-  columns: { oid: string; name: string; access?: string; syntax?: string }[];
+  columns: {
+    oid: string;
+    name: string;
+    access?: string;
+    syntax?: string;
+    textualConventionChain?: string[];
+    displayHint?: string;
+  }[];
   indexes: TableIndexDescriptor[];
   selectedColumnOids: string[];
   rotate: boolean;
@@ -276,6 +290,7 @@ export interface AppState {
   setPacketFeedPaused: (paused: boolean) => void;
   setPacketEvents: (events: PacketTraceEvent[]) => void;
   addPacketEvent: (event: PacketTraceEvent) => void;
+  addPacketEvents: (events: PacketTraceEvent[]) => void;
   setPacketStatus: (status: PacketTraceServiceStatus | null) => void;
   clearPacketEvents: () => void;
 
@@ -343,6 +358,7 @@ export interface AppState {
   ) => void;
   clearAgentOperationStatuses: () => void;
   appendOperationPdu: (entry: unknown) => void;
+  appendOperationPdus: (entries: unknown[]) => void;
   clearOperationPduLog: () => void;
   setRawPduOpen: (open: boolean) => void;
   setTableView: (view: TableViewState | null) => void;
@@ -353,6 +369,12 @@ export interface AppState {
   setOidName: (name: string | null) => void;
   setResults: (results: DecodedVarbind[]) => void;
   appendResults: (batch: DecodedVarbind[]) => void;
+  /** Set when the retained rows are not the complete answer. */
+  resultsGap: QueryResultGap | null;
+  setResultsGap: (gap: QueryResultGap | null) => void;
+  /** Rows a walk may return and the app keeps; configurable in Settings. */
+  queryResultLimit: number;
+  setQueryResultLimit: (limit: number) => void;
   setRunning: (handleId: string | null, start?: number) => void;
   setStats: (stats: WalkStats) => void;
   setQueryError: (msg: string | null) => void;
@@ -377,11 +399,19 @@ export interface AppState {
     count?: number;
     drops?: number;
     transports?: ('udp4' | 'udp6')[];
+    degraded?: boolean;
   };
   records: TrapRecord[];
+  /** The filter behind `records`, applied to traps that arrive live. */
+  trapQuery: TrapQuery;
+  /** Whether older stored traps match the filter but are not loaded. */
+  trapHasMore: boolean;
   unreadTrapCount: number;
   setReceiver: (r: AppState['receiver']) => void;
-  setTrapRecords: (records: TrapRecord[]) => void;
+  setTrapRecords: (
+    records: TrapRecord[],
+    page?: { query?: TrapQuery; hasMore?: boolean },
+  ) => void;
   addTrap: (rec: TrapRecord) => void;
   markTrapRead: (id: string, read?: boolean) => void;
   removeTrap: (id: string) => void;
@@ -390,6 +420,9 @@ export interface AppState {
   trapComposerOpen: boolean;
   notification: NotificationForm;
   notificationAgentId: string | null;
+  /** Destination UDP port used with a saved agent; never the profile's SNMP port. */
+  notificationAgentPort: string;
+  setNotificationAgentPort: (port: string) => void;
   sendBusy: boolean;
   sendError: string | null;
   sendHistory: NotificationHistoryItem[];
@@ -735,6 +768,7 @@ export async function configureThemeStorage(storage?: ThemeStorageAdapter): Prom
     ciscoSnapshot,
     mibWorkspace,
     motion,
+    resultLimit,
   ] = await Promise.all([
     storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.mode),
     storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.light),
@@ -750,6 +784,7 @@ export async function configureThemeStorage(storage?: ThemeStorageAdapter): Prom
     storedValue(configuredThemeStorage, 'mibbeacon:cisco-snapshot:v1'),
     storedValue(configuredThemeStorage, 'mibbeacon:mib-workspace:v1'),
     storedValue(configuredThemeStorage, MOTION_STORAGE_KEY),
+    storedValue(configuredThemeStorage, QUERY_RESULT_LIMIT_KEY),
   ]);
   const themes = parseStoredThemes(installed);
   const installedIds = new Set(themes.map(({ id }) => id));
@@ -767,6 +802,7 @@ export async function configureThemeStorage(storage?: ThemeStorageAdapter): Prom
   useAppStore.setState({
     installedThemes: themes,
     themesHydrated: true,
+    ...(resultLimit ? { queryResultLimit: parseQueryResultLimit(resultLimit) } : {}),
     ...(shouldApplyMotion
       ? {
           motionHydrated: true,
@@ -862,6 +898,7 @@ export const useAppStore = create<AppState>((set) => ({
   motionHydrated: Boolean(configuredThemeStorage),
   localePreference: parseLocalePreference(readStoredPreference(LOCALE_STORAGE_KEY)),
   localeHydrated: Boolean(configuredThemeStorage),
+  queryResultLimit: parseQueryResultLimit(readStoredPreference(QUERY_RESULT_LIMIT_KEY)),
   patternTraceColor: normalizePatternTraceColor(
     readStoredPreference('mibbeacon:pattern-trace-color'),
   ),
@@ -1029,6 +1066,12 @@ export const useAppStore = create<AppState>((set) => ({
     set((state) =>
       state.packetFeedPaused ? {} : { packetEvents: upsertPacketTrace(state.packetEvents, event) },
     ),
+  addPacketEvents: (events) =>
+    set((state) =>
+      state.packetFeedPaused
+        ? {}
+        : { packetEvents: events.reduce(upsertPacketTrace, state.packetEvents) },
+    ),
   setPacketStatus: (packetStatus) => set({ packetStatus }),
   clearPacketEvents: () => set({ packetEvents: [] }),
 
@@ -1073,6 +1116,7 @@ export const useAppStore = create<AppState>((set) => ({
   running: null,
   walkStart: 0,
   stats: { count: 0, batches: 0, ms: 0 },
+  resultsGap: null,
   queryError: null,
   queryOperation: 'get',
   queryPane: 'setup',
@@ -1128,6 +1172,8 @@ export const useAppStore = create<AppState>((set) => ({
   clearAgentOperationStatuses: () => set({ agentOperationStatuses: {} }),
   appendOperationPdu: (entry) =>
     set((state) => ({ operationPduLog: [...state.operationPduLog, entry].slice(-200) })),
+  appendOperationPdus: (entries) =>
+    set((state) => ({ operationPduLog: state.operationPduLog.concat(entries).slice(-200) })),
   clearOperationPduLog: () => set({ operationPduLog: [] }),
   setRawPduOpen: (rawPduOpen) => set({ rawPduOpen }),
   setTableView: (tableView) => set({ tableView }),
@@ -1141,12 +1187,18 @@ export const useAppStore = create<AppState>((set) => ({
     set((state) => ({ tableView: state.tableView ? { ...state.tableView, pollMs } : null })),
   setOid: (oid) => set({ oid }),
   setOidName: (oidName) => set({ oidName }),
-  setResults: (results) => set({ results }),
+  setResults: (results) => set({ results, resultsGap: null }),
   appendResults: (batch) =>
     set((s) => {
-      const merged = s.results.length >= RESULTS_CAP ? s.results : s.results.concat(batch);
-      return { results: merged.length > RESULTS_CAP ? merged.slice(0, RESULTS_CAP) : merged };
+      const { results, dropped } = retainResults(s.results, batch, s.queryResultLimit);
+      return { results, ...(dropped ? { resultsGap: 'limit' as const } : {}) };
     }),
+  setResultsGap: (resultsGap) => set({ resultsGap }),
+  setQueryResultLimit: (value) => {
+    const queryResultLimit = parseQueryResultLimit(value);
+    set({ queryResultLimit });
+    writeUiPreference(QUERY_RESULT_LIMIT_KEY, String(queryResultLimit));
+  },
   setRunning: (running, start = 0) => set({ running, walkStart: start }),
   setStats: (stats) => set({ stats }),
   setQueryError: (queryError) => set({ queryError }),
@@ -1185,6 +1237,7 @@ export const useAppStore = create<AppState>((set) => ({
         title,
         results: [...state.results],
         stats: { ...state.stats },
+        gap: state.resultsGap,
         pinned: false,
         createdAt: Date.now(),
       };
@@ -1194,7 +1247,12 @@ export const useAppStore = create<AppState>((set) => ({
     set((state) => {
       const tab = state.queryTabs.find((item) => item.id === id);
       return tab
-        ? { activeQueryTabId: id, results: [...tab.results], stats: { ...tab.stats } }
+        ? {
+            activeQueryTabId: id,
+            results: [...tab.results],
+            stats: { ...tab.stats },
+            resultsGap: tab.gap ?? null,
+          }
         : {};
     }),
   closeQueryResultTab: (id) =>
@@ -1207,7 +1265,13 @@ export const useAppStore = create<AppState>((set) => ({
       return {
         queryTabs,
         activeQueryTabId: active?.id ?? null,
-        ...(active ? { results: [...active.results], stats: { ...active.stats } } : {}),
+        ...(active
+          ? {
+              results: [...active.results],
+              stats: { ...active.stats },
+              resultsGap: active.gap ?? null,
+            }
+          : {}),
       };
     }),
   toggleQueryResultTabPin: (id) =>
@@ -1219,18 +1283,27 @@ export const useAppStore = create<AppState>((set) => ({
 
   receiver: { running: false },
   records: [],
+  trapQuery: {},
+  trapHasMore: false,
   unreadTrapCount: 0,
   setReceiver: (receiver) => set({ receiver }),
-  setTrapRecords: (records) =>
+  setTrapRecords: (records, page) =>
     set({
-      records: records.slice(0, TRAPS_CAP),
+      records,
+      trapQuery: page?.query ?? {},
+      trapHasMore: page?.hasMore ?? false,
       unreadTrapCount: records.filter((item) => !item.readAt).length,
     }),
   addTrap: (rec) =>
-    set((s) => ({
-      records: [rec, ...s.records].slice(0, TRAPS_CAP),
-      unreadTrapCount: s.unreadTrapCount + (rec.readAt ? 0 : 1),
-    })),
+    set((s) => {
+      const unreadTrapCount = s.unreadTrapCount + (rec.readAt ? 0 : 1);
+      if (!matchesTrapQuery(rec, s.trapQuery)) return { unreadTrapCount };
+      const next = [rec, ...s.records];
+      const window = Math.max(TRAP_LIVE_WINDOW, s.records.length);
+      return next.length > window
+        ? { records: next.slice(0, window), trapHasMore: true, unreadTrapCount }
+        : { records: next, unreadTrapCount };
+    }),
   markTrapRead: (id, read = true) =>
     set((state) => {
       const record = state.records.find((item) => item.id === id);
@@ -1257,6 +1330,7 @@ export const useAppStore = create<AppState>((set) => ({
   trapComposerOpen: false,
   notification: defaultNotification,
   notificationAgentId: null,
+  notificationAgentPort: '162',
   sendBusy: false,
   sendError: null,
   sendHistory: [],
@@ -1264,6 +1338,7 @@ export const useAppStore = create<AppState>((set) => ({
   setTrapComposerOpen: (trapComposerOpen) => set({ trapComposerOpen }),
   updateNotification: (patch) => set((s) => ({ notification: { ...s.notification, ...patch } })),
   setNotificationAgentId: (notificationAgentId) => set({ notificationAgentId }),
+  setNotificationAgentPort: (notificationAgentPort) => set({ notificationAgentPort }),
   setNotificationVarbinds: (varbinds) =>
     set((s) => ({ notification: { ...s.notification, varbinds } })),
   setSendBusy: (sendBusy) => set({ sendBusy }),
@@ -1395,6 +1470,7 @@ export const useAppStore = create<AppState>((set) => ({
       agentOperationStatuses: {},
       operationPduLog: [],
       results: [],
+      resultsGap: null,
       stats: { count: 0, batches: 0, ms: 0 },
       queryError: null,
       sendBusy: false,

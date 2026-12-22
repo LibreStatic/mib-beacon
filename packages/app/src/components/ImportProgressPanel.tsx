@@ -80,7 +80,10 @@ export function ImportProgressPanel() {
               title="Cancel parser"
               small
               variant="danger"
-              onPress={() => cancelActiveParserImport('Parser cancelled by the user')}
+              onPress={() => {
+                cancelActiveParserImport('Parser cancelled by the user');
+                if (busy) void cancelImport(engine, ownsEngine);
+              }}
             />
           ) : busy ? (
             <Button

@@ -1,4 +1,5 @@
 import { inferWireType, normalizeNumericOid, validateVarbindInput } from '@mibbeacon/core/client';
+import { publishEngineParserProgress } from './file-import';
 import type {
   AgentCreateDraft,
   AgentProfile,
@@ -13,6 +14,7 @@ import type {
   MibTextFile,
   NotificationSendRequest,
   NotificationAgentSendRequest,
+  TrapRecord,
   TrapQuery,
   OidLookupResult,
   VendorMibBrowseResult,
@@ -23,6 +25,7 @@ import type {
   SourceConfig,
   SnmpVarbindInput,
 } from '@mibbeacon/core/client';
+import { TRAP_PAGE_SIZE } from './trap-query';
 import { useAppStore, type AgentForm, type FileImportDraft, type QueryOperation } from './store';
 import { replaceRouteForTab } from './routes';
 import { engineStartArbitration } from './engine-start-arbitration';
@@ -55,6 +58,7 @@ export function buildAgentSpec(form: AgentForm, defaultPort = 161): AgentSpec {
       privProtocol: form.v3.level === 'authPriv' ? form.v3.privProtocol : undefined,
       privKey: form.v3.level === 'authPriv' ? form.v3.privKey : undefined,
       context: form.v3.context || undefined,
+      contextEngineId: form.v3.contextEngineId || undefined,
     };
   } else {
     spec.community = form.community;
@@ -290,9 +294,10 @@ export async function runWalk(
   try {
     const baseOid = await numericOid(engine, s.oid);
     if (!engineStartArbitration.isCurrent(startClaim, owns)) return;
+    const maxVarbinds = s.queryResultLimit;
     const { handleId } = groupId
-      ? await engine.ops.start({ ...target, kind: 'walk', baseOid })
-      : await engine.ops.startWalk({ ...agentTarget, baseOid });
+      ? await engine.ops.start({ ...target, kind: 'walk', baseOid, maxVarbinds })
+      : await engine.ops.startWalk({ ...agentTarget, baseOid, maxVarbinds });
     await engineStartArbitration.accept(
       startClaim,
       handleId,
@@ -316,6 +321,8 @@ export async function stopWalk(
   if (running) {
     await engine.ops.cancel(running);
     if (!owns() || useAppStore.getState().running !== running) return;
+    const state = useAppStore.getState();
+    if (state.results.length > 0) state.setResultsGap('cancelled');
     setRunning(null);
   }
 }
@@ -346,7 +353,14 @@ export async function openTableView(
   if (!owns()) return;
   const columns = childDetails
     .filter((child): child is MibNodeDetail => child?.kind === 'column')
-    .map(({ oid, name, access, syntax }) => ({ oid, name, access, syntax }));
+    .map(({ oid, name, access, syntax, textualConventionChain, displayHint }) => ({
+      oid,
+      name,
+      access,
+      syntax,
+      textualConventionChain,
+      displayHint,
+    }));
   if (columns.length === 0) throw new Error(`${entry.name} does not expose any table columns`);
 
   // AUGMENTS entries inherit the base entry's INDEX clause. Follow that chain
@@ -410,6 +424,7 @@ export async function runTableView(
       kind: 'table-fetch',
       baseOid: view.entryOid,
       columnOids: view.selectedColumnOids,
+      maxVarbinds: state.queryResultLimit,
     });
     await engineStartArbitration.accept(
       startClaim,
@@ -704,9 +719,44 @@ export async function refreshTrapRecords(
 ): Promise<void> {
   if (!owns()) return;
   const generation = invalidateTrapRecordAuthority(engine);
-  const records = await engine.traps.query({ ...query, limit: 10_000 });
+  const records = await engine.traps.query({ ...query, limit: TRAP_PAGE_SIZE });
   if (owns() && trapRecordRefreshGeneration.get(engine) === generation)
-    useAppStore.getState().setTrapRecords(records);
+    useAppStore
+      .getState()
+      .setTrapRecords(records, { query, hasMore: records.length === TRAP_PAGE_SIZE });
+}
+
+/** Appends the next older page. Keyed by time, so live inserts and deletes cannot skip rows. */
+export async function loadMoreTrapRecords(
+  engine: EngineAPI,
+  owns: StoreWriteOwnership = alwaysOwnsStoreWrite,
+): Promise<void> {
+  const { records, trapQuery, trapHasMore } = useAppStore.getState();
+  const oldest = records.at(-1);
+  if (!owns() || !trapHasMore || !oldest) return;
+  const generation = trapRecordRefreshGeneration.get(engine);
+  const loaded = new Set(records.map(({ id }) => id));
+  const sameInstant = records.filter((item) => item.receivedAt === oldest.receivedAt).length;
+  const limit = TRAP_PAGE_SIZE + sameInstant;
+  const page = await engine.traps.query({ ...trapQuery, to: oldest.receivedAt, limit });
+  const current = useAppStore.getState();
+  if (!owns() || trapRecordRefreshGeneration.get(engine) !== generation) return;
+  if (current.trapQuery !== trapQuery) return;
+  useAppStore.getState().setTrapRecords(
+    [...current.records, ...page.filter(({ id }) => !loaded.has(id))],
+    { query: trapQuery, hasMore: page.length === limit },
+  );
+}
+
+/** Every stored trap matching the filter, read from the engine rather than the loaded list. */
+export async function queryAllTraps(engine: EngineAPI, query: TrapQuery): Promise<TrapRecord[]> {
+  const size = 5_000;
+  const all: TrapRecord[] = [];
+  for (let offset = 0; ; offset += size) {
+    const page = await engine.traps.query({ ...query, limit: size, offset });
+    all.push(...page);
+    if (page.length < size) return all;
+  }
 }
 
 export async function markTrapRead(
@@ -770,7 +820,11 @@ export async function sendNotification(
       : {}),
   };
   const request: NotificationSendRequest | NotificationAgentSendRequest = s.notificationAgentId
-    ? { agentId: s.notificationAgentId, ...payload }
+    ? {
+        agentId: s.notificationAgentId,
+        port: Number(s.notificationAgentPort) || 162,
+        ...payload,
+      }
     : { target, ...payload };
   s.setSendBusy(true);
   s.setSendError(null);
@@ -1326,6 +1380,11 @@ export async function handleResolverEvent(
 
   if (isImport) {
     if (event.kind === 'local-result') s.setLastImport(payload as unknown as ImportResult);
+    if (event.kind === 'parser-progress')
+      publishEngineParserProgress(
+        event.handleId!,
+        payload as unknown as Parameters<typeof publishEngineParserProgress>[1],
+      );
     if (event.kind === 'source-progress') {
       s.setImportStatus(
         operationStatusForEvent(useAppStore.getState().importStatus, event.handleId!, 'resolving'),
@@ -1808,8 +1867,9 @@ export async function unloadModule(
   engine: EngineAPI,
   name: string,
   owns: StoreWriteOwnership = alwaysOwnsStoreWrite,
+  options: { withDependents?: boolean } = {},
 ): Promise<void> {
-  await engine.mibs.unload(name);
+  await engine.mibs.unload(name, options);
   await refreshModules(engine, owns);
   if (!owns()) return;
   const s = useAppStore.getState();

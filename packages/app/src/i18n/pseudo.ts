@@ -28,30 +28,12 @@ export function bidiPseudoLocale(value: string): string {
 
 export function pseudoCatalog(kind: 'en-XA' | 'ar-XB', catalog: MessageCatalog): MessageCatalog {
   const transform = kind === 'en-XA' ? expandPseudoLocale : bidiPseudoLocale;
-  return {
-    common: {
-      greeting: transform(catalog.common.greeting),
-      item_one: transform(catalog.common.item_one),
-      item_other: transform(catalog.common.item_other),
-      item_zero: transform(catalog.common.item_zero),
-      item_two: transform(catalog.common.item_two),
-      item_few: transform(catalog.common.item_few),
-      item_many: transform(catalog.common.item_many),
-      escapedValue: transform(catalog.common.escapedValue),
-    },
-    settings: {
-      language: transform(catalog.settings.language),
-      system: transform(catalog.settings.system),
-      languageDescription: transform(catalog.settings.languageDescription),
-      languageReady: transform(catalog.settings.languageReady),
-      languageLoading: transform(catalog.settings.languageLoading),
-      layoutDirectionRestartRequired: transform(catalog.settings.layoutDirectionRestartRequired),
-      layoutDirectionRestartAction: transform(catalog.settings.layoutDirectionRestartAction),
-      layoutDirectionRestartTitle: transform(catalog.settings.layoutDirectionRestartTitle),
-      layoutDirectionRestartDescription: transform(
-        catalog.settings.layoutDirectionRestartDescription,
-      ),
-      layoutDirectionRestartError: transform(catalog.settings.layoutDirectionRestartError),
-    },
-  };
+  // Every namespace and key is covered, so new catalog entries need no change here.
+  const walk = (value: unknown): unknown =>
+    typeof value === 'string'
+      ? transform(value)
+      : Object.fromEntries(
+          Object.entries(value as Record<string, unknown>).map(([key, child]) => [key, walk(child)]),
+        );
+  return walk(catalog) as MessageCatalog;
 }

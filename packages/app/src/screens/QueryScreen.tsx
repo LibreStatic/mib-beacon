@@ -1,5 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { View, FlatList, Pressable, ScrollView, Share, StyleSheet } from 'react-native';
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import {
+  View,
+  FlatList,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  useWindowDimensions,
+} from 'react-native';
 import {
   Button,
   Card,
@@ -16,20 +32,32 @@ import {
   Text,
   useTheme,
 } from '@mibbeacon/ui';
-import { inferWireType, validateVarbindInput } from '@mibbeacon/core/client';
+import { editableVarbindValue, inferWireType, validateVarbindInput } from '@mibbeacon/core/client';
 import type {
-  AuthProtocol,
   DecodedVarbind,
   EngineInfo,
-  PrivProtocol,
-  SecurityLevel,
   SnmpVersion,
   MibNodeDetail,
 } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore, type AgentForm, type QueryOperation } from '../store';
 import { canUseBrowserEventTarget, queryShortcut } from '../browser-shortcuts';
-import { useActionPlatform, useActionRegistry } from '../action-registry-react';
+import {
+  useActionPlatform,
+  useActionRegistry,
+  useRegisteredCatalogActions,
+} from '../action-registry-react';
+import { keyboardAction, type CatalogKeyboardActionId } from '../keyboard-action-catalog';
+import { DetailField, QueryResultsTable } from '../components/query/QueryResultsTable';
+import { SelectField } from '../components/query/SelectField';
+import { useTranslate } from '../i18n/context';
+import { AUTH_PROTOCOLS, PRIV_PROTOCOLS, SECURITY_LEVELS } from '../snmp-protocols';
+import {
+  filterResults,
+  resultRowKey,
+  resultValueText,
+  wireTypeOfVarbind,
+} from '../query-result-view';
 import { dispatchRegisteredAction } from '../action-dispatch';
 import { QUERY_OPERATION_SLUGS, queryShortcutActionId } from '../query-actions';
 import { queryResultTabAccessibilityLabel, queryResultTabPresentation } from '../query-tabs';
@@ -77,9 +105,11 @@ import {
 } from '../agent-profile-form';
 
 const VERSIONS: SnmpVersion[] = ['v1', 'v2c', 'v3'];
-const LEVELS: SecurityLevel[] = ['noAuthNoPriv', 'authNoPriv', 'authPriv'];
-const AUTHS: AuthProtocol[] = ['md5', 'sha', 'sha256', 'sha512'];
-const PRIVS: PrivProtocol[] = ['des', 'aes', 'aes256b', 'aes256r'];
+const LEVELS = SECURITY_LEVELS;
+/** Below this height the results pane scrolls as a whole. */
+const SHORT_RESULTS_PANE = 360;
+const AUTHS = AUTH_PROTOCOLS;
+const PRIVS = PRIV_PROTOCOLS;
 const OPERATIONS: { key: QueryOperation; label: string }[] = [
   { key: 'get', label: 'Get' },
   { key: 'getNext', label: 'Get Next' },
@@ -155,6 +185,39 @@ export function QueryScreen({
   );
   const [profileRequestId, setProfileRequestId] = useState(0);
   const [sending, setSending] = useState(false);
+  const translate = useTranslate();
+  const viewport = useWindowDimensions();
+  const [resultsHeight, setResultsHeight] = useState(0);
+  const profiles = useAppStore((s) => s.agentProfiles);
+  const groups = useAppStore((s) => s.agentGroups);
+  const agent = useAppStore((s) => s.agent);
+  const selectedAgentId = useAppStore((s) => s.selectedAgentId);
+  const selectedGroupId = useAppStore((s) => s.selectedAgentGroupId);
+  const groupMode = useAppStore((s) => s.queryGroupMode);
+  const resultsGap = useAppStore((s) => s.resultsGap);
+  // With no target yet, the fields that are missing have to be on screen.
+  const [agentOpen, setAgentOpen] = useState(
+    () => !useAppStore.getState().selectedAgentId && !useAppStore.getState().agent.host,
+  );
+  const [savedOpen, setSavedOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const deferredSearch = useDeferredValue(search);
+  const visibleResults = useMemo(
+    () => filterResults(results, deferredSearch),
+    [results, deferredSearch],
+  );
+  const foundIndex = useMemo(
+    () =>
+      selectedKey === null
+        ? -1
+        : visibleResults.findIndex((row, index) => resultRowKey(row, index) === selectedKey),
+    [visibleResults, selectedKey],
+  );
+  // The first row is selected by default so the row actions are always reachable.
+  const selectedIndex = Math.max(0, foundIndex);
+  const selectedRow = visibleResults[selectedIndex] ?? null;
+  const effectiveKey = selectedRow ? resultRowKey(selectedRow, selectedIndex) : null;
   const artifactController = useMemo(
     () => queryArtifactCollectionsController(engine, ownsEngine),
     [engine, ownsEngine],
@@ -194,6 +257,8 @@ export function QueryScreen({
   const saveBookmark = async () => {
     const state = useAppStore.getState();
     if (!state.selectedAgentId || !bookmarkName.trim()) return;
+    // A bookmark cannot hold a value, so a Set could not be repeated faithfully.
+    if (state.queryOperation === 'set') return;
     try {
       await artifactController.createBookmark(
         {
@@ -272,24 +337,63 @@ export function QueryScreen({
   }, [engine, ownsEngine, tableView?.pollMs]);
 
   const operationCard = (
-    <Card style={styles.card}>
-      <View style={styles.targetHead}>
-        <SectionTitle>Operation</SectionTitle>
-        {oidName ? <Pill text={oidName} color={t.accent} /> : null}
+    <View style={styles.operationBlock}>
+      <View
+        accessibilityRole="tablist"
+        accessibilityLabel={translate('snmp.operation')}
+        style={[styles.segments, { borderColor: t.border }]}
+      >
+        {OPERATIONS.map((item) => {
+          const selected = operation === item.key;
+          return (
+            <Pressable
+              key={item.key}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              onPress={() =>
+                void dispatchQueryAction(`query:prepare-${QUERY_OPERATION_SLUGS[item.key]}`)
+              }
+              style={({ pressed }) => [
+                styles.segment,
+                {
+                  borderColor: selected ? t.accent : t.border,
+                  backgroundColor: selected || pressed ? t.accentSoft : t.surface,
+                },
+              ]}
+            >
+              <Text style={[styles.segmentText, { color: selected ? t.accent : t.text }]}>
+                {item.label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
-      <Row style={styles.wrap}>
-        {OPERATIONS.map((item) => (
-          <Chip
-            key={item.key}
-            label={item.label}
-            active={operation === item.key}
-            onPress={() =>
-              void dispatchQueryAction(`query:prepare-${QUERY_OPERATION_SLUGS[item.key]}`)
-            }
+      <View style={styles.oidRow}>
+        <View style={styles.oidField}>
+          <Field label="OID" value={oid} onChangeText={onOid} placeholder="1.3.6.1.2.1.1.1.0" />
+        </View>
+        {operation === 'walk' && running ? (
+          <Button
+            title="Stop walk"
+            variant="danger"
+            onPress={() => void dispatchQueryAction('query:stop')}
           />
-        ))}
-      </Row>
-      <Field label="OID" value={oid} onChangeText={onOid} placeholder="1.3.6.1.2.1.1.1.0" />
+        ) : (
+          <Button
+            title={
+              operation === 'set'
+                ? 'Review Set request'
+                : `Run ${OPERATIONS.find((x) => x.key === operation)?.label}`
+            }
+            onPress={() =>
+              void (operation === 'set'
+                ? prepareSetReview(engine, ownsEngine)
+                : dispatchQueryAction('query:run-current'))
+            }
+            disabled={!!running || (operation === 'set' && !!setValidationError)}
+          />
+        )}
+      </View>
       {oidName ? (
         <Label tone="dim" size={12}>
           Resolved as <Text style={{ color: t.accent }}>{oidName}</Text>
@@ -299,7 +403,9 @@ export function QueryScreen({
         <View style={styles.stack}>
           <VarbindEditor
             value={setDraft}
-            metadata={selectedNode}
+            metadata={
+              selectedNode?.oid && setDraft.oid.startsWith(selectedNode.oid) ? selectedNode : null
+            }
             onChange={(patch) => {
               useAppStore.getState().updateSetDraft(patch);
               if (patch.oid !== undefined) onOid(patch.oid);
@@ -331,30 +437,10 @@ export function QueryScreen({
           ) : null}
         </View>
       ) : null}
-      {operation === 'walk' && running ? (
-        <Button
-          title="Stop walk"
-          variant="danger"
-          onPress={() => void dispatchQueryAction('query:stop')}
-        />
-      ) : (
-        <Button
-          title={
-            operation === 'set'
-              ? 'Review Set request'
-              : `Run ${OPERATIONS.find((x) => x.key === operation)?.label}`
-          }
-          onPress={() =>
-            void (operation === 'set'
-              ? prepareSetReview(engine, ownsEngine)
-              : dispatchQueryAction('query:run-current'))
-          }
-          disabled={!!running || (operation === 'set' && !!setValidationError)}
-        />
-      )}
       {selectedNode && ['table', 'entry', 'column'].includes(selectedNode.kind) ? (
         <Button
           title={`Open ${selectedNode.name} in Table View`}
+          small
           variant="ghost"
           onPress={() => {
             void openTableView(engine, selectedNode, ownsEngine).catch((caught) => {
@@ -400,7 +486,8 @@ export function QueryScreen({
               {setPreviousValues[index]
                 ? `${setPreviousValues[index]!.formattedValue ?? setPreviousValues[index]!.value} → `
                 : 'Current value unavailable → '}
-              {varbind.value || '∅'} ({varbind.type})
+              {varbind.value || '∅'} ({varbind.type}
+              {varbind.encoding === 'hex' ? ` · ${translate('snmp.hexBytes')}` : ''})
             </Text>
           </View>
         ))}
@@ -408,7 +495,7 @@ export function QueryScreen({
           This changes state on the remote agent and cannot be undone automatically.
         </Label>
       </Dialog>
-    </Card>
+    </View>
   );
 
   const exportResults = async (format: ResultExportFormat) => {
@@ -419,7 +506,7 @@ export function QueryScreen({
       );
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `mibbeacon-results.${format}`;
+      anchor.download = `mibbeacon-results${resultsGap ? '-partial' : ''}.${format}`;
       anchor.click();
       URL.revokeObjectURL(url);
     } else {
@@ -486,7 +573,9 @@ export function QueryScreen({
         <Button
           title="Save bookmark"
           small
-          disabled={!bookmarkName.trim() || artifactBlocked || artifactBusy}
+          disabled={
+            !bookmarkName.trim() || operation === 'set' || artifactBlocked || artifactBusy
+          }
           loading={artifacts.phase === 'updating' && artifacts.active === 'bookmark:create'}
           loadingTitle="Saving…"
           onPress={() => {
@@ -518,7 +607,12 @@ export function QueryScreen({
                 else if (bookmark.operation === 'getNext') void runGetNext(engine, ownsEngine);
                 else if (bookmark.operation === 'getBulk') void runGetBulk(engine, ownsEngine);
                 else if (bookmark.operation === 'walk') void runWalk(engine, ownsEngine);
-                else void prepareSetReview(engine, ownsEngine);
+                else {
+                  // Legacy Set bookmarks have no value: ask for one instead of
+                  // offering whatever the editor happened to hold.
+                  state.updateSetDraft({ oid: bookmark.oid, value: '', encoding: 'text' });
+                  state.setQueryPane('setup');
+                }
               }}
             />
             <Button
@@ -538,12 +632,28 @@ export function QueryScreen({
           </View>
         ))}
       </Row>
+      {operation === 'set' ? (
+        <Label tone="dim" size={11}>
+          {translate('snmp.setBookmarkUnsupported')}
+        </Label>
+      ) : null}
+      {resultsGap ? (
+        <Label tone="warn" size={11}>
+          {translate('snmp.snapshotBlocked')}
+        </Label>
+      ) : null}
       <Row>
         <Field label="Snapshot name" value={snapshotName} onChangeText={setSnapshotName} />
         <Button
           title="Save snapshot"
           small
-          disabled={!snapshotName.trim() || results.length === 0 || artifactBlocked || artifactBusy}
+          disabled={
+            !snapshotName.trim() ||
+            results.length === 0 ||
+            resultsGap !== null ||
+            artifactBlocked ||
+            artifactBusy
+          }
           loading={artifacts.phase === 'updating' && artifacts.active === 'snapshot:create'}
           loadingTitle="Saving…"
           onPress={() => {
@@ -690,13 +800,28 @@ export function QueryScreen({
           </View>
         </View>
       ) : null}
-      <View style={[styles.resultsHead, !supportsSplitView ? styles.resultsHeadCompact : null]}>
-        <SectionTitle>Results</SectionTitle>
-        <Row style={[styles.wrap, !supportsSplitView ? styles.resultsActionsCompact : null]}>
+      <View style={styles.resultsHead}>
+        <View style={styles.resultsTitle}>
+          <SectionTitle>Results</SectionTitle>
           <Text style={{ color: t.textDim, fontSize: 12 }}>
-            {stats.count} varbinds · {stats.batches} batches · {stats.ms} ms
-            {running ? ' · running…' : ''}
+            {translate('snmp.resultSummary', {
+              count: stats.count,
+              seconds: (stats.ms / 1000).toFixed(1),
+            })}
+            {running ? ` · ${translate('snmp.running')}` : ''}
           </Text>
+        </View>
+        {results.length > 0 && !tableView ? (
+          <View style={styles.resultsSearch}>
+            <Field
+              accessibilityLabel={translate('snmp.searchResults')}
+              placeholder={translate('snmp.searchResults')}
+              value={search}
+              onChangeText={setSearch}
+            />
+          </View>
+        ) : null}
+        <Row style={styles.wrap}>
           {results.length > 0 ? (
             <>
               <Button title="CSV" small variant="ghost" onPress={() => void exportResults('csv')} />
@@ -718,6 +843,23 @@ export function QueryScreen({
           ) : null}
         </Row>
       </View>
+      {resultsGap ? (
+        <View
+          accessibilityLiveRegion="polite"
+          style={[styles.gap, { backgroundColor: t.surfaceAlt }]}
+        >
+          <Label tone="warn">
+            {translate(
+              resultsGap === 'limit'
+                ? 'snmp.gapLimit'
+                : resultsGap === 'cancelled'
+                  ? 'snmp.gapCancelled'
+                  : 'snmp.gapError',
+              { shown: results.length },
+            )}
+          </Label>
+        </View>
+      ) : null}
       {Object.keys(agentOperationStatuses).length > 0 ? (
         <Row style={styles.wrap}>
           {Object.entries(agentOperationStatuses).map(([agentId, status]) => {
@@ -768,23 +910,269 @@ export function QueryScreen({
     </>
   );
 
+  const loadNode = (row: DecodedVarbind) => resolveResultNode(engine.mibs, row.oid);
+  const failQuery = (caught: unknown) => {
+    if (ownsEngine())
+      useAppStore
+        .getState()
+        .setQueryError(caught instanceof Error ? caught.message : String(caught));
+  };
+  const rowActions: ResultRowActions = {
+    getAgain: (row) => {
+      const state = useAppStore.getState();
+      state.setOid(row.oid);
+      state.setQueryOperation('get');
+      void runGet(engine, ownsEngine);
+    },
+    set: (row) => {
+      void loadNode(row)
+        .then((node) => {
+          if (!ownsEngine()) return;
+          const state = useAppStore.getState();
+          // Only an object definition has an access clause. An unknown OID resolves to
+          // the closest ancestor node, which says nothing about whether it is writable.
+          const isObject = node?.kind === 'scalar' || node?.kind === 'column';
+          if (node && isObject && !/write|create/i.test(node.access ?? '')) {
+            state.setQueryError(`${node.name} is not writable according to the loaded MIB.`);
+            return;
+          }
+          state.setOid(row.oid);
+          state.setQueryOperation('set');
+          state.updateSetDraft({
+            oid: row.oid,
+            type:
+              wireTypeOfVarbind(row) ??
+              inferWireType(node?.syntax, node?.textualConventionChain),
+            ...editableVarbindValue(row, node),
+          });
+          state.setQueryPane('setup');
+        })
+        .catch(failQuery);
+    },
+    inspect: (row) => {
+      void loadNode(row)
+        .then((node) => {
+          if (!ownsEngine()) return;
+          if (!node) {
+            useAppStore.getState().setQueryError(`No loaded MIB definition matches ${row.oid}.`);
+            return;
+          }
+          const state = useAppStore.getState();
+          state.setSelected(node);
+          state.setTab('browse');
+        })
+        .catch(failQuery);
+    },
+    openTable: (node) => {
+      void openTableView(engine, node, ownsEngine).catch(failQuery);
+    },
+    graph: (value) => {
+      if (!(value.agentId ?? useAppStore.getState().selectedAgentId)) {
+        requestProfileThen({ kind: 'graph', value });
+        return;
+      }
+      void graphVarbind(engine, value, ownsEngine);
+    },
+    copy: (row) => {
+      const text = `${row.name ?? row.oid}\t${row.formattedValue ?? row.value}\t${row.typeName}`;
+      return typeof document !== 'undefined'
+        ? copyResultText(text)
+        : Share.share({ message: text, title: 'MIB Beacon result row' });
+    },
+  };
+
+  const onSetupPane = (toggle: () => void) => () => {
+    useAppStore.getState().setQueryPane('setup');
+    toggle();
+  };
+  // The registry re-renders its subscribers on every registration, so the command list
+  // must keep its identity between renders; the handlers are read through a ref.
+  const commandRunners = useRef<Record<string, () => void>>({});
+  commandRunners.current = {
+    'query:export-csv': () => void exportResults('csv'),
+    'query:export-json': () => void exportResults('json'),
+    'query:copy-row': () => void (selectedRow && rowActions.copy(selectedRow)),
+    'query:get-row': () => selectedRow && rowActions.getAgain(selectedRow),
+    'query:set-row': () => selectedRow && rowActions.set(selectedRow),
+    'query:inspect-row': () => selectedRow && rowActions.inspect(selectedRow),
+    'query:graph-row': () => selectedRow && rowActions.graph(selectedRow),
+    'query:edit-target': onSetupPane(() => setAgentOpen((open) => !open)),
+    'query:toggle-saved-work': onSetupPane(() => setSavedOpen((open) => !open)),
+  };
+  const hasRow = Boolean(selectedRow);
+  const hasResults = results.length > 0;
+  const numericRow = Boolean(selectedRow && isNumericVarbind(selectedRow));
+  const commands = useMemo(() => {
+    const command = (id: CatalogKeyboardActionId, title: string, available = true) =>
+      keyboardAction(id, title, 'Query', () => commandRunners.current[id]?.(), {
+        enabled: available
+          ? { value: true }
+          : { value: false, reason: translate('snmp.noRowSelected') },
+      });
+    return [
+      command('query:export-csv', translate('snmp.exportCsv'), hasResults),
+      command('query:export-json', translate('snmp.exportJson'), hasResults),
+      command('query:copy-row', translate('snmp.copyRow'), hasRow),
+      command('query:get-row', translate('snmp.getAgain'), hasRow),
+      command('query:set-row', translate('snmp.setRow'), hasRow),
+      command('query:inspect-row', translate('snmp.inspectRow'), hasRow),
+      command('query:graph-row', translate('snmp.graphRow'), numericRow),
+      command('query:edit-target', translate('snmp.editTarget')),
+      command('query:toggle-saved-work', translate('snmp.savedWork')),
+    ];
+  }, [translate, hasRow, hasResults, numericRow]);
+  useRegisteredCatalogActions('query', commands);
+
   const resultContent = tableView ? (
     <TableViewResult />
-  ) : (
-    <FlatList
-      style={styles.resultList}
-      contentContainerStyle={styles.resultListContent}
-      data={results}
-      keyExtractor={(vb, i) => vb.oid + '#' + i}
-      keyboardShouldPersistTaps="handled"
-      renderItem={({ item }) => (
-        <VarbindRow
-          vb={item}
-          onGraphRequiresProfile={(value) => requestProfileThen({ kind: 'graph', value })}
-        />
-      )}
+  ) : results.length === 0 ? null : (
+    <QueryResultsTable
+      rows={visibleResults}
+      selectedKey={effectiveKey}
+      onSelect={setSelectedKey}
+      renderDetail={(side, wide) =>
+        selectedRow ? (
+          <ResultDetail
+            row={selectedRow}
+            side={side}
+            showSummary={!wide}
+            actions={rowActions}
+          />
+        ) : null
+      }
     />
   );
+
+  const selectedProfile = profiles.find((profile) => profile.id === selectedAgentId);
+  const selectedGroup = groups.find((group) => group.id === selectedGroupId);
+  const targetLabel = groupMode
+    ? (selectedGroup?.name ?? translate('snmp.noGroup'))
+    : selectedProfile
+      ? `${selectedProfile.name} (${selectedProfile.host})`
+      : agent.host
+        ? `${translate('snmp.adHoc')} (${agent.host}:${agent.port})`
+        : translate('snmp.noAgent');
+  const version = selectedProfile?.version ?? agent.version;
+  const targetBar = (
+    <View style={styles.targetBar}>
+      <View style={styles.targetAgent}>
+        <SelectField
+          label={translate('snmp.agent')}
+          value={targetLabel}
+          closeLabel={translate('snmp.close')}
+          selectedKey={
+            groupMode
+              ? `group:${selectedGroupId}`
+              : selectedAgentId
+                ? `agent:${selectedAgentId}`
+                : ''
+          }
+          options={[
+            { key: '', label: translate('snmp.adHoc') },
+            ...profiles.map((profile) => ({ key: `agent:${profile.id}`, label: profile.name })),
+            ...groups.map((group) => ({
+              key: `group:${group.id}`,
+              label: `${group.name} (${group.agentIds.length})`,
+            })),
+            { key: 'new-group', label: translate('snmp.newGroup') },
+          ]}
+          onSelect={(key) => {
+            const state = useAppStore.getState();
+            if (key === 'new-group') {
+              state.setQueryGroupMode(true);
+              setAgentOpen(true);
+              return;
+            }
+            if (key.startsWith('group:')) {
+              state.setQueryGroupMode(true);
+              state.selectAgentGroup(key.slice('group:'.length));
+              return;
+            }
+            state.setQueryGroupMode(false);
+            const profile = state.agentProfiles.find((item) => `agent:${item.id}` === key);
+            state.selectAgentProfile(profile ?? null);
+            if (!profile && !state.agent.host) setAgentOpen(true);
+          }}
+        />
+      </View>
+      {groupMode ? null : (
+        <View style={styles.targetVersion}>
+          <SelectField
+            label={translate('snmp.version')}
+            value={version}
+            closeLabel={translate('snmp.close')}
+            selectedKey={version}
+            options={VERSIONS.map((item) => ({ key: item, label: item }))}
+            onSelect={(next) => {
+              useAppStore.getState().setAgent({ version: next as SnmpVersion });
+              if (next === 'v3') setAgentOpen(true);
+            }}
+          />
+        </View>
+      )}
+      <Button
+        title={agentOpen ? translate('snmp.done') : translate('snmp.edit')}
+        small
+        variant="ghost"
+        onPress={() => setAgentOpen((open) => !open)}
+      />
+      <Button
+        title={translate('snmp.savedWork')}
+        small
+        variant="ghost"
+        onPress={() => setSavedOpen((open) => !open)}
+      />
+    </View>
+  );
+
+  const setup = (
+    <>
+      {targetBar}
+      {/* Stays mounted while hidden so pending profile dialogs keep working. */}
+      <View style={agentOpen ? null : styles.hidden}>
+        <AgentCard
+          info={info}
+          profileRequestId={profileRequestId}
+          onProfileCreated={resumePendingProfileAction}
+        />
+      </View>
+      {operationCard}
+      {savedOpen ? artifactsCard : null}
+    </>
+  );
+  const resultsBody = (
+    <>
+      <View
+        style={[
+          styles.resultsToolbar,
+          { backgroundColor: t.surface, borderBottomColor: t.border },
+        ]}
+      >
+        {resultsHeader}
+      </View>
+      {resultContent}
+    </>
+  );
+  // A short pane (phone landscape, square foldable) cannot hold the toolbar, the table
+  // and the row actions at once, so it scrolls instead of squeezing the table away.
+  const shortPane = !embedded && resultsHeight > 0 && resultsHeight < SHORT_RESULTS_PANE;
+  const resultsPane = (
+    <View
+      style={embedded ? styles.consoleResults : styles.resultsPane}
+      onLayout={(event) => setResultsHeight(event.nativeEvent.layout.height)}
+    >
+      {shortPane ? (
+        <ScrollView contentContainerStyle={styles.shortResults} nestedScrollEnabled>
+          {resultsBody}
+        </ScrollView>
+      ) : (
+        resultsBody
+      )}
+    </View>
+  );
+  // Setup across the top and results below, as long as there is height for both.
+  // Short or narrow windows keep the resizable split or the Setup/Results switcher.
+  const stacked = !embedded && supportsSplitView && viewport.height >= 560;
 
   const queryWorkspace = (
     <ContainerAwareSplitWorkspace
@@ -801,28 +1189,10 @@ export function QueryScreen({
             embedded ? styles.consoleConfigContent : styles.configurationContent
           }
         >
-          <AgentCard
-            info={info}
-            profileRequestId={profileRequestId}
-            onProfileCreated={resumePendingProfileAction}
-          />
-          {operationCard}
-          {artifactsCard}
+          {setup}
         </ScrollView>
       }
-      secondary={
-        <View style={embedded ? styles.consoleResults : styles.resultsPane}>
-          <View
-            style={[
-              styles.resultsToolbar,
-              { backgroundColor: t.surface, borderBottomColor: t.border },
-            ]}
-          >
-            {resultsHeader}
-          </View>
-          {resultContent}
-        </View>
-      }
+      secondary={resultsPane}
     />
   );
 
@@ -904,7 +1274,20 @@ export function QueryScreen({
         />
       ) : null}
       {compactPaneSwitcher}
-      {queryWorkspace}
+      {stacked ? (
+        <View style={styles.stackedWorkspace}>
+          <ScrollView
+            style={[styles.stackedSetup, { borderBottomColor: t.border }]}
+            contentContainerStyle={styles.configurationContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            {setup}
+          </ScrollView>
+          {resultsPane}
+        </View>
+      ) : (
+        queryWorkspace
+      )}
     </View>
   );
 }
@@ -1272,10 +1655,16 @@ function TableViewResult() {
   const rowStatusColumn = view.columns.find((column) =>
     /rowstatus|entrystatus/i.test(`${column.name} ${column.syntax ?? ''}`),
   );
-  const editCell = (oid: string, value: string | number, syntax?: string) => {
+  const editCell = (cell: DecodedVarbind, column: (typeof columns)[number]) => {
     const state = useAppStore.getState();
+    state.setOid(cell.oid);
     state.setQueryOperation('set');
-    state.updateSetDraft({ oid, type: inferWireType(syntax), value: String(value) });
+    state.updateSetDraft({
+      oid: cell.oid,
+      type: wireTypeOfVarbind(cell) ?? inferWireType(column.syntax, column.textualConventionChain),
+      ...editableVarbindValue(cell, column),
+    });
+    state.setQueryPane('setup');
     state.setTableView(null);
   };
   const exportTable = () => {
@@ -1320,7 +1709,7 @@ function TableViewResult() {
                     title="Set"
                     small
                     variant="ghost"
-                    onPress={() => editCell(cell.oid, cell.rawValue ?? cell.value, column.syntax)}
+                    onPress={() => editCell(cell, column)}
                   />
                 ) : null}
                 {isNumericVarbind(cell) &&
@@ -1541,189 +1930,97 @@ function TableViewResult() {
   );
 }
 
-function VarbindRow({
-  vb,
-  onGraphRequiresProfile,
+interface ResultRowActions {
+  getAgain: (row: DecodedVarbind) => void;
+  set: (row: DecodedVarbind) => void;
+  inspect: (row: DecodedVarbind) => void;
+  openTable: (node: MibNodeDetail) => void;
+  graph: (row: DecodedVarbind) => void;
+  copy: (row: DecodedVarbind) => Promise<unknown>;
+}
+
+function ResultDetail({
+  row,
+  side,
+  showSummary,
+  actions,
 }: {
-  vb: DecodedVarbind;
-  onGraphRequiresProfile: (value: DecodedVarbind) => void;
+  row: DecodedVarbind;
+  side: boolean;
+  showSummary: boolean;
+  actions: ResultRowActions;
 }) {
   const engine = useEngine();
-  const ownsEngine = useEngineOwnership();
-  const t = useTheme();
-  const [resolvedNode, setResolvedNode] = useState<MibNodeDetail | null | undefined>(undefined);
+  const translate = useTranslate();
+  const [node, setNode] = useState<MibNodeDetail | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let active = true;
-    setResolvedNode(undefined);
-    void resolveResultNode(engine.mibs, vb.oid)
-      .then((node) => {
-        if (active) setResolvedNode(node);
+    setNode(null);
+    setCopied(false);
+    void resolveResultNode(engine.mibs, row.oid)
+      .then((next) => {
+        if (active) setNode(next);
       })
-      .catch(() => {
-        if (active) setResolvedNode(null);
-      });
+      .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [engine, vb.oid]);
+  }, [engine, row.oid]);
 
-  const loadNode = () =>
-    resolvedNode === undefined
-      ? resolveResultNode(engine.mibs, vb.oid)
-      : Promise.resolve(resolvedNode);
-
+  const name = row.name ?? row.oid;
   return (
-    <View style={[styles.vbRow, { borderBottomColor: t.border }]}>
-      <View style={styles.vbSummary}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Mono size={13}>{vb.name ?? vb.oid}</Mono>
-          {vb.name ? (
-            <Mono dim size={10}>
-              {vb.oid}
-            </Mono>
+    <>
+      {side ? (
+        <>
+          <DetailField label={translate('snmp.columnName')} value={name} />
+          <DetailField label="OID" value={row.oid} />
+          <DetailField label={translate('snmp.columnType')} value={row.typeName} />
+          <DetailField label={translate('snmp.columnValue')} value={resultValueText(row)} />
+          {node?.description ? (
+            <DetailField label={translate('snmp.description')} value={node.description.replace(/\s+/g, ' ')} />
           ) : null}
-          <Text style={{ color: vb.isError ? t.error : t.text, fontSize: 13, marginTop: 2 }}>
-            {vb.isError ? vb.errorText : String(vb.value)}
-          </Text>
-        </View>
-        <Pill text={vb.typeName} />
-        {vb.agentName ? <Pill text={vb.agentName} color={t.accent} /> : null}
-      </View>
-      {!vb.name ? (
-        <View style={styles.lookup}>
-          <OidLookupPanel oid={vb.oid} compact />
-        </View>
+        </>
+      ) : showSummary ? (
+        <Mono size={11}>{`${name} = ${resultValueText(row)}  (${row.oid})`}</Mono>
       ) : null}
+      {row.agentName ? <Pill text={row.agentName} /> : null}
       <Row style={styles.wrap}>
-        <Button
-          title="Get again"
-          small
-          variant="ghost"
-          onPress={() => {
-            const state = useAppStore.getState();
-            state.setOid(vb.oid);
-            state.setQueryOperation('get');
-            void runGet(engine, ownsEngine);
-          }}
-        />
-        <Button
-          title="Set…"
-          small
-          variant="ghost"
-          onPress={() => {
-            void loadNode()
-              .then((node) => {
-                if (!ownsEngine()) return;
-                const state = useAppStore.getState();
-                if (node && !/write|create/i.test(node.access ?? '')) {
-                  state.setQueryError(`${node.name} is not writable according to the loaded MIB.`);
-                  return;
-                }
-                state.setOid(vb.oid);
-                state.setQueryOperation('set');
-                state.updateSetDraft({
-                  oid: vb.oid,
-                  type: inferWireType(node?.syntax),
-                  value: String(vb.rawValue ?? vb.value),
-                });
-              })
-              .catch((nodeError) => {
-                if (ownsEngine()) {
-                  useAppStore
-                    .getState()
-                    .setQueryError(
-                      nodeError instanceof Error ? nodeError.message : String(nodeError),
-                    );
-                }
-              });
-          }}
-        />
-        <Button
-          title="Inspect"
-          small
-          variant="ghost"
-          onPress={() => {
-            void loadNode()
-              .then((node) => {
-                if (!ownsEngine()) return;
-                if (!node) {
-                  useAppStore
-                    .getState()
-                    .setQueryError(`No loaded MIB definition matches ${vb.oid}.`);
-                  return;
-                }
-                const state = useAppStore.getState();
-                state.setSelected(node);
-                state.setTab('browse');
-              })
-              .catch((nodeError) => {
-                if (ownsEngine()) {
-                  useAppStore
-                    .getState()
-                    .setQueryError(
-                      nodeError instanceof Error ? nodeError.message : String(nodeError),
-                    );
-                }
-              });
-          }}
-        />
-        {canOpenResultTable(resolvedNode) ? (
+        <Button title={translate('snmp.getAgain')} small onPress={() => actions.getAgain(row)} />
+        <Button title={translate('snmp.setShort')} small variant="ghost" onPress={() => actions.set(row)} />
+        <Button title={translate('snmp.inspect')} small variant="ghost" onPress={() => actions.inspect(row)} />
+        {canOpenResultTable(node) ? (
           <Button
-            title="Open table"
+            title={translate('snmp.openTable')}
             small
             variant="ghost"
-            onPress={() => {
-              void openTableView(engine, resolvedNode!, ownsEngine).catch((error) => {
-                if (ownsEngine()) {
-                  useAppStore
-                    .getState()
-                    .setQueryError(error instanceof Error ? error.message : String(error));
-                }
-              });
-            }}
+            onPress={() => actions.openTable(node!)}
           />
         ) : null}
-        {isNumericVarbind(vb) ? (
-          <Button
-            title="Graph"
-            small
-            variant="ghost"
-            onPress={() => {
-              if (!vb.agentId && !useAppStore.getState().selectedAgentId) {
-                onGraphRequiresProfile(vb);
-                return;
-              }
-              void graphVarbind(engine, vb, ownsEngine);
-            }}
-          />
+        {isNumericVarbind(row) ? (
+          <Button title={translate('snmp.graph')} small variant="ghost" onPress={() => actions.graph(row)} />
         ) : null}
         <Button
-          title={copied ? 'Copied' : 'Copy row'}
+          title={copied ? translate('snmp.copied') : translate('snmp.copy')}
           small
           variant="ghost"
-          onPress={() => {
-            const text = `${vb.name ?? vb.oid}\t${vb.formattedValue ?? vb.value}\t${vb.typeName}`;
-            const action =
-              typeof document !== 'undefined'
-                ? copyResultText(text)
-                : Share.share({ message: text, title: 'MIB Beacon result row' }).then(
-                    () => undefined,
-                  );
-            void action
+          onPress={() =>
+            void actions
+              .copy(row)
               .then(() => setCopied(true))
-              .catch((copyError) =>
+              .catch((copyError: unknown) =>
                 useAppStore
                   .getState()
                   .setQueryError(
                     copyError instanceof Error ? copyError.message : String(copyError),
                   ),
-              );
-          }}
+              )
+          }
         />
       </Row>
-    </View>
+      {!row.name ? <OidLookupPanel oid={row.oid} compact /> : null}
+    </>
   );
 }
 
@@ -1769,6 +2066,40 @@ async function graphVarbind(
 }
 
 const styles = StyleSheet.create({
+  hidden: { display: 'none' },
+  targetBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-end',
+    gap: 8,
+    marginBottom: 8,
+  },
+  targetAgent: { flexGrow: 1, flexBasis: 200, minWidth: 0 },
+  targetVersion: { width: 110 },
+  operationBlock: { gap: 8 },
+  segments: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    borderWidth: 1,
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  segment: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 40,
+    paddingHorizontal: 12,
+    borderRightWidth: 1,
+  },
+  segmentText: { fontSize: 13, fontWeight: '700' },
+  oidRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 8 },
+  oidField: { flexGrow: 1, flexBasis: 220, minWidth: 0 },
+  stackedWorkspace: { flex: 1, minHeight: 0 },
+  stackedSetup: { flexGrow: 0, flexShrink: 1, maxHeight: '60%', borderBottomWidth: 1 },
+  resultsTitle: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  resultsSearch: { flexGrow: 1, flexBasis: 160, minWidth: 0 },
+  gap: { borderRadius: 8, padding: 8 },
   consoleConfig: { flex: 1 },
   consoleConfigContent: { padding: 10, paddingBottom: 18 },
   consoleResults: { flex: 1, minWidth: 0, minHeight: 0 },
@@ -1796,9 +2127,8 @@ const styles = StyleSheet.create({
   configuration: { flex: 1 },
   configurationContent: { padding: 14, paddingBottom: 28 },
   resultsPane: { flex: 1, minWidth: 0, minHeight: 0 },
+  shortResults: { height: SHORT_RESULTS_PANE + 200 },
   resultsToolbar: { paddingHorizontal: 16, paddingVertical: 11, borderBottomWidth: 1 },
-  resultList: { flex: 1 },
-  resultListContent: { paddingHorizontal: 16, paddingBottom: 24 },
   resultSkeleton: { paddingHorizontal: 16, paddingVertical: 12, gap: 12 },
   resultSkeletonRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   list: { flex: 1 },
@@ -1812,10 +2142,9 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     marginBottom: 6,
   },
-  resultsHeadCompact: { flexDirection: 'column', alignItems: 'stretch', gap: 6 },
-  resultsActionsCompact: { width: '100%' },
   resultTabs: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     paddingBottom: 8,
@@ -1860,15 +2189,6 @@ const styles = StyleSheet.create({
   resultTabClose: { minWidth: 36, paddingHorizontal: 6 },
   resultTabCloseText: { fontSize: 18, fontWeight: '800', lineHeight: 20 },
   error: { marginBottom: 8 },
-  vbRow: {
-    flexDirection: 'column',
-    alignItems: 'stretch',
-    gap: 10,
-    paddingVertical: 9,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  vbSummary: { flexDirection: 'row', alignItems: 'center', gap: 10, width: '100%' },
-  lookup: { width: '100%' },
   savedItem: { flexDirection: 'row', alignItems: 'center' },
   pduLog: {
     width: '100%',

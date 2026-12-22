@@ -43,7 +43,10 @@ describe('non-persistent trap operation arbitration', () => {
     first.resolve([record('old')]);
     await old;
     expect(sink).toHaveBeenCalledOnce();
-    expect(sink).toHaveBeenCalledWith([record('current')]);
+    expect(sink).toHaveBeenCalledWith([record('current')], {
+      query: { source: 'current' },
+      hasMore: false,
+    });
     sink.mockRestore();
   });
 

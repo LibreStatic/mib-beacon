@@ -1,4 +1,4 @@
-import type { AutomationRunState } from '@mibbeacon/core/client';
+import type { AutomationRunState, AutomationAction, AutomationRun, AutomationTrigger } from '@mibbeacon/core/client';
 
 const LABELS: Record<AutomationRunState, string> = {
   queued: 'Queued',
@@ -21,4 +21,28 @@ export function automationRunStatusTone(
   if (state === 'uncertain') return 'warning';
   if (state === 'running') return 'active';
   return 'muted';
+}
+
+export const RUN_STATES = [
+  'queued',
+  'running',
+  'succeeded',
+  'failed',
+  'uncertain',
+  'cancelled',
+] as const satisfies readonly AutomationRunState[];
+
+export interface RunFilter {
+  state?: AutomationRunState;
+  kind?: AutomationAction['kind'];
+  trigger?: AutomationTrigger['kind'];
+}
+
+export function filterRuns(runs: readonly AutomationRun[], filter: RunFilter): AutomationRun[] {
+  return runs.filter(
+    (run) =>
+      (!filter.state || run.state === filter.state) &&
+      (!filter.kind || run.actionKind === filter.kind) &&
+      (!filter.trigger || run.trigger.kind === filter.trigger),
+  );
 }

@@ -849,7 +849,8 @@
       "homepage": "https://babel.dev/docs/en/next/babel-runtime",
       "targets": [
         "desktop",
-        "mobile"
+        "mobile",
+        "server"
       ]
     },
     {
@@ -1398,7 +1399,8 @@
       "license": "MIT",
       "homepage": "https://github.com/facebook/react-native/tree/HEAD/packages/normalize-color#readme",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -1786,7 +1788,8 @@
       "homepage": "https://github.com/kriskowal/asap#readme",
       "targets": [
         "desktop",
-        "mobile"
+        "mobile",
+        "server"
       ]
     },
     {
@@ -1796,7 +1799,8 @@
       "homepage": "https://github.com/markabrahams/node-asn1-ber#readme",
       "targets": [
         "desktop",
-        "mobile"
+        "mobile",
+        "server"
       ]
     },
     {
@@ -2426,7 +2430,8 @@
       "license": "MIT",
       "homepage": "https://github.com/lquixada/cross-fetch",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -2444,7 +2449,8 @@
       "license": "MIT",
       "homepage": "https://github.com/robinweser/css-in-js-utils#readme",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -3057,7 +3063,8 @@
       "license": "MIT",
       "homepage": "https://github.com/facebook/fbjs#readme",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -3066,7 +3073,8 @@
       "license": "MIT",
       "homepage": "https://github.com/facebook/fbjs#readme",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -3418,7 +3426,8 @@
       "license": "BSD-3-Clause",
       "homepage": "https://github.com/rexxars/hyphenate-style-name#readme",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -3490,7 +3499,8 @@
       "license": "MIT",
       "homepage": "https://github.com/robinweser/inline-style-prefixer#readme",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -3725,7 +3735,8 @@
       "homepage": "https://github.com/lydell/js-tokens#readme",
       "targets": [
         "desktop",
-        "mobile"
+        "mobile",
+        "server"
       ]
     },
     {
@@ -3925,7 +3936,8 @@
       "homepage": "https://github.com/zertosh/loose-envify",
       "targets": [
         "desktop",
-        "mobile"
+        "mobile",
+        "server"
       ]
     },
     {
@@ -3997,7 +4009,8 @@
       "license": "MIT",
       "homepage": "https://github.com/alexreardon/memoize-one#readme",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -4467,7 +4480,8 @@
       "homepage": "https://github.com/markabrahams/node-net-snmp#readme",
       "targets": [
         "desktop",
-        "mobile"
+        "mobile",
+        "server"
       ]
     },
     {
@@ -4476,7 +4490,8 @@
       "license": "MIT",
       "homepage": "https://github.com/bitinn/node-fetch",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -4531,7 +4546,8 @@
       "homepage": "https://github.com/zertosh/nullthrows#readme",
       "targets": [
         "desktop",
-        "mobile"
+        "mobile",
+        "server"
       ]
     },
     {
@@ -4559,7 +4575,8 @@
       "homepage": "https://github.com/sindresorhus/object-assign#readme",
       "targets": [
         "desktop",
-        "mobile"
+        "mobile",
+        "server"
       ]
     },
     {
@@ -4829,7 +4846,8 @@
       "license": "MIT",
       "homepage": "https://github.com/TrySound/postcss-value-parser",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -4892,7 +4910,8 @@
       "license": "MIT",
       "homepage": "https://github.com/then/promise#readme",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -4973,7 +4992,8 @@
       "license": "MIT",
       "homepage": "https://react.dev/",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -5036,7 +5056,8 @@
       "license": "MIT",
       "homepage": "https://github.com/necolas/react-native-web#readme",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -5064,7 +5085,8 @@
       "homepage": "https://react.dev/",
       "targets": [
         "desktop",
-        "mobile"
+        "mobile",
+        "server"
       ]
     },
     {
@@ -5264,7 +5286,8 @@
       "homepage": "https://react.dev/",
       "targets": [
         "desktop",
-        "mobile"
+        "mobile",
+        "server"
       ]
     },
     {
@@ -5336,7 +5359,8 @@
       "license": "MIT",
       "homepage": "https://github.com/YuzuJS/setImmediate#readme",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -5427,7 +5451,8 @@
       "homepage": "https://github.com/JoshGlazebrook/smart-buffer/",
       "targets": [
         "desktop",
-        "mobile"
+        "mobile",
+        "server"
       ]
     },
     {
@@ -5598,7 +5623,8 @@
       "license": "MIT",
       "homepage": "https://github.com/necolas/styleq#readme",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -5769,7 +5795,8 @@
       "license": "MIT",
       "homepage": "https://github.com/Sebmaster/tr46.js#readme",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -5823,7 +5850,8 @@
       "license": "MIT",
       "homepage": "https://uaparser.dev",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -5994,7 +6022,8 @@
       "license": "BSD-2-Clause",
       "homepage": "https://github.com/jsdom/webidl-conversions#readme",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -6030,7 +6059,8 @@
       "license": "MIT",
       "homepage": "https://github.com/jsdom/whatwg-url#readme",
       "targets": [
-        "desktop"
+        "desktop",
+        "server"
       ]
     },
     {
@@ -6111,7 +6141,8 @@
       "license": "MIT",
       "homepage": "https://github.com/websockets/ws",
       "targets": [
-        "mobile"
+        "mobile",
+        "server"
       ]
     },
     {

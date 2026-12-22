@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EngineAPI, MibNodeDetail } from '@omc/core/client';
+import type { EngineAPI, MibNodeDetail } from '@mibbeacon/core/client';
 import {
   BROWSE_TITLE,
   getCompactBottomNavigationItems,
@@ -123,7 +123,7 @@ describe('selection-driven operation targets', () => {
     });
   });
 
-  it('routes legacy table opens into Live MIBs', async () => {
+  it('routes table opens into the Query Table View', async () => {
     const table = { ...scalar, kind: 'table', name: 'ifTable' } as MibNodeDetail;
     const entry = {
       ...scalar,
@@ -131,20 +131,26 @@ describe('selection-driven operation targets', () => {
       name: 'ifEntry',
       oid: `${table.oid}.1`,
     } as MibNodeDetail;
+    const column = {
+      ...scalar,
+      kind: 'column',
+      name: 'ifDescr',
+      oid: `${entry.oid}.2`,
+    } as MibNodeDetail;
     const engine = {
       mibs: {
-        tree: vi
-          .fn()
-          .mockResolvedValue([
-            { oid: entry.oid, name: entry.name, kind: 'entry', hasChildren: true, childCount: 1 },
-          ]),
-        node: vi.fn().mockResolvedValue(entry),
+        tree: vi.fn(async (oid: string) =>
+          oid === table.oid
+            ? [{ oid: entry.oid, name: entry.name, kind: 'entry' }]
+            : [{ oid: column.oid, name: column.name, kind: 'column' }],
+        ),
+        node: vi.fn(async (oid: string) => (oid === column.oid ? column : entry)),
       },
     } as unknown as EngineAPI;
     await openTableView(engine, table);
     expect(useAppStore.getState()).toMatchObject({
-      tab: 'liveMibs',
-      liveMibScopeOid: entry.oid,
+      tab: 'query',
+      tableView: { entryOid: entry.oid, selectedColumnOids: [column.oid] },
     });
   });
 

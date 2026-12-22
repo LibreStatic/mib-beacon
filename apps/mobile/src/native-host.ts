@@ -47,6 +47,28 @@ export const nativeNotifications: HostNotificationAdapter = {
   },
 };
 
+const SOUND_CHANNEL_ID = 'mibbeacon-sounds';
+
+export const nativeAlerts = {
+  async hasPermission() {
+    return (await Notifications.getPermissionsAsync()).status === 'granted';
+  },
+  show: (message: { title: string; body: string }) => nativeNotifications.show(message),
+  async alert() {
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync(SOUND_CHANNEL_ID, {
+        name: 'MIB Beacon sounds',
+        importance: Notifications.AndroidImportance.HIGH,
+        sound: 'default',
+      });
+    }
+    await Notifications.scheduleNotificationAsync({
+      content: { title: 'MIB Beacon', sound: true, data: { mibbeaconSound: true } },
+      trigger: Platform.OS === 'android' ? { channelId: SOUND_CHANNEL_ID } : null,
+    });
+  },
+};
+
 export async function shareNativeChartPng(capture: NativeChartPngCapture): Promise<void> {
   if (!(await Sharing.isAvailableAsync())) throw new Error('File sharing is unavailable.');
   const file = new File(Paths.cache, capture.fileName);

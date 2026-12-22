@@ -1,18 +1,13 @@
 import { StyleSheet, View } from 'react-native';
 import { Chip, Field, Label, Row } from '@mibbeacon/ui';
-import type {
-  AuthProtocol,
-  EngineInfo,
-  PrivProtocol,
-  SecurityLevel,
-  SnmpVersion,
-} from '@mibbeacon/core/client';
+import type { EngineInfo, SnmpVersion } from '@mibbeacon/core/client';
 import type { AgentEditorState } from '../agent-profile-form';
+import { AUTH_PROTOCOLS, PRIV_PROTOCOLS, SECURITY_LEVELS } from '../snmp-protocols';
 
 const VERSIONS: SnmpVersion[] = ['v1', 'v2c', 'v3'];
-const LEVELS: SecurityLevel[] = ['noAuthNoPriv', 'authNoPriv', 'authPriv'];
-const AUTHS: AuthProtocol[] = ['md5', 'sha', 'sha224', 'sha256', 'sha384', 'sha512'];
-const PRIVS: PrivProtocol[] = ['des', 'aes', 'aes256b', 'aes256r'];
+const LEVELS = SECURITY_LEVELS;
+const AUTHS = AUTH_PROTOCOLS;
+const PRIVS = PRIV_PROTOCOLS;
 
 export interface AgentProfileFormFieldsProps {
   editor: AgentEditorState;

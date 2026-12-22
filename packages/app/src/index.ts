@@ -1,5 +1,7 @@
 export { EngineProvider, useEngine, useEngineOwnership } from './engine-context';
 export { EngineEffectHarness } from './engine-effect-harness';
+export { ApplianceRoot, type ApplianceConnectionState } from './screens/ApplianceRoot';
+export { createApplianceClient } from './appliance-client';
 export { EngineOwnershipSlot } from './engine-ownership-slot';
 export { AppRoot, type AppHostAdapter } from './AppRoot';
 export {

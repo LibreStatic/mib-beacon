@@ -19,9 +19,9 @@ import {
   importPastedText,
   importUrl,
   selectModuleInPlace,
-  unloadModule,
 } from '../actions';
 import { FileImportFlow } from './FileImportFlow';
+import { MibModuleDetailsModal, UnloadModuleButton } from './MibModuleDetails';
 import { ImportProgressPanel } from './ImportProgressPanel';
 import { moduleCatalogSummary } from '../node-metadata';
 
@@ -69,6 +69,7 @@ function ModuleItem({ module, selected }: { module: ModuleInfo; selected: boolea
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
+  const [showDetails, setShowDetails] = useState(false);
   return (
     <View style={[styles.moduleRow, { borderBottomColor: t.border }]}>
       <ModuleChoice
@@ -79,14 +80,40 @@ function ModuleItem({ module, selected }: { module: ModuleInfo; selected: boolea
         onPress={() => void selectModuleInPlace(engine, module.name, ownsEngine)}
       />
       {!module.isBase ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Unload ${module.name}`}
-          onPress={() => void unloadModule(engine, module.name, ownsEngine).catch(() => undefined)}
-          style={styles.unload}
-        >
-          <Text style={{ color: t.error, fontWeight: '800' }}>×</Text>
-        </Pressable>
+        <View style={styles.moduleActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Parse diagnostics for ${module.name}`}
+            onPress={() => setShowDetails(true)}
+            style={styles.unload}
+          >
+            <Text
+              style={{
+                color: module.parseStatus === 'ok' ? t.textDim : t.warn,
+                fontWeight: '800',
+              }}
+            >
+              {module.parseStatus === 'ok' ? 'ⓘ' : '⚠'}
+            </Text>
+          </Pressable>
+          <UnloadModuleButton
+            name={module.name}
+            renderTrigger={(unload) => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Unload ${module.name}`}
+                onPress={unload}
+                style={styles.unload}
+              >
+                <Text style={{ color: t.error, fontWeight: '800' }}>×</Text>
+              </Pressable>
+            )}
+          />
+          <MibModuleDetailsModal
+            module={showDetails ? module : null}
+            onClose={() => setShowDetails(false)}
+          />
+        </View>
       ) : null}
     </View>
   );
@@ -283,7 +310,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   moduleCopy: { flex: 1, minWidth: 0, gap: 2 },
-  unload: { width: 32, height: 40, alignItems: 'center', justifyContent: 'center' },
+  moduleActions: { alignItems: 'center' },
+  unload: { width: 32, height: 28, alignItems: 'center', justifyContent: 'center' },
   strip: {
     minHeight: 52,
     borderBottomWidth: 1,
