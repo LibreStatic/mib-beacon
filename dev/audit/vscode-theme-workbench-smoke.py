@@ -1,11 +1,25 @@
 from pathlib import Path
+import importlib.util
 import json
 import os
 from playwright.sync_api import sync_playwright
 
 BASE = os.environ.get("MIB_BEACON_AUDIT_URL", "http://127.0.0.1:8899")
-OUT = Path("docs/audits/vscode-themes")
+OUT = Path(os.environ.get("MIB_BEACON_THEME_AUDIT_OUT", "docs/audits/vscode-themes"))
 OUT.mkdir(parents=True, exist_ok=True)
+
+# The appliance requires a session; reuse the sign-in of the validation matrix.
+os.environ.setdefault("MIB_BEACON_AUDIT_BASE", BASE)
+SPEC = importlib.util.spec_from_file_location(
+    "validation_matrix", Path(__file__).with_name("validation-matrix.py")
+)
+MATRIX = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MATRIX)
+
+
+def open_settings(page):
+    page.goto(f"{BASE}/#/settings", wait_until="networkidle")
+    page.get_by_text("Appearance & accessibility", exact=True).wait_for(timeout=30_000)
 
 VIEWPORTS = {
     "phone": {"width": 390, "height": 844},
@@ -37,6 +51,7 @@ with sync_playwright() as playwright:
     for viewport_name, viewport in VIEWPORTS.items():
         for scheme_name, preference in SCHEMES.items():
             context = browser.new_context(viewport=viewport, color_scheme=scheme_name)
+            MATRIX.sign_in(context)
             context.add_init_script(
                 script=f"""
                     localStorage.setItem('mibbeacon:theme', {json.dumps(preference["mode"])});
@@ -56,8 +71,7 @@ with sync_playwright() as playwright:
                     else None
                 ),
             )
-            page.goto(f"{BASE}/#/settings", wait_until="networkidle")
-            page.wait_for_timeout(250)
+            open_settings(page)
             check(
                 f"appearance-visible-{viewport_name}-{scheme_name}",
                 page.get_by_text("Appearance & accessibility", exact=True).count() == 1,
@@ -88,6 +102,7 @@ with sync_playwright() as playwright:
             context.close()
 
     context = browser.new_context(viewport=VIEWPORTS["desktop"], color_scheme="dark")
+    MATRIX.sign_in(context)
     context.add_init_script(
         """
         localStorage.setItem('mibbeacon:theme', 'dark');
@@ -96,7 +111,7 @@ with sync_playwright() as playwright:
         """
     )
     page = context.new_page()
-    page.goto(f"{BASE}/#/settings", wait_until="networkidle")
+    open_settings(page)
     page.get_by_text("Dark 2026", exact=True).click()
     check(
         "dark-selection-persists",
@@ -133,11 +148,13 @@ with sync_playwright() as playwright:
         in page.evaluate("localStorage.getItem('mibbeacon:installed-themes-v1') || ''"),
     )
 
-    page.get_by_role("button", name="Disabled").click()
-    check(
-        "open-vsx-opt-in-reveals-search",
-        page.get_by_placeholder("e.g. solarized").is_visible(),
-    )
+    # The catalog is enabled unless the user turns it off.
+    search = page.get_by_placeholder("e.g. solarized")
+    check("open-vsx-search-available-by-default", search.is_visible())
+    page.get_by_role("button", name="Enabled", exact=True).click()
+    check("open-vsx-opt-out-hides-search", search.count() == 0)
+    page.get_by_role("button", name="Disabled", exact=True).click()
+    check("open-vsx-opt-in-restores-search", search.is_visible())
     page.screenshot(path=str(OUT / "settings-desktop-imported-dark.png"), full_page=True)
     report["captures"].append(str(OUT / "settings-desktop-imported-dark.png"))
     context.close()

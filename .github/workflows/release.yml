@@ -50,15 +50,13 @@ on:
         type: boolean
         default: true
 
+# Only the publish job may write releases.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
-
-env:
-  RELEASE_STORAGE_CAP_BYTES: 524288000
 
 jobs:
   verify:
@@ -80,7 +78,7 @@ jobs:
       aab: ${{ steps.selection.outputs.aab }}
       ipa: ${{ steps.selection.outputs.ipa }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Validate release tag and version
         id: release
@@ -94,6 +92,10 @@ jobs:
           tag="v${version}"
           if [[ "$GITHUB_REF_NAME" != "$tag" ]]; then
             echo "Tag $GITHUB_REF_NAME does not match package version $version (expected $tag)" >&2
+            exit 1
+          fi
+          if [[ ! -s "docs/releases/${tag}.md" ]]; then
+            echo "Curated release notes are missing: docs/releases/${tag}.md" >&2
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -112,8 +114,8 @@ jobs:
             echo "$name=$(jq -r --arg name "$name" '.outputs[$name]' <<<"$selection")" >> "$GITHUB_OUTPUT"
           done
 
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify:licenses
@@ -129,6 +131,10 @@ jobs:
         env:
           MIB_BEACON_AUDIT_COMMIT: ${{ github.sha }}
           MIB_BEACON_SERVER_SECRET_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          # Explicit loopback-only development mode: no TLS, in-process tenant engines.
+          MIB_BEACON_SERVER_DEV_LOCALHOST: 'true'
+          MIB_BEACON_BOOTSTRAP: '1'
+          MIB_BEACON_SERVER_DATA: ${{ runner.temp }}/mibbeacon-server
         run: |
           pnpm --filter @mibbeacon/server build
           pnpm --filter @mibbeacon/server start > /tmp/mibbeacon-server.log 2>&1 &
@@ -149,9 +155,9 @@ jobs:
       matrix: ${{ fromJSON(needs.verify.outputs.desktop_matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22, cache: pnpm }
       - name: Install Linux package tools
         if: runner.os == 'Linux'
@@ -238,7 +244,8 @@ jobs:
             macos)
               if [[ "$BUILD_DMG_SIGNED" == true ]]; then
                 pnpm --filter @mibbeacon/desktop exec electron-builder \
-                  --mac dmg --x64 --arm64 --publish never
+                  --mac dmg zip --x64 --arm64 --publish never \
+                  --config.extraMetadata.mibbeaconSelfUpdate=true
               else
                 CSC_IDENTITY_AUTO_DISCOVERY=false pnpm --filter @mibbeacon/desktop exec electron-builder \
                   --mac dmg --x64 --arm64 --publish never \
@@ -517,13 +524,9 @@ jobs:
             echo '- Mounted DMG main-window smoke: passed'
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Scan desktop application payload
-        shell: bash
-        run: node dev/scan-release-artifacts.mjs apps/desktop/out
-
       - name: Upload target-host package evidence
         if: runner.os == 'Windows' || runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: package-smoke-${{ matrix.platform }}
           path: |
@@ -560,6 +563,17 @@ jobs:
             --x64-url "$base/$x64_asset" --x64-sha256 "$x64_sha" \
             --arm64-url "$base/$arm64_asset" --arm64-sha256 "$arm64_sha" \
             --output apps/desktop/release/com.librestatic.mibbeacon.release.yml
+
+      - name: Scan desktop application payload
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo apt-get install -y libarchive-tools p7zip-full squashfs-tools
+            node dev/scan-release-artifacts.mjs apps/desktop/out apps/desktop/release
+          else
+            # The publish job opens the Windows and macOS installers on Linux.
+            node dev/scan-release-artifacts.mjs apps/desktop/out
+          fi
 
       - name: Smoke-test packaged Electron main window
         if: runner.os == 'Linux'
@@ -621,13 +635,17 @@ jobs:
           {
             echo '## Hosted Linux package smoke'
             echo
-            [[ "$BUILD_APPIMAGE" == true ]] && echo '- x86_64 AppImage FUSE launch: passed'
-            [[ "$BUILD_DEB" == true ]] && echo '- amd64 deb install/main-window launch/uninstall: passed'
+            if [[ "$BUILD_APPIMAGE" == true ]]; then
+              echo '- x86_64 AppImage FUSE launch: passed'
+            fi
+            if [[ "$BUILD_DEB" == true ]]; then
+              echo '- amd64 deb install/main-window launch/uninstall: passed'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload hosted Linux package evidence
         if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: package-smoke-linux
           path: |
@@ -639,7 +657,7 @@ jobs:
 
       - name: Upload Linux packages
         if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-linux
           path: |
@@ -655,7 +673,7 @@ jobs:
 
       - name: Upload Flatpak staging application
         if: runner.os == 'Linux' && needs.verify.outputs.flatpak == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: flatpak-staging
           path: apps/desktop/release/*-flatpak-source-x86_64.tar.xz
@@ -664,7 +682,7 @@ jobs:
 
       - name: Upload Windows packages
         if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-windows
           path: |
@@ -676,11 +694,12 @@ jobs:
 
       - name: Upload macOS packages
         if: runner.os == 'macOS'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-macos
           path: |
             apps/desktop/release/*.dmg
+            apps/desktop/release/*.zip
             apps/desktop/release/latest-mac.yml
             apps/desktop/release/*.blockmap
           if-no-files-found: error
@@ -691,8 +710,8 @@ jobs:
     if: needs.verify.outputs.flatpak == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: flatpak-staging
           path: packaging/flatpak/staging-source
@@ -751,13 +770,13 @@ jobs:
             echo "- Bundle identity: \`com.librestatic.mibbeacon\`"
             echo '- Install/main-window launch/uninstall: passed'
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: package-smoke-flatpak
           path: packaging/flatpak/flatpak-package-smoke.log
           if-no-files-found: error
           retention-days: 1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-flatpak
           path: packaging/flatpak/*.flatpak
@@ -769,11 +788,11 @@ jobs:
     if: needs.verify.outputs.apk == 'true' || needs.verify.outputs.aab == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22, cache: pnpm }
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with: { distribution: temurin, java-version: 17 }
       - run: pnpm install --frozen-lockfile
       - name: Generate Android project from canonical Expo metadata
@@ -810,6 +829,9 @@ jobs:
           [[ "$BUILD_AAB" == true ]] && tasks+=(":app:bundleRelease")
           ./gradlew "${tasks[@]}" --no-daemon \
             -Dorg.gradle.jvmargs='-Xmx3072m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8'
+      - name: Delete the release keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/mibbeacon-release.jks"
       - name: Verify Android release signatures
         shell: bash
         env:
@@ -854,7 +876,7 @@ jobs:
           apps/mobile/android/app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
       - name: Validate signed release APK native effects in Android emulator
         if: needs.verify.outputs.apk == 'true'
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 35
           arch: x86_64
@@ -874,13 +896,13 @@ jobs:
           node dev/scan-release-artifacts.mjs "${paths[@]}"
       - name: Upload Android native-effects audit evidence
         if: always() && needs.verify.outputs.apk == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: audit-android-native-effects-${{ github.sha }}
           path: docs/audits/android-native-effects/
           if-no-files-found: warn
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-android
           path: |
@@ -894,9 +916,9 @@ jobs:
     if: needs.verify.outputs.ipa == 'true'
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - name: Generate iOS project from canonical Expo metadata
@@ -969,7 +991,7 @@ jobs:
             echo "- Architectures: $(lipo -archs "$app_path/$executable")"
             echo '- Signature: absent, as required for the unsigned sideload/resign artifact'
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-ios
           path: apps/mobile/ios/build/*.ipa
@@ -988,6 +1010,8 @@ jobs:
         (needs.ios.result == 'success' || needs.ios.result == 'skipped')
       }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       RELEASE_VERSION: ${{ needs.verify.outputs.version }}
@@ -1004,11 +1028,16 @@ jobs:
       BUILD_AAB: ${{ needs.verify.outputs.aab }}
       BUILD_IPA: ${{ needs.verify.outputs.ipa }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: release-*
           path: release-assets
+
+      - name: Install package inspection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak libarchive-tools ostree p7zip-full squashfs-tools
 
       - name: Verify release inventory and generate checksums
         shell: bash
@@ -1035,6 +1064,8 @@ jobs:
           [[ "$BUILD_APK" == true ]] && required_patterns+=('*.apk')
           [[ "$BUILD_AAB" == true ]] && required_patterns+=('*.aab')
           [[ "$BUILD_IPA" == true ]] && required_patterns+=('*.ipa')
+          # macOS self-update downloads the zip, never the disk image.
+          [[ "$BUILD_DMG_SIGNED" == true ]] && required_patterns+=('*.zip')
           for pattern in "${required_patterns[@]}"; do
             if ! find publish-assets -type f -name "$pattern" -print -quit | grep -q .; then
               echo "Missing required release asset: $pattern" >&2
@@ -1046,43 +1077,32 @@ jobs:
             find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum
           ) > publish-assets/SHA256SUMS
 
-      - name: Plan release housekeeping
-        id: housekeeping
+      - name: Require the previous release candidate for the update smoke
+        if: endsWith(needs.verify.outputs.version, '-rc.2')
         shell: bash
         run: |
-          new_bytes=$(find publish-assets -type f -printf '%s\n' | awk '{ total += $1 } END { print total + 0 }')
-          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" > releases.json
-          node dev/release-policy.mjs \
-            --releases releases.json \
-            --target-tag "$RELEASE_TAG" \
-            --new-bytes "$new_bytes" \
-            --cap-bytes "$RELEASE_STORAGE_CAP_BYTES" > cleanup-plan.json
-          cat cleanup-plan.json
+          set -euo pipefail
+          previous_tag="v${RELEASE_VERSION%-rc.2}-rc.1"
+          gh release view "$previous_tag" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[].name' > previous-assets.txt
+          grep -q 'linux-x86_64\.AppImage$' previous-assets.txt
+          grep -q '\.exe$' previous-assets.txt
 
-      - name: Delete releases selected by housekeeping
+      - name: Write release notes
         shell: bash
         run: |
-          while IFS=$'\t' read -r id tag bytes kind; do
-            [[ -z "$id" ]] && continue
-            echo "Deleting oldest $kind release $tag ($bytes bytes); preserving its Git tag"
-            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${id}"
-          done < <(jq -r '.deleted[] | [.id, .tag, .bytes, .kind] | @tsv' cleanup-plan.json)
-
-          {
-            echo "## Release storage housekeeping"
-            echo
-            echo "Custom cap: $(jq -r '.capBytes' cleanup-plan.json) bytes"
-            echo "New release: $(jq -r '.newReleaseBytes' cleanup-plan.json) bytes"
-            echo "Projected total: $(jq -r '.projectedBytes' cleanup-plan.json) bytes"
-            if [[ "$(jq -r '.oversizeNewRelease' cleanup-plan.json)" == true ]]; then
-              echo
-              echo "> [!WARNING]"
-              echo "> This release alone exceeds the custom cap and will be published as requested."
-            fi
-            echo
-            echo "Deleted releases:"
-            jq -r '.deleted[]? | "- `\(.tag)` (\(.kind), \(.bytes) bytes)"' cleanup-plan.json
-          } >> "$GITHUB_STEP_SUMMARY"
+          cp "docs/releases/${RELEASE_TAG}.md" release-notes.md
+          unsigned=()
+          [[ "$BUILD_NSIS_UNSIGNED" == true ]] && unsigned+=('the Windows installer')
+          [[ "$BUILD_DMG_UNSIGNED" == true ]] && unsigned+=('the macOS disk image')
+          if (( ${#unsigned[@]} )); then
+            {
+              printf '\n## Unsigned packages\n\n'
+              printf 'Not code-signed in this release:%s.\n' "$(printf ' %s,' "${unsigned[@]}" | sed 's/,$//')"
+              printf 'Windows and macOS will warn about an unknown publisher.\n'
+              printf 'Verify every download against SHA256SUMS before opening it.\n'
+            } >> release-notes.md
+          fi
 
       - name: Create or update GitHub release
         shell: bash
@@ -1095,13 +1115,14 @@ jobs:
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release edit "$RELEASE_TAG" \
               --title "MIB Beacon $RELEASE_VERSION" \
+              --notes-file release-notes.md \
               --draft=false \
               "${prerelease_args[@]}"
           else
             gh release create "$RELEASE_TAG" \
               --verify-tag \
               --title "MIB Beacon $RELEASE_VERSION" \
-              --generate-notes \
+              --notes-file release-notes.md \
               "${prerelease_args[@]}"
           fi
 
@@ -1133,6 +1154,32 @@ jobs:
             echo "- Exact asset count: $(wc -l < published-assets.txt | tr -d ' ')"
             echo '- Published inventory: exact match'
             echo '- Downloaded SHA-256 checksums: all passed'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Runs only when every step above succeeded, so a failed publication never
+      # removes an older download.
+      - name: Apply release retention
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" > releases.json
+          node dev/release-policy.mjs \
+            --releases releases.json \
+            --target-tag "$RELEASE_TAG" > cleanup-plan.json
+          cat cleanup-plan.json
+          while IFS=$'\t' read -r id tag bytes kind; do
+            [[ -z "$id" ]] && continue
+            echo "Deleting $kind release $tag ($bytes bytes); preserving its Git tag"
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/releases/${id}"
+          done < <(jq -r '.deleted[] | [.id, .tag, .bytes, .kind] | @tsv' cleanup-plan.json)
+
+          {
+            echo '## Release retention'
+            echo
+            echo 'Kept: the last 5 stable releases and the previous prerelease.'
+            echo
+            echo 'Deleted releases:'
+            jq -r '.deleted[]? | "- `\(.tag)` (\(.kind), \(.bytes) bytes)"' cleanup-plan.json
           } >> "$GITHUB_STEP_SUMMARY"
 
   update-smoke:
@@ -1217,8 +1264,21 @@ jobs:
           if (-not $installer) { throw 'rc1 NSIS installer not found' }
           $install = Start-Process $installer.FullName -ArgumentList '/S' -PassThru -Wait
           if ($install.ExitCode -ne 0) { throw "rc1 NSIS install failed: $($install.ExitCode)" }
-          $app = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'mib-beacon.exe' -File |
+          $uninstallKey = @(
+              'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+              'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+            ) |
+            Where-Object { Test-Path $_ } |
+            ForEach-Object { Get-ChildItem $_ } |
+            ForEach-Object { Get-ItemProperty $_.PSPath } |
+            Where-Object { $_.DisplayName -eq 'MIB Beacon ${{ steps.release_pair.outputs.previous_version }}' } |
             Select-Object -First 1
+          if (-not $uninstallKey) { throw 'rc1 uninstall registration was not created' }
+          $uninstallerPath = [regex]::Match($uninstallKey.UninstallString, '^\s*"([^"]+)"').Groups[1].Value
+          if (-not $uninstallerPath) { $uninstallerPath = ($uninstallKey.UninstallString -split '\s+')[0] }
+          $installLocation = $uninstallKey.InstallLocation
+          if (-not $installLocation) { $installLocation = Split-Path -Parent $uninstallerPath }
+          $app = Get-Item (Join-Path $installLocation 'mib-beacon.exe') -ErrorAction SilentlyContinue
           if (-not $app) { throw 'Installed mib-beacon.exe not found' }
 
           $env:APPDATA = "$env:RUNNER_TEMP\update-smoke-appdata"
@@ -1242,11 +1302,9 @@ jobs:
             throw "Unexpected update evidence: $($markerData | ConvertTo-Json -Compress)"
           }
           Copy-Item $marker.FullName update-smoke-evidence/update-smoke.json
-          $uninstaller = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Uninstall*.exe' -File |
-            Select-Object -First 1
-          if ($uninstaller) { Start-Process $uninstaller.FullName -ArgumentList '/S' -Wait }
+          if (Test-Path $uninstallerPath) { Start-Process $uninstallerPath -ArgumentList '/S' -Wait }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: update-smoke-${{ matrix.platform }}
           path: update-smoke-evidence

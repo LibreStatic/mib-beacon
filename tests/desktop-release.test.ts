@@ -16,7 +16,7 @@ import {
 } from '../apps/desktop/src/main/update-controller';
 import { PackagedUpdateSmoke, deriveRc2Version } from '../apps/desktop/src/main/update-smoke';
 
-function updateFixture(packaged = true) {
+function updateFixture(packaged = true, selfUpdate?: boolean) {
   const updater = Object.assign(new EventEmitter(), {
     autoDownload: true,
     autoInstallOnAppQuit: false,
@@ -35,6 +35,7 @@ function updateFixture(packaged = true) {
       preferences = next;
     },
     emit: (status) => statuses.push(status.phase),
+    selfUpdate,
   });
   return { controller, updater, statuses, getPreferences: () => preferences };
 }
@@ -188,6 +189,30 @@ describe('desktop Linux packaging', () => {
 });
 
 describe('desktop update controller', () => {
+  it('sends an unsigned macOS build to the release page instead of failing to download', async () => {
+    const { controller, updater } = updateFixture(true, false);
+    updater.emit('update-available', { version: '9.9.9' } as never);
+
+    const status = await controller.download();
+
+    expect(updater.downloadUpdate).not.toHaveBeenCalled();
+    expect(status.message).toContain('https://github.com/LibreStatic/mib-beacon/releases');
+  });
+
+  it('publishes the zip that the macOS updater downloads', () => {
+    const manifest = JSON.parse(
+      readFileSync(new URL('../apps/desktop/package.json', import.meta.url), 'utf8'),
+    ) as { build: { mac: { target: string[] } } };
+    expect(manifest.build.mac.target).toEqual(['dmg', 'zip']);
+    const workflow = readFileSync(
+      new URL('../.github/workflows/release.yml', import.meta.url),
+      'utf8',
+    );
+    expect(workflow).toContain('--mac dmg zip --x64 --arm64');
+    expect(workflow).toContain('--config.extraMetadata.mibbeaconSelfUpdate=true');
+    expect(workflow).toContain('apps/desktop/release/*.zip');
+  });
+
   it('defaults to privacy-preserving disabled automatic checks and permits a manual check', async () => {
     const { controller, updater } = updateFixture();
     expect(controller.snapshot().status.phase).toBe('disabled');

@@ -295,6 +295,9 @@ importers:
       tsx:
         specifier: ^4.19.2
         version: 4.23.0
+      yaml:
+        specifier: ^2.8.1
+        version: 2.9.0
 
   packages/resolver:
     dependencies:

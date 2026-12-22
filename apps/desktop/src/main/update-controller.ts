@@ -30,6 +30,8 @@ export interface UpdateControllerOptions {
   readPreferences: () => UpdatePreferences;
   writePreferences: (preferences: UpdatePreferences) => void;
   emit: (status: UpdateStatus) => void;
+  /** False when the installed build cannot replace itself (unsigned macOS). */
+  selfUpdate?: boolean;
 }
 
 export class UpdateController {
@@ -95,6 +97,15 @@ export class UpdateController {
 
   async download(): Promise<UpdateStatus> {
     if (this.status.phase !== 'available') return this.status;
+    if (this.options.selfUpdate === false) {
+      this.setStatus({
+        phase: 'error',
+        availableVersion: this.status.availableVersion,
+        message:
+          'This unsigned build cannot update itself. Download the new version from https://github.com/LibreStatic/mib-beacon/releases.',
+      });
+      return this.status;
+    }
     try {
       await this.options.updater.downloadUpdate();
     } catch (cause) {

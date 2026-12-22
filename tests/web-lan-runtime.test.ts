@@ -11,10 +11,10 @@ describe('web LAN runtime', () => {
 
     expect(readme).toContain('## Runtime kinds');
     expect(readme).toContain('Web LAN');
-    expect(readme).toContain('docker compose -f compose.yml up --build -d');
+    expect(readme).toContain('docker compose -f compose.yml up -d --build');
     expect(readme).toContain('docker compose -f compose.yml logs -f mibbeacon-server');
     expect(readme).toContain('docker compose -f compose.yml down');
-    expect(readme).toContain('no authentication');
+    expect(readme).not.toContain('no authentication');
   });
 
   it('uses a dedicated bridge network and explicit published ports for SNMP/HTTP', () => {
@@ -35,8 +35,8 @@ describe('web LAN runtime', () => {
   it('documents the explicit Docker network and host trust boundary', () => {
     const readme = read('README.md');
 
-    expect(readme).toContain('dedicated bridge network');
-    expect(readme).toContain('rootful Docker daemon');
+    expect(readme).toContain('its own bridge network');
+    expect(readme).toContain('rootful Docker socket is equivalent to root');
     expect(readme).toContain('published by Compose');
     expect(readme).toContain('Linux');
   });

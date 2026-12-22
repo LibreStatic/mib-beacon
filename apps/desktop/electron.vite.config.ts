@@ -9,7 +9,21 @@ import { resolve } from 'node:path';
 export default defineConfig({
   main: {
     build: {
-      rollupOptions: { external: ['net-snmp', 'electron'] },
+      // cpu-features is an optional native addon of ssh2 that install does not
+      // compile; ssh2 catches the failed require at runtime.
+      rollupOptions: {
+        external: ['net-snmp', 'electron', 'cpu-features'],
+        input: {
+          index: resolve(import.meta.dirname, 'src/main/index.ts'),
+          // node-client loads this file from the directory of the main bundle.
+          'node-worker': resolve(import.meta.dirname, '../../packages/smi/src/worker/node-worker.ts'),
+        },
+        output: {
+          entryFileNames: (chunk) => (chunk.name === 'node-worker' ? 'node-worker.cjs' : '[name].js'),
+          // Lazy chunks must stay beside the worker: node-client resolves it from __dirname.
+          chunkFileNames: '[name]-[hash].js',
+        },
+      },
     },
   },
   preload: {},

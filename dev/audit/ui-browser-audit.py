@@ -59,7 +59,7 @@ DEFAULT_OUTPUT = ROOT / "docs/audits/ui-browser"
 ROUTES = (
     ("browse", "Browse"),
     ("live-mibs", "Live MIBs"),
-    ("results", "Operation"),
+    ("results", "SNMP query"),
     ("agents", "Agent profiles"),
     ("traps", "Receive"),
     ("tools", "Graphs"),
@@ -1067,6 +1067,7 @@ def context_for(
     context = browser.new_context(
         viewport=size,
         color_scheme=theme,
+        reduced_motion="reduce",
         is_mobile=viewport == "phone",
         has_touch=viewport != "desktop",
         accept_downloads=True,
@@ -1075,7 +1076,7 @@ def context_for(
         script=(
             f"localStorage.setItem('mibbeacon:theme', {json.dumps(theme)});"
             "localStorage.setItem('mibbeacon:density', 'auto');"
-            "localStorage.setItem('mibbeacon:motion', 'reduce');"
+            "localStorage.setItem('mibbeacon:motion:v1', JSON.stringify({mode:'reduce'}));"
             + AUDIT_INIT_SCRIPT
         )
     )
@@ -2214,13 +2215,18 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
     def mib_workspace_success(page: Page) -> dict[str, object]:
         create_workspace_document(page, AUDIT_MIB_TEXT)
         visible(page.get_by_role("button", name="Validate draft", exact=True)).click()
-        page.get_by_text(re.compile(r"success|valid|activation", re.I)).last.wait_for(timeout=20_000)
+        # "Activate" is only enabled by a successful preview of this exact draft.
+        activate = wait_enabled(page, page.get_by_role("button", name="Activate", exact=True), 20_000)
+        if not activate.is_enabled():
+            raise AuditFailure("validating a correct draft did not allow activation")
         return {"validated": True}
 
     def mib_workspace_validation(page: Page) -> dict[str, object]:
         create_workspace_document(page, "INVALID DEFINITIONS ::= BEGIN")
         visible(page.get_by_role("button", name="Validate draft", exact=True)).click()
-        page.get_by_text(re.compile(r"error|diagnostic|invalid", re.I)).last.wait_for(timeout=20_000)
+        page.get_by_text("Problems", exact=True).wait_for(timeout=20_000)
+        page.get_by_text(re.compile(r"^ERROR( ·|:)")).first.wait_for()
+        assert_disabled(page.get_by_role("button", name="Activate", exact=True), "invalid draft")
         return {"invalidDraftIsolated": True}
 
     def mib_workspace_cancel(page: Page) -> dict[str, object]:
@@ -2281,8 +2287,11 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
 
     def settings_language_cancel(page: Page) -> dict[str, object]:
         select_settings(page, base, "Language & region", "Language & region")
-        visible(page.get_by_role("button", name="Español", exact=True)).click()
-        visible(page.get_by_role("button", name="English", exact=True)).click()
+        for label, language in (("Español", "es"), ("English", "en")):
+            visible(page.get_by_role("button", name=label, exact=True)).click()
+            page.wait_for_function(
+                "language => document.documentElement.lang === language", arg=language
+            )
         return {"changedAndReverted": True}
 
     def settings_live_cancel(page: Page) -> dict[str, object]:
@@ -2327,24 +2336,34 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
 
     def settings_privacy_cancel(page: Page) -> dict[str, object]:
         select_settings(page, base, "Privacy & automation", "Privacy & automation")
-        cancel = page.get_by_role("button", name="Cancel / revert", exact=True)
-        if cancel.count() and visible(cancel).is_enabled():
-            visible(cancel).click()
-        else:
-            visible(page.get_by_text("Privacy & automation", exact=True)).wait_for()
-        return {"noUnconfirmedPrivacyDraft": True}
+        toggle = visible(page.get_by_role("switch", name="Enable resolver", exact=True))
+        confirmed = toggle.is_checked()
+        toggle.click()
+        if toggle.is_checked() == confirmed:
+            raise AuditFailure("toggling the resolver did not create a draft")
+        visible(page.get_by_role("button", name="Cancel / revert", exact=True)).click()
+        if toggle.is_checked() != confirmed:
+            raise AuditFailure("cancel did not restore the confirmed resolver setting")
+        return {"privacyDraftReverted": True}
 
     def settings_cache_validation(page: Page) -> dict[str, object]:
         select_settings(page, base, "Dependency cache", "Dependency cache")
         clear = visible(page.get_by_role("button", name="Clear cache", exact=True))
-        if clear.is_enabled():
-            clear.click()
-            cancel = page.get_by_role("button", name="Cancel", exact=True)
-            if cancel.count():
-                visible(cancel).click()
-        else:
-            page.get_by_text(re.compile(r"0 modules", re.I)).wait_for()
-        return {"emptyOrConfirmationGate": True}
+        if not clear.is_enabled():
+            page.get_by_text("0 modules", exact=True).wait_for()
+            return {"emptyCacheGate": True}
+        prompts: list[str] = []
+
+        def dismiss(dialog: Any) -> None:
+            prompts.append(dialog.message)
+            dialog.dismiss()
+
+        page.once("dialog", dismiss)
+        clear.click()
+        page.wait_for_timeout(500)
+        if not prompts or "Clear dependency cache?" not in prompts[0]:
+            raise AuditFailure("clearing the cache did not ask for confirmation")
+        return {"confirmationCancelled": True}
 
     def settings_source_success(page: Page) -> dict[str, object]:
         select_settings(page, base, "Source priority", "Source priority")
@@ -2363,7 +2382,9 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         visible(page.get_by_label("Source ID")).fill("INVALID ID !")
         visible(page.get_by_label("Display name")).fill("")
         visible(page.get_by_role("button", name="Save source", exact=True)).click()
-        page.get_by_text(re.compile(r"invalid|required|source id|display name", re.I)).last.wait_for()
+        page.get_by_text("Source ID and name are required.").last.wait_for()
+        if not page.get_by_role("button", name="Save source", exact=True).count():
+            raise AuditFailure("the rejected source closed its editor")
         return {"invalidSourceRejected": True}
 
     def settings_source_cancel(page: Page) -> dict[str, object]:

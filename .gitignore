@@ -43,6 +43,7 @@ dev/corpus/*
 !dev/corpus/corpus-lock.json
 
 # local env / secrets
+.secrets/
 .env
 .env.local
 *.local

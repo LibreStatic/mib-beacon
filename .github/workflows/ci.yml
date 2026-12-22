@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main, master]
@@ -9,11 +12,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
@@ -21,8 +24,14 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: License inventory
+        run: pnpm verify:licenses
+
+      - name: Documentation checks
+        run: pnpm verify:docs
+
       - name: Typecheck
-        run: pnpm -r typecheck
+        run: pnpm typecheck
 
       - name: Lint
         run: pnpm lint
@@ -30,14 +39,17 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Build desktop
+        run: pnpm build:desktop
+
   # Engine spike against a real snmpd container. Non-blocking signal that the
   # SNMP/trap paths still work end-to-end (S1/S2/S4/S5 at the engine layer).
   engine-spike:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
@@ -54,12 +66,27 @@ jobs:
       - name: Run engine spike
         run: pnpm --filter @mibbeacon/core spike
 
+  # Official snmp_exporter generator/config check and a Zabbix 7.4 import of the
+  # monitoring exports.
+  monitoring-exports:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Validate monitoring exports with the official tools
+        run: MONITORING_EXPORT_RUN_DOCKER=1 node dev/audit/monitoring-export-validation.mjs
+
   responsive-validation:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: pnpm
@@ -72,6 +99,10 @@ jobs:
         env:
           MIB_BEACON_AUDIT_COMMIT: ${{ github.sha }}
           MIB_BEACON_SERVER_SECRET_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+          # Explicit loopback-only development mode: no TLS, in-process tenant engines.
+          MIB_BEACON_SERVER_DEV_LOCALHOST: 'true'
+          MIB_BEACON_BOOTSTRAP: '1'
+          MIB_BEACON_SERVER_DATA: ${{ runner.temp }}/mibbeacon-server
         run: |
           pnpm --filter @mibbeacon/server build
           pnpm --filter @mibbeacon/server start > /tmp/mibbeacon-server.log 2>&1 &
@@ -83,9 +114,28 @@ jobs:
           done
           curl --fail http://127.0.0.1:8899/
           python3 dev/audit/validation-matrix.py
-      - uses: actions/upload-artifact@v4
+          MIB_BEACON_THEME_AUDIT_OUT="$RUNNER_TEMP/theme-audit" \
+            python3 dev/audit/vscode-theme-workbench-smoke.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: validation-matrix-v1-${{ github.sha }}
           path: docs/audits/validation-matrix-v1.json
           if-no-files-found: error
+
+  appliance:
+    # Builds both server images and runs the README deployment steps against them.
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      # Hosted runners only provide rootful Docker, so this exercises the explicit opt-in.
+      - run: node dev/appliance-smoke.mjs rootful

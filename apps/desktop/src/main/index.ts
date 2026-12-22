@@ -1,4 +1,13 @@
-import { app, BrowserWindow, ipcMain, Menu, safeStorage, screen } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  Notification,
+  safeStorage,
+  screen,
+  shell,
+} from 'electron';
 import { autoUpdater } from 'electron-updater';
 import crypto from 'node:crypto';
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -15,6 +24,7 @@ import {
 } from './file-associations';
 import { UpdateController, type UpdatePreferences, type UpdateStatus } from './update-controller';
 import { PackagedUpdateSmoke } from './update-smoke';
+import { createDesktopNotificationSink, createDesktopSoundPlayer } from './host-effects';
 import { getNextWindowBounds, getVisibleWindowBounds, type Rectangle } from './window-geometry';
 
 const isProbe = process.argv.includes('--probe-crypto');
@@ -355,11 +365,24 @@ function createSharedEngine(): ReturnType<typeof createEngine> {
       isEncrypted: () => safeStorage.isEncryptionAvailable(),
     },
   });
-  const transport = createNodeTransport({ host: 'desktop-embedded', dataDir: userData, secrets });
+  const transport = {
+    ...createNodeTransport({ host: 'desktop-embedded', dataDir: userData, secrets }),
+    notifications: createDesktopNotificationSink(Notification),
+    sounds: createDesktopSoundPlayer(() => shell.beep()),
+  };
   return createEngine(transport, {
     dbPath: join(userData, 'mibbeacon.db'),
     automation: { enabled: true },
   });
+}
+
+/** Squirrel.Mac only installs updates into a signed application. */
+function canSelfUpdate(): boolean {
+  if (process.platform !== 'darwin') return true;
+  const manifest = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as {
+    mibbeaconSelfUpdate?: boolean | string;
+  };
+  return String(manifest.mibbeaconSelfUpdate) === 'true';
 }
 
 function configureUpdates(): void {
@@ -370,6 +393,7 @@ function configureUpdates(): void {
     readPreferences: readUpdatePreferences,
     writePreferences: writeUpdatePreferences,
     emit: broadcastUpdateStatus,
+    selfUpdate: canSelfUpdate(),
   });
   setTimeout(() => void updateController?.check(false), 15_000);
 }

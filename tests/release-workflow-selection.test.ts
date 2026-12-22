@@ -80,7 +80,7 @@ describe('release workflow output selection', () => {
   });
 
   it('validates signed APK native effects in an Android emulator without an external SNMP fixture', () => {
-    expect(workflow).toContain('reactivecircus/android-emulator-runner@v2');
+    expect(workflow).toContain('reactivecircus/android-emulator-runner@');
     expect(workflow).toContain('dev/audit/android-native-effects/run.sh');
     expect(workflow).toContain('MIB_BEACON_AUDIT_COMMIT="${{ github.sha }}"');
     expect(workflow).not.toContain('Start Android SNMP fixture');

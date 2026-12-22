@@ -1,13 +1,14 @@
 {
   "schemaVersion": 1,
   "routes": [
-    { "id": "browse", "identity": "Browse" },
+    { "id": "browse", "identity": "Browse", "split": true },
     { "id": "live-mibs", "identity": "Live MIBs" },
-    { "id": "results", "identity": "Operation" },
+    { "id": "results", "identity": "SNMP query" },
     { "id": "agents", "identity": "Agent profiles" },
-    { "id": "traps", "identity": "Receive" },
+    { "id": "traps", "identity": "Receive", "split": true },
     { "id": "tools", "identity": "Graphs" },
-    { "id": "settings", "identity": "Appearance" }
+    { "id": "mibs", "identity": "Loaded modules", "split": true },
+    { "id": "settings", "identity": "Appearance", "split": true }
   ],
   "viewports": [
     { "id": "phone", "width": 390, "height": 844 },

@@ -1,9 +1,39 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PLANS_DIR = join(ROOT, 'docs/plans/post-v1');
+
+/** Commit whose tree the evidence map was last reconciled against. */
+const EVIDENCE_COMMIT = 'b20c6ec';
+
+/** Retained platform observations; an empty list means none has been recorded. */
+const PLATFORM_EVIDENCE = {
+  '09': ['docs/audits/post-v1-parser-baseline.md'],
+  10: ['docs/audits/ui-browser/report.md'],
+  11: ['docs/audits/ui-browser/report.md'],
+};
+
+/** Gates that need an account, credentials, moderation, a store, or a hosted run. */
+const EXTERNAL_GATES = {
+  23: 'apt, COPR, and Snap repository accounts and signing credentials',
+  24: 'WinGet and Homebrew repository review',
+  25: 'Google Play account, signing, policy declarations, and review',
+  26: 'Apple Developer account, hosted macOS signing, and App Store review',
+};
+
+/** Plans that reconcile others and therefore own no declaration of their own. */
+const CROSS_CUTTING_PLANS = new Set(['01', '27']);
+
+const STATUSES = new Set([
+  'implemented',
+  'partial',
+  'platform-evidence-pending',
+  'external-gated',
+  'post-v1-pending',
+  'intentionally-excluded',
+]);
 
 /**
  * This map is intentionally conservative: a plan is only `implemented` when
@@ -13,13 +43,13 @@ const PLANS_DIR = join(ROOT, 'docs/plans/post-v1');
  */
 export const POST_V1_EVIDENCE = {
   '01': {
-    status: 'implemented',
+    status: 'partial',
     evidence: [
       'packages/core/src/api/engine-api.ts',
       'packages/app/src/capabilities.ts',
       'tests/runtime-capabilities.test.ts',
     ],
-    next: 'Repeat host capability checks on every supported runtime and retain target-host evidence.',
+    next: 'Retain target-host evidence that every supported runtime reports the capabilities of the matrix test.',
   },
   '02': {
     status: 'partial',
@@ -389,24 +419,24 @@ export const POST_V1_EVIDENCE = {
     next: 'Build the deterministic fixture/screenshot matrix and extend Android layout evidence; retain Arabic, hostile-theme, overflow, focus, and scroll checks.',
   },
   23: {
-    status: 'external-gated',
+    status: 'post-v1-pending',
     evidence: [],
-    next: 'Prepare local apt/COPR/Snap artifacts and verify them; publication requires repository credentials and hosted runs.',
+    next: 'Write and locally verify apt, COPR, and Snap packaging artifacts.',
   },
   24: {
-    status: 'external-gated',
+    status: 'post-v1-pending',
     evidence: [],
-    next: 'Prepare WinGet/Homebrew manifests and target-host install evidence; publication remains account/host gated.',
+    next: 'Write WinGet and Homebrew manifests and record target-host install evidence.',
   },
   25: {
-    status: 'external-gated',
+    status: 'post-v1-pending',
     evidence: [],
-    next: 'Complete Play signing, policy declarations, staged rollout, and production review evidence.',
+    next: 'Write the Play publishing workflow, listing, and policy artifacts with tests.',
   },
   26: {
-    status: 'external-gated',
+    status: 'post-v1-pending',
     evidence: [],
-    next: 'Complete hosted macOS archive/signing/TestFlight/App Store evidence with Apple credentials.',
+    next: 'Write the privacy manifest, archive workflow, and store metadata with tests.',
   },
   27: {
     status: 'partial',
@@ -431,60 +461,111 @@ function read(path) {
   return readFileSync(join(ROOT, path), 'utf8');
 }
 
-export function buildTraceability() {
+/** Rows of the "Declaration traceability" table in the post-v1 index. */
+function declarationRows(readme) {
+  const section = readme.split(/^## Declaration traceability$/m)[1]?.split(/^## /m)[0] ?? '';
+  return section
+    .split('\n')
+    .filter((line) => line.startsWith('|'))
+    .slice(2)
+    .map((line) => {
+      const [declaration = '', source = '', disposition = ''] = line
+        .split('|')
+        .slice(1, -1)
+        .map((cell) => cell.trim());
+      const owners = [...disposition.matchAll(/(\d{2})(?:–(\d{2}))?/g)].flatMap(([, from, to]) => {
+        const first = Number(from);
+        const last = Number(to ?? from);
+        return Array.from({ length: last - first + 1 }, (_, index) =>
+          String(first + index).padStart(2, '0'),
+        );
+      });
+      return { declaration, source, disposition, owners };
+    });
+}
+
+export function buildTraceability({
+  readme = read('docs/plans/post-v1/README.md'),
+  evidence = POST_V1_EVIDENCE,
+} = {}) {
   const files = planFiles();
   const plans = files.map((file) => {
     const id = file.slice('2026-07-20-'.length, '2026-07-20-'.length + 2);
     const heading = read(join('docs/plans/post-v1', file)).match(/^# (.+)$/m)?.[1] ?? file;
-    const entry = POST_V1_EVIDENCE[id];
+    const entry = evidence[id];
     if (!entry) throw new Error(`Missing evidence map entry for plan ${id}`);
-    return { id, file, title: heading, ...entry };
+    return {
+      id,
+      file,
+      title: heading,
+      validation: entry.evidence.filter((path) => /(\.test\.tsx?|test_[^/]+\.py)$/.test(path)),
+      platformEvidence: PLATFORM_EVIDENCE[id] ?? [],
+      externalGate: EXTERNAL_GATES[id] ?? 'none',
+      commit: EVIDENCE_COMMIT,
+      ...entry,
+    };
   });
 
-  const traceability = read('docs/plans/post-v1/README.md');
-  const linkedPlans = [...traceability.matchAll(/\((2026-07-20-\d{2}-.+?\.md)\)/g)].map(
+  const linkedPlans = [...readme.matchAll(/\((2026-07-20-\d{2}-.+?\.md)\)/g)].map(
     (match) => match[1],
   );
   const missingLinks = files.filter((file) => !linkedPlans.includes(file));
-  const owners = new Set();
-  const duplicateOwners = [];
-  for (const row of plans) {
-    const owner = `plan-${row.id}`;
-    if (owners.has(owner)) duplicateOwners.push(owner);
-    owners.add(owner);
-  }
-  const missingEvidence = plans
-    .filter((row) => row.status === 'implemented' && row.evidence.length === 0)
-    .map((row) => row.id);
-  const invalidStatuses = plans
+
+  const rows = declarationRows(readme);
+  const planIds = new Set(plans.map((plan) => plan.id));
+  const owned = new Set(rows.flatMap((row) => row.owners));
+  const missingDeclarations = rows.length
+    ? plans.map((plan) => plan.id).filter((id) => !owned.has(id) && !CROSS_CUTTING_PLANS.has(id))
+    : ['declaration traceability table'];
+  const invalidDeclarations = rows
     .filter(
       (row) =>
-        ![
-          'implemented',
-          'partial',
-          'platform-evidence-pending',
-          'external-gated',
-          'post-v1-pending',
-          'intentionally-excluded',
-        ].includes(row.status),
+        !row.declaration ||
+        !row.source ||
+        !row.owners.length ||
+        row.owners.some((id) => !planIds.has(id)),
     )
-    .map((row) => row.id);
+    .map((row) => row.declaration || row.disposition);
+  const duplicateOwners = rows
+    .map((row) => row.declaration.toLowerCase())
+    .filter((name, index, names) => names.indexOf(name) !== index);
 
+  const missingEvidence = plans
+    .filter(
+      (plan) =>
+        (plan.status === 'implemented' && (!plan.evidence.length || !plan.validation.length)) ||
+        [...plan.evidence, ...plan.platformEvidence].some((path) => !existsSync(join(ROOT, path))),
+    )
+    .map((plan) => plan.id);
+  const incompleteEntries = plans
+    .filter((plan) => !plan.commit || !plan.externalGate || !plan.next)
+    .map((plan) => plan.id);
+  const invalidStatuses = plans
+    .filter(
+      (plan) =>
+        !STATUSES.has(plan.status) ||
+        // Only the gate may be missing: the local work has to exist first.
+        (plan.status === 'external-gated' &&
+          (plan.externalGate === 'none' || !plan.evidence.length)) ||
+        (plan.status === 'platform-evidence-pending' && !plan.validation.length),
+    )
+    .map((plan) => plan.id);
+
+  const checks = {
+    missingLinks,
+    missingDeclarations,
+    invalidDeclarations,
+    duplicateOwners,
+    missingEvidence,
+    incompleteEntries,
+    invalidStatuses,
+  };
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generatedAt: new Date().toISOString(),
+    declarations: rows,
     plans,
-    checks: {
-      missingLinks,
-      duplicateOwners,
-      missingEvidence,
-      invalidStatuses,
-      ok:
-        missingLinks.length === 0 &&
-        duplicateOwners.length === 0 &&
-        missingEvidence.length === 0 &&
-        invalidStatuses.length === 0,
-    },
+    checks: { ...checks, ok: Object.values(checks).every((list) => list.length === 0) },
   };
 }
 

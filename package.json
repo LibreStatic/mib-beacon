@@ -12,7 +12,7 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   },
   "packageManager": "pnpm@10.33.2",
   "pnpm": {
@@ -33,6 +33,7 @@
     "dist:desktop": "pnpm --filter @mibbeacon/desktop dist",
     "release:prepare": "node dev/license-audit.mjs",
     "verify:licenses": "node dev/license-audit.mjs --check",
+    "verify:docs": "node dev/verify-docs.mjs",
     "verify:artifacts": "node dev/scan-release-artifacts.mjs apps/desktop/out apps/mobile/android/app/build/outputs/apk/release apps/mobile/android/app/build/outputs/bundle/release",
     "audit:linux-packages": "dev/audit/linux-package-smoke.sh",
     "audit:flatpak-interactive": "python3 dev/audit/flatpak-interactive-smoke.py",
