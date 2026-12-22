@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
-import { chmod, lstat, mkdir } from 'node:fs/promises';
+import { chmod, chown, lstat, mkdir } from 'node:fs/promises';
 import { basename, isAbsolute } from 'node:path';
 
 import type { DockerLaunchPlan } from './docker-launcher';
@@ -44,6 +44,16 @@ export interface DockerWorkerExecutorOptions extends DockerCliRuntimeOptions {
   readonly resolveWorkerContext: (plan: DockerLaunchPlan) => DockerWorkerContext;
   /** Test/deployment seam; production defaults to Docker volume label enforcement. */
   readonly ensureTenantVolume?: (context: DockerWorkerContext, volumeName: string) => Promise<void>;
+  /**
+   * Group shared by the control plane and every worker. When set, the IPC directory is
+   * group-writable (setgid) so a worker with another UID can create its socket there.
+   */
+  readonly ipcGroupId?: number;
+  /** Runs before `docker run`: managed network creation and stale container removal. */
+  readonly prepareLaunch?: (context: DockerWorkerContext, plan: DockerLaunchPlan) => Promise<void>;
+  readonly afterStop?: (context: DockerWorkerContext) => Promise<void>;
+  /** Follow the container with `docker wait` so its death is reported. */
+  readonly watchExit?: boolean;
 }
 
 export interface DockerRunResult {
@@ -112,7 +122,7 @@ const MANAGED_NAME =
   /^mibbeacon-worker-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MANAGED_NETWORK = /^[a-z0-9][a-z0-9_.-]*$/i;
 const MANAGED_VOLUME = /^[a-z0-9][a-z0-9_.-]*:\/tenant:rw$/i;
-const MANAGED_IPC_MOUNT = /^type=bind,src=(\/[^,]+),dst=\/run\/mibbeacon,rw$/;
+const MANAGED_IPC_MOUNT = /^type=bind,src=(\/[^,]+),dst=\/run\/mibbeacon$/;
 const WORKER_TENANT_ID = /^MIB_BEACON_WORKER_TENANT_ID=([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i;
 const WORKER_GENERATION = /^MIB_BEACON_WORKER_GENERATION=([1-9][0-9]*)$/;
 const UNSAFE_ARGUMENT =
@@ -165,7 +175,8 @@ export function createDockerCliExecutor(
     const volumeName = expectValueOption(plan.argv, '--volume').split(':', 1)[0]!;
     if (options.ensureTenantVolume) await options.ensureTenantVolume(context, volumeName);
     else await ensureDockerTenantVolume(context, volumeName, normalized);
-    await ensurePrivateIpcDirectory(plan.security.ipcSource);
+    await ensurePrivateIpcDirectory(plan.security.ipcSource, options.ipcGroupId);
+    await options.prepareLaunch?.(context, plan);
     const { containerId } = await runDockerLaunchPlan(plan, normalized);
     let stopPromise: Promise<void> | undefined;
     return {
@@ -173,9 +184,12 @@ export function createDockerCliExecutor(
       tenantId: context.tenantId,
       generation: context.generation,
       stop: async (_reason) => {
-        stopPromise ??= stopDockerContainer(containerId, normalized);
+        stopPromise ??= stopDockerContainer(containerId, normalized).then(() =>
+          options.afterStop?.(context),
+        );
         return stopPromise;
       },
+      ...(options.watchExit ? { exited: watchDockerExit(containerId, normalized) } : {}),
     };
   };
 }
@@ -322,7 +336,49 @@ export function validateDockerLaunchPlan(plan: DockerLaunchPlan): void {
     );
 }
 
-async function ensurePrivateIpcDirectory(source: string): Promise<void> {
+/** Resolves when the container stops running; stays pending if it cannot be watched. */
+function watchDockerExit(containerId: string, options: NormalizedRuntimeOptions): Promise<string> {
+  return new Promise<string>((resolve) => {
+    let output = '';
+    try {
+      const child = spawnDocker(options, ['wait', containerId]);
+      child.stdout?.on('data', (chunk: unknown) => {
+        output = `${output}${String(chunk)}`.slice(-32);
+      });
+      child.stderr?.on('data', () => undefined);
+      child.once('error', () => undefined);
+      child.once('close', () => {
+        const status = output.trim();
+        resolve(
+          /^[0-9]+$/.test(status)
+            ? `worker container exited with status ${status}`
+            : 'worker container is gone',
+        );
+      });
+    } catch {
+      // Exit is still detected through the worker connection and the health probe.
+    }
+  });
+}
+
+export interface DockerCommandRunner {
+  (argv: readonly string[]): Promise<{ code: number | null; stdout: string; stderr: string }>;
+}
+
+/** Bounded, shell-free runner for housekeeping commands outside the launch plan. */
+export function createDockerCommandRunner(options: DockerCliRuntimeOptions): DockerCommandRunner {
+  const normalized = normalizeRuntimeOptions(options);
+  return async (argv) => {
+    const result = await runDockerCommand(normalized, argv, normalized.runTimeoutMs);
+    return {
+      code: result.timedOut ? null : result.code,
+      stdout: result.stdout,
+      stderr: result.stderr,
+    };
+  };
+}
+
+async function ensurePrivateIpcDirectory(source: string, groupId?: number): Promise<void> {
   try {
     const existing = await lstat(source);
     if (!existing.isDirectory() || existing.isSymbolicLink()) throw new Error('unsafe directory');
@@ -342,15 +398,24 @@ async function ensurePrivateIpcDirectory(source: string): Promise<void> {
       );
     }
   }
+  const shared = groupId !== undefined;
   try {
-    await chmod(source, 0o700);
+    if (shared) await chown(source, -1, groupId);
+    await chmod(source, shared ? 0o2770 : 0o700);
     const verified = await lstat(source);
-    if (!verified.isDirectory() || verified.isSymbolicLink() || (verified.mode & 0o077) !== 0)
+    if (
+      !verified.isDirectory() ||
+      verified.isSymbolicLink() ||
+      (verified.mode & (shared ? 0o007 : 0o077)) !== 0 ||
+      (shared && verified.gid !== groupId)
+    )
       throw new Error('unsafe permissions');
   } catch {
     throw new DockerRuntimeError(
       'INVALID_PLAN',
-      'Docker worker IPC directory permissions are unsafe.',
+      shared
+        ? `Docker worker IPC directory permissions are unsafe, or the control process is not a member of IPC group ${groupId}.`
+        : 'Docker worker IPC directory permissions are unsafe.',
     );
   }
 }

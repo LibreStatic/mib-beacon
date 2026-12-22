@@ -65,6 +65,8 @@ export interface WorkerHandle {
   drain?: (deadlineAt: number) => Promise<void>;
   /** Optional until the real Docker/OCI child-process integration is added. */
   stop?: (reason: string) => Promise<void>;
+  /** Resolves when the worker exits for any reason; never rejects. */
+  exited?: Promise<string>;
 }
 
 /**

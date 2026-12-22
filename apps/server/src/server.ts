@@ -1,12 +1,13 @@
 /**
- * MIB Beacon — LAN server. Runs the engine on this host and serves the
- * react-native-web UI. The legacy raw EngineAPI WebSocket is an explicit
- * localhost-development escape hatch and is disabled by default.
+ * MIB Beacon — LAN server. Serves the react-native-web UI and the control plane; each
+ * tenant's engine runs in its own worker, reached over an authenticated WebSocket. The
+ * legacy raw EngineAPI WebSocket is an explicit localhost-development escape hatch and is
+ * disabled by default.
  *
  * SNMP is sent FROM this host, so it must sit on the management network.
  */
 import http from 'node:http';
-import { readFile, mkdir } from 'node:fs/promises';
+import { mkdir, statfs } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -20,13 +21,23 @@ import {
   SessionService,
 } from '@mibbeacon/control-plane';
 import { dispatchEngineCall, ENGINE_EVENT_CHANNELS } from '@mibbeacon/core/bridge';
-import { BootstrapService, BOOTSTRAP_ROUTE, createBootstrapRequestHandler } from './bootstrap';
+import {
+  BootstrapService,
+  BOOTSTRAP_ROUTE,
+  createBootstrapRequestHandler,
+  describeBootstrapStart,
+} from './bootstrap';
 import { createControlPlaneHttpHandler } from './control-plane-http';
 import { assertLegacyEngineBridgeAllowed, legacyEngineBridgeEnabled } from './legacy-bridge';
 import {
   createDockerTenantWorkerIntegration,
   createDockerTenantWorkerSpec,
 } from './workers/docker-tenant-integration';
+import { resolveDaemonTrust } from './workers/daemon-probe';
+import { createDockerCommandRunner } from './workers/docker-runtime';
+import { createLocalTenantWorkerIntegration } from './workers/local-tenant-integration';
+import { createEngineSocketServer } from './events/socket';
+import { serveStatic } from './static';
 import {
   createServerSecretStore,
   resolveServerSecretKey,
@@ -35,24 +46,23 @@ import {
 import { assertTransportSecurity } from './transport-security';
 
 const PORT = Number(process.env.MIB_BEACON_SERVER_PORT ?? 8899);
-const HOST = process.env.MIB_BEACON_SERVER_HOST ?? '0.0.0.0';
+const DEV_LOCALHOST = process.env.MIB_BEACON_SERVER_DEV_LOCALHOST === 'true';
+const HOST = process.env.MIB_BEACON_SERVER_HOST ?? (DEV_LOCALHOST ? '127.0.0.1' : '0.0.0.0');
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
+// Only used to derive the in-process worker spec, which never pulls an image.
+const LOCAL_WORKER_IMAGE = `local/worker@sha256:${'0'.repeat(64)}`;
 const WEB_DIR = path.resolve(import.meta.dirname, '../dist/web');
 const DATA_DIR =
   process.env.MIB_BEACON_SERVER_DATA ?? path.join(os.homedir(), '.mibbeacon', 'server');
 
-const CONTENT_TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.woff2': 'font/woff2',
-  '.ico': 'image/x-icon',
-};
-
 async function main() {
-  const production = process.env.MIB_BEACON_SERVER_DEV_LOCALHOST !== 'true';
+  const production = !DEV_LOCALHOST;
+  // Development mode has no TLS and may expose the unauthenticated bridge.
+  if (!production && !LOOPBACK_HOSTS.has(HOST))
+    throw new Error(
+      'MIB_BEACON_SERVER_DEV_LOCALHOST=true only listens on loopback; unset MIB_BEACON_SERVER_HOST or use 127.0.0.1 or ::1.',
+    );
+  const trustedTlsProxy = process.env.MIB_BEACON_SERVER_TRUSTED_TLS_PROXY === 'true';
   const legacyBridgeEnabled = legacyEngineBridgeEnabled();
   assertLegacyEngineBridgeAllowed(production, legacyBridgeEnabled);
   assertTransportSecurity({
@@ -60,8 +70,12 @@ async function main() {
     // This entrypoint currently uses node:http, so it cannot claim direct TLS.
     // A future https.createServer path may set this after binding certificates.
     directTls: false,
-    trustedTlsProxy: process.env.MIB_BEACON_SERVER_TRUSTED_TLS_PROXY === 'true',
+    trustedTlsProxy,
   });
+  if (production && !process.env.MIB_BEACON_ALLOWED_ORIGINS?.trim())
+    throw new Error(
+      'Set MIB_BEACON_ALLOWED_ORIGINS to the https:// origin that browsers use to reach this server.',
+    );
   await mkdir(DATA_DIR, { recursive: true });
   const secretStoreOptions = {
     filePath: path.join(DATA_DIR, 'credentials.json'),
@@ -80,6 +94,10 @@ async function main() {
   });
   const bootstrapStart = await bootstrap.start(process.env.MIB_BEACON_BOOTSTRAP === '1');
   let bootstrapEnabled = bootstrapStart.enabled;
+  if (!bootstrapStart.enabled && bootstrapStart.reason !== 'explicit_mode_required')
+    console.log(describeBootstrapStart(bootstrapStart));
+  else if (!bootstrapStart.enabled && controlPlane.count('identities') === 0)
+    console.log(describeBootstrapStart(bootstrapStart));
   const controlPlaneKey = Buffer.from(secretStoreOptions.key, 'base64');
   const auth = new AuthService(controlPlane, { encryptionKey: controlPlaneKey });
   const sessions = new SessionService(controlPlane);
@@ -90,38 +108,44 @@ async function main() {
     throw new Error('MIB_BEACON_TENANT_WORKER_RUNTIME must be docker or in-process.');
   if (production && workerRuntime !== 'docker')
     throw new Error('Production requires MIB_BEACON_TENANT_WORKER_RUNTIME=docker.');
+  const workerImage =
+    workerRuntime === 'docker'
+      ? requiredEnvironment('MIB_BEACON_WORKER_IMAGE')
+      : LOCAL_WORKER_IMAGE;
   const tenantWorkers =
     workerRuntime === 'docker'
-      ? createDockerTenantWorkerIntegration({
+      ? await createDockerWorkers(controlPlane, controlPlaneKey, workerImage)
+      : createLocalTenantWorkerIntegration({
           controlPlane,
           tenantKeyMasterKey: controlPlaneKey,
-          workerImage: requiredEnvironment('MIB_BEACON_WORKER_IMAGE'),
-          network: process.env.MIB_BEACON_WORKER_NETWORK ?? 'mibbeacon-workers',
-          ipcRoot: requiredEnvironment('MIB_BEACON_WORKER_IPC_ROOT'),
-          daemonTrust: configuredDockerTrust(),
-          allowRootful: process.env.MIB_BEACON_DOCKER_ALLOW_ROOTFUL === 'true',
-          dockerBinary: process.env.MIB_BEACON_DOCKER_BINARY,
-        })
-      : undefined;
+          dataDir: DATA_DIR,
+        });
   const engine = legacyBridgeEnabled
-    ? createEngine(
-        createNodeTransport({ host: 'desktop-daemon', dataDir: DATA_DIR, secrets }),
-        {
-          dbPath: path.join(DATA_DIR, 'mibbeacon.db'),
-          automation: { enabled: true },
-        },
-      )
+    ? createEngine(createNodeTransport({ host: 'desktop-daemon', dataDir: DATA_DIR, secrets }), {
+        dbPath: path.join(DATA_DIR, 'mibbeacon.db'),
+        automation: { enabled: true },
+      })
     : undefined;
-  const tenantEngine = tenantWorkers
-    ? {
-        start: (tenantId: string) =>
-          tenantWorkers.start(createDockerTenantWorkerSpec(tenantId, requiredEnvironment('MIB_BEACON_WORKER_IMAGE')), {
-            applianceAdmin: true,
-          }),
-        call: (authContext: { applianceAdmin?: boolean; tenantIds?: readonly string[] }, tenantId: string, method: 'health.get' | 'mibs.list') =>
-          tenantWorkers.client.call(authContext, tenantId, method),
-      }
-    : undefined;
+  const tenantEngine = {
+    // Lazy start carries no privilege: it must never skip crash backoff.
+    start: (tenantId: string) =>
+      tenantWorkers.start(createDockerTenantWorkerSpec(tenantId, workerImage)),
+    call: (
+      authContext: { applianceAdmin?: boolean; tenantIds?: readonly string[] },
+      tenantId: string,
+      method: 'health.get' | 'mibs.list',
+    ) => tenantWorkers.client.call(authContext, tenantId, method),
+  };
+  const allowedOrigins = configuredOrigins(PORT);
+  const engineSocket = createEngineSocketServer({
+    store: controlPlane,
+    sessions,
+    authorization,
+    csrfKey: controlPlaneKey,
+    allowedOrigins,
+    workers: tenantWorkers,
+    startWorker: tenantEngine.start,
+  });
 
   const handleBootstrap = createBootstrapRequestHandler(
     bootstrap,
@@ -138,30 +162,59 @@ async function main() {
     sessions,
     serviceAccounts,
     csrfKey: controlPlaneKey,
-    allowedOrigins: configuredOrigins(PORT),
-    secureCookies: process.env.MIB_BEACON_SERVER_DEV_LOCALHOST !== 'true',
+    allowedOrigins,
+    secureCookies: production,
+    trustProxyHeaders: trustedTlsProxy,
+    bootstrapRequired: () => bootstrapEnabled,
+    readinessInputs: () => ({
+      freeDiskBytes,
+      workers: tenantWorkers.supervisor.listWorkers(),
+    }),
     metricsEnabled: process.env.MIB_BEACON_SERVER_METRICS === 'true',
     tenantEngine,
   });
+  // Sampled off the request path so readiness stays synchronous.
+  let freeDiskBytes: number | null = null;
+  const sampleDisk = () =>
+    statfs(DATA_DIR).then(
+      (stats) => {
+        freeDiskBytes = stats.bavail * stats.bsize;
+      },
+      () => {
+        freeDiskBytes = null;
+      },
+    );
+  await sampleDisk();
+  setInterval(() => void sampleDisk(), 30_000).unref();
+
+  const handleRequest = async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    if (await handleControlPlaneHttp(req, res)) return;
+    if (await handleBootstrap(req, res)) return;
+    await serveStatic(WEB_DIR, req, res);
+  };
   const server = http.createServer((req, res) => {
-    void handleControlPlaneHttp(req, res)
-      .then((handled) => {
-        if (handled) return;
-        void handleBootstrap(req, res).then((bootstrapHandled) => {
-          if (!bootstrapHandled) void serveStatic(req, res);
-        });
-      })
-      .catch(() => {
-        if (!res.headersSent) res.writeHead(500).end(JSON.stringify({ error: 'request failed' }));
-      });
+    void handleRequest(req, res).catch(() => {
+      if (!res.headersSent) res.writeHead(500).end(JSON.stringify({ error: 'request failed' }));
+      else res.destroy();
+    });
   });
 
   // --- WebSocket engine bridge ---
   // A validated 50 MiB text batch grows when JSON encoded over the bridge.
   const legacyEngine = engine;
   const wss = legacyEngine
-    ? new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 * 1024 })
+    ? new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 })
     : undefined;
+  server.on('upgrade', (request, socket, head) => {
+    if (engineSocket.handleUpgrade(request, socket, head)) return;
+    const origin = request.headers.origin;
+    // Browsers always send Origin; refusing foreign ones blocks cross-site WebSockets.
+    if (wss && request.url === '/ws' && (!origin || allowedOrigins.includes(origin))) {
+      wss.handleUpgrade(request, socket, head, (ws) => wss.emit('connection', ws, request));
+      return;
+    }
+    socket.destroy();
+  });
   const clients = new Set<WebSocket>();
 
   wss?.on('connection', (ws) => {
@@ -198,10 +251,13 @@ async function main() {
     if (shuttingDown) return;
     shuttingDown = true;
     for (const ws of clients) ws.close();
-    await tenantWorkers?.shutdown();
+    engineSocket.close();
+    await tenantWorkers.shutdown();
     await engine?.system.shutdown();
     controlPlane.close();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+    server.closeAllConnections();
+    await closed;
   };
   process.once('SIGINT', () => void shutdown().finally(() => process.exit(0)));
   process.once('SIGTERM', () => void shutdown().finally(() => process.exit(0)));
@@ -237,38 +293,61 @@ function requiredEnvironment(name: string): string {
   return value;
 }
 
-function configuredDockerTrust(): 'rootful' | 'rootless' {
-  const value = requiredEnvironment('MIB_BEACON_DOCKER_DAEMON_TRUST');
-  if (value !== 'rootful' && value !== 'rootless')
+/** The daemon reports its own mode; MIB_BEACON_DOCKER_DAEMON_TRUST only asserts it. */
+async function createDockerWorkers(
+  controlPlane: ControlPlaneStore,
+  tenantKeyMasterKey: Buffer,
+  workerImage: string,
+) {
+  const dockerBinary = process.env.MIB_BEACON_DOCKER_BINARY;
+  const expected = process.env.MIB_BEACON_DOCKER_DAEMON_TRUST?.trim() || undefined;
+  if (expected !== undefined && expected !== 'rootful' && expected !== 'rootless')
     throw new Error('MIB_BEACON_DOCKER_DAEMON_TRUST must be rootful or rootless.');
-  return value;
+  const allowRootful = process.env.MIB_BEACON_DOCKER_ALLOW_ROOTFUL === 'true';
+  const { trust, warnings } = await resolveDaemonTrust(
+    createDockerCommandRunner({ daemonTrust: 'rootless', dockerBinary }),
+    allowRootful,
+  );
+  if (expected !== undefined && expected !== trust)
+    throw new Error(
+      `MIB_BEACON_DOCKER_DAEMON_TRUST is ${expected}, but the daemon reports it is ${trust}.`,
+    );
+  for (const warning of warnings) console.warn(warning);
+  const workers = createDockerTenantWorkerIntegration({
+    controlPlane,
+    tenantKeyMasterKey,
+    workerImage,
+    network: process.env.MIB_BEACON_WORKER_NETWORK ?? 'mibbeacon-workers',
+    ipcRoot: requiredEnvironment('MIB_BEACON_WORKER_IPC_ROOT'),
+    daemonTrust: trust,
+    ...(trust === 'rootful' ? { allowRootful } : {}),
+    dockerBinary,
+    ipcGroupId: configuredIpcGroup(),
+    trapPorts: parseTrapPorts(process.env.MIB_BEACON_WORKER_TRAP_PORTS),
+  });
+  await workers.reconcile();
+  return workers;
 }
 
-async function serveStatic(req: http.IncomingMessage, res: http.ServerResponse) {
-  let urlPath = decodeURIComponent((req.url ?? '/').split('?')[0]!);
-  if (urlPath === '/') urlPath = '/index.html';
-  const filePath = path.join(WEB_DIR, urlPath);
-  if (!filePath.startsWith(WEB_DIR)) {
-    res.writeHead(403).end('forbidden');
-    return;
+function configuredIpcGroup(): number | undefined {
+  const value = process.env.MIB_BEACON_WORKER_IPC_GID?.trim();
+  if (!value) return undefined;
+  if (!/^[1-9][0-9]*$/.test(value))
+    throw new Error('MIB_BEACON_WORKER_IPC_GID must be a group ID.');
+  return Number(value);
+}
+
+/** `<tenant-id>=<udp-port>` pairs, comma separated. */
+function parseTrapPorts(value: string | undefined): Map<string, number> {
+  const ports = new Map<string, number>();
+  for (const entry of value?.split(',').filter((item) => item.trim()) ?? []) {
+    const match = entry.trim().match(/^([0-9a-f-]{36})=([0-9]{1,5})$/i);
+    const port = Number(match?.[2]);
+    if (!match || port < 1 || port > 65_535 || [...ports.values()].includes(port))
+      throw new Error('MIB_BEACON_WORKER_TRAP_PORTS must be unique <tenant-id>=<port> pairs.');
+    ports.set(match[1]!.toLowerCase(), port);
   }
-  try {
-    const data = await readFile(filePath);
-    res.writeHead(200, {
-      'content-type': CONTENT_TYPES[path.extname(filePath)] ?? 'application/octet-stream',
-    });
-    res.end(data);
-  } catch {
-    // SPA fallback
-    try {
-      const html = await readFile(path.join(WEB_DIR, 'index.html'));
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(html);
-    } catch {
-      res
-        .writeHead(404)
-        .end('Web bundle not built. Run: pnpm --filter @mibbeacon/server build:web');
-    }
-  }
+  return ports;
 }
 
 function lanUrls(port: number): string[] {

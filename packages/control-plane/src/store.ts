@@ -545,11 +545,20 @@ export class ControlPlaneStore {
       throw new Error(
         'Break-glass identity requires an explicit replacement appliance-admin confirmation.',
       );
+    if (!enabled && identity.enabled && identity.applianceAdmin && this.countEnabledAdmins() <= 1)
+      throw new Error('The last enabled appliance-admin cannot be disabled.');
     const result = this.db
       .prepare('UPDATE identities SET enabled = ?, updated_at = ? WHERE id = ?')
       .run(enabled ? 1 : 0, this.now(), id);
     if (Number(result.changes) !== 1) throw new Error(`Unknown identity: ${id}`);
     return this.getIdentity(id)!;
+  }
+
+  private countEnabledAdmins(): number {
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS total FROM identities WHERE appliance_admin = 1 AND enabled = 1')
+      .get() as { total: number };
+    return Number(row.total);
   }
 
   setIdentityKind(id: string, kind: ControlIdentityKind): ControlIdentity {
@@ -568,6 +577,9 @@ export class ControlPlaneStore {
     identityId: string;
     replacementIdentityId: string;
     confirmation: string;
+    actorIdentityId?: string | null;
+    requestId?: string | null;
+    ipAddress?: string | null;
   }): ControlIdentity {
     return this.transaction(() => {
       const identity = this.getIdentity(input.identityId);
@@ -597,6 +609,25 @@ export class ControlPlaneStore {
         .run(this.now(), identity.id);
       if (Number(result.changes) !== 1)
         throw new Error('Break-glass identity is already disabled.');
+      // The protection moves with the confirmed replacement so it cannot be disabled silently.
+      this.db
+        .prepare('UPDATE identities SET break_glass = 0, updated_at = ? WHERE id = ?')
+        .run(this.now(), identity.id);
+      this.db
+        .prepare('UPDATE identities SET break_glass = 1, updated_at = ? WHERE id = ?')
+        .run(this.now(), replacement.id);
+      this.appendAudit({
+        actorIdentityId: input.actorIdentityId ?? replacement.id,
+        authKind: 'local',
+        tenantId: null,
+        action: 'identity.break-glass.disable',
+        targetType: 'identity',
+        targetId: identity.id,
+        outcome: 'success',
+        ipAddress: input.ipAddress ?? null,
+        requestId: input.requestId ?? null,
+        metadata: { replacementIdentityId: replacement.id },
+      });
       return this.getIdentity(identity.id)!;
     });
   }
@@ -805,6 +836,14 @@ export class ControlPlaneStore {
           .all(tenantId)
       : this.db.prepare('SELECT * FROM service_accounts ORDER BY tenant_id, name, id').all();
     return (rows as unknown as ServiceAccountRow[]).map(serviceAccount);
+  }
+
+  /** Indexed lookup so authentication verifies at most the matching candidates. */
+  findServiceAccountsByTokenPrefix(tokenPrefix: string): ControlServiceAccount[] {
+    const rows = this.db
+      .prepare('SELECT id FROM service_accounts WHERE token_prefix = ? ORDER BY id')
+      .all(tokenPrefix) as unknown as { id: string }[];
+    return rows.map((row) => this.getServiceAccount(row.id)!);
   }
 
   revokeServiceAccount(id: string): boolean {

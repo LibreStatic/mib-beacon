@@ -1,0 +1,69 @@
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+
+import { decryptTenantKeyEnvelope, type ControlPlaneStore } from '@mibbeacon/control-plane';
+
+import { InProcessTenantWorkerTransport } from './in-process-transport';
+import { createTenantWorkerIntegration, type TenantWorkerIntegration } from './integration';
+import { createTenantEngine } from './worker-process';
+
+/**
+ * Localhost development only: one engine per tenant inside the server process. It keeps
+ * data and keys per tenant but offers no process isolation, so production refuses it.
+ */
+export function createLocalTenantWorkerIntegration(options: {
+  readonly controlPlane: ControlPlaneStore;
+  readonly tenantKeyMasterKey: Uint8Array;
+  readonly dataDir: string;
+}): TenantWorkerIntegration {
+  return createTenantWorkerIntegration({
+    initialGeneration: (tenantId) =>
+      options.controlPlane.getWorkerLifecycleState(tenantId)?.generation ?? 0,
+    lifecycleStateStore: options.controlPlane,
+    healthCheckIntervalMs: 0,
+    launcher: {
+      launch: async (_spec, context) => ({
+        id: `local-${context.tenantId}-${context.generation}`,
+        tenantId: context.tenantId,
+        generation: context.generation,
+      }),
+    },
+    transportFactory: {
+      create: async (_spec, context) => {
+        const envelope = options.controlPlane.getTenantKeyEnvelope(context.tenantId);
+        if (!envelope) throw new Error('Tenant worker key provisioning is incomplete.');
+        const dataDir = path.join(options.dataDir, 'tenants', context.tenantId);
+        await mkdir(dataDir, { recursive: true, mode: 0o700 });
+        const tenantKey = decryptTenantKeyEnvelope(
+          context.tenantId,
+          envelope.encryptedKey,
+          options.tenantKeyMasterKey,
+        );
+        const transport = new InProcessTenantWorkerTransport({
+          tenantId: context.tenantId,
+          generation: context.generation,
+          authenticateBootstrap: () => tenantKey,
+          createEngine: ({ tenantKey: key }) => createTenantEngine(dataDir, key),
+        });
+        await transport.runtime.receive({
+          protocolVersion: 1,
+          type: 'bootstrap',
+          tenantId: context.tenantId,
+          generation: context.generation,
+          challenge: 'local',
+          keyEnvelope: 'local',
+        });
+        return Object.assign(transport, {
+          close: async () => {
+            await transport.runtime.receive({
+              protocolVersion: 1,
+              type: 'shutdown',
+              tenantId: context.tenantId,
+              generation: context.generation,
+            });
+          },
+        });
+      },
+    },
+  });
+}

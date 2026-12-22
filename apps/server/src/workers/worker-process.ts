@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { createEngine } from '@mibbeacon/core';
+import { dispatchEngineCall, ENGINE_EVENT_CHANNELS } from '@mibbeacon/core/bridge';
 import {
   createNodeTransport,
   createPersistentSecretStore,
@@ -13,7 +14,7 @@ import {
 } from './worker-handshake';
 import { WorkerSocketServer } from './socket-transport';
 import { TenantWorkerRuntime, type TenantWorkerEngine } from './worker-main';
-import type { WorkerHelloMessage } from './protocol';
+import { MAX_WORKER_FRAME_BYTES, type WorkerHelloMessage } from './protocol';
 
 const WORKER_RUN = 'true';
 const WORKER_SOCKET_ROOT = '/run/mibbeacon/';
@@ -67,7 +68,12 @@ export function createTenantWorkerProcess(options: WorkerProcessOptions): Tenant
     challenge: session.challenge,
     workerPublicKey: session.workerPublicKey,
   };
-  const socketServer = new WorkerSocketServer({ socketPath, runtime, hello });
+  const socketServer = new WorkerSocketServer({
+    socketPath,
+    runtime,
+    hello,
+    maxBytes: MAX_WORKER_FRAME_BYTES,
+  });
   return {
     session,
     runtime,
@@ -128,18 +134,39 @@ function createDefaultTenantEngine(context: {
   generation: number;
   tenantKey: Uint8Array;
 }): TenantWorkerEngine {
-  const codec = createTenantKeyCodec(context.tenantKey);
+  return createTenantEngine('/tenant', context.tenantKey);
+}
+
+/** The engine for one tenant, with all of its state under `dataDir`. */
+export function createTenantEngine(dataDir: string, tenantKey: Uint8Array): TenantWorkerEngine {
+  const codec = createTenantKeyCodec(tenantKey);
   const secrets = createPersistentSecretStore({
-    filePath: '/tenant/credentials.json',
+    filePath: `${dataDir}/credentials.json`,
     codec,
   });
   const engine = createEngine(
-    createNodeTransport({ host: 'appliance', dataDir: '/tenant', secrets }),
-    { dbPath: '/tenant/mibbeacon.db', automation: { enabled: true } },
+    createNodeTransport({ host: 'appliance', dataDir, secrets }),
+    { dbPath: `${dataDir}/mibbeacon.db`, automation: { enabled: true } },
   );
   return {
+    subscribe: (channel, listener) => {
+      // One 'engine' subscription carries every engine event; the event names its channel.
+      if (channel !== 'engine') return;
+      const cleanups = ENGINE_EVENT_CHANNELS.map((name) =>
+        engine.events.subscribe(name, listener),
+      );
+      return () => {
+        for (const cleanup of cleanups) cleanup();
+      };
+    },
     dispatch: async (method, args, _signal) => {
       switch (method) {
+        case 'engine.call':
+          return dispatchEngineCall(
+            engine,
+            String(args[0]),
+            Array.isArray(args[1]) ? (args[1] as unknown[]) : [],
+          );
         case 'health.get':
           return engine.system.info();
         case 'mibs.list':

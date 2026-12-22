@@ -93,7 +93,7 @@ describe('private worker socket transport', () => {
         expect.objectContaining({ type: 'result', requestId: 'req-1', ok: true }),
       ]),
     );
-    expect((await lstat(socketPath)).mode & 0o777).toBe(0o600);
+    expect((await lstat(socketPath)).mode & 0o777).toBe(0o660);
     socket.destroy();
     await server.stop();
   });

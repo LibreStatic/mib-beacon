@@ -1,7 +1,12 @@
 import { chmod, lstat, unlink } from 'node:fs/promises';
 import net from 'node:net';
 
-import { decodeWorkerMessage, encodeWorkerMessage, MAX_WORKER_MESSAGE_BYTES } from './protocol';
+import {
+  decodeWorkerMessage,
+  encodeWorkerMessage,
+  MAX_WORKER_FRAME_BYTES,
+  MAX_WORKER_MESSAGE_BYTES,
+} from './protocol';
 import type {
   WorkerCancelMessage,
   WorkerEventMessage,
@@ -18,6 +23,8 @@ import type { TenantEngineTransport } from './tenant-engine-client';
 
 const DEFAULT_HANDSHAKE_TIMEOUT_MS = 10_000;
 const MAX_HANDSHAKE_TIMEOUT_MS = 120_000;
+const CONNECT_RETRY_INITIAL_MS = 25;
+const CONNECT_RETRY_MAX_MS = 500;
 
 export interface WorkerSocketServerOptions {
   readonly socketPath: string;
@@ -53,7 +60,7 @@ export class WorkerSocketServer {
     if (
       !Number.isSafeInteger(this.maxBytes) ||
       this.maxBytes <= 0 ||
-      this.maxBytes > MAX_WORKER_MESSAGE_BYTES
+      this.maxBytes > MAX_WORKER_FRAME_BYTES
     )
       throw new WorkerSocketError('INVALID_LIMIT', 'Worker socket limit is invalid.');
     this.runtime = options.runtime;
@@ -79,7 +86,9 @@ export class WorkerSocketServer {
       this.server!.once('error', reject);
       this.server!.listen(this.socketPath, () => resolve());
     });
-    await chmod(this.socketPath, 0o600);
+    // Group access lets a control plane that shares the IPC group connect; the directory
+    // that holds the socket is never world accessible.
+    await chmod(this.socketPath, 0o660);
   }
 
   async stop(): Promise<void> {
@@ -106,30 +115,53 @@ export class WorkerSocketServer {
       writeFrame(socket, message, this.maxBytes);
     });
     if (this.hello) writeFrame(socket, this.hello, this.maxBytes);
-    let buffer = Buffer.alloc(0);
     let processing = Promise.resolve();
+    const process = async (raw: string) => {
+      const messages = await this.runtime.receiveRaw(raw, this.maxBytes);
+      for (const message of messages) {
+        if (socket.destroyed) return;
+        try {
+          writeFrame(socket, message, this.maxBytes);
+        } catch {
+          // Answer the request instead of leaving its caller waiting forever.
+          if (message.type !== 'result') throw new Error('Worker frame could not be written.');
+          writeFrame(
+            socket,
+            {
+              ...message,
+              ok: false,
+              result: undefined,
+              error: { code: 'RESULT_TOO_LARGE', message: 'The worker result is too large.' },
+            },
+            this.maxBytes,
+          );
+        }
+      }
+    };
+    const frames = new FrameReader(this.maxBytes);
+    let rejected = false;
     socket.on('data', (chunk: Buffer) => {
-      buffer = Buffer.concat([buffer, chunk]);
-      if (buffer.byteLength > this.maxBytes + 1) {
+      if (rejected) return;
+      const lines = frames.push(chunk);
+      if (!lines) {
+        rejected = true;
         this.writeFatal(socket, 'MESSAGE_TOO_LARGE');
         socket.end();
         return;
       }
-      let newline = buffer.indexOf(0x0a);
-      while (newline >= 0) {
-        const frame = buffer.subarray(0, newline);
-        buffer = buffer.subarray(newline + 1);
-        if (frame.byteLength > 0) {
-          const raw = frame.toString('utf8');
-          processing = processing.then(async () => {
-            const messages = await this.runtime.receiveRaw(raw);
-            for (const message of messages)
-              if (!socket.destroyed) writeFrame(socket, message, this.maxBytes);
+      for (const raw of lines) {
+        // Requests run concurrently so a slow operation never blocks cancel or other calls.
+        // Lifecycle and subscription frames keep their order.
+        if (raw.startsWith(REQUEST_FRAME_PREFIX)) {
+          void processing.then(() => process(raw)).catch(() => socket.destroy());
+        } else {
+          processing = processing.then(() => process(raw)).catch(() => {
+            socket.destroy();
           });
         }
-        newline = buffer.indexOf(0x0a);
       }
     });
+    socket.on('error', () => socket.destroy());
     socket.on('close', () => {
       if (this.socket === socket) {
         this.socket = undefined;
@@ -162,7 +194,9 @@ export class SocketTenantEngineTransport implements TenantEngineTransport {
   private readonly socketPath: string;
   private readonly maxBytes: number;
   private socket: net.Socket | undefined;
-  private buffer = Buffer.alloc(0);
+  private frames: FrameReader;
+  private closedByOwner = false;
+  private readonly disconnectListeners = new Set<() => void>();
   private connecting: Promise<void> | undefined;
   private readonly pending = new Map<
     string,
@@ -186,9 +220,16 @@ export class SocketTenantEngineTransport implements TenantEngineTransport {
     if (
       !Number.isSafeInteger(this.maxBytes) ||
       this.maxBytes <= 0 ||
-      this.maxBytes > MAX_WORKER_MESSAGE_BYTES
+      this.maxBytes > MAX_WORKER_FRAME_BYTES
     )
       throw new WorkerSocketError('INVALID_LIMIT', 'Worker socket limit is invalid.');
+    this.frames = new FrameReader(this.maxBytes);
+  }
+
+  /** Notified when an established worker connection is lost, not on `close()`. */
+  onDisconnect(listener: () => void): () => void {
+    this.disconnectListeners.add(listener);
+    return () => this.disconnectListeners.delete(listener);
   }
 
   private readonly onHello?: (message: WorkerHelloMessage) => void;
@@ -196,23 +237,45 @@ export class SocketTenantEngineTransport implements TenantEngineTransport {
   async waitForHello(timeoutMs = DEFAULT_HANDSHAKE_TIMEOUT_MS): Promise<WorkerHelloMessage> {
     if (this.hello) return this.hello;
     validateHandshakeTimeout(timeoutMs);
+    const deadline = Date.now() + timeoutMs;
+    await this.connectBefore(deadline, 'Worker hello connection timed out.');
+    if (this.hello) return this.hello;
     this.helloWaiter ??= new Promise<WorkerHelloMessage>((resolve, reject) => {
       this.resolveHello = resolve;
       this.rejectHello = reject;
     });
-    await withTimeout(this.connect(), timeoutMs, 'Worker hello connection timed out.');
     return withTimeout(this.helloWaiter, timeoutMs, 'Worker hello timed out.');
   }
 
   async waitForReady(timeoutMs = DEFAULT_HANDSHAKE_TIMEOUT_MS): Promise<void> {
     if (this.ready) return;
     validateHandshakeTimeout(timeoutMs);
+    await this.connectBefore(Date.now() + timeoutMs, 'Worker ready connection timed out.');
+    if (this.ready) return;
     this.readyWaiter ??= new Promise<void>((resolve, reject) => {
       this.resolveReady = resolve;
       this.rejectReady = reject;
     });
-    await withTimeout(this.connect(), timeoutMs, 'Worker ready connection timed out.');
     return withTimeout(this.readyWaiter, timeoutMs, 'Worker ready timed out.');
+  }
+
+  /** Retries with backoff while a starting worker has not created its socket yet. */
+  private async connectBefore(deadline: number, message: string): Promise<void> {
+    let delay = CONNECT_RETRY_INITIAL_MS;
+    for (;;) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new WorkerSocketError('HANDSHAKE_TIMEOUT', message);
+      try {
+        await withTimeout(this.connect(), remaining, message);
+        return;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (this.closedByOwner || (code !== 'ENOENT' && code !== 'ECONNREFUSED')) throw error;
+        if (deadline - Date.now() <= delay) throw error;
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        delay = Math.min(delay * 2, CONNECT_RETRY_MAX_MS);
+      }
+    }
   }
 
   async connect(): Promise<void> {
@@ -238,6 +301,7 @@ export class SocketTenantEngineTransport implements TenantEngineTransport {
           const error = new WorkerSocketError('DISCONNECTED', 'Worker socket disconnected.');
           this.rejectAll(error);
           this.rejectWaiters(error);
+          if (!this.closedByOwner) for (const listener of this.disconnectListeners) listener();
         });
         resolve();
       });
@@ -296,6 +360,7 @@ export class SocketTenantEngineTransport implements TenantEngineTransport {
   }
 
   close(): void {
+    this.closedByOwner = true;
     this.socket?.destroy();
     this.socket = undefined;
     const error = new WorkerSocketError('CLOSED', 'Worker socket client was closed.');
@@ -314,15 +379,12 @@ export class SocketTenantEngineTransport implements TenantEngineTransport {
   }
 
   private read(chunk: Buffer): void {
-    this.buffer = Buffer.concat([this.buffer, chunk]);
-    if (this.buffer.byteLength > this.maxBytes + 1) {
-      this.close();
+    const lines = this.frames.push(chunk);
+    if (!lines) {
+      this.socket?.destroy();
       return;
     }
-    let newline = this.buffer.indexOf(0x0a);
-    while (newline >= 0) {
-      const raw = this.buffer.subarray(0, newline).toString('utf8');
-      this.buffer = this.buffer.subarray(newline + 1);
+    for (const raw of lines) {
       try {
         const message = decodeWorkerMessage(raw, this.maxBytes);
         if (message.type === 'hello') {
@@ -353,7 +415,6 @@ export class SocketTenantEngineTransport implements TenantEngineTransport {
         this.rejectAll(typedError);
         this.rejectWaiters(typedError);
       }
-      newline = this.buffer.indexOf(0x0a);
     }
   }
 
@@ -363,12 +424,50 @@ export class SocketTenantEngineTransport implements TenantEngineTransport {
   }
 
   private rejectWaiters(error: Error): void {
+    // A waiter may have no consumer left (its caller timed out); never let it crash the process.
+    this.helloWaiter?.catch(() => undefined);
+    this.readyWaiter?.catch(() => undefined);
+    this.helloWaiter = undefined;
+    this.readyWaiter = undefined;
     this.rejectHello?.(error);
     this.rejectReady?.(error);
     this.rejectHello = undefined;
     this.rejectReady = undefined;
     this.resolveHello = undefined;
     this.resolveReady = undefined;
+  }
+}
+
+// `encodeWorkerMessage` preserves the key order used by every request producer.
+const REQUEST_FRAME_PREFIX = '{"protocolVersion":1,"type":"request"';
+
+/** Splits newline-delimited frames without re-copying a large frame per chunk. */
+class FrameReader {
+  private chunks: Buffer[] = [];
+  private size = 0;
+
+  constructor(private readonly maxBytes: number) {}
+
+  /** Returns complete frames, or null when the size limit was exceeded. */
+  push(chunk: Buffer): string[] | null {
+    const lines: string[] = [];
+    let start = 0;
+    let newline = chunk.indexOf(0x0a);
+    while (newline >= 0) {
+      this.chunks.push(chunk.subarray(start, newline));
+      const frame = Buffer.concat(this.chunks);
+      this.chunks = [];
+      this.size = 0;
+      if (frame.byteLength > this.maxBytes) return null;
+      if (frame.byteLength > 0) lines.push(frame.toString('utf8'));
+      start = newline + 1;
+      newline = chunk.indexOf(0x0a, start);
+    }
+    if (start < chunk.byteLength) {
+      this.chunks.push(chunk.subarray(start));
+      this.size += chunk.byteLength - start;
+    }
+    return this.size > this.maxBytes ? null : lines;
   }
 }
 

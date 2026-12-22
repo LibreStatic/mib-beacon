@@ -5,6 +5,9 @@ import type { ControlPlaneStore, ControlServiceAccount } from './store';
 
 const TOKEN_PREFIX = 'mib_sa_';
 const TOKEN_BYTES = 32;
+const TOKEN_PREFIX_LENGTH = TOKEN_PREFIX.length + 8;
+// 32 random bytes encode to 43 base64url characters.
+const TOKEN_PATTERN = /^mib_sa_[A-Za-z0-9_-]{43}$/;
 
 export interface CreatedServiceAccount {
   account: ControlServiceAccount;
@@ -29,7 +32,7 @@ export class ServiceAccountService {
     const token = `${TOKEN_PREFIX}${randomBytes(TOKEN_BYTES).toString('base64url')}`;
     const tokenHash = await argon2.hash(token, { type: argon2.argon2id });
     const account = this.store.transaction(() => {
-      const created = this.store.createServiceAccount({ tenantId: input.tenantId, name: input.name, tokenPrefix: token.slice(0, TOKEN_PREFIX.length + 8), tokenHash, scopes, expiresAt: input.expiresAt });
+      const created = this.store.createServiceAccount({ tenantId: input.tenantId, name: input.name, tokenPrefix: token.slice(0, TOKEN_PREFIX_LENGTH), tokenHash, scopes, expiresAt: input.expiresAt });
       this.store.appendAudit({ actorIdentityId: input.issuerIdentityId, authKind: 'local', tenantId: input.tenantId, action: 'service-account.create', targetType: 'service-account', targetId: created.id, outcome: 'success', ipAddress: null, requestId: input.requestId ?? null, metadata: { scopes, expiresAt: input.expiresAt ?? null } });
       return created;
     });
@@ -39,8 +42,10 @@ export class ServiceAccountService {
   async authenticate(credentials: ServiceTokenCredentials | string): Promise<ControlServiceAccount | null> {
     const input = typeof credentials === 'string' ? { token: credentials } : credentials;
     if (input.source === 'query-string') throw new Error('Service tokens must not be supplied in query strings.');
-    if (!input.token || !input.token.startsWith(TOKEN_PREFIX)) return null;
-    const candidates = this.store.listServiceAccounts();
+    if (!input.token || !TOKEN_PATTERN.test(input.token)) return null;
+    const candidates = this.store.findServiceAccountsByTokenPrefix(
+      input.token.slice(0, TOKEN_PREFIX_LENGTH),
+    );
     for (const account of candidates) {
       if (account.revokedAt !== null || (account.expiresAt !== null && account.expiresAt <= this.now())) continue;
       if (await argon2.verify(account.tokenHash, input.token)) return account;

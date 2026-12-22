@@ -32,7 +32,7 @@ const plan: DockerLaunchPlan = {
     '--volume',
     `${deriveTenantVolumeName(tenantId)}:/tenant:rw`,
     '--mount',
-    `type=bind,src=/tmp/mibbeacon-worker-ipc/${tenantId},dst=/run/mibbeacon,rw`,
+    `type=bind,src=/tmp/mibbeacon-worker-ipc/${tenantId},dst=/run/mibbeacon`,
     '--env',
     'MIB_BEACON_WORKER_RUN=true',
     '--env',

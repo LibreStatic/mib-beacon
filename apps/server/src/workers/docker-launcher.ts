@@ -30,6 +30,20 @@ export interface DockerLauncherOptions {
   readonly cpuLimit?: string;
   readonly pidsLimit?: number;
   readonly execute?: (plan: DockerLaunchPlan) => Promise<WorkerHandle>;
+  /** Give every tenant its own network so workers cannot reach each other. */
+  readonly networkPerTenant?: boolean;
+  /** Labels that identify the containers this appliance owns. */
+  readonly applianceScope?: string;
+  /** Host UDP port forwarded to a tenant's trap receiver. */
+  readonly trapPorts?: ReadonlyMap<string, number>;
+}
+
+export function tenantNetworkName(prefix: string, tenantId: string): string {
+  return `${prefix}-${tenantId}`;
+}
+
+export function workerContainerName(tenantId: string): string {
+  return `mibbeacon-worker-${tenantId}`;
 }
 
 export interface DockerLaunchPlan {
@@ -128,10 +142,26 @@ export function buildDockerLaunchPlan(
       '--rm',
       '--detach',
       '--name',
-      `mibbeacon-worker-${spec.tenantId}`,
+      workerContainerName(spec.tenantId),
+      ...(options.applianceScope
+        ? [
+            '--label',
+            `io.mibbeacon.appliance=${options.applianceScope}`,
+            '--label',
+            `io.mibbeacon.tenant-id=${spec.tenantId}`,
+          ]
+        : []),
+      ...(options.trapPorts?.has(spec.tenantId)
+        ? [
+            '--publish',
+            `${options.trapPorts.get(spec.tenantId)}:${options.trapPorts.get(spec.tenantId)}/udp`,
+          ]
+        : []),
       '--user',
       '10001:10001',
       '--read-only',
+      '--tmpfs',
+      '/tmp:rw,noexec,nosuid,size=64m',
       '--cap-drop=ALL',
       '--security-opt=no-new-privileges',
       '--pids-limit',
@@ -141,11 +171,13 @@ export function buildDockerLaunchPlan(
       '--cpus',
       cpuLimit,
       '--network',
-      options.network,
+      options.networkPerTenant
+        ? tenantNetworkName(options.network, spec.tenantId)
+        : options.network,
       '--volume',
       `${expectedVolume}:/tenant:rw`,
       '--mount',
-      `type=bind,src=${ipcSource},dst=/run/mibbeacon,rw`,
+      `type=bind,src=${ipcSource},dst=/run/mibbeacon`,
       '--env',
       'MIB_BEACON_WORKER_RUN=true',
       '--env',

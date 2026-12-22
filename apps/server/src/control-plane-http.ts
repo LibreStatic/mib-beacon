@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type {
   AuthService,
@@ -12,11 +12,17 @@ import type {
   SessionService,
 } from '@mibbeacon/control-plane';
 import { createTenantKeyEnvelope, PERMISSIONS } from '@mibbeacon/control-plane';
-import { buildApplianceReadiness, renderApplianceMetrics } from './operations/health';
+import {
+  buildApplianceReadiness,
+  renderApplianceMetrics,
+  type ReadinessInputs,
+} from './operations/health';
 import { CONTROL_PLANE_OPENAPI_DOCUMENT } from './control-plane-openapi';
+import { CSRF_COOKIE, SESSION_COOKIE, deriveCsrf, safeEqual } from './http/csrf';
 
-const SESSION_COOKIE = 'mib_session';
-const CSRF_COOKIE = 'mib_csrf';
+const MAX_BEARER_FAILURES = 20;
+const BEARER_FAILURE_WINDOW_MS = 15 * 60 * 1_000;
+const MAX_TRACKED_ADDRESSES = 10_000;
 const DEFAULT_BODY_LIMIT = 32 * 1024;
 const AUTH_SECURITY_HEADERS = {
   'cache-control': 'no-store',
@@ -39,6 +45,12 @@ export interface ControlPlaneHttpOptions {
   cookiePath?: string;
   bodyLimitBytes?: number;
   metricsEnabled?: boolean;
+  /** Take the client address from the trusted TLS proxy's X-Forwarded-For header. */
+  trustProxyHeaders?: boolean;
+  /** True while the one-time first-run setup is open. */
+  bootstrapRequired?: () => boolean;
+  /** Extra readiness inputs that only the running server knows. */
+  readinessInputs?: () => ReadinessInputs;
   /** Optional authenticated bridge to the isolated tenant worker runtime. */
   tenantEngine?: TenantEngineHttpAdapter;
 }
@@ -58,6 +70,8 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
   if (options.tenantKeyMasterKey.byteLength !== 32)
     throw new Error('Tenant key master key must be exactly 32 bytes.');
   const bodyLimit = options.bodyLimitBytes ?? DEFAULT_BODY_LIMIT;
+  const bearerFailures = new Map<string, { count: number; since: number }>();
+  const readiness = () => buildApplianceReadiness(options.store, options.readinessInputs?.());
   const cookieAttributes = `Path=${options.cookiePath ?? '/'}; SameSite=${options.sameSite ?? 'Lax'}${options.secureCookies === false ? '' : '; Secure'}`;
 
   return async function handleControlPlaneHttp(
@@ -88,6 +102,18 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
     }
     if (url.pathname === '/metrics' && req.method === 'GET') {
       await handleMetrics(req, res);
+      return true;
+    }
+    if (url.pathname === '/api/v1/setup' && req.method === 'GET') {
+      sendJson(res, 200, { bootstrapRequired: options.bootstrapRequired?.() === true });
+      return true;
+    }
+    if (url.pathname === '/api/v1/me/totp' && req.method === 'POST') {
+      await handleTotpBegin(req, res);
+      return true;
+    }
+    if (url.pathname === '/api/v1/me/totp/confirm' && req.method === 'POST') {
+      await handleTotpConfirm(req, res);
       return true;
     }
     if (url.pathname === '/api/v1/auth/login' && req.method === 'POST') {
@@ -162,7 +188,52 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
         actor ? 'Appliance administrator access is required.' : 'Authentication is required.',
       );
     }
-    sendJson(res, 200, buildApplianceReadiness(options.store));
+    sendJson(res, 200, readiness());
+  }
+
+  /** A browser session with valid origin and CSRF token, or an error response. */
+  async function mutatingSession(req: IncomingMessage, res: ServerResponse) {
+    const actor = await authenticate(req);
+    if (
+      !actor ||
+      actor.authKind !== 'session' ||
+      !actor.identity ||
+      !actor.session ||
+      !actor.token
+    ) {
+      sendApiError(req, res, 401, 'unauthorized', 'Authentication is required.');
+      return null;
+    }
+    if (!validateRequestIntegrity(req, actor.session.id, actor.token, cookies(req)[CSRF_COOKIE])) {
+      sendApiError(req, res, 403, 'csrf_required', 'A valid origin and CSRF token are required.');
+      return null;
+    }
+    return actor.identity;
+  }
+
+  async function handleTotpBegin(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const identity = await mutatingSession(req, res);
+    if (!identity) return;
+    try {
+      const { secret } = options.auth.beginTotpEnrollment(identity.id);
+      sendJson(res, 200, {
+        secret,
+        uri: `otpauth://totp/MIB%20Beacon:${encodeURIComponent(identity.usernameNormalized)}?secret=${secret}&issuer=MIB%20Beacon`,
+      });
+    } catch {
+      sendApiError(req, res, 409, 'conflict', 'Two-factor authentication cannot be set up.');
+    }
+  }
+
+  async function handleTotpConfirm(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const identity = await mutatingSession(req, res);
+    if (!identity) return;
+    const body = await readJson(req, res);
+    if (!body) return;
+    const result = options.auth.confirmTotpEnrollment(identity.id, stringValue(body.code) ?? '');
+    if (!result)
+      return sendApiError(req, res, 400, 'invalid_code', 'The verification code does not match.');
+    sendJson(res, 200, result);
   }
 
   async function handleMetrics(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -181,7 +252,7 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
     sendText(
       res,
       200,
-      renderApplianceMetrics(buildApplianceReadiness(options.store)),
+      renderApplianceMetrics(readiness()),
       'text/plain; version=0.0.4; charset=utf-8',
     );
   }
@@ -311,7 +382,7 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
           targetType: 'tenant',
           targetId: created.id,
           outcome: 'success',
-          ipAddress: req.socket.remoteAddress ?? null,
+          ipAddress: clientAddress(req),
           requestId: requestId(req),
           metadata: {},
         });
@@ -386,9 +457,7 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
     actor: RequestActor,
     tenantId: string,
   ): { applianceAdmin?: boolean; tenantIds?: readonly string[] } {
-    return actor.identity?.applianceAdmin
-      ? { applianceAdmin: true }
-      : { tenantIds: [tenantId] };
+    return actor.identity?.applianceAdmin ? { applianceAdmin: true } : { tenantIds: [tenantId] };
   }
 
   async function handleLogin(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -403,7 +472,7 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
       totpCode: stringValue(body.totpCode),
       recoveryCode: stringValue(body.recoveryCode),
       tenantId: stringValue(body.tenantId) ?? null,
-      ipAddress: req.socket.remoteAddress ?? 'unknown',
+      ipAddress: clientAddress(req),
     });
     if (!result.ok)
       return sendJson(
@@ -411,7 +480,7 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
         result.reason === 'factor_required' ? 401 : result.reason === 'rate_limited' ? 429 : 401,
         { error: result.reason === 'factor_required' ? 'factor_required' : 'invalid_credentials' },
       );
-    const csrf = deriveCsrf(result.session.id, result.sessionToken);
+    const csrf = deriveCsrf(options.csrfKey, result.session.id, result.sessionToken);
     setCookie(res, `${SESSION_COOKIE}=${result.sessionToken}; HttpOnly; ${cookieAttributes}`);
     setCookie(res, `${CSRF_COOKIE}=${csrf}; ${cookieAttributes}`);
     sendJson(res, 200, {
@@ -456,14 +525,43 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
   async function bearerAccount(req: IncomingMessage) {
     const header = req.headers.authorization;
     if (!header?.startsWith('Bearer ')) return null;
+    // Unauthenticated callers can force an Argon2 verification, so failures are bounded.
+    const address = clientAddress(req);
+    const now = Date.now();
+    const previous = bearerFailures.get(address);
+    const failures =
+      previous && now - previous.since < BEARER_FAILURE_WINDOW_MS
+        ? previous
+        : { count: 0, since: now };
+    if (failures.count >= MAX_BEARER_FAILURES) return null;
+    // Reserved before the await so parallel requests cannot all pass the check.
+    failures.count += 1;
+    bearerFailures.set(address, failures);
+    if (bearerFailures.size > MAX_TRACKED_ADDRESSES)
+      bearerFailures.delete(bearerFailures.keys().next().value!);
     try {
-      return await options.serviceAccounts.authenticate({
+      const account = await options.serviceAccounts.authenticate({
         token: header.slice(7),
         source: 'authorization-header',
       });
+      if (account) failures.count -= 1;
+      return account;
     } catch {
       return null;
     }
+  }
+
+  function clientAddress(req: IncomingMessage): string {
+    if (options.trustProxyHeaders) {
+      // Only the entry appended by the trusted proxy (the last one) is believable.
+      const header = req.headers['x-forwarded-for'];
+      const forwarded = (Array.isArray(header) ? header.join(',') : header)
+        ?.split(',')
+        .at(-1)
+        ?.trim();
+      if (forwarded) return forwarded;
+    }
+    return req.socket.remoteAddress ?? 'unknown';
   }
 
   function validateRequestIntegrity(
@@ -479,17 +577,8 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
     if (!originAllowed && !refererAllowed) return false;
     const csrfHeader = req.headers['x-csrf-token'];
     if (!csrfCookie || typeof csrfHeader !== 'string') return false;
-    const expected = deriveCsrf(sessionId, sessionToken);
+    const expected = deriveCsrf(options.csrfKey, sessionId, sessionToken);
     return safeEqual(csrfCookie, expected) && safeEqual(csrfHeader, expected);
-  }
-
-  function deriveCsrf(sessionId: string, sessionToken: string): string {
-    return createHmac('sha256', options.csrfKey)
-      .update('mib-csrf\0')
-      .update(sessionId)
-      .update('\0')
-      .update(sessionToken)
-      .digest('base64url');
   }
 
   async function readJson(
@@ -616,14 +705,6 @@ function sendJson(
 function sendText(res: ServerResponse, status: number, body: string, contentType: string): void {
   res.writeHead(status, { 'content-type': contentType, ...AUTH_SECURITY_HEADERS }).end(body);
 }
-function safeEqual(actual: string, expected: string): boolean {
-  const actualBuffer = Buffer.from(actual);
-  const expectedBuffer = Buffer.from(expected);
-  return (
-    actualBuffer.length === expectedBuffer.length && timingSafeEqual(actualBuffer, expectedBuffer)
-  );
-}
-
 interface RequestActor {
   readonly authKind: 'session' | 'service-account';
   readonly account: ControlServiceAccount | null;

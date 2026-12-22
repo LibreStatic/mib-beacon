@@ -119,6 +119,11 @@ export class TenantEngineClient {
     const subscriptionId = randomUUID();
     const worker = this.supervisor.getWorker(tenantId);
     if (!worker || worker.state !== 'ready') throw new TenantEngineClientError('SUBSCRIPTION', 'Tenant worker is not ready.');
+    // A replaced worker knows nothing about subscriptions of its predecessor.
+    if (channelSubscription && channelSubscription.generation !== worker.generation) {
+      this.channels.delete(key);
+      channelSubscription = undefined;
+    }
     if (!channelSubscription) {
       channelSubscription = {
         wireId: randomUUID(),
@@ -134,13 +139,15 @@ export class TenantEngineClient {
         channel,
       };
       this.supervisor.addSubscriber(tenantId, subscriptionId);
+      // Registered before the await so a concurrent subscriber joins this channel.
+      this.channels.set(key, channelSubscription);
       try {
         await this.transport.subscribe(message, (event) => this.routeEvent(key, event));
       } catch {
+        this.channels.delete(key);
         this.supervisor.removeSubscriber(tenantId, subscriptionId);
         throw new TenantEngineClientError('SUBSCRIPTION', 'The tenant worker subscription failed.');
       }
-      this.channels.set(key, channelSubscription);
     } else {
       this.supervisor.addSubscriber(tenantId, subscriptionId);
     }
@@ -152,8 +159,10 @@ export class TenantEngineClient {
         if (!active) return;
         active = false;
         channelSubscription!.listeners.delete(subscriptionId);
-        this.supervisor.removeSubscriber(tenantId, subscriptionId);
+        if (this.supervisor.getWorker(tenantId))
+          this.supervisor.removeSubscriber(tenantId, subscriptionId);
         if (channelSubscription!.listeners.size > 0) return;
+        if (this.channels.get(key) !== channelSubscription) return;
         this.channels.delete(key);
         if (this.transport.unsubscribe) {
           await this.transport.unsubscribe({

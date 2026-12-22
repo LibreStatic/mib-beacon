@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import {
   decryptTenantKeyEnvelope,
   type ControlPlaneStore,
@@ -5,13 +7,20 @@ import {
 
 import { createTenantWorkerIntegration, type TenantWorkerIntegration } from './integration';
 import { createDockerWorkerTransportFactory } from './docker-worker-transport';
+import { MAX_WORKER_FRAME_BYTES } from './protocol';
 import {
   createDockerCliExecutor,
+  createDockerCommandRunner,
   type DockerCliRuntimeOptions,
   type DockerDaemonTrust,
   type DockerWorkerContext,
 } from './docker-runtime';
-import { DockerWorkerLauncher, type DockerLaunchPlan } from './docker-launcher';
+import {
+  DockerWorkerLauncher,
+  tenantNetworkName,
+  workerContainerName,
+  type DockerLaunchPlan,
+} from './docker-launcher';
 import { deriveTenantVolumeName } from './tenant-volume';
 
 const TENANT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -35,6 +44,17 @@ export interface DockerTenantWorkerIntegrationOptions extends DockerCliRuntimeOp
   readonly maxSubscribers?: number;
   readonly drainTimeoutMs?: number;
   readonly shutdownTimeoutMs?: number;
+  readonly healthCheckIntervalMs?: number;
+  readonly ipcGroupId?: number;
+  readonly trapPorts?: ReadonlyMap<string, number>;
+}
+
+/** Group shared by the control image and the worker image (GID 10001 in both). */
+export const DEFAULT_IPC_GROUP_ID = 10001;
+
+export interface DockerTenantWorkerIntegration extends TenantWorkerIntegration {
+  /** Removes containers left behind by an unclean shutdown and resets persisted states. */
+  reconcile(): Promise<void>;
 }
 
 /**
@@ -44,7 +64,7 @@ export interface DockerTenantWorkerIntegrationOptions extends DockerCliRuntimeOp
  */
 export function createDockerTenantWorkerIntegration(
   options: DockerTenantWorkerIntegrationOptions,
-): TenantWorkerIntegration {
+): DockerTenantWorkerIntegration {
   if (options.tenantKeyMasterKey.byteLength !== 32)
     throw new DockerTenantWorkerIntegrationError(
       'MASTER_KEY',
@@ -56,9 +76,45 @@ export function createDockerTenantWorkerIntegration(
       'Docker tenant workers require an image pinned by sha256 digest.',
     );
 
+  // Unix socket addresses are limited to 107 bytes on Linux.
+  const longestSocket = `${options.ipcRoot}/${'0'.repeat(36)}/worker.sock`;
+  if (Buffer.byteLength(longestSocket) > 107)
+    throw new DockerTenantWorkerIntegrationError(
+      'IPC_ROOT',
+      `The worker IPC root may be at most ${107 - (Buffer.byteLength(longestSocket) - Buffer.byteLength(options.ipcRoot))} bytes long, or worker sockets cannot be opened.`,
+    );
+  // Separates appliances that share a daemon.
+  const applianceScope = createHash('sha256').update(options.ipcRoot).digest('hex').slice(0, 16);
+  const run = createDockerCommandRunner(options);
+  const removeContainer = async (name: string) => {
+    await run(['rm', '--force', name]);
+  };
   const execute = createDockerCliExecutor({
     ...options,
     resolveWorkerContext,
+    ipcGroupId: options.ipcGroupId ?? DEFAULT_IPC_GROUP_ID,
+    watchExit: true,
+    prepareLaunch: async (context) => {
+      // A previous container with the fixed tenant name would make `docker run` fail.
+      await removeContainer(workerContainerName(context.tenantId));
+      const network = tenantNetworkName(options.network, context.tenantId);
+      if ((await run(['network', 'inspect', network])).code === 0) return;
+      // `isolate` keeps Podman from routing between networks; Docker does so by default.
+      const created = await run([
+        'network',
+        'create',
+        '--label',
+        `io.mibbeacon.appliance=${applianceScope}`,
+        '--opt',
+        'isolate=true',
+        network,
+      ]);
+      if (created.code !== 0)
+        throw new Error(`Tenant network creation failed: ${created.stderr.trim().slice(0, 256)}`);
+    },
+    afterStop: async (context) => {
+      await run(['network', 'rm', tenantNetworkName(options.network, context.tenantId)]);
+    },
   });
   const launcher = new DockerWorkerLauncher({
     workerImage: options.workerImage,
@@ -68,8 +124,12 @@ export function createDockerTenantWorkerIntegration(
     runtimeMode: options.daemonTrust,
     ...(options.daemonTrust === 'rootful' ? { allowRootful: options.allowRootful === true } : {}),
     execute,
+    networkPerTenant: true,
+    applianceScope,
+    trapPorts: options.trapPorts,
   });
   const transportFactory = createDockerWorkerTransportFactory({
+    maxBytes: MAX_WORKER_FRAME_BYTES,
     socketPath: (context) => `${options.ipcRoot}/${context.tenantId}/worker.sock`,
     tenantKey: (context) => {
       const envelope = options.controlPlane.getTenantKeyEnvelope(context.tenantId);
@@ -86,8 +146,11 @@ export function createDockerTenantWorkerIntegration(
     },
   });
 
-  return createTenantWorkerIntegration({
+  const integration = createTenantWorkerIntegration({
     launcher,
+    initialGeneration: (tenantId) =>
+      options.controlPlane.getWorkerLifecycleState(tenantId)?.generation ?? 0,
+    healthCheckIntervalMs: options.healthCheckIntervalMs,
     transportFactory,
     lifecycleStateStore: options.controlPlane,
     maxActiveWorkers: options.maxActiveWorkers,
@@ -97,6 +160,30 @@ export function createDockerTenantWorkerIntegration(
     drainTimeoutMs: options.drainTimeoutMs,
     shutdownTimeoutMs: options.shutdownTimeoutMs,
   });
+  return {
+    ...integration,
+    reconcile: async () => {
+      const listed = await run([
+        'ps',
+        '--all',
+        '--quiet',
+        '--filter',
+        `label=io.mibbeacon.appliance=${applianceScope}`,
+      ]);
+      if (listed.code !== 0)
+        throw new Error(`Could not list worker containers: ${listed.stderr.trim().slice(0, 256)}`);
+      for (const id of listed.stdout.split(/\s+/).filter(Boolean)) await removeContainer(id);
+      // No worker survives a restart, so nothing persisted as active is true any more.
+      for (const worker of options.controlPlane.listWorkerLifecycleStates())
+        if (worker.state !== 'stopped' && worker.state !== 'quarantined')
+          options.controlPlane.upsertWorkerLifecycleState({
+            tenantId: worker.tenantId,
+            state: 'stopped',
+            generation: worker.generation,
+            reason: 'reconciled after control-plane restart',
+          });
+    },
+  };
 }
 
 export function createDockerTenantWorkerSpec(
@@ -129,7 +216,7 @@ export function createDockerTenantWorkerSpec(
 }
 
 export class DockerTenantWorkerIntegrationError extends Error {
-  constructor(readonly code: 'MASTER_KEY' | 'WORKER_IMAGE' | 'TENANT_ID' | 'TENANT_KEY_MISSING', message: string) {
+  constructor(readonly code: 'MASTER_KEY' | 'WORKER_IMAGE' | 'TENANT_ID' | 'TENANT_KEY_MISSING' | 'IPC_ROOT', message: string) {
     super(message);
     this.name = 'DockerTenantWorkerIntegrationError';
   }

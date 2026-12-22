@@ -1,4 +1,8 @@
-import { TenantEngineClient, type TenantEngineTransport } from './tenant-engine-client';
+import {
+  TenantEngineClient,
+  TenantEngineClientError,
+  type TenantEngineTransport,
+} from './tenant-engine-client';
 import {
   Supervisor,
   type SupervisorActor,
@@ -21,6 +25,9 @@ import type {
   WorkerUnsubscribeMessage,
 } from './protocol';
 
+/** Client error codes meaning the worker never answered, as opposed to answering with an error. */
+const LOST_ROUND_TRIP: ReadonlySet<string> = new Set(['TRANSPORT', 'ABORTED', 'UNCERTAIN']);
+
 export interface WorkerTransportFactory {
   create(
     spec: NormalizedWorkerLaunchSpec,
@@ -30,6 +37,8 @@ export interface WorkerTransportFactory {
 }
 
 export interface WorkerBoundTransport extends TenantEngineTransport {
+  /** Reports an unexpected loss of the worker connection. */
+  onDisconnect?: (listener: () => void) => void;
   /** Optional transport cleanup for sockets/process channels. */
   close?: () => void | Promise<void>;
 }
@@ -38,7 +47,13 @@ export interface TenantWorkerIntegrationOptions extends Omit<SupervisorOptions, 
   launcher: WorkerLauncher;
   transportFactory: WorkerTransportFactory;
   lifecycleStateStore?: WorkerLifecycleStateStore;
+  /** How often ready workers are probed; 0 disables the probe. */
+  healthCheckIntervalMs?: number;
+  healthCheckTimeoutMs?: number;
 }
+
+export const DEFAULT_HEALTH_CHECK_INTERVAL_MS = 30_000;
+export const DEFAULT_HEALTH_CHECK_TIMEOUT_MS = 10_000;
 
 /** Minimal persistence contract; keeps the worker package independent of SQLite. */
 export interface WorkerLifecycleStateStore {
@@ -68,7 +83,21 @@ export function createTenantWorkerIntegration(
   options: TenantWorkerIntegrationOptions,
 ): TenantWorkerIntegration {
   const bindings = new Map<string, WorkerBoundTransport>();
-  const launcher = new BindingLauncher(options.launcher, options.transportFactory, bindings);
+  // Exit, lost connection, and failed probe all end here. Only the active generation counts.
+  const reportLoss = (context: WorkerLaunchContext, reason: string) => {
+    // Deferred so a loss during launch is seen after the supervisor marks the worker ready.
+    setTimeout(() => {
+      const worker = supervisor.getWorker(context.tenantId);
+      if (worker?.generation !== context.generation) return;
+      void supervisor.reportCrash(context.tenantId, reason).catch(() => undefined);
+    }, 0);
+  };
+  const launcher = new BindingLauncher(
+    options.launcher,
+    options.transportFactory,
+    bindings,
+    reportLoss,
+  );
   const onStateChange =
     options.lifecycleStateStore || options.onStateChange
       ? (snapshot: WorkerSnapshot) => {
@@ -80,13 +109,46 @@ export function createTenantWorkerIntegration(
   const supervisor = new Supervisor({ ...options, launcher, onStateChange });
   const transport = new RoutingTransport(bindings);
   const client = new TenantEngineClient(supervisor, transport);
+  const interval = options.healthCheckIntervalMs ?? DEFAULT_HEALTH_CHECK_INTERVAL_MS;
+  const probe = async (tenantId: string, generation: number) => {
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () => controller.abort(),
+      options.healthCheckTimeoutMs ?? DEFAULT_HEALTH_CHECK_TIMEOUT_MS,
+    );
+    try {
+      await client.call({ applianceAdmin: true }, tenantId, 'health.get', [], {
+        signal: controller.signal,
+      });
+    } catch (error) {
+      // A busy worker rejects on quota; only a failed round trip means it is gone.
+      if (error instanceof TenantEngineClientError && LOST_ROUND_TRIP.has(error.code))
+        reportLoss(
+          { protocolVersion: 1, tenantId, generation },
+          'worker health check failed',
+        );
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const healthTimer =
+    interval > 0
+      ? setInterval(() => {
+          for (const worker of supervisor.listWorkers())
+            if (worker.state === 'ready') void probe(worker.tenantId, worker.generation);
+        }, interval)
+      : undefined;
+  healthTimer?.unref?.();
 
   return {
     supervisor,
     client,
     start: (spec, actor) => supervisor.start(spec, actor),
     stop: (tenantId, reason) => supervisor.stop(tenantId, reason),
-    shutdown: (timeoutMs) => supervisor.shutdown(timeoutMs),
+    shutdown: (timeoutMs) => {
+      if (healthTimer) clearInterval(healthTimer);
+      return supervisor.shutdown(timeoutMs);
+    },
   };
 }
 
@@ -95,6 +157,7 @@ class BindingLauncher implements WorkerLauncher {
     private readonly delegate: WorkerLauncher,
     private readonly factory: WorkerTransportFactory,
     private readonly bindings: Map<string, WorkerBoundTransport>,
+    private readonly reportLoss: (context: WorkerLaunchContext, reason: string) => void,
   ) {}
 
   async launch(
@@ -116,6 +179,8 @@ class BindingLauncher implements WorkerLauncher {
         throw new Error('Worker transport factory returned an invalid transport.');
       if (this.bindings.has(key)) throw new Error('Worker transport binding already exists.');
       this.bindings.set(key, transport);
+      transport.onDisconnect?.(() => this.reportLoss(context, 'worker connection lost'));
+      void handle.exited?.then((reason) => this.reportLoss(context, reason));
     } catch (error) {
       await stopHandle(this.delegate, handle, 'transport binding failed');
       throw error;

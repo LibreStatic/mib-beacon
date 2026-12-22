@@ -1,6 +1,7 @@
 export { CONTROL_PLANE_MIGRATIONS, CONTROL_PLANE_SCHEMA_VERSION } from './schema';
 export {
   AuthService,
+  MAX_RATE_ENTRIES,
   DEFAULT_ABSOLUTE_SESSION_MS,
   DEFAULT_IDLE_SESSION_MS,
   type AuthServiceOptions,

@@ -126,9 +126,9 @@ export class TenantWorkerRuntime {
   }
 
   /** Decode a transport frame and turn runtime failures into a redacted fatal frame. */
-  async receiveRaw(raw: string | Uint8Array): Promise<readonly WorkerMessage[]> {
+  async receiveRaw(raw: string | Uint8Array, maxBytes?: number): Promise<readonly WorkerMessage[]> {
     try {
-      return await this.receive(decodeWorkerMessage(raw));
+      return await this.receive(decodeWorkerMessage(raw, maxBytes));
     } catch (error) {
       return [this.fatalMessage('WORKER_RUNTIME', error)];
     }

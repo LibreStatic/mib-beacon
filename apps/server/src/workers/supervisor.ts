@@ -33,6 +33,8 @@ export interface SupervisorOptions {
   now?: () => number;
   setTimeout?: (callback: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
   clearTimeout?: (timer: ReturnType<typeof setTimeout>) => void;
+  /** Last persisted generation, so state written after a restart is never treated as stale. */
+  initialGeneration?: (tenantId: string) => number;
   /** Best-effort observer for durable lifecycle state and operational metrics. */
   onStateChange?: (snapshot: WorkerSnapshot) => void;
 }
@@ -121,6 +123,7 @@ export class Supervisor {
   private readonly schedule: (callback: () => void, delayMs: number) => ReturnType<typeof setTimeout>;
   private readonly unschedule: (timer: ReturnType<typeof setTimeout>) => void;
   private readonly onStateChange?: (snapshot: WorkerSnapshot) => void;
+  private readonly initialGeneration?: (tenantId: string) => number;
   private closed = false;
 
   constructor(options: SupervisorOptions) {
@@ -135,6 +138,7 @@ export class Supervisor {
     this.schedule = options.setTimeout ?? ((callback, delayMs) => setTimeout(callback, delayMs));
     this.unschedule = options.clearTimeout ?? ((timer) => clearTimeout(timer));
     this.onStateChange = options.onStateChange;
+    this.initialGeneration = options.initialGeneration;
   }
 
   get activeWorkerCount(): number {
@@ -185,11 +189,14 @@ export class Supervisor {
 
   async reportCrash(tenantId: string, reason = 'worker exited unexpectedly'): Promise<WorkerSnapshot> {
     const worker = this.requireWorker(tenantId);
+    // A second report of the same death, or an exit that follows an intentional stop.
+    if (this.closed || worker.state !== 'ready') return this.snapshot(worker);
     const handle = worker.handle;
     worker.handle = undefined;
-    if (handle) void this.stopHandle(handle, reason);
+    if (handle) void this.stopHandle(handle, reason).catch(() => undefined);
     worker.pendingRequests = 0;
     worker.concurrentRequests = 0;
+    worker.subscriptions.clear();
     worker.state = 'failed';
     worker.lastError = sanitizeReason(reason);
     this.recordCrash(worker, this.now());
@@ -300,17 +307,19 @@ export class Supervisor {
     };
   }
 
-  private async startNormalized(spec: NormalizedWorkerLaunchSpec, actor: SupervisorActor): Promise<WorkerSnapshot> {
+  private async startNormalized(spec: NormalizedWorkerLaunchSpec, _actor: SupervisorActor): Promise<WorkerSnapshot> {
     if (this.closed) throw new SupervisorError('SUPERVISOR_CLOSED', 'Supervisor is shutting down and cannot start workers.');
     const existing = this.workers.get(spec.tenantId);
     if (existing) {
       if (existing.state === 'ready' || existing.state === 'starting') return this.snapshot(existing);
       if (existing.state === 'draining') throw new SupervisorError('WORKER_NOT_READY', `Worker ${spec.tenantId} is draining.`);
       if (existing.state === 'quarantined') throw new SupervisorError('QUARANTINED', `Worker ${spec.tenantId} is quarantined; an appliance admin must retry it.`);
-      if (existing.state === 'backoff' && existing.backoffUntil !== undefined && this.now() < existing.backoffUntil && !actor.applianceAdmin) {
+      // Starting on demand never skips backoff, whatever the caller's role; an
+      // administrator uses retry(), which resets the crash window first.
+      if (existing.state === 'backoff' && existing.backoffUntil !== undefined && this.now() < existing.backoffUntil) {
         throw new SupervisorError('BACKOFF', `Worker ${spec.tenantId} is in crash backoff until ${existing.backoffUntil}.`);
       }
-      if (existing.state === 'failed' && !actor.applianceAdmin && existing.crashTimes.length > 0) {
+      if (existing.state === 'failed' && existing.crashTimes.length > 0) {
         throw new SupervisorError('BACKOFF', `Worker ${spec.tenantId} must be retried by the supervisor after a failure.`);
       }
       existing.state = 'stopped';
@@ -325,7 +334,7 @@ export class Supervisor {
     }
     const worker: WorkerRecord = {
       spec,
-      generation: 0,
+      generation: this.initialGeneration?.(spec.tenantId) ?? 0,
       state: 'stopped',
       pendingRequests: 0,
       concurrentRequests: 0,
@@ -340,6 +349,7 @@ export class Supervisor {
     if (isActive(worker.state)) throw new SupervisorError('WORKER_NOT_READY', `Worker ${spec.tenantId} is already active.`);
     if (this.activeWorkerCount >= this.maxActiveWorkers) throw new SupervisorError('ACTIVE_WORKER_QUOTA', `Maximum active workers (${this.maxActiveWorkers}) has been reached.`);
     worker.generation += 1;
+    worker.subscriptions.clear();
     worker.state = 'starting';
     worker.lastError = undefined;
     this.publishState(worker);

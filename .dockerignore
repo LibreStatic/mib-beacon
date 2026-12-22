@@ -21,5 +21,7 @@ docs
 packaging
 tests
 .env
+.secrets
+**/.secrets
 .env.*
 *.local

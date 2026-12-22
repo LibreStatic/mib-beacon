@@ -1,4 +1,4 @@
-export const CONTROL_PLANE_SCHEMA_VERSION = 3 as const;
+export const CONTROL_PLANE_SCHEMA_VERSION = 4 as const;
 
 export interface ControlPlaneMigration {
   readonly id: number;
@@ -172,6 +172,13 @@ export const CONTROL_PLANE_MIGRATIONS: readonly ControlPlaneMigration[] = [
         reason TEXT,
         updated_at INTEGER NOT NULL
       );
+    `,
+  },
+  {
+    id: 4,
+    name: 'control-plane-service-account-token-prefix',
+    up: `
+      CREATE INDEX IF NOT EXISTS service_accounts_token_prefix_idx ON service_accounts(token_prefix);
     `,
   },
 ];

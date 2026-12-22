@@ -1,5 +1,10 @@
 export const WORKER_PROTOCOL_VERSION = 1 as const;
 export const MAX_WORKER_MESSAGE_BYTES = 1 * 1024 * 1024;
+/**
+ * Ceiling for the engine socket of a running tenant worker: a validated 50 MiB text batch
+ * grows when JSON encoded, and engine results can be large.
+ */
+export const MAX_WORKER_FRAME_BYTES = 64 * 1024 * 1024;
 
 export const WORKER_METHODS = [
   'health.get',
@@ -8,6 +13,9 @@ export const WORKER_METHODS = [
   'resolver.resolve',
   'automation.run',
   'tools.run',
+  // Full engine surface for the authenticated per-tenant UI socket. The control plane
+  // authorizes the engine method name before it reaches the worker.
+  'engine.call',
 ] as const;
 export type WorkerMethod = (typeof WORKER_METHODS)[number];
 export type WorkerChannel = 'engine' | 'operations' | 'automation' | 'health';

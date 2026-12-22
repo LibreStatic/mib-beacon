@@ -1,0 +1,10 @@
+# Explicit opt-in to a rootful Docker daemon:
+#   docker compose -f compose.yml -f compose.rootful.yml up -d
+# The control plane can then act as root on the host. Prefer the rootless default.
+services:
+  mibbeacon-server:
+    user: "1000:1000"
+    environment:
+      MIB_BEACON_DOCKER_ALLOW_ROOTFUL: 'true'
+    group_add:
+      - ${DOCKER_GID:?Set DOCKER_GID to the group ID owning MIB_BEACON_RUNTIME_SOCKET}

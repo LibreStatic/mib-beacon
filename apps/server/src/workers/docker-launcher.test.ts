@@ -68,7 +68,7 @@ describe('Docker worker launcher', () => {
     );
     expect(plan.argv).toContain(`${deriveTenantVolumeName(tenantId)}:/tenant:rw`);
     expect(plan.argv).toContain(
-      `type=bind,src=/tmp/mibbeacon-worker-ipc/${tenantId},dst=/run/mibbeacon,rw`,
+      `type=bind,src=/tmp/mibbeacon-worker-ipc/${tenantId},dst=/run/mibbeacon`,
     );
     expect(plan.argv.join(' ')).not.toMatch(
       /control\.db|runtime\.sock|docker\.sock|var\/run\/docker/i,
@@ -108,7 +108,7 @@ describe('Docker worker launcher', () => {
     );
     expect(plan.argv).toContain(`${deriveTenantVolumeName(tenantId)}:/tenant:rw`);
     expect(plan.argv).toContain(
-      `type=bind,src=/tmp/mibbeacon-worker-ipc/${tenantId},dst=/run/mibbeacon,rw`,
+      `type=bind,src=/tmp/mibbeacon-worker-ipc/${tenantId},dst=/run/mibbeacon`,
     );
     expect(plan.argv.join(' ')).not.toMatch(
       /--privileged|control\.db|runtime\.sock|docker\.sock|var\/run\/docker/i,

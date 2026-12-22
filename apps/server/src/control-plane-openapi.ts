@@ -80,8 +80,50 @@ export const CONTROL_PLANE_OPENAPI_DOCUMENT = {
         responses: {
           '200': { description: 'Authenticated session and CSRF cookie issued.' },
           '400': { description: 'Invalid request.' },
-          '401': { $ref: '#/components/responses/Unauthorized' },
+          '401': {
+            description:
+              'Invalid credentials, or `factor_required` when the account needs a TOTP or recovery code.',
+          },
           '413': { description: 'Request body is too large.' },
+          '415': { description: 'The request body is not JSON.' },
+          '429': { description: 'Too many attempts; retry later.' },
+        },
+      },
+    },
+    '/api/v1/setup': {
+      get: {
+        operationId: 'getSetupState',
+        security: [],
+        responses: { '200': { description: 'Whether first-run setup is open.' } },
+      },
+    },
+    '/api/v1/me/totp': {
+      post: {
+        operationId: 'beginTotpEnrollment',
+        security: [{ sessionCookie: [] }],
+        responses: {
+          '200': { description: 'A new TOTP secret; inactive until confirmed.' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
+          '409': { description: 'Two-factor authentication is already enabled or unavailable.' },
+        },
+      },
+    },
+    '/api/v1/me/totp/confirm': {
+      post: {
+        operationId: 'confirmTotpEnrollment',
+        security: [{ sessionCookie: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': { schema: { $ref: '#/components/schemas/TotpConfirmRequest' } },
+          },
+        },
+        responses: {
+          '200': { description: 'Factor enabled; one-time recovery codes.' },
+          '400': { description: 'The code does not match.' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '403': { $ref: '#/components/responses/Forbidden' },
         },
       },
     },
@@ -202,7 +244,16 @@ export const CONTROL_PLANE_OPENAPI_DOCUMENT = {
         properties: {
           username: { type: 'string', minLength: 1 },
           password: { type: 'string', minLength: 1, writeOnly: true },
+          totpCode: { type: 'string', writeOnly: true },
+          recoveryCode: { type: 'string', writeOnly: true },
+          tenantId: { type: 'string', format: 'uuid' },
         },
+      },
+      TotpConfirmRequest: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['code'],
+        properties: { code: { type: 'string', minLength: 6, writeOnly: true } },
       },
       TenantCreateRequest: {
         type: 'object',
