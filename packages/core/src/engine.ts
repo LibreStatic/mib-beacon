@@ -269,6 +269,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
               ? {}
               : { retryDelaysMs: opts.automation.retryDelaysMs }),
             onRun: emitRun,
+            isPaused: () => automationSettings.get().queuePaused,
           },
         );
         scheduler.start();
@@ -301,6 +302,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
   const mibWorkspace = new MibWorkspaceService(new MibWorkspaceStore(engineDb), {
     activeStore: mibStore,
     persistCatalog,
+    mutateCatalog: (task) => mibMutations.run(task),
   });
   const diagnostics = new DiagnosticsService({
     files: transport.files,
@@ -1039,6 +1041,11 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
             expectedDraftRevision,
             confirmationToken,
           );
+          bus.emit({
+            channel: 'tools',
+            kind: 'catalog-changed',
+            payload: { action: 'activate', documentId: id },
+          });
           bus.emit({
             channel: 'mib-workspace',
             kind: 'activated',

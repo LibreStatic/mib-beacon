@@ -71,6 +71,11 @@ export interface CryptoProvider {
   availableCiphers(): string[];
   hasCipher(name: string): boolean;
   sha256(data: Uint8Array): Uint8Array;
+  /**
+   * Verifies a detached Ed25519 signature with a raw 32-byte public key. Only hosts
+   * whose runtime lacks WebCrypto Ed25519 implement it.
+   */
+  verifyEd25519?(publicKey: Uint8Array, signature: Uint8Array, data: Uint8Array): boolean;
 }
 
 // ---------------------------------------------------------------------------

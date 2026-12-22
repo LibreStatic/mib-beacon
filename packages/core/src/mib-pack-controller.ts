@@ -1,4 +1,4 @@
-import type { Transport, StorageAdapter } from '@mibbeacon/transport';
+import type { CryptoProvider, Transport, StorageAdapter } from '@mibbeacon/transport';
 import {
   TRUSTED_PUBLISHERS,
   verifySignedPackManifest,
@@ -6,6 +6,7 @@ import {
   type MibCache,
   type PackManifest,
   type TrustedPublisher,
+  type ManifestSubtleCrypto,
   type VerifiedPackManifest,
 } from '@mibbeacon/resolver';
 import { normalizeMibSource, type MibStore } from '@mibbeacon/smi';
@@ -46,6 +47,8 @@ interface CustomPublisher {
   keyFingerprint: string;
   allowedOrigins: string[];
   revoked?: boolean;
+  /** Set when a key rotation statement replaced this key. */
+  supersededBy?: string;
   lastCheckedAt?: number;
   diagnostic?: string;
 }
@@ -207,10 +210,7 @@ export class MibPackController {
   }
 
   private async fingerprint(publicKey: string): Promise<string> {
-    const bytes = decodeKey(publicKey);
-    const subtle = (globalThis as { crypto?: { subtle?: SubtleDigest } }).crypto?.subtle;
-    if (!subtle) throw new Error('Signature verification is unavailable on this engine host');
-    const digest = new Uint8Array(await subtle.digest('SHA-256', bytes));
+    const digest = this.options.transport.crypto.sha256(decodeKey(publicKey));
     return `sha256:${[...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`;
   }
 
@@ -282,8 +282,29 @@ export class MibPackController {
       manifestUrl: entry.manifestUrl,
       trustedPublishers: [entry.trust],
       now: this.options.now(),
+      crypto: manifestCrypto(this.options.transport.crypto),
     });
+    const previous = verified.rotatedFromFingerprint;
+    const replaced = (item: PublisherEntry) =>
+      item.publisher === verified.publisher && item.keyFingerprint === previous;
+    // A key the user revoked cannot vouch for its successor.
+    if (previous && this.entries().some((item) => replaced(item) && item.revoked && !item.supersededBy))
+      throw new Error(`The key replaced by ${verified.keyId} is revoked`);
     this.service.recordManifest(verified);
+    if (previous) {
+      this.saveCustom(
+        this.custom().map((item) =>
+          item.publisher === verified.publisher && item.keyFingerprint === previous
+            ? {
+                ...item,
+                revoked: true,
+                supersededBy: verified.keyId,
+                diagnostic: `Superseded by key ${verified.keyId}`,
+              }
+            : item,
+        ),
+      );
+    }
     return verified;
   }
 
@@ -307,7 +328,12 @@ export class MibPackController {
     } else {
       void this.run(operation, async (signal) => {
         const failures: string[] = [];
-        for (const [index, entry] of entries.entries()) {
+        // Newest first, so a replacement key retires its predecessor before it is checked.
+        for (const [index, entry] of [...entries].reverse().entries()) {
+          const current = this.entries().find(
+            (item) => item.publisher === entry.publisher && item.keyId === entry.keyId,
+          );
+          if (current?.revoked) continue;
           this.publish(operation, {
             state: 'running',
             progress: { completed: index, total: entries.length },
@@ -652,8 +678,19 @@ export class MibPackController {
   }
 }
 
-interface SubtleDigest {
-  digest(algorithm: 'SHA-256', data: Uint8Array): Promise<ArrayBuffer>;
+/**
+ * Hosts without WebCrypto Ed25519 (React Native) supply their own verifier; elsewhere
+ * undefined keeps the runtime's implementation.
+ */
+function manifestCrypto(crypto: CryptoProvider): ManifestSubtleCrypto | undefined {
+  const verify = crypto.verifyEd25519?.bind(crypto);
+  if (!verify) return undefined;
+  return {
+    importKey: async (_format, key) => key,
+    verify: async (_algorithm, key, signature, data) =>
+      verify(key as Uint8Array, signature, data),
+    digest: async (_algorithm, data) => crypto.sha256(data).slice().buffer as ArrayBuffer,
+  };
 }
 
 function handle(status: ResolverPackOperationStatus): ResolverPackOperationHandle {

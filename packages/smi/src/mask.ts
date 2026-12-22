@@ -64,8 +64,33 @@ export function lineCounter(content: string): (offset: number) => number {
   };
 }
 
-export const MODULE_HEADER = /\b([A-Za-z][A-Za-z0-9-]*)\s+(?:PIB-)?DEFINITIONS\s*::=\s*BEGIN\b/gi;
+/**
+ * Every `Name [PIB-]DEFINITIONS ::= BEGIN` header. It searches for the keyword and
+ * reads the name backwards: a pattern that starts at the name is tried at every
+ * word of the file, which stalls for seconds on large sources.
+ */
+export function moduleHeaders(text: string): { name: string; index: number }[] {
+  const headers: { name: string; index: number }[] = [];
+  for (const match of text.matchAll(/DEFINITIONS\s*::=\s*BEGIN\b/gi)) {
+    const pib = text.slice(match.index - 4, match.index).toUpperCase() === 'PIB-';
+    const header = nameBefore(text, pib ? match.index - 4 : match.index);
+    if (header) headers.push(header);
+  }
+  return headers;
+}
+
+/** The identifier separated by white space from the keyword at `keyword`, if any. */
+export function nameBefore(text: string, keyword: number): { name: string; index: number } | null {
+  let at = keyword;
+  while (at > 0 && /\s/.test(text[at - 1]!)) at -= 1;
+  if (at === keyword) return null;
+  const end = at;
+  while (at > 0 && /[A-Za-z0-9-]/.test(text[at - 1]!)) at -= 1;
+  // A name starts with a letter.
+  while (at < end && !/[A-Za-z]/.test(text[at]!)) at += 1;
+  return at < end ? { name: text.slice(at, end), index: at } : null;
+}
 
 export function definedModuleNames(content: string): string[] {
-  return [...maskSmi(content).matchAll(MODULE_HEADER)].map((match) => match[1]!);
+  return moduleHeaders(maskSmi(content)).map((header) => header.name);
 }

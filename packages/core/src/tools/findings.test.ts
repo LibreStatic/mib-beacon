@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createNodeTransport } from '@mibbeacon/transport/node';
 import type { SecretStore } from '@mibbeacon/transport';
 import { createEngine } from '../engine';
@@ -108,14 +108,25 @@ describe('poll scheduling', () => {
   });
 
   it('samples on a tick that arrives slightly before the due time', async () => {
-    const h = await harness();
-    h.readings.set('1.3.6.1.2.1.1.1.0', 1);
-    const item = await h.series('1.3.6.1.2.1.1.1.0', 'raw');
-    await h.tick(0);
-    await h.tick(990);
-    expect(await h.values(item.id)).toHaveLength(2);
-    await h.tick(100);
-    expect(await h.values(item.id)).toHaveLength(2);
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const h = await harness();
+      h.readings.set('1.3.6.1.2.1.1.1.0', 1);
+      const item = await h.series('1.3.6.1.2.1.1.1.0', 'raw');
+      // The scheduler fires every interval; the engine clock says when that really was.
+      const scheduled = async (ms: number) => {
+        h.clock.now += ms;
+        await vi.advanceTimersByTimeAsync(1_000);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      };
+      await scheduled(0);
+      await scheduled(990);
+      expect(await h.values(item.id)).toHaveLength(2);
+      await scheduled(100);
+      expect(await h.values(item.id)).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

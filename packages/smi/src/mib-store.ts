@@ -2,7 +2,7 @@
 import snmp from 'net-snmp';
 import type { ModuleStore } from 'net-snmp';
 import type { ParseDiagnostic } from './diagnostics';
-import { maskSmi, MODULE_HEADER } from './mask';
+import { definedModuleNames, maskSmi, moduleHeaders } from './mask';
 import { normalizeMibSource } from './normalize';
 import { OidIndex } from './oid-index';
 import { BASE_MIBS } from './base-mibs.generated';
@@ -120,25 +120,35 @@ function parseImports(content: string): ParsedImport[] {
   return imports;
 }
 
-function definedModules(content: string): Set<string> {
-  return new Set([...maskSmi(content).matchAll(MODULE_HEADER)].map((match) => match[1]!));
+export function definedModules(content: string): Set<string> {
+  return new Set(definedModuleNames(content));
 }
 
 function displayHints(content: string): Record<string, string> {
   const hints: Record<string, string> = {};
-  for (const match of content.matchAll(
-    /\b([A-Za-z][A-Za-z0-9-]*)\s*::=\s*TEXTUAL-CONVENTION\b[\s\S]*?\bDISPLAY-HINT\s+"([^"]+)"[\s\S]*?\bSYNTAX\b/gi,
+  const masked = maskSmi(content);
+  const syntax = /\bSYNTAX\b/gi;
+  for (const match of masked.matchAll(
+    /\b([A-Za-z][A-Za-z0-9-]*)\s*::=\s*TEXTUAL-CONVENTION\b/gi,
   )) {
-    if (match[1] && match[2]) hints[match[1]] = match[2];
+    // A convention's clauses end at its own SYNTAX; searching further would borrow
+    // the DISPLAY-HINT of a later convention.
+    const start = match.index + match[0].length;
+    syntax.lastIndex = start;
+    const end = syntax.exec(masked)?.index ?? masked.length;
+    const clause = /\bDISPLAY-HINT\b/i.exec(masked.slice(start, end));
+    if (!clause) continue;
+    const hint = /^DISPLAY-HINT\s+"([^"]+)"/i.exec(content.slice(start + clause.index, end));
+    if (hint?.[1]) hints[match[1]!] = hint[1];
   }
   return hints;
 }
 
 function splitModuleTexts(content: string): { module: string; content: string }[] {
-  const matches = [...maskSmi(content).matchAll(MODULE_HEADER)];
-  return matches.map((match, index) => ({
-    module: match[1]!,
-    content: content.slice(match.index!, matches[index + 1]?.index ?? content.length),
+  const headers = moduleHeaders(maskSmi(content));
+  return headers.map((header, index) => ({
+    module: header.name,
+    content: content.slice(header.index, headers[index + 1]?.index ?? content.length),
   }));
 }
 
@@ -509,11 +519,13 @@ export class MibStore {
   /** Drop user modules (and nothing else) from this store. */
   remove(moduleNames: Iterable<string>): void {
     const parser = internals(this.store);
+    let removed = false;
     for (const module of moduleNames) {
       if (!this.sources.delete(module)) continue;
       delete parser.Modules[module];
+      removed = true;
     }
-    this.reindex();
+    if (removed) this.reindex();
   }
 
   /** User modules that import, directly or transitively, from any of the given modules. */
@@ -538,6 +550,18 @@ export class MibStore {
   }
 
   /** Analyze a prospective batch using only its text and current metadata. */
+  /**
+   * Whether any file imports a module that is neither loaded nor part of the batch,
+   * judged from the text as written. Far cheaper than {@link inspectFiles}.
+   */
+  hasExternalImports(files: MibTextFile[]): boolean {
+    const known = new Set([
+      ...this.listModules().map((module) => module.name),
+      ...files.flatMap((file) => [...definedModules(file.content)]),
+    ]);
+    return files.some((file) => parseImports(file.content).some((item) => !known.has(item.module)));
+  }
+
   inspectFiles(input: MibTextFile[]): MibFilesInspection {
     const notes: ParseDiagnostic[][] = [];
     const files = input.map((file) => {

@@ -208,7 +208,7 @@ export function buildEngineCapabilities(
   const daemon = host === 'desktop-daemon';
   const mobile = host === 'android' || host === 'ios';
   const commandSwitch = (enabled: boolean | undefined, reason: string) =>
-    enabled ? available() : requiresConfiguration(reason, 'security');
+    enabled ? available() : requiresConfiguration(reason, 'privacy');
 
   return {
     host,
@@ -220,17 +220,15 @@ export function buildEngineCapabilities(
     backgroundRuntime:
       daemon || appliance
         ? available()
-        : host === 'android'
-          ? requiresConfiguration(
-              'Enable Android background notifications to keep monitoring active.',
-              'notifications',
+        : mobile
+          ? unavailable(
+              'Background monitoring is not implemented on mobile yet.',
+              'Keep the app in the foreground, or monitor from a MIB Beacon server.',
             )
-          : host === 'ios'
-            ? unavailable('iOS background monitoring is unavailable.', 'Use foreground monitoring.')
-            : requiresConfiguration(
-                'Configure a background runtime before scheduling monitoring.',
-                'runtime',
-              ),
+          : unavailable(
+              'This app cannot monitor after its window closes yet.',
+              'Keep the app open, or monitor from a MIB Beacon server.',
+            ),
     commandDirect: mobile
       ? unavailable('Direct system commands are unavailable on mobile.')
       : !transport.commands
@@ -452,7 +450,10 @@ export type ResolverOperationState =
   | 'awaiting-consent'
   | 'resolving'
   | 'done'
+  /** Some of the submitted modules were committed to the catalog; others failed. */
   | 'partial'
+  /** Dependency closure stayed incomplete: downloads are cached, the catalog is unchanged. */
+  | 'incomplete'
   | 'error'
   | 'cancelled'
   | 'expired';
@@ -1191,6 +1192,8 @@ export interface DiscoveryResult {
   credentialLabel: string;
   credentialAgentId?: string;
   version: SnmpVersion;
+  /** UDP port that answered. */
+  port?: number;
   latencyMs: number;
   sysName?: string;
   sysDescr?: string;

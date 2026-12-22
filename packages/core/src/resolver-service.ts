@@ -665,10 +665,10 @@ export class ResolverService {
     );
     const hasFailures = operation.status.failures.length > 0 || resolution.status !== 'resolved';
     // The catalog changes only as a whole; every validated download is kept. A
-    // closure that stayed incomplete is partial; a rejected input file is an error.
+    // closure that stayed incomplete is 'incomplete'; a rejected input file is an error.
     const fetched = resolution.documents.filter((document) => !document.fromCache);
     const incomplete = resolution.status !== 'resolved' && fetched.length > 0;
-    const state = hasFailures ? (incomplete ? 'partial' : 'error') : 'done';
+    const state = hasFailures ? (incomplete ? 'incomplete' : 'error') : 'done';
     if (hasFailures) operation.status.loadedModules = [];
     if (operation.controller.signal.aborted) return;
     if (state === 'done') await this.commitStage(operation);
@@ -735,8 +735,11 @@ export class ResolverService {
   ): Promise<ImportResult> {
     const stagedStore = this.requireStage(operation);
     this.emitParserProgress(operation, { stage: 'queued', completed: 0, total: files.length });
-    const inspection = stagedStore.inspectFiles(files);
-    const missingImports = inspection.externalMissingImports;
+    // Inspection normalizes every source on this thread, so it runs only when the
+    // text shows a gap. The parse reports anything this quick look misses.
+    const missingImports = stagedStore.hasExternalImports(files)
+      ? stagedStore.inspectFiles(files).externalMissingImports
+      : [];
     // Missing imports are resolver semantics, not a worker failure. Resolve
     // them before waiting for worker startup so consent remains prompt and no
     // standalone parse can obscure the dependency graph.
@@ -1041,7 +1044,7 @@ export class ResolverService {
 
   private finish(
     operation: ImportOperation,
-    state: Extract<ResolverOperationState, 'done' | 'partial' | 'error' | 'cancelled' | 'expired'>,
+    state: Extract<ResolverOperationState, 'done' | 'partial' | 'incomplete' | 'error' | 'cancelled' | 'expired'>,
     eventKind: string,
     payload: unknown,
   ): void {
@@ -1723,7 +1726,7 @@ function cloneStatus(status: ResolverOperationStatus): ResolverOperationStatus {
 }
 
 function isTerminal(state: ResolverOperationState): boolean {
-  return ['done', 'partial', 'error', 'cancelled', 'expired'].includes(state);
+  return ['done', 'partial', 'incomplete', 'error', 'cancelled', 'expired'].includes(state);
 }
 
 function unique(values: string[]): string[] {

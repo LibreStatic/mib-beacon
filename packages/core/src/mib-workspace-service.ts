@@ -1,4 +1,10 @@
-import { diffMibSources, previewMibSource } from '@mibbeacon/smi';
+import {
+  applyMibSource,
+  compareMibSymbols,
+  diffMibSources,
+  loadedMibSymbols,
+  previewMibSource,
+} from '@mibbeacon/smi';
 import type {
   MibSemanticDiff,
   MibSemanticPreview,
@@ -6,11 +12,14 @@ import type {
   ParseDiagnostic,
 } from '@mibbeacon/smi';
 import type {
+  MibWorkspaceCloneInput,
   MibWorkspaceDocument,
   MibWorkspaceDraftInput,
   MibWorkspaceRevision,
   MibWorkspaceStore,
 } from './db/mib-workspace-store';
+import { sha256Utf8 } from './db/mib-workspace-store';
+import { MibBeaconError } from './errors';
 
 export interface MibWorkspacePreviewResult {
   document: MibWorkspaceDocument;
@@ -21,6 +30,10 @@ export interface MibWorkspacePreviewResult {
   diff?: MibSemanticDiff;
   lastSuccessfulPreview?: MibSemanticPreview;
   activationToken?: string;
+  /** Loaded user modules that activating this draft would replace. */
+  replacedModules: string[];
+  /** The active source of those modules is not the one this draft started from. */
+  activeChanged: boolean;
 }
 
 export interface MibWorkspaceExport {
@@ -33,13 +46,15 @@ export interface MibWorkspaceExport {
 export interface MibWorkspaceServiceOptions {
   activeStore?: MibStore;
   persistCatalog?: (candidate: MibStore) => Promise<void>;
+  /** The queue shared by every catalog writer; activation must not overlap them. */
+  mutateCatalog?: <T>(task: () => Promise<T>) => Promise<T>;
   makeToken?: () => string;
 }
 
 /** Coordinates persisted drafts with isolated SMI previews; it never activates a draft. */
 export class MibWorkspaceService {
   private readonly successfulPreviews = new Map<string, MibSemanticPreview>();
-  private readonly activationTokens = new Map<string, string>();
+  private readonly activationTokens = new Map<string, { token: string; activeHash: string }>();
   private readonly options: MibWorkspaceServiceOptions;
 
   constructor(
@@ -66,7 +81,14 @@ export class MibWorkspaceService {
   }
 
   clone(input: Parameters<MibWorkspaceStore['clone']>[0]): MibWorkspaceDocument {
-    return this.store.clone(input as never);
+    const request = input as unknown as MibWorkspaceCloneInput;
+    const group =
+      request.moduleName && !request.baseModuleHash
+        ? this.options.activeStore?.replacementGroup(request.moduleName)
+        : null;
+    return this.store.clone(
+      (group ? { ...request, baseModuleHash: this.activeHash(group) } : request) as never,
+    );
   }
 
   saveDraft(documentId: string, input: MibWorkspaceDraftInput): MibWorkspaceDocument {
@@ -83,24 +105,42 @@ export class MibWorkspaceService {
 
   preview(documentId: string, beforeText?: string): MibWorkspacePreviewResult {
     const { document, revision } = this.get(documentId);
-    const preview = previewMibSource(revision.text, `${document.id}-r${revision.revision}.mib`);
+    const catalog = this.options.activeStore;
+    const afterName = `${document.id}-r${revision.revision}.mib`;
+    const preview = previewMibSource(revision.text, afterName, catalog ? { catalog } : {});
     const previous = this.successfulPreviews.get(documentId);
     if (preview.valid) this.successfulPreviews.set(documentId, preview);
     const lastSuccessfulPreview = preview.valid ? preview : previous;
-    const activationToken = preview.valid ? this.activationToken(documentId, revision) : undefined;
+    const replacedModules = this.userModules(preview.modules);
+    const activeHash = this.activeHash(preview.modules);
+    const activationToken = preview.valid
+      ? this.activationToken(documentId, revision, activeHash)
+      : undefined;
     const result = {
       document,
       revision,
       state: preview.valid ? ('success' as const) : ('error' as const),
       preview,
       diagnostics: preview.diagnostics,
+      replacedModules,
+      activeChanged:
+        document.baseModuleHash !== undefined && document.baseModuleHash !== activeHash,
       ...(lastSuccessfulPreview ? { lastSuccessfulPreview } : {}),
       ...(activationToken ? { activationToken } : {}),
     };
-    if (beforeText === undefined || !preview.valid) return result;
+    if (!preview.valid) return result;
+    if (beforeText === undefined) {
+      if (!catalog) return result;
+      // Compare with what is loaded now, not with this document's own history.
+      return {
+        ...result,
+        diff: compareMibSymbols(loadedMibSymbols(catalog, preview.modules), preview),
+      };
+    }
     const diff = diffMibSources(beforeText, revision.text, {
       beforeName: 'active-catalog.mib',
-      afterName: `${document.id}-r${revision.revision}.mib`,
+      afterName,
+      ...(catalog ? { catalog } : {}),
       ...(lastSuccessfulPreview ? { lastSuccessfulPreview } : {}),
     }).diff;
     return diff ? { ...result, diff } : result;
@@ -149,15 +189,37 @@ export class MibWorkspaceService {
     };
   }
 
-  async activate(
+  activate(
     documentId: string,
     expectedDraftRevision: number,
     confirmationToken: string,
   ): Promise<MibWorkspaceDocument> {
-    const { document, revision } = this.get(documentId);
+    // Fork, persist and adopt must not interleave with imports or unloads:
+    // adopting a fork taken before them would erase their modules.
+    const mutate = this.options.mutateCatalog ?? ((task) => task());
+    return mutate(async () => {
+      // A coded rejection tells clients the catalog was left as it was.
+      const state = { adopted: false };
+      try {
+        return await this.activateNow(documentId, expectedDraftRevision, confirmationToken, state);
+      } catch (cause) {
+        if (state.adopted || !(cause instanceof Error)) throw cause;
+        throw new MibBeaconError('CONTENT_VALIDATION_FAILED', cause.message, { cause });
+      }
+    });
+  }
+
+  private async activateNow(
+    documentId: string,
+    expectedDraftRevision: number,
+    confirmationToken: string,
+    state: { adopted: boolean },
+  ): Promise<MibWorkspaceDocument> {
+    const { revision } = this.get(documentId);
     if (revision.revision !== expectedDraftRevision)
       throw new Error(`Activation requires latest draft revision ${revision.revision}.`);
-    if (this.activationTokens.get(`${documentId}:${revision.revision}`) !== confirmationToken)
+    const issued = this.activationTokens.get(`${documentId}:${revision.revision}`);
+    if (!issued || issued.token !== confirmationToken)
       throw new Error(
         'Activation requires explicit confirmation of the latest successful preview.',
       );
@@ -172,30 +234,52 @@ export class MibWorkspaceService {
       preview.diagnostics.some(({ severity }) => severity === 'error')
     )
       throw new Error('Activation requires a successful preview without errors.');
+    if (this.activeHash(preview.modules) !== issued.activeHash)
+      throw new Error(
+        'The active module changed after validation. Validate again to review the differences.',
+      );
     const candidate = activeStore.fork();
-    // Only user modules are replaceable. Base modules are always present in a
-    // fresh MibStore and must never be passed to replaceTexts.
-    const existing = new Set(candidate.userModuleNames());
-    const replace = preview.modules.filter((module) => existing.has(module));
-    const result = replace.length
-      ? candidate.replaceTexts([{ name: `${document.id}.mib`, content: revision.text }], replace)
-      : candidate.importTexts([{ name: `${document.id}.mib`, content: revision.text }]);
+    const result = applyMibSource(candidate, {
+      name: `${documentId}.mib`,
+      content: revision.text,
+    });
     if (result.errors.length > 0 || result.loaded.length === 0)
       throw new Error(result.errors[0]?.message ?? 'MIB workspace activation produced no modules.');
     await persistCatalog(candidate);
     activeStore.adopt(candidate);
-    const baseModuleHash = revision.sha256;
-    const confirmed = this.store.confirm(documentId, expectedDraftRevision, baseModuleHash);
+    state.adopted = true;
+    const confirmed = this.store.confirmActivation(
+      documentId,
+      expectedDraftRevision,
+      this.activeHash(preview.modules),
+    );
     this.clearPreview(documentId);
     return confirmed;
   }
 
-  private activationToken(documentId: string, revision: MibWorkspaceRevision): string {
+  private userModules(modules: string[]): string[] {
+    const loaded = new Set(this.options.activeStore?.userModuleNames() ?? []);
+    return modules.filter((module) => loaded.has(module));
+  }
+
+  /** Hash of the loaded sources behind `modules`; empty when none is loaded. */
+  private activeHash(modules: string[]): string {
+    const sources = new Set(
+      this.userModules(modules).map((module) => this.options.activeStore!.getSource(module)!),
+    );
+    return sources.size ? sha256Utf8([...sources].sort().join('\n')) : '';
+  }
+
+  private activationToken(
+    documentId: string,
+    revision: MibWorkspaceRevision,
+    activeHash: string,
+  ): string {
     const key = `${documentId}:${revision.revision}`;
     const existing = this.activationTokens.get(key);
-    if (existing) return existing;
-    const token = this.options.makeToken?.() ?? `${key}:${revision.sha256}`;
-    this.activationTokens.set(key, token);
+    if (existing?.activeHash === activeHash) return existing.token;
+    const token = this.options.makeToken?.() ?? `${key}:${revision.sha256}:${activeHash}`;
+    this.activationTokens.set(key, { token, activeHash });
     return token;
   }
 }

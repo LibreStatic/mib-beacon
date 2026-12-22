@@ -11,6 +11,11 @@ export interface ParserOptions {
   context?: CompiledMibs;
   /** Loaded modules the batch replaces. */
   replaceModules?: string[];
+  /**
+   * Review only: leaves out the compiled modules and the symbol tables, which are
+   * large enough to stall the receiving thread while they are deserialized.
+   */
+  reviewOnly?: boolean;
 }
 
 export interface ParserProgress {
@@ -73,6 +78,8 @@ export interface ParserSnapshot {
   errors: ParserError[];
   /** Compiled modules added by this job; installable without parsing again. */
   compiled?: CompiledMibs;
+  /** Source recovery notes per file, so the receiver does not normalize again. */
+  normalizationDiagnostics?: ParseDiagnostic[][];
   /** Context modules that a replacement removed. */
   removed?: string[];
   result?: ImportResult;
@@ -89,20 +96,33 @@ export interface ParserJobResult {
   snapshot: ParserSnapshot;
 }
 
+let lastHash: { fields: string[]; hash: string } | undefined;
+
 /**
  * FNV-1a 64 over UTF-16 code units, computed in four 16-bit limbs: a BigInt per
  * character blocks the owner thread for seconds on multi-megabyte sources.
  */
 export function hashParserInput(files: readonly MibTextFile[]): string {
+  // The fields are read one by one: concatenating them would copy every source first.
+  const fields = files.flatMap((file) => [file.name, file.relativePath ?? '', file.content]);
+  // The receiver hashes the same input again, on the thread that must stay responsive;
+  // comparing strings is far cheaper than hashing them.
+  if (
+    lastHash &&
+    lastHash.fields.length === fields.length &&
+    lastHash.fields.every((value, index) => value === fields[index])
+  )
+    return lastHash.hash;
   // Offset basis 0xcbf29ce484222325; the FNV prime is 0x100000001b3.
   let h0 = 0x2325;
   let h1 = 0x8422;
   let h2 = 0x9ce4;
   let h3 = 0xcbf2;
-  for (const file of files) {
-    const value = `${file.name}\0${file.relativePath ?? ''}\0${file.content}\0`;
-    for (let index = 0; index < value.length; index += 1) {
-      h0 ^= value.charCodeAt(index);
+  // The limbs stay plain locals; captured by a closure the loop is far slower.
+  for (const value of fields) {
+    for (let index = 0; index <= value.length; index += 1) {
+      // The position past the end stands for the NUL that separates the fields.
+      h0 ^= index < value.length ? value.charCodeAt(index) : 0;
       const t0 = h0 * 0x1b3;
       const t1 = h1 * 0x1b3 + (t0 >>> 16);
       const t2 = h2 * 0x1b3 + h0 * 0x100 + (t1 >>> 16);
@@ -113,7 +133,9 @@ export function hashParserInput(files: readonly MibTextFile[]): string {
       h3 = t3 & 0xffff;
     }
   }
-  return [h3, h2, h1, h0].map((limb) => limb.toString(16).padStart(4, '0')).join('');
+  const hash = [h3, h2, h1, h0].map((limb) => limb.toString(16).padStart(4, '0')).join('');
+  lastHash = { fields, hash };
+  return hash;
 }
 
 export function validateParserRequest(request: ParserJobRequest): void {

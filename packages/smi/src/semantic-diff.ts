@@ -1,10 +1,12 @@
 import type { ParseDiagnostic } from './diagnostics';
-import { MibStore } from './mib-store';
+import { definedModules, MibStore } from './mib-store';
 import { normalizeMibSource, parseModules } from './parser';
-import type { MibNodeDetail, MibTextFile } from './types';
+import type { ImportResult, MibNodeDetail, MibTextFile } from './types';
 
 export type MibSemanticChangeField =
+  | 'name'
   | 'oid'
+  | 'displayHint'
   | 'syntax'
   | 'access'
   | 'status'
@@ -36,6 +38,20 @@ export interface MibSemanticPreview {
   modules: string[];
   diagnostics: ParseDiagnostic[];
   symbols: MibNodeDetail[];
+  /** TEXTUAL-CONVENTIONs, which have no OID and so are not tree nodes. */
+  types?: MibTextualConventionDetail[];
+}
+
+export interface MibTextualConventionDetail {
+  module: string;
+  name: string;
+  syntax?: string;
+  status?: string;
+  description?: string;
+  displayHint?: string;
+  enumValues?: Record<string, number>;
+  numericRanges?: { min: number; max: number }[];
+  sizeRanges?: { min: number; max: number }[];
 }
 
 export interface MibSemanticDiffResult {
@@ -49,24 +65,56 @@ export interface MibSemanticDiffResult {
 
 export type MibSourceInput = MibTextFile | string;
 
-/** Parse source in a fresh catalog and enumerate only definitions owned by it. */
+/**
+ * Load a source into a catalog the way activation does: modules already loaded
+ * by the user are replaced, everything else is imported next to them.
+ */
+export function applyMibSource(store: MibStore, file: MibTextFile): ImportResult {
+  const loaded = new Set(store.userModuleNames());
+  // Read the headers as replaceTexts does: parsing alone fails on unresolved imports.
+  const replaced = [...definedModules(normalizeMibSource(file).content)].filter((module) =>
+    loaded.has(module),
+  );
+  return replaced.length ? store.replaceTexts([file], replaced) : store.importTexts([file]);
+}
+
+/**
+ * Parse a source in isolation and enumerate only definitions owned by it. With
+ * `catalog`, imports resolve against a copy of it; the catalog is not modified.
+ */
 export function previewMibSource(
   source: MibSourceInput,
   name = 'workspace.mib',
+  options: { catalog?: MibStore } = {},
 ): MibSemanticPreview {
   const input = sourceFile(source, name);
   const parsed = parseModules([input]);
   const file = parsed.files[0];
-  const diagnostics = file?.diagnostics ?? parsed.diagnostics;
-  const modules = file?.modules ?? [];
-  if (!file || file.status === 'failed' || modules.length === 0) {
-    return { sourceName: input.name, valid: false, modules, diagnostics, symbols: [] };
+  const parseDiagnostics = file?.diagnostics ?? parsed.diagnostics;
+  const parsedAlone = Boolean(file && file.status !== 'failed' && file.modules.length > 0);
+  const normalized = normalizeMibSource(input);
+  // A source that imports loaded modules cannot parse by itself, only in the catalog.
+  const modules = parsedAlone
+    ? file!.modules
+    : options.catalog
+      ? [...definedModules(normalized.content)]
+      : (file?.modules ?? []);
+  if (modules.length === 0 || (!parsedAlone && !options.catalog)) {
+    return {
+      sourceName: input.name,
+      valid: false,
+      modules,
+      diagnostics: parseDiagnostics,
+      symbols: [],
+    };
   }
 
-  const normalized = normalizeMibSource(input);
-  const candidate = new MibStore();
+  const candidate = options.catalog?.fork() ?? new MibStore();
   const content = appendEndIfNeeded(normalized.content, modules);
-  const imported = candidate.importTexts([{ ...normalized, content }]);
+  const imported = applyMibSource(candidate, { ...normalized, content });
+  const diagnostics = parsedAlone
+    ? parseDiagnostics
+    : (imported.diagnostics ?? []).filter(({ severity }) => severity !== 'error');
   if (imported.errors.length > 0) {
     const importDiagnostics = imported.errors.flatMap((error) =>
       error.missingImports?.length
@@ -91,7 +139,36 @@ export function previewMibSource(
   const symbols = modules.flatMap((module) =>
     symbolsForModule(candidate, module).map((symbol) => enrichSymbol(symbol, rawFields)),
   );
-  return { sourceName: input.name, valid: true, modules, diagnostics, symbols };
+  const types = textualConventions(content, modules[0]!);
+  return { sourceName: input.name, valid: true, modules, diagnostics, symbols, types };
+}
+
+/** The definitions a catalog currently holds for the given user modules. */
+export function loadedMibSymbols(
+  catalog: MibStore,
+  modules: string[],
+): Pick<MibSemanticPreview, 'symbols' | 'types'> {
+  const user = new Set(catalog.userModuleNames());
+  const present = modules.filter((module) => user.has(module));
+  const sources = new Set(present.map((module) => catalog.getSource(module)!));
+  const content = [...sources].join('\n');
+  const rawFields = extractRawFields(content);
+  return {
+    symbols: present.flatMap((module) =>
+      symbolsForModule(catalog, module).map((symbol) => enrichSymbol(symbol, rawFields)),
+    ),
+    types: [...sources].flatMap((source) =>
+      textualConventions(source, [...definedModules(source)][0]!),
+    ),
+  };
+}
+
+export function compareMibSymbols(
+  before: Pick<MibSemanticPreview, 'symbols' | 'types'>,
+  after: Pick<MibSemanticPreview, 'symbols' | 'types'>,
+): MibSemanticDiff {
+  const nodes = compareSymbols(before.symbols, after.symbols);
+  return { ...nodes, symbols: [...nodes.symbols, ...compareTypes(before.types, after.types)] };
 }
 
 /** Compare two independently parsed sources without mutating either catalog. */
@@ -102,10 +179,12 @@ export function diffMibSources(
     beforeName?: string;
     afterName?: string;
     lastSuccessfulPreview?: MibSemanticPreview;
+    catalog?: MibStore;
   } = {},
 ): MibSemanticDiffResult {
-  const beforePreview = previewMibSource(before, options.beforeName ?? 'before.mib');
-  const afterPreview = previewMibSource(after, options.afterName ?? 'after.mib');
+  const catalog = options.catalog ? { catalog: options.catalog } : {};
+  const beforePreview = previewMibSource(before, options.beforeName ?? 'before.mib', catalog);
+  const afterPreview = previewMibSource(after, options.afterName ?? 'after.mib', catalog);
   const diagnostics = [...beforePreview.diagnostics, ...afterPreview.diagnostics];
   if (!beforePreview.valid || !afterPreview.valid) {
     return {
@@ -123,7 +202,7 @@ export function diffMibSources(
     before: beforePreview,
     after: afterPreview,
     diagnostics,
-    diff: compareSymbols(beforePreview.symbols, afterPreview.symbols),
+    diff: compareMibSymbols(beforePreview, afterPreview),
   };
 }
 
@@ -185,33 +264,39 @@ function extractRawFields(content: string): Map<string, RawSymbolFields> {
       ?.replaceAll('""', '"');
     const indexes = listClause(block, 'INDEX');
     const augments = listClause(block, 'AUGMENTS');
-    const enumValues = syntax?.match(/\{\s*([^}]*)\}/)?.[1]
-      ? Object.fromEntries(
-          [
-            ...(syntax.match(/\{\s*([^}]*)\}/)?.[1] ?? '').matchAll(
-              /([A-Za-z][A-Za-z0-9-]*)\s*\(\s*(-?\d+)\s*\)/g,
-            ),
-          ].map((item) => [item[1]!, Number(item[2])]),
-        )
-      : undefined;
-    const ranges = [...(syntax ?? '').matchAll(/\b(\d+)\s*\.\.\s*(\d+)\b/g)].map((item) => ({
-      min: Number(item[1]),
-      max: Number(item[2]),
-    }));
     fields.set(name, {
       ...(syntax ? { syntax } : {}),
       ...(description !== undefined ? { description } : {}),
       ...(indexes ? { indexes } : {}),
       ...(augments ? { augments } : {}),
-      ...(enumValues && Object.keys(enumValues).length ? { enumValues } : {}),
-      ...(ranges.length
-        ? syntax?.toUpperCase().includes('SIZE')
-          ? { sizeRanges: ranges }
-          : { numericRanges: ranges }
-        : {}),
+      ...constraints(syntax),
     });
   }
   return fields;
+}
+
+function constraints(
+  syntax: string | undefined,
+): Pick<RawSymbolFields, 'enumValues' | 'numericRanges' | 'sizeRanges'> {
+  const members = syntax?.match(/\{\s*([^}]*)\}/)?.[1] ?? '';
+  const enumValues = Object.fromEntries(
+    [...members.matchAll(/([A-Za-z][A-Za-z0-9-]*)\s*\(\s*(-?\d+)\s*\)/g)].map((item) => [
+      item[1]!,
+      Number(item[2]),
+    ]),
+  );
+  const ranges = [...(syntax ?? '').matchAll(/(-?\b\d+)\s*\.\.\s*(-?\d+)\b/g)].map((item) => ({
+    min: Number(item[1]),
+    max: Number(item[2]),
+  }));
+  return {
+    ...(Object.keys(enumValues).length ? { enumValues } : {}),
+    ...(ranges.length
+      ? syntax?.toUpperCase().includes('SIZE')
+        ? { sizeRanges: ranges }
+        : { numericRanges: ranges }
+      : {}),
+  };
 }
 
 function listClause(block: string, clause: 'INDEX' | 'AUGMENTS'): string[] | undefined {
@@ -251,46 +336,114 @@ function compareOids(left: string, right: string): number {
   return 0;
 }
 
+function textualConventions(content: string, module: string): MibTextualConventionDetail[] {
+  // Mask comments so a commented-out definition is not reported.
+  const source = content.replace(/("(?:""|[^"])*")|--[^\r\n]*?(?:--|(?=[\r\n])|$)/g, (_m, text) =>
+    typeof text === 'string' ? text : ' ',
+  );
+  const starts = [
+    ...source.matchAll(/(?:^|\n)[ \t]*([A-Z][A-Za-z0-9-]*)\s*::=\s*TEXTUAL-CONVENTION\b/g),
+  ];
+  return starts.map((match) => {
+    const rest = source.slice(match.index + match[0].length);
+    // The clause ends at the next assignment or at END.
+    const end = rest.search(/\n[ \t]*(?:[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Z][A-Z-]+)?\s*::=|END\b)/);
+    const block = end < 0 ? rest : rest.slice(0, end);
+    const clause = (name: string) =>
+      block.match(new RegExp(`\\b${name}\\s+"((?:""|[^"])*)"`))?.[1]?.replaceAll('""', '"');
+    const syntax = block
+      .match(/\bSYNTAX\s+([\s\S]*)$/)?.[1]
+      ?.replace(/\s+/g, ' ')
+      .trim();
+    const status = block.match(/\bSTATUS\s+([a-z]+)/)?.[1];
+    const description = clause('DESCRIPTION');
+    const displayHint = clause('DISPLAY-HINT');
+    return {
+      module,
+      name: match[1]!,
+      ...(syntax ? { syntax } : {}),
+      ...(status ? { status } : {}),
+      ...(description !== undefined ? { description } : {}),
+      ...(displayHint !== undefined ? { displayHint } : {}),
+      ...constraints(syntax),
+    };
+  });
+}
+
+function compareTypes(
+  before: MibTextualConventionDetail[] = [],
+  after: MibTextualConventionDetail[] = [],
+): MibSemanticSymbolDiff[] {
+  const key = (type: MibTextualConventionDetail) => `${type.module}::${type.name}`;
+  const remaining = new Map(after.map((type) => [key(type), type]));
+  const rows: MibSemanticSymbolDiff[] = before.map((previous) => {
+    const current = remaining.get(key(previous));
+    if (!current) return { key: key(previous), kind: 'removed', changes: [] };
+    remaining.delete(key(previous));
+    const changes = fieldChanges([
+      ['syntax', previous.syntax, current.syntax],
+      ['status', previous.status, current.status],
+      ['description', previous.description, current.description],
+      ['displayHint', previous.displayHint, current.displayHint],
+      ['enum', previous.enumValues, current.enumValues],
+      [
+        'range',
+        { numeric: previous.numericRanges, size: previous.sizeRanges },
+        { numeric: current.numericRanges, size: current.sizeRanges },
+      ],
+    ]);
+    return { key: key(previous), kind: changes.length ? 'changed' : 'unchanged', changes };
+  });
+  for (const type of remaining.values()) rows.push({ key: key(type), kind: 'added', changes: [] });
+  return rows.sort((left, right) => left.key.localeCompare(right.key));
+}
+
 function compareSymbols(before: MibNodeDetail[], after: MibNodeDetail[]): MibSemanticDiff {
   const beforeModule = before[0]?.module;
   const afterModule = after[0]?.module;
-  const remainingAfter = new Map(after.map((node) => [qualifiedName(node), node]));
-  const byOid = new Map(after.map((node) => [node.oid, node]));
-  const rows: MibSemanticSymbolDiff[] = [];
-
+  const unmatched = new Map(after.map((node) => [qualifiedName(node), node]));
+  const matches = new Map<MibNodeDetail, MibNodeDetail>();
+  // Every name match is settled first, so an OID never steals a symbol that
+  // still exists under its own name.
   for (const previous of before) {
-    const sameName = remainingAfter.get(qualifiedName(previous));
-    const current = sameName ?? byOid.get(previous.oid);
-    if (!current) {
-      rows.push({ key: qualifiedName(previous), kind: 'removed', changes: [] });
-      continue;
-    }
-    remainingAfter.delete(qualifiedName(current));
-    byOid.delete(current.oid);
-    const changes = changesFor(previous, current);
-    rows.push({
-      key: qualifiedName(current),
-      kind: changes.length > 0 ? 'changed' : 'unchanged',
-      changes,
-    });
+    const current = unmatched.get(qualifiedName(previous));
+    if (!current) continue;
+    matches.set(previous, current);
+    unmatched.delete(qualifiedName(current));
   }
-  for (const current of remainingAfter.values())
-    rows.push({ key: qualifiedName(current), kind: 'added', changes: [] });
-  rows.sort((left, right) => {
-    const leftNode =
-      after.find((node) => qualifiedName(node) === left.key) ??
-      before.find((node) => qualifiedName(node) === left.key);
-    const rightNode =
-      after.find((node) => qualifiedName(node) === right.key) ??
-      before.find((node) => qualifiedName(node) === right.key);
-    return leftNode && rightNode
-      ? compareNodes(leftNode, rightNode)
-      : left.key.localeCompare(right.key);
+  const byOid = new Map([...unmatched.values()].map((node) => [node.oid, node]));
+  for (const previous of before) {
+    if (matches.has(previous)) continue;
+    const current = byOid.get(previous.oid);
+    if (!current) continue;
+    matches.set(previous, current);
+    byOid.delete(previous.oid);
+    unmatched.delete(qualifiedName(current));
+  }
+
+  const rows: { row: MibSemanticSymbolDiff; node: MibNodeDetail }[] = before.map((previous) => {
+    const current = matches.get(previous);
+    if (!current)
+      return {
+        row: { key: qualifiedName(previous), kind: 'removed', changes: [] },
+        node: previous,
+      };
+    const changes = changesFor(previous, current);
+    return {
+      row: { key: qualifiedName(current), kind: changes.length ? 'changed' : 'unchanged', changes },
+      node: current,
+    };
   });
+  for (const current of unmatched.values())
+    rows.push({
+      row: { key: qualifiedName(current), kind: 'added', changes: [] },
+      node: current,
+    });
+  rows.sort((left, right) => compareNodes(left.node, right.node));
   return {
     ...(beforeModule ? { beforeModule } : {}),
     ...(afterModule ? { afterModule } : {}),
-    symbols: rows,
+    symbols: rows.map(({ row }) => row),
   };
 }
 
@@ -299,7 +452,8 @@ function qualifiedName(node: MibNodeDetail): string {
 }
 
 function changesFor(before: MibNodeDetail, after: MibNodeDetail): MibSemanticSymbolDiff['changes'] {
-  const pairs: [MibSemanticChangeField, unknown, unknown][] = [
+  return fieldChanges([
+    ['name', before.name, after.name],
     ['oid', before.oid, after.oid],
     ['syntax', before.syntax, after.syntax],
     ['access', before.access, after.access],
@@ -313,7 +467,12 @@ function changesFor(before: MibNodeDetail, after: MibNodeDetail): MibSemanticSym
       { numeric: before.numericRanges, size: before.sizeRanges },
       { numeric: after.numericRanges, size: after.sizeRanges },
     ],
-  ];
+  ]);
+}
+
+function fieldChanges(
+  pairs: [MibSemanticChangeField, unknown, unknown][],
+): MibSemanticSymbolDiff['changes'] {
   return pairs.flatMap(([field, previous, current]) =>
     stableValue(previous) === stableValue(current)
       ? []

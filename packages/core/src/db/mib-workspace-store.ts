@@ -1,5 +1,8 @@
 import type { StorageAdapter } from '@mibbeacon/transport';
 
+export const MIN_REVISION_RETENTION = 5;
+export const MAX_REVISION_RETENTION = 30;
+
 export type MibWorkspaceSource = 'catalog-clone' | 'upload' | 'blank';
 
 export type MibWorkspaceRevisionOperation = 'create' | 'clone' | 'autosave' | 'undo' | 'restore';
@@ -71,6 +74,8 @@ export interface MibWorkspaceDraftInput {
   originMetadata?: MibWorkspaceMetadata;
   parse?: MibWorkspaceMetadata;
   parseMetadata?: MibWorkspaceMetadata;
+  /** Server revisions to keep for this document, between 5 and 30. */
+  revisionRetention?: number;
 }
 
 export interface MibWorkspaceRestoreInput {
@@ -395,6 +400,33 @@ export class MibWorkspaceStore {
     return this.get(documentId)!;
   }
 
+  /**
+   * Record that `revision` is what the catalog now runs. Unlike `confirm`, this
+   * accepts a draft that moved on while the activation was being persisted.
+   */
+  confirmActivation(
+    documentId: string,
+    revision: number,
+    baseModuleHash: string,
+  ): MibWorkspaceDocument {
+    const activated = this.getRevision(documentId, revision);
+    if (!activated) throw new Error(`Workspace revision ${revision} does not exist.`);
+    const draft = this.getDraft(documentId);
+    this.db.run(
+      `UPDATE mib_workspace_documents
+       SET confirmed_revision = ?, dirty = ?, base_module_hash = ?, updated_at = ?
+       WHERE id = ?`,
+      [
+        revision,
+        draft?.sha256 === activated.sha256 ? 0 : 1,
+        baseModuleHash,
+        this.now(),
+        documentId,
+      ],
+    );
+    return this.requireDocument(documentId);
+  }
+
   private createDocument(
     input: MibWorkspaceCreateInput,
     operation: Extract<MibWorkspaceRevisionOperation, 'create' | 'clone'>,
@@ -473,13 +505,17 @@ export class MibWorkspaceStore {
       metadata.parseMetadata ??
       previous?.parse ?? { state: 'unknown' };
     const hash = sha256Utf8(text);
+    // Returning to the activated text leaves nothing pending.
+    const dirty =
+      current.confirmedRevision === 0 ||
+      this.getRevision(documentId, current.confirmedRevision)?.sha256 !== hash;
     let result = current;
     this.db.transaction(() => {
       const update = this.db.run(
         `UPDATE mib_workspace_documents
-         SET draft_revision = ?, dirty = 1, updated_at = ?
+         SET draft_revision = ?, dirty = ?, updated_at = ?
          WHERE id = ? AND draft_revision = ?`,
-        [nextRevision, timestamp, documentId, expected],
+        [nextRevision, dirty ? 1 : 0, timestamp, documentId, expected],
       );
       if (update.changes !== 1) {
         const latest = this.requireDocument(documentId);
@@ -495,11 +531,11 @@ export class MibWorkspaceStore {
         operation,
         createdAt: timestamp,
       });
-      this.prune(documentId);
+      this.prune(documentId, metadata.revisionRetention);
       result = {
         ...current,
         draftRevision: nextRevision,
-        dirty: true,
+        dirty,
         updatedAt: timestamp,
       };
     });
@@ -524,19 +560,22 @@ export class MibWorkspaceStore {
     );
   }
 
-  private prune(documentId: string): void {
+  private prune(documentId: string, retention = MAX_REVISION_RETENTION): void {
+    const keep = Number.isFinite(retention)
+      ? Math.min(MAX_REVISION_RETENTION, Math.max(MIN_REVISION_RETENTION, Math.trunc(retention)))
+      : MAX_REVISION_RETENTION;
     this.db.run(
       `DELETE FROM mib_workspace_revisions
        WHERE document_id = ?
          AND revision NOT IN (
            SELECT revision FROM mib_workspace_revisions
-           WHERE document_id = ? ORDER BY revision DESC LIMIT 30
+           WHERE document_id = ? ORDER BY revision DESC LIMIT ?
          )
          AND revision <> COALESCE(
            (SELECT confirmed_revision FROM mib_workspace_documents WHERE id = ?),
            0
          )`,
-      [documentId, documentId, documentId],
+      [documentId, documentId, keep, documentId],
     );
   }
 

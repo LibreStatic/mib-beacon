@@ -74,7 +74,7 @@ async function waitForTerminal(engine: ReturnType<typeof createEngine>, handleId
   const deadline = Date.now() + 5_000;
   while (Date.now() < deadline) {
     const status = await engine.resolver.status(handleId);
-    if (['done', 'partial', 'error', 'cancelled', 'expired'].includes(status.state)) return status;
+    if (['done', 'partial', 'incomplete', 'error', 'cancelled', 'expired'].includes(status.state)) return status;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   throw new Error('operation did not finish');

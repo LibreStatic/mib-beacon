@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
 import type { CommandRunner } from '../types';
 
 export const nodeCommandRunner: CommandRunner = {
@@ -28,7 +29,11 @@ export const nodeCommandRunner: CommandRunner = {
               )
             : spawn('/bin/sh', ['-c', command, 'mibbeacon', ...args], spawnOptions)
           : spawn(command, args, spawnOptions);
-      const buffers: Record<'stdout' | 'stderr', string> = { stdout: '', stderr: '' };
+      const output: Record<'stdout' | 'stderr', string> = { stdout: '', stderr: '' };
+      // The unterminated tail of each stream, still waiting for its newline.
+      const partial: Record<'stdout' | 'stderr', string> = { stdout: '', stderr: '' };
+      // Decoders keep multi-byte characters split across chunks intact.
+      const decoders = { stdout: new StringDecoder('utf8'), stderr: new StringDecoder('utf8') };
       const maxBytes = Math.max(1, options.maxOutputBytes ?? 256 * 1024);
       let outputBytes = 0;
       let truncated = false;
@@ -38,12 +43,13 @@ export const nodeCommandRunner: CommandRunner = {
           return;
         }
         const remaining = maxBytes - outputBytes;
-        const data = chunk.subarray(0, remaining).toString('utf8');
-        outputBytes += Buffer.byteLength(data);
-        if (data.length < chunk.length) truncated = true;
-        buffers[stream] += data;
-        const lines = buffers[stream].split(/\r?\n/);
-        buffers[stream] = lines.pop() ?? '';
+        const bytes = chunk.subarray(0, remaining);
+        outputBytes += bytes.length;
+        if (bytes.length < chunk.length) truncated = true;
+        const data = decoders[stream].write(bytes);
+        output[stream] += data;
+        const lines = (partial[stream] + data).split(/\r?\n/);
+        partial[stream] = lines.pop() ?? '';
         for (const line of lines) if (line) options.onLine?.(line, stream);
       };
       child.stdout.on('data', (chunk: Buffer) => consume('stdout', chunk));
@@ -51,13 +57,13 @@ export const nodeCommandRunner: CommandRunner = {
       child.once('error', reject);
       child.once('close', (exitCode, signal) => {
         for (const stream of ['stdout', 'stderr'] as const) {
-          if (buffers[stream]) options.onLine?.(buffers[stream], stream);
+          if (partial[stream]) options.onLine?.(partial[stream], stream);
         }
         resolve({
           exitCode,
           ...(signal ? { signal } : {}),
-          stdout: buffers.stdout,
-          stderr: buffers.stderr,
+          stdout: output.stdout,
+          stderr: output.stderr,
           ...(truncated ? { truncated: true } : {}),
         });
       });

@@ -96,6 +96,7 @@ export class MibPackStoreError extends Error {
     readonly code:
       | 'PUBLISHER_NOT_TRUSTED'
       | 'KEY_ROTATION_REQUIRES_OVERLAP'
+      | 'KEY_SUPERSEDED'
       | 'MANIFEST_REPLAY'
       | 'CONSENT_REQUIRED'
       | 'DOWNGRADE_REQUIRES_CONFIRMATION'
@@ -192,6 +193,19 @@ export class MibPackStore {
       throw new MibPackStoreError(
         'KEY_ROTATION_REQUIRES_OVERLAP',
         `Publisher ${input.publisher} key rotation requires an overlap manifest signed by ${sibling.key_fingerprint}.`,
+      );
+    }
+    if (existing && !existing.trusted && input.trusted !== false) {
+      throw new MibPackStoreError(
+        'KEY_SUPERSEDED',
+        `Publisher ${input.publisher} key ${input.keyFingerprint} was replaced by a newer key.`,
+      );
+    }
+    // The replaced key may no longer publish for this lineage.
+    if (!existing && sibling) {
+      this.db.run(
+        'UPDATE mib_pack_publishers SET trusted = 0 WHERE publisher = ? AND lineage_id = ?',
+        [input.publisher, input.lineageId],
       );
     }
     const timestamp = input.now ?? this.now();

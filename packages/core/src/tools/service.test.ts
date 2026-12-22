@@ -429,12 +429,11 @@ describe('tools service', () => {
     now = 1_000;
     await engine.tools.polls.sampleNow([series.id]);
     expect((await engine.tools.polls.list())[0]).toMatchObject({ errorCount: 2, nextDueAt: 3_000 });
+    // An explicit request reads at once, even while the schedule is backing off.
     now = 2_000;
     await engine.tools.polls.sampleNow([series.id]);
-    expect(tester).toHaveBeenCalledTimes(2);
-    now = 3_000;
-    await engine.tools.polls.sampleNow([series.id]);
-    expect((await engine.tools.polls.list())[0]).toMatchObject({ errorCount: 3, nextDueAt: 7_000 });
+    expect(tester).toHaveBeenCalledTimes(3);
+    expect((await engine.tools.polls.list())[0]).toMatchObject({ errorCount: 3, nextDueAt: 6_000 });
     expect(degraded).toEqual([false, false, true]);
   });
 

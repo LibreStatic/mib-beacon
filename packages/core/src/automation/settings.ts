@@ -11,6 +11,7 @@ export const DEFAULT_AUTOMATION_SETTINGS: AutomationSettings = {
   retentionDays: 30,
   trapNotifications: true,
   watchNotifications: true,
+  queuePaused: false,
 };
 
 function bounded(value: unknown, fallback: number, max: number): number {
@@ -35,6 +36,7 @@ function normalize(value: Record<string, unknown>): AutomationSettings {
     retentionDays: bounded(value.retentionDays, DEFAULT_AUTOMATION_SETTINGS.retentionDays, 365),
     trapNotifications: flag('trapNotifications'),
     watchNotifications: flag('watchNotifications'),
+    queuePaused: flag('queuePaused'),
   };
 }
 

@@ -263,3 +263,35 @@ describe('MibWorkspaceStore', () => {
     );
   });
 });
+
+describe('MibWorkspaceStore retention and pending state', () => {
+  function open() {
+    const db = nodeStorageFactory.open(':memory:');
+    runMigrations(db);
+    return { db, store: new MibWorkspaceStore(db) };
+  }
+
+  it('keeps only the requested number of revisions, within 5 and 30', () => {
+    const { db, store } = open();
+    const { id } = store.create({ title: 'R', source: 'blank', text: '0' });
+    const save = (revision: number, revisionRetention: number) =>
+      store.saveDraft(id, {
+        text: String(revision),
+        expectedDraftRevision: revision,
+        revisionRetention,
+      });
+    for (let revision = 1; revision < 12; revision += 1) save(revision, 30);
+    save(12, 1);
+    expect(store.history(id).map(({ revision }) => revision)).toEqual([9, 10, 11, 12, 13]);
+    db.close();
+  });
+
+  it('is clean again when the draft returns to the activated text', () => {
+    const { db, store } = open();
+    const { id } = store.create({ title: 'D', source: 'blank', text: 'A' });
+    store.confirm(id, 1);
+    expect(store.saveDraft(id, { text: 'B', expectedDraftRevision: 1 }).dirty).toBe(true);
+    expect(store.saveDraft(id, { text: 'A', expectedDraftRevision: 2 }).dirty).toBe(false);
+    db.close();
+  });
+});

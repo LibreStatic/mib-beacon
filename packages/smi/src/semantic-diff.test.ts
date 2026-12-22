@@ -54,6 +54,7 @@ describe('semantic MIB diff', () => {
     const renamed = result.diff?.symbols.find((symbol) => symbol.key.endsWith('::renamedValue'));
     expect(renamed?.kind).toBe('changed');
     expect(renamed?.changes.map(({ field }) => field)).toEqual([
+      'name',
       'syntax',
       'access',
       'status',
@@ -89,5 +90,42 @@ describe('semantic MIB diff', () => {
     expect(result.diagnostics.some(({ severity }) => severity === 'error')).toBe(true);
     expect(result.diff).toBeUndefined();
     expect(result.lastSuccessfulPreview?.sourceName).toBe('before.mib');
+  });
+});
+
+describe('semantic MIB diff matching', () => {
+  const module = (body: string) => `T-MIB DEFINITIONS ::= BEGIN
+troot OBJECT IDENTIFIER ::= { iso 99990 }
+${body}
+END`;
+
+  it('matches every name before falling back to OIDs', () => {
+    const { diff } = compareMibSources(
+      module('aaa OBJECT IDENTIFIER ::= { troot 1 }\nbbb OBJECT IDENTIFIER ::= { troot 2 }'),
+      module('bbb OBJECT IDENTIFIER ::= { troot 1 }\nccc OBJECT IDENTIFIER ::= { troot 2 }'),
+    );
+    const byKey = new Map(diff!.symbols.map((symbol) => [symbol.key, symbol]));
+    expect(byKey.get('T-MIB::bbb')!.changes.map(({ field }) => field)).toEqual(['oid']);
+    expect(byKey.get('T-MIB::aaa')?.kind).toBe('removed');
+    expect(byKey.get('T-MIB::ccc')?.kind).toBe('added');
+  });
+
+  it('reports renames and TEXTUAL-CONVENTION changes', () => {
+    const tc = (down: number, node: string) =>
+      module(`State ::= TEXTUAL-CONVENTION
+  STATUS current
+  DESCRIPTION "State."
+  SYNTAX INTEGER { up(1), down(${down}) }
+${node} OBJECT IDENTIFIER ::= { troot 1 }`);
+    const { diff } = compareMibSources(tc(2, 'oldName'), tc(3, 'newName'));
+    const byKey = new Map(diff!.symbols.map((symbol) => [symbol.key, symbol]));
+    expect(byKey.get('T-MIB::newName')?.changes).toEqual([
+      { field: 'name', before: 'oldName', after: 'newName' },
+    ]);
+    expect(byKey.get('T-MIB::State')?.changes.find(({ field }) => field === 'enum')).toEqual({
+      field: 'enum',
+      before: { up: 1, down: 2 },
+      after: { up: 1, down: 3 },
+    });
   });
 });

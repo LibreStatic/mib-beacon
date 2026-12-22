@@ -26,6 +26,8 @@ export interface AutomationSchedulerOptions {
   maxAttempts?: number;
   /** A run still executing after this is no longer renewed and becomes uncertain. */
   maxExecutionMs?: number;
+  /** While true no queued run is started; runs already executing finish. */
+  isPaused?: () => boolean;
   /** Called after every state change made by this scheduler. */
   onRun?: (run: AutomationRun) => void;
 }
@@ -61,6 +63,7 @@ export class AutomationScheduler {
     if (this.lifecycle !== 'running') return 0;
     const now = this.options.now?.() ?? Date.now();
     this.store.expireLeases(now);
+    if (this.options.isPaused?.()) return 0;
     const capacity = Math.max(0, (this.options.concurrency ?? 4) - this.inFlight);
     if (!capacity) return 0;
     const runs = this.store.leaseDue(

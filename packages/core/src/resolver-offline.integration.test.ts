@@ -48,7 +48,7 @@ async function until(engine: Engine, handleId: string, states: ResolverOperation
   throw new Error(`operation did not reach ${states.join('/')}`);
 }
 
-const finished = ['done', 'partial', 'error', 'cancelled', 'expired'] as const;
+const finished = ['done', 'partial', 'incomplete', 'error', 'cancelled', 'expired'] as const;
 
 describe('resolver behaviour under failures', () => {
   it('does not cache an OID lookup made while sources were unreachable', async () => {
@@ -102,7 +102,7 @@ describe('resolver behaviour under failures', () => {
     await engine.resolver.sources.create(source('fixture', 0));
     const first = await engine.resolver.resolveModules(['LEAF-MIB', 'MISSING-MIB']);
     await expect(until(engine, first.handleId, [...finished])).resolves.toMatchObject({
-      state: 'partial',
+      state: 'incomplete',
       loadedModules: [],
     });
     await expect(engine.resolver.cache.stats()).resolves.toMatchObject({ entries: 1 });

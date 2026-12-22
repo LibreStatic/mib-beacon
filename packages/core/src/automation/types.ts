@@ -86,6 +86,8 @@ export interface AutomationSettings {
   retentionDays: number;
   trapNotifications: boolean;
   watchNotifications: boolean;
+  /** Holds queued runs without starting them until resumed. */
+  queuePaused: boolean;
 }
 
 export class AutomationStateConflictError extends Error {

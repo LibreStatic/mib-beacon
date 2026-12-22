@@ -12,6 +12,7 @@ import { createEngine } from '../engine';
 
 const fixtures = new URL('../../../transport/src/node/fixtures/', import.meta.url);
 const COLD_START = '1.3.6.1.6.3.1.1.5.1';
+const tick = () => new Promise((resolve) => setTimeout(resolve, 200));
 const cleanups: Array<() => unknown> = [];
 
 afterEach(async () => {
@@ -105,6 +106,21 @@ describe('trap automation through the engine', () => {
     expect(events).toContainEqual(
       expect.objectContaining({ channel: 'automation', kind: 'notification' }),
     );
+  });
+
+  it('keeps runs queued while the queue is paused', async () => {
+    const { engine } = await harness();
+    await engine.automation.settings.update({ queuePaused: true });
+    const queued = await engine.automation.test(notify, 'trap');
+    // Several scheduler intervals pass without the run being started.
+    await tick();
+    expect((await engine.automation.runs.get(queued.id))?.state).toBe('queued');
+    await engine.automation.settings.update({ queuePaused: false });
+    const done = await waitFor(
+      () => engine.automation.runs.get(queued.id),
+      (run) => run?.state === 'succeeded',
+    );
+    expect(done?.state).toBe('succeeded');
   });
 
   it('records a muted notification as failed', async () => {

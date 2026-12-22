@@ -9,8 +9,10 @@ import { fetch as expoFetch } from 'expo/fetch';
 import type { CryptoProvider, FileStore, HttpClient } from '../types';
 import { createFetchHttpClient } from '../fetch-http';
 import { createRnSecretStore } from './secure-store';
+import { verifyEd25519 } from './ed25519';
 
 export const rnCrypto: CryptoProvider = {
+  verifyEd25519,
   randomBytes: (n) => new Uint8Array(QuickCrypto.randomBytes(n)),
   availableCiphers: () => {
     const c = QuickCrypto as unknown as { getCiphers?: () => string[] };

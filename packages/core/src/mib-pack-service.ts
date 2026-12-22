@@ -92,6 +92,8 @@ export class MibPackService {
       keyId: verified.keyId,
       keyFingerprint: verified.keyFingerprint,
       lineageId: this.options.lineageId ?? verified.publisher,
+      // Set only when the previous key signed a statement naming this one.
+      overlapWithFingerprint: verified.rotatedFromFingerprint,
       now: this.now(),
     });
     return this.options.store.saveManifest({

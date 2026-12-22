@@ -113,6 +113,7 @@ export async function parseToSnapshot(
   }
   const after = new Set(store.userModuleNames());
   const compiled = store.exportCompiled(result.loaded);
+  const normalizationDiagnostics: ParseDiagnostic[][] = [];
   const parsedFiles = cancelled
     ? []
     : input.map((file): ParsedFile => {
@@ -130,7 +131,8 @@ export async function parseToSnapshot(
         };
       });
   const normalizedFiles = input.map((file) => {
-    const { diagnostics: _diagnostics, ...normalized } = normalizeMibSource(file);
+    const { diagnostics, ...normalized } = normalizeMibSource(file);
+    normalizationDiagnostics.push(diagnostics);
     return normalized;
   });
   const stage: ParserProgress['stage'] = cancelled
@@ -155,12 +157,15 @@ export async function parseToSnapshot(
     loaded: [...result.loaded],
     parsedFiles,
     diagnostics: result.diagnostics ?? [],
-    symbols: extractSymbols(normalizedFiles, parsedFiles),
-    tables: extractTables(normalizedFiles, parsedFiles),
-    imports: normalizedFiles.flatMap((file) => importsFromText(file.content)),
+    symbols: options.reviewOnly ? [] : extractSymbols(normalizedFiles, parsedFiles),
+    tables: options.reviewOnly ? [] : extractTables(normalizedFiles, parsedFiles),
+    imports: options.reviewOnly
+      ? []
+      : normalizedFiles.flatMap((file) => importsFromText(file.content)),
+    normalizationDiagnostics,
     progress: terminal,
     errors,
-    compiled,
+    ...(options.reviewOnly ? {} : { compiled }),
     removed: before.filter((module) => !after.has(module)),
     result,
   };

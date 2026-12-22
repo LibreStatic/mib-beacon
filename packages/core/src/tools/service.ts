@@ -326,6 +326,7 @@ export class ToolService {
       paused: patch.paused ?? current.paused,
     };
     validateSeriesDraft(next);
+    if (next.mode !== current.mode) this.rederiveSamples(id, next.mode, next.counterBits ?? 64);
     this.db.run(
       `UPDATE poll_series SET name=?,agent_id=?,oid=?,interval_ms=?,mode=?,counter_bits=?,retention=?,paused=?,next_due_at=?,updated_at=? WHERE id=?`,
       [
@@ -344,6 +345,30 @@ export class ToolService {
     );
     this.reschedulePolls();
     return this.requireSeries(id);
+  }
+
+  /** Stored values follow the series mode, so one history never mixes counters and rates. */
+  private rederiveSamples(seriesId: string, mode: PollSeries['mode'], bits: 32 | 64): void {
+    this.db.transaction(() => {
+      let previous: { raw: string; at: number } | undefined;
+      for (const sample of this.listSamples(seriesId)) {
+        let value: number | null = null;
+        try {
+          value = derivePollValue(
+            mode,
+            sample.rawValue,
+            previous,
+            sample.sampledAt,
+            bits,
+            sample.typeName,
+          );
+        } catch {
+          value = null;
+        }
+        this.db.run('UPDATE poll_samples SET value=? WHERE id=?', [value, sample.id]);
+        previous = { raw: sample.rawValue, at: sample.sampledAt };
+      }
+    });
   }
 
   private removeSeries(id: string): void {
@@ -366,6 +391,7 @@ export class ToolService {
       .map(publicSample);
   }
 
+  /** Explicit requests read now, whatever the schedule or error backoff says. */
   private async sampleSeries(ids?: string[]): Promise<void> {
     const selected = this.listSeries().filter(
       (series) => !series.paused && (!ids || ids.includes(series.id)),
@@ -376,15 +402,15 @@ export class ToolService {
       group.push(series);
       groups.set(series.agentId, group);
     }
-    await Promise.all([...groups.values()].map((series) => this.sampleGroup(series)));
+    await Promise.all([...groups.values()].map((series) => this.sampleGroup(series, true)));
   }
 
-  private async sampleGroup(series: PollSeries[]): Promise<void> {
+  private async sampleGroup(series: PollSeries[], force = false): Promise<void> {
     if (series.length === 0) return;
     const now = this.now();
     // Timers fire with jitter: a tick slightly ahead of the due time still counts.
     const due = series.filter(
-      (item) => item.nextDueAt - Math.min(500, item.intervalMs / 4) <= now,
+      (item) => force || item.nextDueAt - Math.min(500, item.intervalMs / 4) <= now,
     );
     if (due.length === 0) return;
     const oids = new Set(due.map((item) => item.oid));
@@ -632,6 +658,10 @@ export class ToolService {
     if (!input.name.trim()) throw new Error('Watch name is required');
     if ((input.operator === undefined) !== (input.threshold === undefined)) {
       throw new Error('Watch threshold requires both an operator and numeric value');
+    }
+    // Transports turn NaN into null, which would store a watch that can never alert.
+    if (input.operator !== undefined && !Number.isFinite(input.threshold)) {
+      throw new Error('Watch threshold must be a finite number');
     }
     const onEnterActions = input.onEnterActions ?? [];
     const onClearActions = input.onClearActions ?? [];
@@ -1359,6 +1389,7 @@ export class ToolService {
           credentialLabel: credential.label,
           ...(credential.agentId ? { credentialAgentId: credential.agentId } : {}),
           version: agent.version,
+          port: agent.port ?? 161,
           latencyMs: Math.max(0, this.now() - started),
           sysDescr: byOid.get(oids[0]!),
           sysObjectId: byOid.get(oids[1]!),

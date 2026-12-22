@@ -15,6 +15,28 @@ describe('node command runner', () => {
     expect(result.truncated).toBe(true);
   });
 
+  it('returns every complete line of stdout and stderr, not only the unterminated tail', async () => {
+    const lines: string[] = [];
+    const result = await nodeCommandRunner.run(
+      process.execPath,
+      ['-e', 'process.stdout.write("one\\ntwo\\ntail"); process.stderr.write("bad\\n")'],
+      { onLine: (line, stream) => stream === 'stdout' && lines.push(line) },
+    );
+    expect(result.stdout).toBe('one\ntwo\ntail');
+    expect(result.stderr).toBe('bad\n');
+    expect(result.truncated).toBeUndefined();
+    expect(lines).toEqual(['one', 'two', 'tail']);
+  });
+
+  it('keeps multi-byte characters split across chunks and does not report them as truncated', async () => {
+    const result = await nodeCommandRunner.run(process.execPath, [
+      '-e',
+      'process.stdout.write(Buffer.from([0xc3])); setTimeout(() => process.stdout.write(Buffer.from([0xa9, 0x0a])), 50)',
+    ]);
+    expect(result.stdout).toBe('é\n');
+    expect(result.truncated).toBeUndefined();
+  });
+
   it('uses an explicit POSIX shell only for the shell tier', async () => {
     const result = await nodeCommandRunner.run('printf "%s" shell-ok', [], { kind: 'shell' });
     expect(result.exitCode).toBe(0);

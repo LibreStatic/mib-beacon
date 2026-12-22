@@ -36,6 +36,35 @@ describe('AutomationScheduler', () => {
     db.close();
   });
 
+  it('holds queued runs while paused and starts them after resume', async () => {
+    const db = createNodeTransport({ host: 'cli-local' }).storage.open(':memory:');
+    runMigrations(db);
+    const store = new AutomationStore(db, () => 2_000);
+    store.enqueue({
+      id: 'run-held',
+      trigger: { kind: 'watch-transition', watchId: 'watch-1', transition: 'entered' },
+      actionId: 'a-1',
+      actionKind: 'notify',
+      actionOrdinal: 0,
+      snapshot: {},
+      now: 1_000,
+    });
+    let paused = true;
+    const scheduler = new AutomationScheduler(
+      store,
+      { execute: async () => ({ state: 'succeeded' }) },
+      { owner: 'worker-a', now: () => 2_000, isPaused: () => paused },
+    );
+    scheduler.start();
+    await expect(scheduler.tick()).resolves.toBe(0);
+    expect(store.get('run-held')).toMatchObject({ state: 'queued' });
+    paused = false;
+    await expect(scheduler.tick()).resolves.toBe(1);
+    expect(store.get('run-held')).toMatchObject({ state: 'succeeded' });
+    await scheduler.stop();
+    db.close();
+  });
+
   it('executes only leased due runs within the configured concurrency', async () => {
     const db = createNodeTransport({ host: 'cli-local' }).storage.open(':memory:');
     runMigrations(db);

@@ -47,6 +47,30 @@ export interface PackManifest {
   readonly generatedAt: string;
   readonly expiresAt: string;
   readonly packs: readonly MibPack[];
+  /** Present when this manifest's key replaces an earlier one (the overlap manifest). */
+  readonly keyRotation?: PackKeyRotation;
+}
+
+export interface PackKeyRotation {
+  /** Raw Ed25519 public key being replaced, base64 or hexadecimal. */
+  readonly previousPublicKey: string;
+  /** That key's detached signature over {@link keyRotationStatement}. */
+  readonly signature: string;
+}
+
+/**
+ * The bytes the previous key signs to hand a publisher over to a new key. It names
+ * the publisher and both keys, so it cannot be reused for any other key.
+ */
+export function keyRotationStatement(statement: {
+  readonly publisher: string;
+  readonly keyId: string;
+  readonly keyFingerprint: string;
+  readonly previousKeyFingerprint: string;
+}): Uint8Array {
+  return new TextEncoder().encode(
+    canonicalizeJcs({ type: 'mibbeacon-pack-key-rotation-v1', ...statement }),
+  );
 }
 
 export interface ManifestSignatureEnvelope {
@@ -104,6 +128,8 @@ export interface VerifiedPackManifest {
   readonly keyId: string;
   readonly keyFingerprint: string;
   readonly sourceOrigin: string;
+  /** Fingerprint of the key that signed this manifest's rotation statement, if it has one. */
+  readonly rotatedFromFingerprint?: string;
 }
 
 export type ManifestErrorCode =
@@ -218,38 +244,14 @@ export async function verifySignedPackManifest(
   const keyFingerprint = await sha256Fingerprint(subtle, publicKey);
   validateFingerprint(keyFingerprint, trustedKey.key.fingerprint, input.expectedKeyFingerprint);
 
-  let cryptoKey: unknown;
-  try {
-    cryptoKey = await subtle.importKey(
-      'raw',
-      publicKey,
-      { name: 'Ed25519' },
-      false,
-      ['verify'],
-    );
-  } catch (error) {
-    throw new ManifestVerificationError(
-      'CRYPTO_FAILURE',
-      `Unable to import trusted Ed25519 key: ${errorMessage(error)}`,
-    );
-  }
-  let validSignature = false;
-  try {
-    validSignature = await subtle.verify(
-      { name: 'Ed25519' },
-      cryptoKey,
-      signature,
-      canonicalBytes,
-    );
-  } catch (error) {
-    throw new ManifestVerificationError(
-      'CRYPTO_FAILURE',
-      `Unable to verify Ed25519 manifest signature: ${errorMessage(error)}`,
-    );
-  }
-  if (!validSignature) {
+  if (!(await verifyEd25519(subtle, publicKey, signature, canonicalBytes))) {
     throw new ManifestVerificationError('INVALID_SIGNATURE', 'Manifest signature is invalid');
   }
+  const rotatedFromFingerprint = await verifyKeyRotation(subtle, unsignedManifest.keyRotation, {
+    publisher,
+    keyId,
+    keyFingerprint,
+  });
 
   const manifest = validateManifest(unsignedManifest, input.now, allowedOrigins);
   return {
@@ -261,7 +263,57 @@ export async function verifySignedPackManifest(
     keyId,
     keyFingerprint,
     sourceOrigin: manifestUrl.origin,
+    ...(rotatedFromFingerprint ? { rotatedFromFingerprint } : {}),
   };
+}
+
+async function verifyEd25519(
+  subtle: ManifestSubtleCrypto,
+  publicKey: Uint8Array,
+  signature: Uint8Array,
+  data: Uint8Array,
+): Promise<boolean> {
+  let cryptoKey: unknown;
+  try {
+    cryptoKey = await subtle.importKey('raw', publicKey, { name: 'Ed25519' }, false, ['verify']);
+  } catch (error) {
+    throw new ManifestVerificationError(
+      'CRYPTO_FAILURE',
+      `Unable to import trusted Ed25519 key: ${errorMessage(error)}`,
+    );
+  }
+  try {
+    return await subtle.verify({ name: 'Ed25519' }, cryptoKey, signature, data);
+  } catch (error) {
+    throw new ManifestVerificationError(
+      'CRYPTO_FAILURE',
+      `Unable to verify Ed25519 manifest signature: ${errorMessage(error)}`,
+    );
+  }
+}
+
+/** Returns the previous key's fingerprint when its statement over the new key verifies. */
+async function verifyKeyRotation(
+  subtle: ManifestSubtleCrypto,
+  value: unknown,
+  next: { publisher: string; keyId: string; keyFingerprint: string },
+): Promise<string | undefined> {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) {
+    throw new ManifestVerificationError('INVALID_MANIFEST', 'keyRotation must be an object');
+  }
+  const previousKey = decodePublicKey(requiredString(value, 'previousPublicKey'));
+  const previousKeyFingerprint = await sha256Fingerprint(subtle, previousKey);
+  const valid = await verifyEd25519(
+    subtle,
+    previousKey,
+    decodeSignature(requiredString(value, 'signature')),
+    keyRotationStatement({ ...next, previousKeyFingerprint }),
+  );
+  if (!valid) {
+    throw new ManifestVerificationError('INVALID_SIGNATURE', 'Key rotation statement is invalid');
+  }
+  return previousKeyFingerprint;
 }
 
 export function verifyPackManifest(
@@ -509,6 +561,7 @@ function validateManifest(
     generatedAt,
     expiresAt,
     packs,
+    ...(value.keyRotation ? { keyRotation: value.keyRotation as PackKeyRotation } : {}),
   };
 }
 

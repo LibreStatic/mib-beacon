@@ -61,9 +61,13 @@ export type {
 } from './worker/protocol';
 
 export {
+  applyMibSource,
   compareMibSources,
+  compareMibSymbols,
   diffMibSources,
+  loadedMibSymbols,
   previewMibSource,
+  type MibTextualConventionDetail,
   type MibSemanticChangeField,
   type MibSemanticDiff,
   type MibSemanticDiffResult,
