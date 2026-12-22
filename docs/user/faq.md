@@ -5,11 +5,13 @@
 No. It is a beta and carries the explicit AI-generated, quick-and-dirty warning
 at the top of the README. Do not assume it is suitable for a corporate network.
 
-## Why is online MIB resolution disabled?
+## Does online MIB resolution contact anyone by itself?
 
-The application does not contact resolver sources until you enable the resolver
-and consent. Source hosts learn the requested module names and your network
-address. Cached modules remain available offline.
+The resolver is enabled on a fresh install, but it contacts nothing until you
+consent to the listed hosts, and automatic resolution of missing imports is off
+by default. Source hosts learn the requested module names and your network
+address. You can disable the resolver in **Settings → Privacy & automation**.
+Cached modules remain available offline.
 
 ## Does SNMPv3 DES work?
 
@@ -30,8 +32,9 @@ suspend networking. Use the desktop or LAN engine as the durable receiver.
 ## Why does the receiver prefer port 1162?
 
 UDP 162 is privileged on common Unix systems. Port 1162 avoids running the app
-as root. See the README for the Linux package `setcap` alternative and AppImage
-caveat.
+as root. If devices can only send to port 162, redirect it in the host firewall as
+described in the README. Do not use `setcap` on the application executable: it stops
+the application from starting.
 
 ## Are vendor MIBs bundled?
 

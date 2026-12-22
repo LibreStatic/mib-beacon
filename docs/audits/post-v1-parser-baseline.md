@@ -18,6 +18,24 @@ The thresholds are intentionally evaluated only for the host actually running th
 | Android | not-tested-external-gate | No Android emulator or device was used; this Linux/Node run is not Android evidence. |
 | iOS | not-tested-external-gate | No iOS runtime was used; no iOS evidence is claimed. |
 
+## Product-path measurements (2026-12-22)
+
+These supersede the host rows below for Electron. A 4.5 MiB module with 5,000 `OBJECT-TYPE`
+definitions was imported through the production Electron build (Xvfb, host load average 19), with a
+10 ms heartbeat in both the renderer and the main process.
+
+| Phase                                   | Duration | Renderer max gap | Main max gap |
+| --------------------------------------- | -------- | ---------------- | ------------ |
+| File review (renderer web worker)       | 2,923 ms | 683 ms           | 43 ms        |
+| Engine import (Node parser worker)      | 1,623 ms | 26 ms            | 255 ms       |
+
+The engine installs the compiled modules returned by the worker and no longer parses the text a
+second time. The 200 ms gap budget is still exceeded by the renderer review preparation and,
+marginally, by the engine install. The web build was exercised functionally (the worker chunk loads
+and completes a review) but not timed. Android and iOS were not measured: those hosts have no parser
+worker and use the cooperative path, which yields between 1,000 parser lines while normalization and
+reference resolution remain single blocking steps.
+
 ## Locked inputs
 
 | Input | Kind | Bytes | SHA-256 |

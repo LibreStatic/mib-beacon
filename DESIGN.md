@@ -428,9 +428,9 @@ they alter tokens, shared primitives, workbench chrome, breakpoints, pane behavi
 or the rendered appearance of a supported mode; record their screenshots and
 machine-readable audit report under a named `docs/audits/` directory.
 
-Follow the review gate in `AGENTS.md`: use the required responsive-validation
-subagent path where applicable, then have the parent independently inspect both the
-rendered evidence and the findings before completion or commit.
+CI runs that script against the built server. Follow the validation requirements in
+`AGENTS.md`, and inspect both the rendered evidence and the findings before
+completion or commit.
 
 ## Implementation checklist
 

@@ -16,10 +16,11 @@ this plan incrementally after a release wave; never mark an unexecuted plan done
 ## Status categories
 
 - `implemented`: code and required local tests/evidence complete.
+- `partial`: some local code and tests exist, and local work remains.
 - `platform-evidence-pending`: implementation complete but a named real platform
   check remains.
 - `external-gated`: account, credentials, moderation, store, or hosted evidence.
-- `post-v1-pending`: implementation plan not complete.
+- `post-v1-pending`: implementation has not started.
 - `intentionally-excluded`: a deliberate non-feature with rationale.
 
 ### Task 1: Generate a traceability inventory

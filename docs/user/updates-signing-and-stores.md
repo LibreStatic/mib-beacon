@@ -2,8 +2,9 @@
 
 ## Desktop updates
 
-Packaged AppImage, NSIS, and dmg builds use `electron-updater` against GitHub
-Releases. Automatic checks are off on a fresh install so no update request is
+Packaged AppImage, NSIS, and macOS builds use `electron-updater` against GitHub
+Releases. macOS updates are downloaded as a zip and require a signed, notarized build;
+unsigned macOS builds report that a new version exists and point to the releases page. Automatic checks are off on a fresh install so no update request is
 made without consent; enable them in **Settings → Updates**, or use **Check
 now**. deb/rpm installations update by downloading a newer package manually.
 Flatpak installations update through the configured Flatpak remote/Flathub.
@@ -26,7 +27,8 @@ an AAB using EAS-managed credentials. The GitHub Actions Gradle path requires:
 - `ANDROID_KEY_ALIAS`
 - `ANDROID_KEY_PASSWORD`
 
-The workflow refuses to publish an Android release without them. Keep the same
+The workflow refuses to publish an Android release without them. The decoded keystore is
+deleted from the runner as soon as the build finishes. Keep the same
 key for every update. Losing it prevents compatible direct/Play upgrades.
 
 ## OTA policy
@@ -39,13 +41,15 @@ native-module, permission, engine, or schema changes require APK/AAB/IPA builds.
 
 ## Windows and Apple signing
 
-Local developer builds may be unsigned. The tagged publication workflow is stricter: it refuses to
-build the Windows or macOS release job unless the Authenticode certificate, Developer ID
-certificate, and Apple notarization credentials are complete. It then verifies every NSIS
-Authenticode signature and verifies the dmg application with `codesign`, Gatekeeper `spctl`, and
-the notarization ticket through `stapler`. Unsigned local Windows builds trigger SmartScreen;
-unsigned local macOS builds may require **Control-click → Open** and remain development artifacts,
-not official releases.
+Windows and macOS packages are **unsigned by default**, including those published by tag
+pushes. Their file names end in `-unsigned` and the release notes say so. Windows shows
+SmartScreen warnings and macOS may require **Control-click → Open**; verify the download
+against `SHA256SUMS` first.
+
+A manual workflow run can select the signed variants instead. It then refuses to build
+without complete Authenticode or Developer ID and notarization credentials, verifies every
+NSIS signature, and verifies the dmg application with `codesign`, Gatekeeper `spctl`, and
+`stapler`.
 
 The iOS IPA is intentionally different: it is an unsigned device build for third-party
 sideloading/re-signing and is not an App Store or TestFlight artifact. The hosted job inspects its

@@ -2,9 +2,10 @@
 
 ## Supported versions
 
-Until a stable release exists, only the newest published prerelease receives
-security fixes. Users should treat every beta as experimental and read the
-prominent security disclaimer in the README.
+Security fixes are released for the newest stable release, and for a published
+prerelease only while it is newer than that stable release. Versions without a
+prerelease suffix, including 0.x versions, are published as stable releases; they
+are still beta software, so read the security disclaimer in the README.
 
 ## Private disclosure
 

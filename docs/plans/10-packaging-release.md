@@ -94,10 +94,19 @@ with a privacy-respecting backend), and headless/server distribution of the engi
 - The hosted IPA job now inspects the archive before upload: it requires one `Payload/*.app`, the
   expected bundle identifier, `iphoneos`, a Mach-O arm64 executable, and no valid code signature,
   and records those facts in the Actions summary.
-- The tagged workflow now refuses incomplete Windows/macOS credentials rather than silently
-  publishing unsigned desktop artifacts. It verifies Authenticode, Developer ID/Gatekeeper, the
-  stapled notarization ticket, and Android APK/AAB signatures before upload. Credentials and a live
-  hosted run are still required evidence; local unsigned developer behavior remains documented.
+- Mandatory Windows/macOS signing was replaced by unsigned defaults, because both certificates are
+  paid programs. Tag pushes publish packages named `-unsigned`, and the release notes warn about
+  it. Signed variants are selectable in manual runs, which refuse incomplete credentials and verify
+  Authenticode, Developer ID/Gatekeeper, and the stapled notarization ticket. Android APK/AAB
+  signatures are always verified. macOS self-update works only for signed builds.
+- Release retention replaces the 500 MB soft cap of T3, which removed the whole history at the
+  real package sizes. After the new publication is verified, the workflow keeps the last 5 stable
+  releases and the previous prerelease and deletes older releases; Git tags remain.
+- The release body is the curated file `docs/releases/v<version>.md`; a tag without it fails.
+- The `setcap` trap-port helper of T1 was withdrawn: file capabilities make the packaged
+  application unable to load its libraries. The README documents an nftables redirect or a lower
+  `net.ipv4.ip_unprivileged_port_start` instead.
+- The DCO sign-off of T4 is not required.
 - Packaged builds expose an operator-only `--update-smoke-test` path. It accepts only an rc1 build,
   requires the provider to offer the consecutive rc2, persists atomic checking/downloading/
   installing evidence, and lets the restarted rc2 mark completion. After publishing an `-rc.2`

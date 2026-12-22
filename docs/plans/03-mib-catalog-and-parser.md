@@ -108,27 +108,23 @@ Implement recoveries as small, individually-tested transforms, driven by what th
 
 ## Corpus results
 
-Run on 2026-07-13 with the checked-in `dev/corpus/corpus-lock.json` revisions:
+Run on 2026-12-22 with the checked-in `dev/corpus/corpus-lock.json` revisions, through the same
+recovery and parse path the product uses. A file counts as loaded only if every value definition
+declared in its original text is present afterwards.
 
-- `netdisco/netdisco-mibs` at `e981548ffb72c92517631b37e4fc17b64d8da3a1`: 4,631
-  candidate files, 4,544 parsed cleanly, 28 parsed with node-mount warnings, and 59 failed;
-  **98.73% ok-or-recovered** (above the 95% acceptance threshold).
-- LibreNMS vendor subset (`arista`, `cisco`, `juniper`, and `mikrotik`) at
-  `d38b35f2c09447e6b90067052772901fe0eed215`: 796 candidate files, 778 parsed
-  cleanly, 3 parsed with diagnostics, and 15 failed; **98.12% ok-or-recovered**.
-- Combined: 5,427 files, 5,322 clean, 31 recovered-with-diagnostics, 74 failed;
-  **98.64% ok-or-recovered**. The eight-worker run completed in about 2 minutes 48 seconds.
-- Failure triage: 38 node-net-snmp parser exceptions caused by missing internal values, 18 files
-  with no loadable module definition, 16 files exceeding the bounded 5-second per-file timeout,
-  one truncated file without `END`, and one file without valid declarations. The slowest list and
-  per-file diagnostics are retained in the generated, gitignored
-  `dev/corpus/corpus-report.json`.
+- `netdisco/netdisco-mibs`: 4,619 candidate files, 4,546 clean, 17 with diagnostics, 56 failed;
+  **98.79% ok-or-recovered** (above the 95% acceptance threshold).
+- LibreNMS vendor subset (`arista`, `cisco`, `juniper`, `mikrotik`): 796 candidate files, 787 clean,
+  3 with diagnostics, 6 failed; **99.25% ok-or-recovered**.
+- Combined: 5,415 files, 5,333 clean, 20 recovered, 62 failed; **98.86% ok-or-recovered**.
+- Failures: 33 node-net-snmp parser exceptions, 16 parse failures (12 of them files where
+  node-net-snmp drops declared definitions both with and without recovery), 9 files with no module
+  definition, 2 exceeding the per-file timeout, one truncated file, and one without declarations.
+- This run used `CORPUS_WORKERS=3` and `CORPUS_FILE_TIMEOUT_MS=60000` on a heavily loaded host.
 
 The harness parses each file in an isolated worker through `@mibbeacon/smi`'s parse-check pipeline,
-which supplies temporary dependency stubs for missing imports. This prevents duplicate vendor module
-names from contaminating one another, limits pathological files without blocking the run, and keeps
-the result focused on whether each document is loadable. Parser `console.warn` node-mount messages
-are captured as `recovered-with-diagnostics` rather than being silently discarded. Use
+which supplies temporary dependency stubs for missing imports. Parser `console.warn` node-mount
+messages are captured as `recovered-with-diagnostics` rather than being silently discarded. Use
 `CORPUS_WORKERS`, `CORPUS_FILE_TIMEOUT_MS`, and `CORPUS_LIMIT` to tune local investigation runs.
 
 ## Out of scope
