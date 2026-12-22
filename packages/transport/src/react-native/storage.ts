@@ -27,11 +27,33 @@ class ExpoSqliteAdapter implements StorageAdapter {
     return this.db.getAllSync<T>(sql, params as SQLite.SQLiteBindValue[]);
   }
 
+  private depth = 0;
+
+  /** Reentrant: a nested call becomes a savepoint inside the outer transaction. */
   transaction<T>(fn: () => T): T {
     let result!: T;
-    this.db.withTransactionSync(() => {
-      result = fn();
-    });
+    const depth = this.depth;
+    const run = () => {
+      this.depth = depth + 1;
+      try {
+        result = fn();
+      } finally {
+        this.depth = depth;
+      }
+    };
+    if (depth === 0) {
+      this.db.withTransactionSync(run);
+      return result;
+    }
+    const name = `mib_tx_${depth}`;
+    this.db.execSync(`SAVEPOINT ${name}`);
+    try {
+      run();
+    } catch (error) {
+      this.db.execSync(`ROLLBACK TO ${name}; RELEASE ${name}`);
+      throw error;
+    }
+    this.db.execSync(`RELEASE ${name}`);
     return result;
   }
 

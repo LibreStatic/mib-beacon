@@ -1,4 +1,5 @@
-import type { TcpSocket, TcpSocketFactory } from '@mibbeacon/transport';
+import { TransportError, type TcpSocket, type TcpSocketFactory } from '@mibbeacon/transport';
+import { getMibFilenameVariants } from './sources/variants';
 import type {
   FtpSourceConfig,
   MibSource,
@@ -33,8 +34,6 @@ export interface FtpListRequest extends Omit<FtpRetrieveRequest, 'path' | 'maxBy
   maxEntries?: number;
 }
 
-const EXTENSIONS = ['', '.txt', '.mib', '.my', '.TXT', '.MIB', '.MY'] as const;
-
 export function renderFtpPath(template: string, moduleVariant: string): string {
   return template.includes('@mib@')
     ? template.replaceAll('@mib@', moduleVariant)
@@ -46,11 +45,9 @@ export function buildFtpPathCandidates(
   moduleName: string,
   fixedExtension?: string,
 ): string[] {
-  if (fixedExtension !== undefined) {
-    return [renderFtpPath(pathTemplate, `${moduleName}${fixedExtension}`)];
-  }
-  const names = [...new Set([moduleName, moduleName.toUpperCase(), moduleName.toLowerCase()])];
-  return names.flatMap((name) => EXTENSIONS.map((extension) => renderFtpPath(pathTemplate, `${name}${extension}`)));
+  return getMibFilenameVariants(moduleName, fixedExtension).map((filename) =>
+    renderFtpPath(pathTemplate, filename),
+  );
 }
 
 interface FtpReply {
@@ -58,15 +55,23 @@ interface FtpReply {
   message: string;
 }
 
-class FtpProtocolError extends Error {
-  override readonly name = 'FtpProtocolError';
-
+class FtpProtocolError extends TransportError {
   constructor(
     readonly code: number,
-    readonly stage: string,
+    readonly step: string,
     message: string,
   ) {
-    super(`FTP ${stage} failed (${code}): ${message}`);
+    super(
+      `FTP ${step} failed (${code}): ${message}`,
+      code === 530 || code === 332 || step === 'login'
+        ? 'authentication'
+        : /TLS|protection/.test(step)
+          ? 'tls-host-key'
+          : step === 'welcome'
+            ? 'connect'
+            : 'index-list',
+    );
+    this.name = 'FtpProtocolError';
   }
 }
 
@@ -160,7 +165,7 @@ function expectCode(reply: FtpReply, accepted: readonly number[], stage: string)
 
 function isFileUnavailable(error: unknown): boolean {
   return error instanceof FtpProtocolError
-    && error.stage === 'retrieve'
+    && error.step === 'retrieve'
     && (error.code === 450 || error.code === 550);
 }
 
@@ -263,7 +268,9 @@ export class PassiveFtpClient implements FtpClient {
     try {
       replies = await loginFtp(control, request, timeoutMs);
       const listing = await this.readListing(control, replies, request, 'MLSD', timeoutMs);
-      if (listing !== null) return parseFtpListing(listing, maxEntries);
+      // A reply with content that is not MLSD facts must not read as an empty folder.
+      if (listing !== null && (!listing.trim() || hasMlsdFacts(listing)))
+        return parseFtpListing(listing, maxEntries);
       const fallback = await this.readListing(control, replies, request, 'LIST', timeoutMs);
       if (fallback === null) throw new Error('FTP directory listing is unavailable');
       return parseFtpListing(fallback, maxEntries);
@@ -384,6 +391,23 @@ export class FtpSource implements MibSource {
       : { status: 'not-found', module, sourceId: this.id, stage: 'not-found' };
   }
 
+  /** Read one file picked in the browser. */
+  async readFile(path: string, context: { signal?: AbortSignal } = {}): Promise<Uint8Array> {
+    if (!safeFtpPath(path)) throw new Error('invalid FTP file path');
+    const password = this.config.passwordRef
+      ? await this.resolvePassword(this.config.passwordRef)
+      : undefined;
+    return this.client.retrieve({
+      host: this.config.host,
+      port: this.config.port,
+      secure: this.config.secure,
+      username: this.config.anonymous ? undefined : this.config.username,
+      password: this.config.anonymous ? undefined : password,
+      path,
+      signal: context.signal,
+    });
+  }
+
   async browse(path = '', context: { signal?: AbortSignal } = {}): Promise<SourceBrowseResult> {
     if (!this.client.list) throw new Error('FTP directory browsing is unavailable');
     const password = this.config.passwordRef
@@ -441,30 +465,48 @@ function parseFtpListing(text: string, maxEntries: number): SourceBrowseResult {
   return { entries, truncated: usableLines > maxEntries };
 }
 
+/** RFC 3659: `fact=value;` pairs in any order and case, one space, then the name. */
+function mlsdFacts(line: string): { facts: Map<string, string>; name: string } | null {
+  const match = /^\s*((?:[^\s;=]+=[^\s;]*;)+) (.+)$/.exec(line);
+  if (!match?.[1] || !match[2]) return null;
+  const facts = new Map<string, string>();
+  for (const fact of match[1].split(';')) {
+    const separator = fact.indexOf('=');
+    if (separator > 0)
+      facts.set(fact.slice(0, separator).toLowerCase(), fact.slice(separator + 1));
+  }
+  return { facts, name: match[2] };
+}
+
+function hasMlsdFacts(listing: string): boolean {
+  return listing.split(/\r?\n/).some((line) => mlsdFacts(line)?.facts.has('type'));
+}
+
 function parseMlsdLine(line: string): SourceBrowseEntry | null {
-  const match = /^(?:type=([^;]+);)?(?:size=(\d+);)?(?:modify=(\d{14})(?:\.\d+)?;)?(?:[^ ]*;)*\s+(.+)$/.exec(line.trim());
-  if (!match?.[4]) return null;
-  const type = match[1]?.toLowerCase();
-  if (type === 'cdir' || type === 'pdir' || type === 'special') return null;
+  const parsed = mlsdFacts(line);
+  if (!parsed) return null;
+  const type = parsed.facts.get('type')?.toLowerCase();
   if (type !== 'file' && type !== 'dir') return null;
-  const stamp = match[3] ? Date.UTC(
-    Number(match[3].slice(0, 4)), Number(match[3].slice(4, 6)) - 1,
-    Number(match[3].slice(6, 8)), Number(match[3].slice(8, 10)),
-    Number(match[3].slice(10, 12)), Number(match[3].slice(12, 14)),
+  const modify = /^\d{14}/.exec(parsed.facts.get('modify') ?? '')?.[0];
+  const stamp = modify ? Date.UTC(
+    Number(modify.slice(0, 4)), Number(modify.slice(4, 6)) - 1,
+    Number(modify.slice(6, 8)), Number(modify.slice(8, 10)),
+    Number(modify.slice(10, 12)), Number(modify.slice(12, 14)),
   ) : NaN;
+  const size = parsed.facts.get('size');
   return {
-    name: match[4],
-    path: match[4],
+    name: parsed.name,
+    path: parsed.name,
     kind: type === 'dir' ? 'directory' : 'file',
-    ...(match[2] ? { size: Number(match[2]) } : {}),
+    ...(size && /^\d+$/.test(size) ? { size: Number(size) } : {}),
     ...(Number.isNaN(stamp) ? {} : { modifiedAt: stamp }),
   };
 }
 
 function parseUnixOrDosLine(line: string): SourceBrowseEntry | null {
   const unix = /^([bcdlps-])([rwx-]{9})\s+\d+\s+\S+\s+\S+\s+\d+\s+\w+\s+\d+\s+[\d:]+\s+(.+)$/.exec(line.trim());
-  if (unix?.[4]) {
-    const name = unix[4].replace(/^.* -> /, '');
+  if (unix?.[3]) {
+    const name = unix[3].replace(/^.* -> /, '');
     if (!name || unix[1] === 'l') return null;
     return { name, path: name, kind: unix[1] === 'd' ? 'directory' : 'file' };
   }

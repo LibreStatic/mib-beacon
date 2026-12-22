@@ -74,6 +74,10 @@ export interface JsonCatalogSourceConfig extends SourceConfigBase, HttpAuthConfi
   urlQuery: string;
   nameQuery?: string;
   refreshDays?: number;
+  /** Extra `host[:port]` values the catalog may point downloads at. */
+  additionalHosts?: string[];
+  /** Server hosts only: let those extra hosts resolve to private addresses. */
+  allowPrivateNetwork?: boolean;
 }
 
 export interface WebDavSourceConfig extends SourceConfigBase {
@@ -174,6 +178,7 @@ export interface MibSource {
   fetch(module: string, context?: SourceFetchContext): Promise<SourceFetchResult>;
   browse?(path?: string, context?: SourceFetchContext): Promise<SourceBrowseResult | SourceBrowseEntry[]>;
   discover?(evidence: string[], context?: SourceFetchContext): Promise<SourceCandidate[]>;
+  readFile?(path: string, context?: SourceFetchContext): Promise<Uint8Array>;
 }
 
 export type SecretResolver = (reference: string) => Promise<string | null>;

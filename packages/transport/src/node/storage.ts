@@ -34,14 +34,21 @@ class NodeSqliteAdapter implements StorageAdapter {
     return this.db.prepare(sql).all(...params) as T[];
   }
 
+  private depth = 0;
+
+  /** Reentrant: a nested call becomes a savepoint inside the outer transaction. */
   transaction<T>(fn: () => T): T {
-    this.db.exec('BEGIN');
+    const name = `mib_tx_${this.depth}`;
+    this.db.exec(this.depth === 0 ? 'BEGIN' : `SAVEPOINT ${name}`);
+    this.depth += 1;
     try {
       const result = fn();
-      this.db.exec('COMMIT');
+      this.depth -= 1;
+      this.db.exec(this.depth === 0 ? 'COMMIT' : `RELEASE ${name}`);
       return result;
     } catch (e) {
-      this.db.exec('ROLLBACK');
+      this.depth = Number(name.slice('mib_tx_'.length));
+      this.db.exec(this.depth === 0 ? 'ROLLBACK' : `ROLLBACK TO ${name}; RELEASE ${name}`);
       throw e;
     }
   }

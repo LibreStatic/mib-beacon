@@ -1,0 +1,33 @@
+# Test credentials only (mibtest/mibtest). Every port is bound to localhost.
+x-fixture: &fixture
+  build: .
+  image: mibbeacon/resolver-remote-fixture:local
+
+services:
+  sftp:
+    <<: *fixture
+    command: ['sftp']
+    ports:
+      - '127.0.0.1:${SFTP_PORT:-22220}:22'
+  # A second server with its own host key, to exercise a rotated or wrong pin.
+  sftp-rotated:
+    <<: *fixture
+    command: ['sftp']
+    ports:
+      - '127.0.0.1:${SFTP_ROTATED_PORT:-22221}:22'
+  webdav:
+    <<: *fixture
+    command: ['webdav']
+    ports:
+      - '127.0.0.1:${WEBDAV_PORT:-28080}:8080'
+  ftp:
+    <<: *fixture
+    command: ['ftp']
+    # vsftpd crashes on some requests when it runs as PID 1.
+    init: true
+    environment:
+      PASV_MIN: ${FTP_PASV_MIN:-21200}
+      PASV_MAX: ${FTP_PASV_MAX:-21210}
+    ports:
+      - '127.0.0.1:${FTP_PORT:-22121}:21'
+      - '127.0.0.1:${FTP_PASV_MIN:-21200}-${FTP_PASV_MAX:-21210}:${FTP_PASV_MIN:-21200}-${FTP_PASV_MAX:-21210}'

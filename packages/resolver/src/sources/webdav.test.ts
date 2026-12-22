@@ -39,6 +39,38 @@ describe('parseDavMultistatus', () => {
   });
 });
 
+describe('WebDAV names that look like XML syntax', () => {
+  const entry = (href: string) =>
+    `<D:response><D:href>${href}</D:href><D:propstat><D:prop><D:getcontentlength>1</D:getcontentlength></D:prop></D:propstat></D:response>`;
+  const listing = (...hrefs: string[]) =>
+    `<D:multistatus xmlns:D="DAV:">${hrefs.map(entry).join('')}</D:multistatus>`;
+
+  it('accepts SYSTEM and PUBLIC in names and decodes numeric references', () => {
+    expect(
+      parseDavMultistatus(listing('/public/SYSTEM-MIB.txt', '/dav/A&#38;B-MIB.mib')).map(
+        (item) => item.name,
+      ),
+    ).toEqual(['SYSTEM-MIB.txt', 'A&B-MIB.mib']);
+  });
+
+  it('browses a root whose name needs percent encoding', async () => {
+    const http = new FixtureHttp({
+      'https://dav.example/MIB%20Files/': {
+        status: 207,
+        ok: true,
+        text: listing('/MIB%20Files/IF-MIB.mib'),
+      },
+    });
+    const source = new WebDavSource(
+      { ...CONFIG, root: '/MIB Files/', auth: { authKind: 'none' } },
+      http,
+    );
+    await expect(source.browse('')).resolves.toEqual([
+      expect.objectContaining({ name: 'IF-MIB.mib' }),
+    ]);
+  });
+});
+
 describe('WebDavSource', () => {
   it('uses authenticated PROPFIND depth 1, resolves relative hrefs, then validates GET', async () => {
     const content = 'IF-MIB DEFINITIONS ::= BEGIN\nEND';

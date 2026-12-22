@@ -1,4 +1,4 @@
-import type { SshFileClient } from '@mibbeacon/transport';
+import { TransportError, type SshFileClient } from '@mibbeacon/transport';
 import { validateMibContent } from './validator';
 import type {
   MibSource,
@@ -47,11 +47,27 @@ export class SshSource implements MibSource {
     path = '',
     context: SourceFetchContext = {},
   ): Promise<SourceBrowseResult> {
-    return this.ssh.listSftp({
+    const listing = await this.ssh.listSftp({
       ...connection(this.config),
       root: this.config.root,
       path,
       maxEntries: MAX_ENTRIES,
+      signal: context.signal,
+    });
+    // Entry paths are absolute within the source root, as callers expect.
+    return {
+      ...listing,
+      entries: listing.entries.map((entry) => ({ ...entry, path: `/${entry.path}` })),
+    };
+  }
+
+  /** Read one file picked in the browser; the path is relative to the source root. */
+  async readFile(path: string, context: SourceFetchContext = {}): Promise<Uint8Array> {
+    return this.ssh.readSftp({
+      ...connection(this.config),
+      root: this.config.root,
+      path: path.replace(/^\/+/, ''),
+      maxBytes: MAX_BYTES,
       signal: context.signal,
     });
   }
@@ -109,10 +125,17 @@ export class SshSource implements MibSource {
   }
 
   private async findSftpCandidates(module: string, context: SourceFetchContext): Promise<string[]> {
-    const listing = await this.browse('', context);
-    return listing.entries
-      .filter((entry) => entry.kind === 'file' && sameModule(entry.name, module))
-      .map((entry) => entry.path);
+    // Match by name before the entry limit, so a module in a large directory is
+    // still found.
+    const listing = await this.ssh.listSftp({
+      ...connection(this.config),
+      root: this.config.root,
+      path: '',
+      maxEntries: MAX_ENTRIES,
+      filter: (name) => sameModule(name, module),
+      signal: context.signal,
+    });
+    return listing.entries.filter((entry) => entry.kind === 'file').map((entry) => entry.path);
   }
 }
 
@@ -153,6 +176,7 @@ function sameModule(name: string, module: string): boolean {
 }
 
 function isMissing(error: unknown): boolean {
+  if (error instanceof TransportError && error.stage !== 'index-list') return false;
   return /no such file|not found|does not exist|cannot open|failure/i.test(
     error instanceof Error ? error.message : String(error),
   );

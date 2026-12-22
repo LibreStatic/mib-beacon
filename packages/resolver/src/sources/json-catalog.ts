@@ -27,6 +27,8 @@ export async function previewJsonCatalog(
   signal?: AbortSignal,
   limit = 20,
   onRaw?: (snippet: string) => void,
+  /** Receives the download hosts the catalog lists that are not approved yet. */
+  onUnapprovedHosts?: (hosts: string[]) => void,
 ): Promise<JsonCatalogPreviewEntry[]> {
   const headers = await buildHttpHeaders(config, resolveSecret);
   const response = await http.fetch({
@@ -35,10 +37,34 @@ export async function previewJsonCatalog(
     timeoutMs: TIMEOUT_MS,
     maxBytes: CATALOG_MAX_BYTES,
     signal,
+    checkUrl: (url) => assertApprovedHost(config, url),
   });
   if (!response.ok) throw new Error(`Catalog request failed with HTTP ${response.status}`);
   onRaw?.(response.text.slice(0, 4_096));
-  return extractCatalogEntries(config, JSON.parse(response.text) as unknown).slice(0, limit);
+  const entries = extractCatalogEntries(config, JSON.parse(response.text) as unknown);
+  const approved = approvedCatalogHosts(config);
+  onUnapprovedHosts?.(
+    [...new Set(entries.map((entry) => new URL(entry.url).host))].filter(
+      (host) => !approved.includes(host),
+    ),
+  );
+  return entries.slice(0, limit);
+}
+
+/** The hosts the user consents to: the catalog's own plus any explicitly added. */
+export function approvedCatalogHosts(config: JsonCatalogSourceConfig): string[] {
+  const own = new URL(config.catalogUrl).host;
+  const additional = (config.additionalHosts ?? [])
+    .map((host) => host.trim().toLowerCase())
+    .filter(Boolean);
+  return [...new Set([own, ...additional])];
+}
+
+function assertApprovedHost(config: JsonCatalogSourceConfig, url: URL): void {
+  if (approvedCatalogHosts(config).includes(url.host)) return;
+  throw new Error(
+    `${url.host} is not an approved download host for this catalog. Add it to the source's additional download hosts.`,
+  );
 }
 
 type PathSegment =
@@ -84,12 +110,25 @@ export class JsonCatalogSource implements MibSource {
     private readonly resolveSecret?: SecretResolver,
     private readonly now: () => number = () => Date.now(),
     private readonly indexStore?: SourceIndexStore,
+    /** Server hosts must not be steered into their own network by a catalog. */
+    private readonly serverHost = false,
   ) {
     this.id = config.id;
     this.name = config.name;
     this.enabled = config.enabled;
     this.priority = config.priority;
-    this.hosts = [new URL(config.catalogUrl).host];
+    this.hosts = approvedCatalogHosts(config);
+  }
+
+  private urlPolicy(): Pick<HttpRequest, 'checkUrl' | 'denyPrivateAddresses'> {
+    const own = new URL(this.config.catalogUrl).host;
+    return {
+      checkUrl: (url) => assertApprovedHost(this.config, url),
+      // The catalog's own address was typed by the user; other hosts were not.
+      ...(this.serverHost && !this.config.allowPrivateNetwork
+        ? { denyPrivateAddresses: (url: URL) => url.host !== own }
+        : {}),
+    };
   }
 
   async fetch(module: string, context: SourceFetchContext = {}): Promise<SourceFetchResult> {
@@ -104,6 +143,17 @@ export class JsonCatalogSource implements MibSource {
     }
     const url = this.index?.get(module.toUpperCase());
     if (!url) return { status: 'not-found', module, sourceId: this.id };
+    try {
+      assertApprovedHost(this.config, new URL(url));
+    } catch (error) {
+      return {
+        status: 'not-found',
+        module,
+        sourceId: this.id,
+        stage: 'configuration',
+        reason: (error as Error).message,
+      };
+    }
 
     const headers =
       new URL(url).origin === new URL(this.config.catalogUrl).origin
@@ -115,6 +165,7 @@ export class JsonCatalogSource implements MibSource {
       timeoutMs: TIMEOUT_MS,
       maxBytes: DEFAULT_MIB_MAX_BYTES,
       signal: context.signal,
+      ...this.urlPolicy(),
     };
     const response = await this.http.fetch(request);
     if (response.status === 401 || response.status === 403 || response.status === 429) {
@@ -153,6 +204,7 @@ export class JsonCatalogSource implements MibSource {
       timeoutMs: TIMEOUT_MS,
       maxBytes: CATALOG_MAX_BYTES,
       signal: context.signal,
+      ...this.urlPolicy(),
     };
     const response = await this.http.fetch(request);
     if (response.status === 304 && this.index) {

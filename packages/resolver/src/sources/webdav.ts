@@ -1,4 +1,10 @@
-import type { HttpClient, HttpRequest, HttpResponse } from '@mibbeacon/transport';
+import {
+  TransportError,
+  httpStatusStage,
+  type HttpClient,
+  type HttpRequest,
+  type HttpResponse,
+} from '@mibbeacon/transport';
 
 import { buildHttpHeaders, parseRetryAfterMs } from './http-template';
 import type {
@@ -23,7 +29,9 @@ export function parseDavMultistatus(
 ): SourceBrowseEntry[] {
   if (new TextEncoder().encode(xml).byteLength > maxBytes)
     throw new Error(`WebDAV XML exceeds ${maxBytes} bytes`);
-  if (/<!\s*(?:DOCTYPE|ENTITY)|\b(?:SYSTEM|PUBLIC)\b|<!\[CDATA\[/i.test(xml)) {
+  // External identifiers (SYSTEM, PUBLIC) only exist inside these declarations,
+  // so ordinary names that contain those words stay valid.
+  if (/<!\s*(?:DOCTYPE|ENTITY)|<!\[CDATA\[/i.test(xml)) {
     throw new Error('WebDAV XML contains forbidden DTD or external-entity syntax');
   }
   if (!/^\s*<\?xml[\s\S]*?\?>\s*<|^\s*</.test(xml)) throw new Error('Invalid WebDAV XML');
@@ -99,9 +107,16 @@ export class WebDavSource implements MibSource {
       maxBytes: DAV_XML_MAX_BYTES,
       signal: context.signal,
     } as HttpRequest);
-    if (!response.ok) throw new Error(`WebDAV PROPFIND failed with HTTP ${response.status}`);
+    if (!response.ok)
+      throw new TransportError(
+        `WebDAV PROPFIND failed with HTTP ${response.status}`,
+        httpStatusStage(response.status),
+        response.status,
+      );
+    const listed = withSlash(decodePath(target.pathname));
     return parseDavMultistatus(response.text).filter((entry) => {
-      return this.resolveHref(entry.path).pathname !== this.rootUrl.pathname;
+      const path = withSlash(decodePath(this.resolveHref(entry.path).pathname));
+      return path !== withSlash(decodePath(this.rootUrl.pathname)) && path !== listed;
     });
   }
 
@@ -157,6 +172,25 @@ export class WebDavSource implements MibSource {
     };
   }
 
+  /** Read one file picked in the browser. */
+  async readFile(path: string, context: SourceFetchContext = {}): Promise<Uint8Array> {
+    const headers = await buildHttpHeaders(this.config.auth, this.resolveSecret);
+    const response = await this.http.fetch({
+      url: this.resolvePath(path).toString(),
+      headers,
+      timeoutMs: TIMEOUT_MS,
+      maxBytes: DEFAULT_MIB_MAX_BYTES,
+      signal: context.signal,
+    });
+    if (!response.ok)
+      throw new TransportError(
+        `WebDAV download failed with HTTP ${response.status}`,
+        httpStatusStage(response.status),
+        response.status,
+      );
+    return new TextEncoder().encode(response.text);
+  }
+
   async discover(evidence: string[], context: SourceFetchContext = {}): Promise<SourceCandidate[]> {
     const entries = await this.browse('', 1, context);
     return entries
@@ -182,10 +216,12 @@ export class WebDavSource implements MibSource {
     const url = new URL(href, this.rootUrl);
     if (url.origin !== this.rootUrl.origin)
       throw new Error('WebDAV href escapes the configured origin');
-    const decodedPath = decodeRepeated(url.pathname);
+    // Compare both sides decoded: the root is percent-encoded by the URL parser.
+    const decodedPath = decodePath(url.pathname);
+    const rootPath = decodePath(this.rootUrl.pathname);
     if (
       decodedPath.split('/').some((part) => part === '..') ||
-      !decodedPath.startsWith(this.rootUrl.pathname)
+      !withSlash(decodedPath).startsWith(rootPath)
     )
       throw new Error('WebDAV href escapes the configured root');
     return url;
@@ -213,12 +249,15 @@ function textProperty(body: string, name: string): string | undefined {
 
 function decodeXmlText(value: string): string {
   return value.replace(/&(?:#\d+|#x[\da-f]+|[A-Za-z][\w.-]*);/gi, (entity) => {
-    const decoded = (
-      { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'" } as Record<
-        string,
-        string
-      >
-    )[entity.toLowerCase()];
+    const numeric = /^&#(x?)([\da-f]+);$/i.exec(entity);
+    const decoded = numeric
+      ? characterReference(Number.parseInt(numeric[2]!, numeric[1] ? 16 : 10))
+      : (
+          { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'" } as Record<
+            string,
+            string
+          >
+        )[entity.toLowerCase()];
     if (decoded === undefined)
       throw new Error('WebDAV XML contains an unsupported entity reference');
     return decoded;
@@ -254,7 +293,32 @@ function safeModuleName(value: string): boolean {
 
 function basename(value: string): string {
   const path = (value.split('?')[0] ?? value).replace(/\\/g, '/').replace(/\/+$/, '');
-  return decodeURIComponent(path.slice(path.lastIndexOf('/') + 1));
+  return decodePath(path.slice(path.lastIndexOf('/') + 1));
+}
+
+/** Decode a path for comparison; a literal % that is not an escape stays as is. */
+function decodePath(value: string): string {
+  try {
+    return decodeRepeated(value);
+  } catch {
+    return value;
+  }
+}
+
+function withSlash(path: string): string {
+  return path.endsWith('/') ? path : `${path}/`;
+}
+
+/** XML 1.0 characters only; anything else is rejected like an unknown entity. */
+function characterReference(code: number): string | undefined {
+  const allowed =
+    code === 0x9 ||
+    code === 0xa ||
+    code === 0xd ||
+    (code >= 0x20 && code <= 0xd7ff) ||
+    (code >= 0xe000 && code <= 0xfffd) ||
+    (code >= 0x10000 && code <= 0x10ffff);
+  return allowed ? String.fromCodePoint(code) : undefined;
 }
 
 function sameModule(name: string, module: string): boolean {

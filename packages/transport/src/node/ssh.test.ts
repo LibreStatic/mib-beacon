@@ -6,11 +6,13 @@ describe('node SSH file client', () => {
   it('refuses plaintext SecretStores before opening a socket', async () => {
     const client = createNodeSshFileClient({ secrets: createInMemorySecretStore() });
     await expect(
-      client.probeHostKey({
+      client.listSftp({
         host: '127.0.0.1',
         username: 'test',
         credentialRef: 'ssh/password',
         credentialKind: 'password',
+        hostKeySha256: 'fingerprint',
+        root: '/mibs',
       }),
     ).rejects.toThrow('Encrypted SSH credential storage');
   });

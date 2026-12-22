@@ -70,6 +70,7 @@ export interface CryptoProvider {
   /** Lists available cipher names (used by the spike to probe DES availability). */
   availableCiphers(): string[];
   hasCipher(name: string): boolean;
+  sha256(data: Uint8Array): Uint8Array;
 }
 
 // ---------------------------------------------------------------------------
@@ -134,6 +135,13 @@ export interface HttpRequest {
   signal?: AbortSignal;
   /** Cap on downloaded bytes; reject beyond it (guards against soft-200 giants). */
   maxBytes?: number;
+  /**
+   * Called with the request URL and with every redirect target before it is
+   * contacted. Throw to refuse the hop.
+   */
+  checkUrl?: (url: URL) => void;
+  /** Refuse hosts that resolve to loopback, private, or link-local addresses. */
+  denyPrivateAddresses?: (url: URL) => boolean;
 }
 
 export interface HttpResponse {
@@ -200,6 +208,14 @@ export interface EmailResult {
   rejected: string[];
 }
 
+export interface SmtpDeliveryError extends Error {
+  phase: 'configuration' | 'connect' | 'tls' | 'auth' | 'rejected' | 'data';
+  /** True when the server certainly did not accept the message. */
+  notAccepted: boolean;
+  /** True for a transient failure that is safe to retry. */
+  retryable: boolean;
+}
+
 export interface EmailClient {
   send(request: EmailRequest): Promise<EmailResult>;
 }
@@ -217,7 +233,7 @@ export interface SshConnectionOptions {
   credentialRef: string;
   credentialKind: SshCredentialKind;
   passphraseRef?: string;
-  /** Exact OpenSSH public-key SHA-256 fingerprint, without the sha256: prefix. */
+  /** OpenSSH public-key SHA-256 fingerprint; the sha256: prefix and padding are optional. */
   hostKeySha256?: string;
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -233,6 +249,8 @@ export interface SshBrowseOptions extends SshConnectionOptions {
   root: string;
   path?: string;
   maxEntries?: number;
+  /** Applied to file names before the entry limit. */
+  filter?: (name: string) => boolean;
 }
 
 export interface SshHostKeyProbe {

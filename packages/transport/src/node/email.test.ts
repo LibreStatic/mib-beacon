@@ -22,6 +22,10 @@ describe('node SMTP client', () => {
       host: 'smtp.example.test',
       port: 587,
       secure: false,
+      requireTLS: true,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
       auth: { user: 'beacon@example.test', pass: 'secret-value' },
       tls: { rejectUnauthorized: true },
     });

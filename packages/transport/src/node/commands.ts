@@ -5,31 +5,29 @@ export const nodeCommandRunner: CommandRunner = {
   run(command, args, options = {}) {
     return new Promise((resolve, reject) => {
       const kind = options.kind ?? 'direct';
+      // An explicit env means "only these variables" (plus PATH), never the parent's.
+      const env = options.env ? { PATH: process.env.PATH ?? '', ...options.env } : undefined;
+      // Own process group, so timeouts and aborts reach grandchildren too.
+      const detached = process.platform !== 'win32';
+      const spawnOptions = {
+        shell: false,
+        windowsHide: true,
+        detached,
+        cwd: options.cwd,
+        env,
+      } as const;
+      // Shell mode runs `command` as the script; `args` are positional parameters and
+      // are never concatenated into the script text.
       const child =
         kind === 'shell'
           ? process.platform === 'win32'
             ? spawn(
                 'pwsh',
                 ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command, ...args],
-                {
-                  shell: false,
-                  windowsHide: true,
-                  cwd: options.cwd,
-                  env: options.env ? { PATH: process.env.PATH ?? '', ...options.env } : undefined,
-                },
+                spawnOptions,
               )
-            : spawn('/bin/sh', ['-c', [command, ...args].map((part) => String(part)).join(' ')], {
-                shell: false,
-                windowsHide: true,
-                cwd: options.cwd,
-                env: options.env ? { PATH: process.env.PATH ?? '', ...options.env } : undefined,
-              })
-          : spawn(command, args, {
-              shell: false,
-              windowsHide: true,
-              cwd: options.cwd,
-              env: options.env ? { PATH: process.env.PATH ?? '', ...options.env } : undefined,
-            });
+            : spawn('/bin/sh', ['-c', command, 'mibbeacon', ...args], spawnOptions)
+          : spawn(command, args, spawnOptions);
       const buffers: Record<'stdout' | 'stderr', string> = { stdout: '', stderr: '' };
       const maxBytes = Math.max(1, options.maxOutputBytes ?? 256 * 1024);
       let outputBytes = 0;
@@ -63,13 +61,28 @@ export const nodeCommandRunner: CommandRunner = {
           ...(truncated ? { truncated: true } : {}),
         });
       });
-      const abort = () => child.kill('SIGTERM');
+      const signalTree = (name: NodeJS.Signals) => {
+        try {
+          if (detached && child.pid) process.kill(-child.pid, name);
+          else child.kill(name);
+        } catch {
+          // The process group already exited.
+        }
+      };
+      let killTimer: ReturnType<typeof setTimeout> | undefined;
+      const abort = () => {
+        signalTree('SIGTERM');
+        killTimer ??= setTimeout(() => signalTree('SIGKILL'), 2_000);
+      };
+      child.once('close', () => {
+        if (killTimer) clearTimeout(killTimer);
+      });
       options.signal?.addEventListener('abort', abort, { once: true });
       child.once('close', () => options.signal?.removeEventListener('abort', abort));
       const timeout =
         options.timeoutMs == null
           ? undefined
-          : setTimeout(() => child.kill('SIGTERM'), Math.max(1, options.timeoutMs));
+          : setTimeout(abort, Math.max(1, options.timeoutMs));
       child.once('close', () => {
         if (timeout) clearTimeout(timeout);
       });

@@ -1,6 +1,7 @@
 import { Client, type ConnectConfig, type SFTPWrapper, type Stats } from 'ssh2';
 import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
+import { TransportError, type TransportErrorStage } from '../errors';
 import type {
   SecretStore,
   SshBrowseOptions,
@@ -14,6 +15,11 @@ import type {
 const DEFAULT_TIMEOUT = 15_000;
 const DEFAULT_MAX_BYTES = 10 * 1024 * 1024;
 const DEFAULT_MAX_ENTRIES = 1_000;
+// POSIX file type bits of the SFTP mode field.
+const S_IFMT = 0o170000;
+const S_IFDIR = 0o040000;
+const S_IFREG = 0o100000;
+const S_IFLNK = 0o120000;
 
 export interface NodeSshFileClientOptions {
   secrets: SecretStore;
@@ -21,129 +27,229 @@ export interface NodeSshFileClientOptions {
 
 export function createNodeSshFileClient({ secrets }: NodeSshFileClientOptions): SshFileClient {
   return {
-    probeHostKey: (o) => connect(secrets, o),
+    probeHostKey: (o) => probeHostKey(o),
     listSftp: async (o) => {
       validateBrowseOptions(o);
-      return await withSftp(secrets, o, (sftp) => list(sftp, o));
+      return await withSftp(secrets, o, (sftp, progress) => list(sftp, o, progress));
     },
     readSftp: async (o) => {
       validateSshPathOptions(o);
-      return await withSftp(secrets, o, (sftp) => readSftp(sftp, o));
+      return await withSftp(secrets, o, (sftp, progress) => readSftp(sftp, o, progress));
     },
     readScp: async (o) => {
       validateSshPathOptions(o);
       // ssh2 exposes SFTP as the typed, non-shell file primitive; use it for
       // SCP-shaped retrieval so the path is still fetched without remote commands.
-      return await withSftp(secrets, o, (sftp) => readSftp(sftp, o));
+      return await withSftp(secrets, o, (sftp, progress) => readSftp(sftp, o, progress));
     },
   };
 }
 
-async function connect<T>(
-  secrets: SecretStore,
-  options: SshConnectionOptions,
-  operation?: (client: Client) => Promise<T> | undefined,
-): Promise<T | SshHostKeyProbe> {
-  if (!secrets.isEncrypted()) throw new Error('Encrypted SSH credential storage is unavailable');
-  const credential = await secrets.get(options.credentialRef);
-  if (!credential) throw new Error('SSH credential reference is unavailable');
-  const passphrase = options.passphraseRef
-    ? ((await secrets.get(options.passphraseRef)) ?? undefined)
-    : undefined;
+/**
+ * Read the server's host key without authenticating. The verifier always rejects,
+ * so no username-bound credential ever leaves this process before the user has
+ * confirmed the fingerprint.
+ */
+async function probeHostKey(
+  options: Omit<SshConnectionOptions, 'hostKeySha256'> & { hostKeySha256?: string },
+): Promise<SshHostKeyProbe> {
   const expected = fingerprint(options.hostKeySha256);
   const client = new Client();
   let observed: string | undefined;
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT;
-  const abort = () => client.end();
-  if (options.signal?.aborted) throw new Error('SSH operation aborted');
-  options.signal?.addEventListener('abort', abort, { once: true });
   try {
-    await new Promise<void>((resolve, reject) => {
-      const onReady = () => {
-        client.off('error', reject);
-        resolve();
-      };
-      client.once('ready', onReady);
-      client.once('error', reject);
-      const config: ConnectConfig = {
-        host: options.host,
-        port: options.port ?? 22,
-        username: options.username,
-        ...(options.credentialKind === 'password'
-          ? { password: credential }
-          : { privateKey: credential, passphrase }),
-        readyTimeout: timeoutMs,
-        tryKeyboard: false,
-        agent: undefined,
-        hostVerifier: (key: Buffer) => {
-          observed = createHash('sha256').update(key).digest('base64');
-          return expected === undefined || observed === expected;
-        },
-      };
-      client.connect(config);
-    });
-    if (!observed) throw new Error('SSH host key was not observed');
-    if (expected === undefined)
-      return { fingerprintSha256: observed, status: 'requires-confirmation' };
-    if (observed !== expected) throw new Error('SSH host key mismatch');
-    return operation
-      ? ((await operation(client)) as T)
-      : { fingerprintSha256: observed, status: 'match' };
+    await guarded(client, options, () =>
+      new Promise<void>((_resolve, reject) => {
+        client.once('ready', () => reject(new Error('SSH host key was not checked')));
+        client.once('error', reject);
+        client.connect({
+          host: options.host,
+          port: options.port ?? 22,
+          username: options.username || 'probe',
+          readyTimeout: options.timeoutMs ?? DEFAULT_TIMEOUT,
+          agent: undefined,
+          hostVerifier: (key: Buffer) => {
+            observed = hostKeyFingerprint(key);
+            return false;
+          },
+        });
+      }),
+    );
   } catch (error) {
-    throw redact(error);
+    if (!observed) throw classify(error);
+  }
+  if (!observed) throw new TransportError('SSH host key was not observed', 'tls-host-key');
+  if (expected === undefined)
+    return { fingerprintSha256: observed, status: 'requires-confirmation' };
+  if (observed !== expected) throw new TransportError('SSH host key mismatch', 'tls-host-key');
+  return { fingerprintSha256: observed, status: 'match' };
+}
+
+/**
+ * Run one SSH operation with an inactivity deadline that covers the handshake and
+ * every later step: `progress` restarts it, so a long listing or download that
+ * keeps advancing is not cut off. Socket errors, early closes and aborts reject
+ * the pending work instead of leaving it unresolved or crashing the process.
+ */
+async function guarded<T>(
+  client: Client,
+  options: { timeoutMs?: number; signal?: AbortSignal },
+  work: (progress: () => void) => Promise<T>,
+): Promise<T> {
+  if (options.signal?.aborted) throw new Error('SSH operation aborted');
+  let fail!: (error: Error) => void;
+  const failure = new Promise<never>((_resolve, reject) => {
+    fail = reject;
+  });
+  // Stays attached for the whole life of the client: an 'error' event without a
+  // listener is an uncaught exception.
+  client.on('error', (error) => fail(error));
+  client.on('close', () => fail(new TransportError('SSH connection closed', 'connect')));
+  const abort = () => fail(new Error('SSH operation aborted'));
+  options.signal?.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(
+    () => fail(new TransportError('SSH operation timed out', 'timeout')),
+    options.timeoutMs ?? DEFAULT_TIMEOUT,
+  );
+  try {
+    return await Promise.race([work(() => timer.refresh()), failure]);
   } finally {
+    clearTimeout(timer);
     options.signal?.removeEventListener('abort', abort);
+    failure.catch(() => undefined);
     client.end();
+    client.destroy();
   }
 }
 
 async function withSftp<T>(
   secrets: SecretStore,
   options: SshConnectionOptions,
-  operation: (sftp: SFTPWrapper) => Promise<T>,
+  operation: (sftp: SFTPWrapper, progress: () => void) => Promise<T>,
 ): Promise<T> {
-  return (await connect(
-    secrets,
-    options,
-    (client) =>
-      new Promise<T>((resolve, reject) =>
-        client.sftp((error, sftp) =>
-          error ? reject(error) : operation(sftp).then(resolve, reject),
-        ),
-      ) as Promise<T>,
-  )) as T;
+  if (!secrets.isEncrypted())
+    throw new TransportError('Encrypted SSH credential storage is unavailable', 'configuration');
+  const expected = fingerprint(options.hostKeySha256);
+  if (!expected) throw new TransportError('SSH host key is not pinned', 'tls-host-key');
+  const credential = await secrets.get(options.credentialRef);
+  if (!credential)
+    throw new TransportError('SSH credential reference is unavailable', 'configuration');
+  const passphrase = options.passphraseRef
+    ? ((await secrets.get(options.passphraseRef)) ?? undefined)
+    : undefined;
+  const client = new Client();
+  let rejectedHostKey = false;
+  try {
+    return await guarded(client, options, async (progress) => {
+      await new Promise<void>((resolve, reject) => {
+        client.once('ready', () => resolve());
+        client.once('error', reject);
+        const config: ConnectConfig = {
+          host: options.host,
+          port: options.port ?? 22,
+          username: options.username,
+          ...(options.credentialKind === 'password'
+            ? { password: credential }
+            : { privateKey: credential, passphrase }),
+          readyTimeout: options.timeoutMs ?? DEFAULT_TIMEOUT,
+          tryKeyboard: false,
+          agent: undefined,
+          hostVerifier: (key: Buffer) => {
+            rejectedHostKey = hostKeyFingerprint(key) !== expected;
+            return !rejectedHostKey;
+          },
+        };
+        client.connect(config);
+      });
+      const sftp = await new Promise<SFTPWrapper>((resolve, reject) =>
+        client.sftp((error, value) => (error ? reject(error) : resolve(value))),
+      );
+      sftp.on('error', () => undefined);
+      progress();
+      return await operation(sftp, progress);
+    });
+  } catch (error) {
+    if (rejectedHostKey)
+      throw new TransportError('SSH host key mismatch: host verification failed', 'tls-host-key');
+    throw classify(error);
+  }
 }
 
-async function list(sftp: SFTPWrapper, options: SshBrowseOptions): Promise<SshBrowseResult> {
+/** OpenSSH prints SHA-256 fingerprints as unpadded base64. */
+function hostKeyFingerprint(key: Buffer): string {
+  return createHash('sha256').update(key).digest('base64').replace(/=+$/, '');
+}
+
+function classify(error: unknown): Error {
+  if (error instanceof TransportError) return error;
+  const { message } = redact(error);
+  const level = (error as { level?: string } | undefined)?.level;
+  const code = (error as { code?: unknown } | undefined)?.code;
+  let stage: TransportErrorStage | undefined;
+  if (level === 'client-authentication' || /authentication methods failed|privateKey/i.test(message))
+    stage = 'authentication';
+  else if (level === 'client-timeout' || /timed out/i.test(message)) stage = 'timeout';
+  else if (level === 'client-socket' || (typeof code === 'string' && /^E[A-Z]+/.test(code)))
+    stage = 'connect';
+  else if (typeof code === 'number') stage = 'index-list';
+  else if (level === 'handshake' || level === 'client-ssh') stage = 'connect';
+  return stage ? new TransportError(message, stage) : new Error(message);
+}
+
+async function list(
+  sftp: SFTPWrapper,
+  options: SshBrowseOptions,
+  progress: () => void,
+): Promise<SshBrowseResult> {
   const root = safePath(options.root);
   const rootReal = await realpath(sftp, root);
   const directory = await confined(sftp, posix.join(root, safePath(options.path ?? '.')), rootReal);
   const entries = await readdir(sftp, directory);
   const max = Math.min(options.maxEntries ?? DEFAULT_MAX_ENTRIES, DEFAULT_MAX_ENTRIES);
+  const matching = options.filter
+    ? entries.filter((entry) => options.filter!(entry.filename))
+    : entries;
   const result: SshBrowseResult['entries'] = [];
-  for (const entry of entries.slice(0, max)) {
+  for (const entry of matching.slice(0, max)) {
     const path = posix.join(directory, entry.filename);
-    const stats = await lstat(sftp, path);
-    const resolved = await realpath(sftp, path);
-    if (!isWithin(resolved, rootReal)) throw new Error('SSH path escapes configured root');
-    if (stats.isDirectory() || stats.isFile())
+    // The listing already carries the attributes; only a link needs two more
+    // round trips. A link that dangles or leaves the root is omitted; it must
+    // not hide the rest of the directory.
+    let stats = entry.attrs?.mode ? entry.attrs : await lstat(sftp, path);
+    let resolved = path;
+    if ((stats.mode & S_IFMT) === S_IFLNK) {
+      const target = await realpath(sftp, path).catch(() => undefined);
+      if (target === undefined || !isWithin(target, rootReal)) continue;
+      const targetStats = await lstat(sftp, target).catch(() => undefined);
+      if (!targetStats) continue;
+      resolved = target;
+      stats = targetStats;
+    }
+    progress();
+    const type = stats.mode & S_IFMT;
+    if (type === S_IFDIR || type === S_IFREG)
       result.push({
         name: entry.filename,
         path: posix.relative(rootReal, resolved) || '.',
-        kind: stats.isDirectory() ? 'directory' : 'file',
+        kind: type === S_IFDIR ? 'directory' : 'file',
         size: stats.size,
         modifiedAt: stats.mtime,
       });
   }
-  return { entries: result, truncated: entries.length > max };
+  return { entries: result, truncated: matching.length > max };
 }
 
-async function readSftp(sftp: SFTPWrapper, options: SshPathOptions): Promise<Uint8Array> {
+async function readSftp(
+  sftp: SFTPWrapper,
+  options: SshPathOptions,
+  progress: () => void,
+): Promise<Uint8Array> {
   const root = safePath(options.root ?? '/');
   const rootReal = await realpath(sftp, root);
   const target = await confined(sftp, posix.join(root, safePath(options.path)), rootReal);
+  const stream = sftp.createReadStream(target);
+  stream.on('data', progress);
   return streamBytes(
-    sftp.createReadStream(target),
+    stream,
     options.maxBytes ?? DEFAULT_MAX_BYTES,
     options.signal,
   );
@@ -180,7 +286,13 @@ function safePath(input: string): string {
   return posix.normalize(value.startsWith('/') ? value : `/${value}`);
 }
 function fingerprint(value?: string): string | undefined {
-  return value?.replace(/^sha256:/i, '').trim() || undefined;
+  return (
+    value
+      ?.trim()
+      .replace(/^sha256:/i, '')
+      .trim()
+      .replace(/=+$/, '') || undefined
+  );
 }
 function isWithin(child: string, root: string): boolean {
   return child === root || child.startsWith(`${root.replace(/\/$/, '')}/`);
