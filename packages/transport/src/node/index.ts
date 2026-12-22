@@ -8,6 +8,7 @@ import { createInMemorySecretStore } from './secrets';
 import { nodeHttpClient } from './http';
 import { nodeCommandRunner } from './commands';
 import { createNodeEmailClient } from './email';
+import { createNodeSshFileClient } from './ssh';
 
 export { nodeUdpFactory } from './udp';
 export { nodeTcpFactory } from './tcp';
@@ -19,6 +20,7 @@ export type { SecretCodec, PersistentSecretStoreOptions } from './secrets';
 export { nodeHttpClient } from './http';
 export { nodeCommandRunner } from './commands';
 export { createNodeEmailClient } from './email';
+export { createNodeSshFileClient } from './ssh';
 
 export interface NodeTransportOptions {
   /** Runtime host that owns this transport. */
@@ -29,16 +31,18 @@ export interface NodeTransportOptions {
 }
 
 export function createNodeTransport(opts: NodeTransportOptions): Transport {
+  const secrets = opts.secrets ?? createInMemorySecretStore();
   return {
     udp: nodeUdpFactory,
     tcp: nodeTcpFactory,
     crypto: nodeCrypto,
     files: createNodeFileStore(opts.dataDir),
     storage: nodeStorageFactory,
-    secrets: opts.secrets ?? createInMemorySecretStore(),
+    secrets,
     http: nodeHttpClient,
     commands: nodeCommandRunner,
     email: createNodeEmailClient(),
+    ssh: createNodeSshFileClient({ secrets }),
     platform: 'node',
     host: opts.host,
     hostOs: process.platform,

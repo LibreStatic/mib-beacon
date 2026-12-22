@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { lstat, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createPersistentSecretStore, type SecretCodec } from '@mibbeacon/transport/node';
 import type { SecretStore } from '@mibbeacon/transport';
@@ -17,6 +17,7 @@ interface ServerSecretStoreOptions {
 interface ServerSecretKeyOptions {
   dataDir: string;
   key: string | undefined;
+  keyFile?: string | undefined;
   allowGeneratedKey: boolean;
 }
 
@@ -31,8 +32,14 @@ export function createServerSecretStore({ filePath, key }: ServerSecretStoreOpti
 export async function resolveServerSecretKey({
   dataDir,
   key,
+  keyFile,
   allowGeneratedKey,
 }: ServerSecretKeyOptions): Promise<string> {
+  if (key?.trim() && keyFile?.trim())
+    throw new Error(
+      'Configure only one of MIB_BEACON_SERVER_SECRET_KEY or MIB_BEACON_SERVER_SECRET_KEY_FILE.',
+    );
+  if (keyFile?.trim()) return readServerSecretKeyFile(keyFile);
   if (key?.trim()) return normalizeServerSecretKey(key);
   if (!allowGeneratedKey) return normalizeServerSecretKey(key);
 
@@ -62,11 +69,32 @@ export async function resolveServerSecretKey({
   }
 }
 
+/** Reads a production key from a root-owned, mode-0600 secret file. */
+async function readServerSecretKeyFile(filePath: string): Promise<string> {
+  if (!filePath.startsWith('/') || filePath.includes('\0'))
+    throw new Error('MIB_BEACON_SERVER_SECRET_KEY_FILE must be an absolute path.');
+  let stats;
+  try {
+    stats = await lstat(filePath);
+  } catch {
+    throw new Error('MIB_BEACON_SERVER_SECRET_KEY_FILE is unavailable.');
+  }
+  if (!stats.isFile() || stats.isSymbolicLink() || (stats.mode & 0o077) !== 0) {
+    throw new Error(
+      'MIB_BEACON_SERVER_SECRET_KEY_FILE must be a non-symlink file readable only by its owner.',
+    );
+  }
+  return normalizeServerSecretKey(await readFile(filePath, 'utf8'));
+}
+
 /**
  * Validates every saved ciphertext before the server starts listening. A base64 key can
  * have the right shape while still not being the key that encrypted an existing data dir.
  */
-export async function verifyServerSecretStore({ filePath, key }: ServerSecretStoreOptions): Promise<void> {
+export async function verifyServerSecretStore({
+  filePath,
+  key,
+}: ServerSecretStoreOptions): Promise<void> {
   const codec = createServerSecretCodec(key);
   let text: string;
   try {
@@ -100,7 +128,9 @@ function createServerSecretCodec(key: string | undefined): SecretCodec {
       const initializationVector = randomBytes(IV_BYTES);
       const cipher = createCipheriv(ALGORITHM, encryptionKey, initializationVector);
       const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
-      return Buffer.concat([initializationVector, cipher.getAuthTag(), ciphertext]).toString('base64');
+      return Buffer.concat([initializationVector, cipher.getAuthTag(), ciphertext]).toString(
+        'base64',
+      );
     },
     decrypt(storedValue) {
       try {

@@ -17,6 +17,20 @@ config.resolver.nodeModulesPaths = [
 ];
 config.resolver.disableHierarchicalLookup = true;
 
+// Codex/subagent orchestration may create and remove these workspace-local
+// directories while Metro is running. The fallback watcher treats a directory
+// disappearing between crawl and watch registration as fatal, so keep
+// transient orchestration state outside the mobile source graph entirely.
+const transientAgentDirectories = /(^|[\\/])\.(?:agents|codex)(?:[\\/].*)?$/;
+config.resolver.blockList = [
+  ...(Array.isArray(config.resolver.blockList)
+    ? config.resolver.blockList
+    : config.resolver.blockList
+      ? [config.resolver.blockList]
+      : []),
+  transientAgentDirectories,
+];
+
 // Map Node core modules used by net-snmp to RN backends / polyfills.
 const empty = path.resolve(projectRoot, 'shims/empty.js');
 config.resolver.extraNodeModules = {

@@ -19,6 +19,9 @@ import type {
   PortViewRow,
   ToolsAPI,
   WalkDiffRow,
+  SwitchMapOperationStatus,
+  CiscoSnapshotOperationStatus,
+  CiscoSnapshotStartInput,
 } from '../api/engine-api';
 import type { EventBus } from '../events';
 import type { AgentStore } from '../db/agent-store';
@@ -36,6 +39,20 @@ import {
   validatePatternTraceWindow,
 } from './pattern-trace';
 import type { WatchActionTransition } from '../automation/watch-actions';
+import { SWITCH_MAP_ROOT_SOURCES, SwitchMapCollectionService, type SwitchMapRoot, type SwitchMapWalkClient } from './switch-map/service';
+import { normalizeCollectedSwitchMapTables } from './switch-map/normalize';
+import { diffSwitchMaps, exportSwitchMapCsv, exportSwitchMapJson } from './switch-map/diff';
+import { SwitchMapStore } from '../db/switch-map-store';
+import { CiscoSnapshotStore } from '../db/cisco-snapshot-store';
+import { collectCiscoSnapshot } from './cisco-snapshot/collectors';
+import { probeCiscoSnapshot } from './cisco-snapshot/probes';
+import {
+  diffCiscoSnapshots,
+  exportCiscoSnapshotCsv,
+  exportCiscoSnapshotJson,
+  exportCiscoSnapshotMarkdown,
+} from './cisco-snapshot/diff';
+import type { CiscoSnapshotProbeClient } from './cisco-snapshot/types';
 
 interface PollSeriesRow {
   id: string;
@@ -93,6 +110,16 @@ interface PatternTraceEventRow {
   error_message: string | null;
 }
 
+interface SwitchMapOperationRecord {
+  controller: AbortController;
+  status: SwitchMapOperationStatus;
+}
+
+interface CiscoSnapshotOperationRecord {
+  controller: AbortController;
+  status: CiscoSnapshotOperationStatus;
+}
+
 function parseActions(serialized: string | null | undefined): AutomationAction[] {
   if (!serialized) return [];
   try {
@@ -119,6 +146,10 @@ export class ToolService {
   private readonly operations = new Map<string, AbortController>();
   private readonly patternOperations = new Map<string, string>();
   private readonly cancellationEvents = new Set<string>();
+  private readonly switchMapStore: SwitchMapStore;
+  private readonly switchMapOperations = new Map<string, SwitchMapOperationRecord>();
+  private readonly ciscoSnapshotStore: CiscoSnapshotStore;
+  private readonly ciscoSnapshotOperations = new Map<string, CiscoSnapshotOperationRecord>();
   private sequence = 0;
 
   constructor(
@@ -132,7 +163,11 @@ export class ToolService {
     private readonly now: () => number = Date.now,
     private readonly onPacket?: (event: PacketTraceEvent) => void,
     private readonly onWatchTransition?: (input: WatchActionTransition) => void,
+    switchMapStore?: SwitchMapStore,
+    ciscoSnapshotStore?: CiscoSnapshotStore,
   ) {
+    this.switchMapStore = switchMapStore ?? new SwitchMapStore(this.db, this.now);
+    this.ciscoSnapshotStore = ciscoSnapshotStore ?? new CiscoSnapshotStore(this.db, this.now);
     this.db.run(
       "UPDATE poll_pattern_sessions SET status='failed',operation_handle_id=NULL,updated_at=? WHERE status='running'",
       [this.now()],
@@ -196,6 +231,30 @@ export class ToolService {
       reachability: {
         start: async (input) => this.startReachability(input),
         cancel: async (handleId) => this.cancelOperation(handleId),
+      },
+      switchMap: {
+        probe: async ({ agentId }) => this.probeSwitchMap(agentId),
+        start: async (input) => this.startSwitchMap(input),
+        status: async (handleId) => this.switchMapOperations.get(handleId)?.status ?? null,
+        cancel: async (handleId) => this.cancelSwitchMap(handleId),
+        snapshots: {
+          list: async (agentId) => this.switchMapStore.list(agentId),
+          get: async (id) => this.switchMapStore.get(id),
+        },
+        diff: async (beforeId, afterId) => this.diffSwitchMapSnapshots(beforeId, afterId),
+        export: async (snapshotId, format) => this.exportSwitchMapSnapshot(snapshotId, format),
+      },
+      cisco: {
+        probe: async ({ agentId }) => this.probeCiscoSnapshot(agentId),
+        start: async (input) => this.startCiscoSnapshot(input),
+        status: async (handleId) => this.ciscoSnapshotOperations.get(handleId)?.status ?? null,
+        cancel: async (handleId) => this.cancelCiscoSnapshot(handleId),
+        snapshots: {
+          list: async (agentId) => this.ciscoSnapshotStore.list(agentId),
+          get: async (id) => this.ciscoSnapshotStore.get(id),
+        },
+        diff: async (beforeId, afterId) => this.diffCiscoSnapshotHistory(beforeId, afterId),
+        export: async (snapshotId, format) => this.exportCiscoSnapshotHistory(snapshotId, format),
       },
     };
   }
@@ -1524,6 +1583,323 @@ export class ToolService {
     }
   }
 
+  private async probeSwitchMap(agentId: string) {
+    const session = await this.switchMapSession(agentId);
+    try {
+      return await new SwitchMapCollectionService(session.client, { now: this.now }).probe();
+    } finally {
+      session.close();
+    }
+  }
+
+  private async probeCiscoSnapshot(agentId: string) {
+    const session = await this.ciscoSnapshotSession(agentId);
+    try {
+      return await probeCiscoSnapshot({ client: session.client });
+    } finally {
+      session.close();
+    }
+  }
+
+  private startCiscoSnapshot(input: CiscoSnapshotStartInput): { handleId: string } {
+    if (!input.agentId.trim()) throw new Error('Cisco snapshot agent is required');
+    const handleId = this.operationId('cisco-snapshot');
+    const controller = new AbortController();
+    const status: CiscoSnapshotOperationStatus = {
+      handleId,
+      agentId: input.agentId,
+      state: 'queued',
+      startedAt: this.now(),
+    };
+    this.ciscoSnapshotOperations.set(handleId, { controller, status });
+    void this.runCiscoSnapshot(handleId, input, controller);
+    return { handleId };
+  }
+
+  private async runCiscoSnapshot(
+    handleId: string,
+    input: CiscoSnapshotStartInput,
+    controller: AbortController,
+  ): Promise<void> {
+    const operation = this.ciscoSnapshotOperations.get(handleId);
+    if (!operation) return;
+    operation.status = { ...operation.status, state: 'running' };
+    this.emitCiscoSnapshotStatus(operation.status);
+    let session: Awaited<ReturnType<typeof this.ciscoSnapshotSession>> | undefined;
+    try {
+      session = await this.ciscoSnapshotSession(input.agentId, controller.signal);
+      const probe = await probeCiscoSnapshot({ client: session.client });
+      operation.status = { ...operation.status, probe };
+      this.emitCiscoSnapshotStatus(operation.status);
+      assertNotAborted(controller.signal);
+      const result = await collectCiscoSnapshot({
+        client: session.client,
+        probe,
+        options: {
+          signal: controller.signal,
+          maxRows: input.maxRows,
+          sectionTimeoutMs: input.sectionTimeoutMs,
+          enabledSections: input.enabledSections,
+          now: this.now,
+        },
+      });
+      assertNotAborted(controller.signal);
+      if (input.saveSnapshot) {
+        this.ciscoSnapshotStore.save({
+          agentId: input.agentId,
+          snapshot: result,
+          retention: input.snapshotRetention,
+        });
+      }
+      const next: CiscoSnapshotOperationStatus = {
+        ...operation.status,
+        state: 'completed',
+        finishedAt: this.now(),
+        result,
+      };
+      operation.status = next;
+      this.emitCiscoSnapshotStatus(next);
+    } catch (error) {
+      const next: CiscoSnapshotOperationStatus = {
+        ...operation.status,
+        state: controller.signal.aborted ? 'cancelled' : 'failed',
+        finishedAt: this.now(),
+        error: error instanceof Error ? error.message : String(error),
+      };
+      operation.status = next;
+      this.emitCiscoSnapshotStatus(next);
+    } finally {
+      session?.close();
+    }
+  }
+
+  private async cancelCiscoSnapshot(handleId: string): Promise<void> {
+    const operation = this.ciscoSnapshotOperations.get(handleId);
+    if (!operation) return;
+    operation.controller.abort();
+    if (operation.status.state === 'queued' || operation.status.state === 'running') {
+      operation.status = { ...operation.status, state: 'cancelled', finishedAt: this.now() };
+      this.emitCiscoSnapshotStatus(operation.status);
+    }
+  }
+
+  private async diffCiscoSnapshotHistory(beforeId: string, afterId: string) {
+    const before = this.ciscoSnapshotStore.get(beforeId);
+    const after = this.ciscoSnapshotStore.get(afterId);
+    if (!before || !after) throw new Error('Both Cisco snapshot histories are required');
+    return diffCiscoSnapshots(before.snapshot, after.snapshot);
+  }
+
+  private async exportCiscoSnapshotHistory(
+    snapshotId: string,
+    format: 'json' | 'csv' | 'markdown',
+  ): Promise<string> {
+    const snapshot = this.ciscoSnapshotStore.get(snapshotId);
+    if (!snapshot) throw new Error(`Cisco snapshot ${snapshotId} does not exist`);
+    if (format === 'json') return exportCiscoSnapshotJson(snapshot.snapshot);
+    if (format === 'csv') return exportCiscoSnapshotCsv(snapshot.snapshot);
+    return exportCiscoSnapshotMarkdown(snapshot.snapshot);
+  }
+
+  private emitCiscoSnapshotStatus(status: CiscoSnapshotOperationStatus): void {
+    this.bus.emit({ channel: 'tools', handleId: status.handleId, kind: 'cisco-snapshot-status', payload: status });
+  }
+
+  private startSwitchMap(input: {
+    agentId: string;
+    saveSnapshot?: boolean;
+    maxRows?: number;
+    staleEvidenceThresholdMs?: number;
+    snapshotRetention?: number;
+  }): { handleId: string } {
+    if (!input.agentId.trim()) throw new Error('Switch map agent is required');
+    const handleId = this.operationId('switch-map');
+    const controller = new AbortController();
+    const status: SwitchMapOperationStatus = {
+      handleId,
+      agentId: input.agentId,
+      state: 'queued',
+      rowsCollected: 0,
+      truncated: false,
+      startedAt: this.now(),
+    };
+    this.switchMapOperations.set(handleId, { controller, status });
+    void this.runSwitchMap(handleId, input, controller);
+    return { handleId };
+  }
+
+  private async runSwitchMap(
+    handleId: string,
+    input: {
+      agentId: string;
+      saveSnapshot?: boolean;
+      maxRows?: number;
+      staleEvidenceThresholdMs?: number;
+      snapshotRetention?: number;
+    },
+    controller: AbortController,
+  ): Promise<void> {
+    const operation = this.switchMapOperations.get(handleId);
+    if (!operation) return;
+    operation.status = { ...operation.status, state: 'running' };
+    this.emitSwitchMapStatus(operation.status);
+    let session: Awaited<ReturnType<typeof this.switchMapSession>> | undefined;
+    try {
+      session = await this.switchMapSession(input.agentId);
+      const result = await new SwitchMapCollectionService(session.client, {
+        maxRows: input.maxRows,
+        staleEvidenceThresholdMs: input.staleEvidenceThresholdMs,
+        now: this.now,
+      }).collect(controller.signal);
+      const missingTables = Object.entries(result.probe.roots)
+        .filter(([, capability]) => capability.state === 'unsupported' || capability.state === 'failed')
+        .map(([root]) => SWITCH_MAP_ROOT_SOURCES[root as SwitchMapRoot]);
+      const normalized = normalizeCollectedSwitchMapTables(result.tables, missingTables);
+      const normalizedResult = {
+        ...normalized,
+        warnings: [...normalized.warnings, ...result.warnings],
+        diagnostics: [...normalized.diagnostics, ...result.diagnostics],
+      };
+      const completedResult = { ...result, normalized: normalizedResult };
+      const next: SwitchMapOperationStatus = {
+        ...operation.status,
+        state: completedResult.cancelled ? 'cancelled' : 'completed',
+        rowsCollected: completedResult.rowsCollected,
+        truncated: completedResult.truncated,
+        finishedAt: this.now(),
+        result: completedResult,
+      };
+      if (input.saveSnapshot && completedResult.normalized) {
+        this.switchMapStore.save({
+          agentId: input.agentId,
+          result: completedResult.normalized,
+          truncated: completedResult.truncated,
+          retention: input.snapshotRetention,
+        });
+      }
+      operation.status = next;
+      this.emitSwitchMapStatus(next);
+    } catch (error) {
+      const next: SwitchMapOperationStatus = {
+        ...operation.status,
+        state: controller.signal.aborted ? 'cancelled' : 'failed',
+        finishedAt: this.now(),
+        error: error instanceof Error ? error.message : String(error),
+      };
+      operation.status = next;
+      this.emitSwitchMapStatus(next);
+    } finally {
+      session?.close();
+    }
+  }
+
+  private async cancelSwitchMap(handleId: string): Promise<void> {
+    const operation = this.switchMapOperations.get(handleId);
+    if (!operation) return;
+    operation.controller.abort();
+    if (operation.status.state === 'queued' || operation.status.state === 'running') {
+      operation.status = { ...operation.status, state: 'cancelled', finishedAt: this.now() };
+      this.emitSwitchMapStatus(operation.status);
+    }
+  }
+
+  private async diffSwitchMapSnapshots(beforeId: string, afterId: string) {
+    const before = this.switchMapStore.get(beforeId);
+    const after = this.switchMapStore.get(afterId);
+    if (!before || !after) throw new Error('Both switch map snapshots are required');
+    return diffSwitchMaps(before.result, after.result);
+  }
+
+  private async exportSwitchMapSnapshot(snapshotId: string, format: 'json' | 'csv'): Promise<string> {
+    const snapshot = this.switchMapStore.get(snapshotId);
+    if (!snapshot) throw new Error(`Switch map snapshot ${snapshotId} does not exist`);
+    return format === 'json' ? exportSwitchMapJson(snapshot.result) : exportSwitchMapCsv(snapshot.result);
+  }
+
+  private emitSwitchMapStatus(status: SwitchMapOperationStatus): void {
+    this.bus.emit({ channel: 'tools', handleId: status.handleId, kind: 'switch-map-status', payload: status });
+  }
+
+  private async switchMapSession(agentId: string): Promise<{
+    client: SwitchMapWalkClient;
+    close: () => void;
+  }> {
+    const session = new SnmpSession(await this.agents.resolve(agentId), this.onPacket);
+    const client: SwitchMapWalkClient = {
+      probe: async (rootOid, signal) => {
+        assertNotAborted(signal);
+        const values = await session.get([rootOid]);
+        assertNotAborted(signal);
+        const errors = values.filter((value) => value.isError);
+        return {
+          supported: values.some((value) => !value.isError),
+          ...(errors.length > 0 ? { partial: true, reason: errors.map((value) => value.errorText ?? 'SNMP error').join('; ') } : {}),
+        };
+      },
+      walk: async (rootOid, options) => {
+        assertNotAborted(options.signal);
+        const rows: DecodedVarbind[] = [];
+        let overflow = false;
+        try {
+          await session.walk(rootOid, (batch) => {
+            if (options.signal.aborted) return;
+            if (rows.length + batch.length > options.maxRows) {
+              overflow = true;
+              rows.push(...batch.slice(0, Math.max(0, options.maxRows - rows.length)));
+              return;
+            }
+            rows.push(...batch);
+          }, { maxVarbinds: options.maxRows + 1 });
+        } catch (error) {
+          if (options.signal.aborted) throw new Error('Operation cancelled');
+          if (!/hard cap/i.test(error instanceof Error ? error.message : String(error))) throw error;
+          overflow = true;
+        }
+        assertNotAborted(options.signal);
+        return { rows, truncated: overflow };
+      },
+    };
+    return { client, close: () => session.close() };
+  }
+
+  private async ciscoSnapshotSession(agentId: string, signal?: AbortSignal): Promise<{
+    client: CiscoSnapshotProbeClient;
+    close: () => void;
+  }> {
+    const session = new SnmpSession(await this.agents.resolve(agentId), this.onPacket);
+    const close = () => session.close();
+    signal?.addEventListener('abort', close, { once: true });
+    const client: CiscoSnapshotProbeClient = {
+      get: async (oids) => {
+        assertNotAborted(signal);
+        const values = await session.get([...oids]);
+        assertNotAborted(signal);
+        return values;
+      },
+      walk: async (rootOid) => {
+        assertNotAborted(signal);
+        const rows: DecodedVarbind[] = [];
+        try {
+          await session.walk(rootOid, (batch) => {
+            if (!signal?.aborted) rows.push(...batch);
+          });
+        } catch (error) {
+          if (signal?.aborted) throw new Error('Operation cancelled');
+          throw error;
+        }
+        assertNotAborted(signal);
+        return rows;
+      },
+    };
+    return {
+      client,
+      close: () => {
+        if (signal) signal.removeEventListener('abort', close);
+        session.close();
+      },
+    };
+  }
+
   private requireSeries(id: string): PollSeries {
     const row = this.db.get<PollSeriesRow>('SELECT * FROM poll_series WHERE id=?', [id]);
     if (!row) throw new Error(`Poll series ${id} does not exist`);
@@ -1574,6 +1950,10 @@ export class ToolService {
   private id(prefix: string): string {
     return `${prefix}-${[...this.transport.crypto.randomBytes(10)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`;
   }
+}
+
+function assertNotAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new Error('Operation cancelled');
 }
 
 function publicSeries(row: PollSeriesRow): PollSeries {

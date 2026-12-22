@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 
 // Builds the browser bundle (react-native-web) served by the LAN server.
 export default defineConfig({
+  worker: { format: 'es' },
   root: resolve(import.meta.dirname, 'src/web'),
   resolve: {
     alias: { 'react-native': 'react-native-web' },

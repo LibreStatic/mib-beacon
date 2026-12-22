@@ -127,7 +127,7 @@ export interface SecretStore {
 
 export interface HttpRequest {
   url: string;
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'POST' | 'HEAD' | 'PROPFIND';
   headers?: Record<string, string>;
   body?: string;
   timeoutMs?: number;
@@ -204,6 +204,62 @@ export interface EmailClient {
   send(request: EmailRequest): Promise<EmailResult>;
 }
 
+// ---------------------------------------------------------------------------
+// Pinned SSH file transport (Node hosts only)
+// ---------------------------------------------------------------------------
+
+export type SshCredentialKind = 'password' | 'private-key';
+
+export interface SshConnectionOptions {
+  host: string;
+  port?: number;
+  username: string;
+  credentialRef: string;
+  credentialKind: SshCredentialKind;
+  passphraseRef?: string;
+  /** Exact OpenSSH public-key SHA-256 fingerprint, without the sha256: prefix. */
+  hostKeySha256?: string;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+
+export interface SshPathOptions extends SshConnectionOptions {
+  path: string;
+  root?: string;
+  maxBytes?: number;
+}
+
+export interface SshBrowseOptions extends SshConnectionOptions {
+  root: string;
+  path?: string;
+  maxEntries?: number;
+}
+
+export interface SshHostKeyProbe {
+  fingerprintSha256: string;
+  status: 'match' | 'requires-confirmation';
+}
+
+export interface SshFileEntry {
+  name: string;
+  path: string;
+  kind: 'directory' | 'file';
+  size?: number;
+  modifiedAt?: number;
+}
+
+export interface SshBrowseResult {
+  entries: SshFileEntry[];
+  truncated: boolean;
+}
+
+export interface SshFileClient {
+  probeHostKey(options: Omit<SshConnectionOptions, 'hostKeySha256'> & { hostKeySha256?: string }): Promise<SshHostKeyProbe>;
+  listSftp(options: SshBrowseOptions): Promise<SshBrowseResult>;
+  readSftp(options: SshPathOptions): Promise<Uint8Array>;
+  readScp(options: SshPathOptions): Promise<Uint8Array>;
+}
+
 /** Runtime that owns a transport instance. Used for capability negotiation. */
 export type RuntimeTransportHost =
   | 'desktop-embedded'
@@ -231,6 +287,7 @@ export interface Transport {
   notifications?: NotificationSink;
   sounds?: SoundPlayer;
   email?: EmailClient;
+  ssh?: SshFileClient;
   /** Which platform backend is active (for diagnostics/logging only). */
   readonly platform: 'node' | 'react-native';
   /** Runtime host that owns this transport. */

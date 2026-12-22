@@ -1,0 +1,5 @@
+import { describe, expect, it } from 'vitest';
+import { diffCiscoSnapshots, exportCiscoSnapshotCsv, exportCiscoSnapshotJson, exportCiscoSnapshotMarkdown } from './diff';
+import type { CiscoSnapshotCollected } from './collectors';
+const make = (value: string): CiscoSnapshotCollected => ({ collectedAt: 1, detection: { vendor: 'cisco', family: 'ios', isCiscoEnterprise: true, standardsOnly: false, diagnostics: [] }, sections: [{ section: 'cpu', state: 'supported', values: [{ oid: '1.1', name: 'cpuUtilization', index: '1', value, typeName: 'Integer', sourceOid: '1.1' }], sources: ['1.1'], diagnostics: [], collectedAt: 1, truncated: false }] });
+describe('Cisco snapshot diff/export', () => { it('separates volatile changes and exports deterministically', () => { const diff = diffCiscoSnapshots(make('1'), make('2')); expect(diff.structural).toHaveLength(0); expect(diff.volatile).toHaveLength(1); expect(exportCiscoSnapshotJson(make('1'))).toBe(exportCiscoSnapshotJson(make('1'))); expect(exportCiscoSnapshotCsv(make('1'))).toContain('section,state,oid'); expect(exportCiscoSnapshotMarkdown(make('1'))).toContain('# Cisco Snapshot'); }); });

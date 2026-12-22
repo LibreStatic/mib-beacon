@@ -1,13 +1,13 @@
 {
   "schemaVersion": 2,
-  "startedAt": "2026-08-13T06:06:58.856829+00:00",
-  "testedCommit": "c85ddc651d1056eca0865640b366b9ce5a5f848a",
+  "startedAt": "2026-08-30T17:59:57.918255+00:00",
+  "testedCommit": "51481cdba50c55bb0db3b24113075d6091c9bb1c",
   "testedWorktree": {
-    "state": "clean",
-    "statusFingerprint": null,
-    "changedPathCount": 0
+    "state": "dirty",
+    "statusFingerprint": "a72e3bc9e3e90b4494a58e3e01068e491fba5e874582d5ab72a91f67516452ec",
+    "changedPathCount": 179
   },
-  "baseUrl": "http://127.0.0.1:8912",
+  "baseUrl": "http://127.0.0.1:8900",
   "stopPolicy": "first-reproducible-application-defect",
   "status": "pass",
   "scenarios": [
@@ -19,8 +19,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:06:59.212917+00:00",
-      "finishedAt": "2026-08-13T06:06:59.495584+00:00"
+      "startedAt": "2026-08-30T17:59:58.463150+00:00",
+      "finishedAt": "2026-08-30T17:59:59.098916+00:00"
     },
     {
       "id": "route-live-mibs-phone-light",
@@ -30,8 +30,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:06:59.521200+00:00",
-      "finishedAt": "2026-08-13T06:06:59.812368+00:00"
+      "startedAt": "2026-08-30T17:59:59.143245+00:00",
+      "finishedAt": "2026-08-30T17:59:59.647310+00:00"
     },
     {
       "id": "route-results-phone-light",
@@ -41,8 +41,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:06:59.837167+00:00",
-      "finishedAt": "2026-08-13T06:07:00.117096+00:00"
+      "startedAt": "2026-08-30T17:59:59.741194+00:00",
+      "finishedAt": "2026-08-30T18:00:00.425610+00:00"
     },
     {
       "id": "route-agents-phone-light",
@@ -52,8 +52,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:00.142228+00:00",
-      "finishedAt": "2026-08-13T06:07:00.395191+00:00"
+      "startedAt": "2026-08-30T18:00:00.475377+00:00",
+      "finishedAt": "2026-08-30T18:00:01.002660+00:00"
     },
     {
       "id": "route-traps-phone-light",
@@ -63,8 +63,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:00.420032+00:00",
-      "finishedAt": "2026-08-13T06:07:00.717860+00:00"
+      "startedAt": "2026-08-30T18:00:01.038015+00:00",
+      "finishedAt": "2026-08-30T18:00:01.660669+00:00"
     },
     {
       "id": "route-tools-phone-light",
@@ -74,8 +74,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:00.743318+00:00",
-      "finishedAt": "2026-08-13T06:07:01.037122+00:00"
+      "startedAt": "2026-08-30T18:00:01.701458+00:00",
+      "finishedAt": "2026-08-30T18:00:02.214094+00:00"
     },
     {
       "id": "route-settings-phone-light",
@@ -85,8 +85,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:01.060809+00:00",
-      "finishedAt": "2026-08-13T06:07:01.484545+00:00"
+      "startedAt": "2026-08-30T18:00:02.258866+00:00",
+      "finishedAt": "2026-08-30T18:00:03.315025+00:00"
     },
     {
       "id": "route-browse-phone-dark",
@@ -96,8 +96,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:01.509223+00:00",
-      "finishedAt": "2026-08-13T06:07:01.753817+00:00"
+      "startedAt": "2026-08-30T18:00:03.355447+00:00",
+      "finishedAt": "2026-08-30T18:00:03.778847+00:00"
     },
     {
       "id": "route-live-mibs-phone-dark",
@@ -107,8 +107,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:01.778617+00:00",
-      "finishedAt": "2026-08-13T06:07:02.052148+00:00"
+      "startedAt": "2026-08-30T18:00:03.817699+00:00",
+      "finishedAt": "2026-08-30T18:00:04.366921+00:00"
     },
     {
       "id": "route-results-phone-dark",
@@ -118,8 +118,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:02.077292+00:00",
-      "finishedAt": "2026-08-13T06:07:02.357500+00:00"
+      "startedAt": "2026-08-30T18:00:04.412108+00:00",
+      "finishedAt": "2026-08-30T18:00:04.924043+00:00"
     },
     {
       "id": "route-agents-phone-dark",
@@ -129,8 +129,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:02.384014+00:00",
-      "finishedAt": "2026-08-13T06:07:02.641675+00:00"
+      "startedAt": "2026-08-30T18:00:04.969260+00:00",
+      "finishedAt": "2026-08-30T18:00:05.392504+00:00"
     },
     {
       "id": "route-traps-phone-dark",
@@ -140,8 +140,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:02.666806+00:00",
-      "finishedAt": "2026-08-13T06:07:02.980203+00:00"
+      "startedAt": "2026-08-30T18:00:05.445681+00:00",
+      "finishedAt": "2026-08-30T18:00:06.170174+00:00"
     },
     {
       "id": "route-tools-phone-dark",
@@ -151,8 +151,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:03.006310+00:00",
-      "finishedAt": "2026-08-13T06:07:03.289102+00:00"
+      "startedAt": "2026-08-30T18:00:06.206706+00:00",
+      "finishedAt": "2026-08-30T18:00:06.697838+00:00"
     },
     {
       "id": "route-settings-phone-dark",
@@ -162,8 +162,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:03.313043+00:00",
-      "finishedAt": "2026-08-13T06:07:03.764114+00:00"
+      "startedAt": "2026-08-30T18:00:06.752232+00:00",
+      "finishedAt": "2026-08-30T18:00:07.792706+00:00"
     },
     {
       "id": "route-browse-tablet-light",
@@ -173,8 +173,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:03.787840+00:00",
-      "finishedAt": "2026-08-13T06:07:04.085018+00:00"
+      "startedAt": "2026-08-30T18:00:07.823510+00:00",
+      "finishedAt": "2026-08-30T18:00:08.350773+00:00"
     },
     {
       "id": "route-live-mibs-tablet-light",
@@ -184,8 +184,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:04.108957+00:00",
-      "finishedAt": "2026-08-13T06:07:04.388087+00:00"
+      "startedAt": "2026-08-30T18:00:08.382771+00:00",
+      "finishedAt": "2026-08-30T18:00:08.862678+00:00"
     },
     {
       "id": "route-results-tablet-light",
@@ -195,8 +195,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:04.411822+00:00",
-      "finishedAt": "2026-08-13T06:07:04.707731+00:00"
+      "startedAt": "2026-08-30T18:00:08.893244+00:00",
+      "finishedAt": "2026-08-30T18:00:09.347538+00:00"
     },
     {
       "id": "route-agents-tablet-light",
@@ -206,8 +206,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:04.733354+00:00",
-      "finishedAt": "2026-08-13T06:07:04.997878+00:00"
+      "startedAt": "2026-08-30T18:00:09.379617+00:00",
+      "finishedAt": "2026-08-30T18:00:09.811131+00:00"
     },
     {
       "id": "route-traps-tablet-light",
@@ -217,8 +217,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:05.023280+00:00",
-      "finishedAt": "2026-08-13T06:07:05.382095+00:00"
+      "startedAt": "2026-08-30T18:00:09.849188+00:00",
+      "finishedAt": "2026-08-30T18:00:10.483698+00:00"
     },
     {
       "id": "route-tools-tablet-light",
@@ -228,8 +228,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:05.411805+00:00",
-      "finishedAt": "2026-08-13T06:07:05.713150+00:00"
+      "startedAt": "2026-08-30T18:00:10.518723+00:00",
+      "finishedAt": "2026-08-30T18:00:11.061922+00:00"
     },
     {
       "id": "route-settings-tablet-light",
@@ -239,8 +239,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:05.740218+00:00",
-      "finishedAt": "2026-08-13T06:07:06.190870+00:00"
+      "startedAt": "2026-08-30T18:00:11.104245+00:00",
+      "finishedAt": "2026-08-30T18:00:12.142352+00:00"
     },
     {
       "id": "route-browse-tablet-dark",
@@ -250,8 +250,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:06.214776+00:00",
-      "finishedAt": "2026-08-13T06:07:06.500600+00:00"
+      "startedAt": "2026-08-30T18:00:12.189270+00:00",
+      "finishedAt": "2026-08-30T18:00:12.807732+00:00"
     },
     {
       "id": "route-live-mibs-tablet-dark",
@@ -261,8 +261,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:06.525070+00:00",
-      "finishedAt": "2026-08-13T06:07:06.804731+00:00"
+      "startedAt": "2026-08-30T18:00:12.855840+00:00",
+      "finishedAt": "2026-08-30T18:00:13.439166+00:00"
     },
     {
       "id": "route-results-tablet-dark",
@@ -272,8 +272,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:06.828771+00:00",
-      "finishedAt": "2026-08-13T06:07:07.115776+00:00"
+      "startedAt": "2026-08-30T18:00:13.521014+00:00",
+      "finishedAt": "2026-08-30T18:00:14.267309+00:00"
     },
     {
       "id": "route-agents-tablet-dark",
@@ -283,8 +283,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:07.139970+00:00",
-      "finishedAt": "2026-08-13T06:07:07.404873+00:00"
+      "startedAt": "2026-08-30T18:00:14.320237+00:00",
+      "finishedAt": "2026-08-30T18:00:15.457308+00:00"
     },
     {
       "id": "route-traps-tablet-dark",
@@ -294,8 +294,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:07.429205+00:00",
-      "finishedAt": "2026-08-13T06:07:07.749677+00:00"
+      "startedAt": "2026-08-30T18:00:15.548968+00:00",
+      "finishedAt": "2026-08-30T18:00:16.458454+00:00"
     },
     {
       "id": "route-tools-tablet-dark",
@@ -305,8 +305,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:07.774073+00:00",
-      "finishedAt": "2026-08-13T06:07:08.065634+00:00"
+      "startedAt": "2026-08-30T18:00:16.506451+00:00",
+      "finishedAt": "2026-08-30T18:00:17.124025+00:00"
     },
     {
       "id": "route-settings-tablet-dark",
@@ -316,8 +316,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:08.089694+00:00",
-      "finishedAt": "2026-08-13T06:07:08.570363+00:00"
+      "startedAt": "2026-08-30T18:00:17.207002+00:00",
+      "finishedAt": "2026-08-30T18:00:18.480948+00:00"
     },
     {
       "id": "route-browse-desktop-light",
@@ -327,8 +327,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:08.594199+00:00",
-      "finishedAt": "2026-08-13T06:07:08.911796+00:00"
+      "startedAt": "2026-08-30T18:00:18.561391+00:00",
+      "finishedAt": "2026-08-30T18:00:19.107560+00:00"
     },
     {
       "id": "route-live-mibs-desktop-light",
@@ -338,8 +338,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:08.935440+00:00",
-      "finishedAt": "2026-08-13T06:07:09.227484+00:00"
+      "startedAt": "2026-08-30T18:00:19.141061+00:00",
+      "finishedAt": "2026-08-30T18:00:19.583605+00:00"
     },
     {
       "id": "route-results-desktop-light",
@@ -349,8 +349,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:09.251337+00:00",
-      "finishedAt": "2026-08-13T06:07:09.547163+00:00"
+      "startedAt": "2026-08-30T18:00:19.614837+00:00",
+      "finishedAt": "2026-08-30T18:00:20.107896+00:00"
     },
     {
       "id": "route-agents-desktop-light",
@@ -360,8 +360,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:09.570990+00:00",
-      "finishedAt": "2026-08-13T06:07:09.838443+00:00"
+      "startedAt": "2026-08-30T18:00:20.146955+00:00",
+      "finishedAt": "2026-08-30T18:00:20.557741+00:00"
     },
     {
       "id": "route-traps-desktop-light",
@@ -371,8 +371,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:09.862729+00:00",
-      "finishedAt": "2026-08-13T06:07:10.190081+00:00"
+      "startedAt": "2026-08-30T18:00:20.593398+00:00",
+      "finishedAt": "2026-08-30T18:00:21.220889+00:00"
     },
     {
       "id": "route-tools-desktop-light",
@@ -382,8 +382,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:10.213392+00:00",
-      "finishedAt": "2026-08-13T06:07:10.506068+00:00"
+      "startedAt": "2026-08-30T18:00:21.263763+00:00",
+      "finishedAt": "2026-08-30T18:00:21.758540+00:00"
     },
     {
       "id": "route-settings-desktop-light",
@@ -393,8 +393,8 @@
       "theme": "light",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:10.530521+00:00",
-      "finishedAt": "2026-08-13T06:07:10.988183+00:00"
+      "startedAt": "2026-08-30T18:00:21.799911+00:00",
+      "finishedAt": "2026-08-30T18:00:22.754870+00:00"
     },
     {
       "id": "route-browse-desktop-dark",
@@ -404,8 +404,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:11.013480+00:00",
-      "finishedAt": "2026-08-13T06:07:11.313746+00:00"
+      "startedAt": "2026-08-30T18:00:22.796892+00:00",
+      "finishedAt": "2026-08-30T18:00:23.244572+00:00"
     },
     {
       "id": "route-live-mibs-desktop-dark",
@@ -415,8 +415,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:11.338610+00:00",
-      "finishedAt": "2026-08-13T06:07:11.634967+00:00"
+      "startedAt": "2026-08-30T18:00:23.275856+00:00",
+      "finishedAt": "2026-08-30T18:00:23.720985+00:00"
     },
     {
       "id": "route-results-desktop-dark",
@@ -426,8 +426,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:11.659950+00:00",
-      "finishedAt": "2026-08-13T06:07:11.988089+00:00"
+      "startedAt": "2026-08-30T18:00:23.756221+00:00",
+      "finishedAt": "2026-08-30T18:00:24.195341+00:00"
     },
     {
       "id": "route-agents-desktop-dark",
@@ -437,8 +437,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:12.012312+00:00",
-      "finishedAt": "2026-08-13T06:07:12.281431+00:00"
+      "startedAt": "2026-08-30T18:00:24.230771+00:00",
+      "finishedAt": "2026-08-30T18:00:24.640146+00:00"
     },
     {
       "id": "route-traps-desktop-dark",
@@ -448,8 +448,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:12.305821+00:00",
-      "finishedAt": "2026-08-13T06:07:12.627602+00:00"
+      "startedAt": "2026-08-30T18:00:24.676023+00:00",
+      "finishedAt": "2026-08-30T18:00:25.293513+00:00"
     },
     {
       "id": "route-tools-desktop-dark",
@@ -459,8 +459,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:12.652081+00:00",
-      "finishedAt": "2026-08-13T06:07:12.964813+00:00"
+      "startedAt": "2026-08-30T18:00:25.326728+00:00",
+      "finishedAt": "2026-08-30T18:00:25.809253+00:00"
     },
     {
       "id": "route-settings-desktop-dark",
@@ -470,8 +470,8 @@
       "theme": "dark",
       "expected": "Route loads without errors, overflow, unnamed controls, or unreachable content.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:12.989258+00:00",
-      "finishedAt": "2026-08-13T06:07:13.456315+00:00"
+      "startedAt": "2026-08-30T18:00:25.844097+00:00",
+      "finishedAt": "2026-08-30T18:00:26.847983+00:00"
     },
     {
       "id": "legacy-mibs-phone-light",
@@ -481,8 +481,8 @@
       "theme": "light",
       "expected": "Legacy compact route opens loaded modules.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:13.481161+00:00",
-      "finishedAt": "2026-08-13T06:07:13.750177+00:00"
+      "startedAt": "2026-08-30T18:00:26.887796+00:00",
+      "finishedAt": "2026-08-30T18:00:27.354362+00:00"
     },
     {
       "id": "legacy-mibs-phone-dark",
@@ -492,8 +492,8 @@
       "theme": "dark",
       "expected": "Legacy compact route opens loaded modules.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:13.773969+00:00",
-      "finishedAt": "2026-08-13T06:07:14.041845+00:00"
+      "startedAt": "2026-08-30T18:00:27.391020+00:00",
+      "finishedAt": "2026-08-30T18:00:27.802689+00:00"
     },
     {
       "id": "legacy-mibs-tablet-light",
@@ -503,8 +503,8 @@
       "theme": "light",
       "expected": "Legacy non-compact route resolves to the unified Browse workspace.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:14.065843+00:00",
-      "finishedAt": "2026-08-13T06:07:14.354864+00:00"
+      "startedAt": "2026-08-30T18:00:27.835830+00:00",
+      "finishedAt": "2026-08-30T18:00:28.313205+00:00"
     },
     {
       "id": "legacy-mibs-tablet-dark",
@@ -514,8 +514,8 @@
       "theme": "dark",
       "expected": "Legacy non-compact route resolves to the unified Browse workspace.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:14.380213+00:00",
-      "finishedAt": "2026-08-13T06:07:14.668708+00:00"
+      "startedAt": "2026-08-30T18:00:28.353365+00:00",
+      "finishedAt": "2026-08-30T18:00:29.028773+00:00"
     },
     {
       "id": "legacy-mibs-desktop-light",
@@ -525,8 +525,8 @@
       "theme": "light",
       "expected": "Legacy non-compact route resolves to the unified Browse workspace.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:14.693086+00:00",
-      "finishedAt": "2026-08-13T06:07:14.999511+00:00"
+      "startedAt": "2026-08-30T18:00:29.101554+00:00",
+      "finishedAt": "2026-08-30T18:00:29.663404+00:00"
     },
     {
       "id": "legacy-mibs-desktop-dark",
@@ -536,8 +536,8 @@
       "theme": "dark",
       "expected": "Legacy non-compact route resolves to the unified Browse workspace.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:15.034567+00:00",
-      "finishedAt": "2026-08-13T06:07:15.419963+00:00"
+      "startedAt": "2026-08-30T18:00:29.711634+00:00",
+      "finishedAt": "2026-08-30T18:00:30.225322+00:00"
     },
     {
       "id": "phone-more-navigation",
@@ -547,8 +547,8 @@
       "theme": "light",
       "expected": "All overflow destinations are reachable.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:15.443507+00:00",
-      "finishedAt": "2026-08-13T06:07:15.737975+00:00"
+      "startedAt": "2026-08-30T18:00:30.260284+00:00",
+      "finishedAt": "2026-08-30T18:00:30.741024+00:00"
     },
     {
       "id": "command-palette-navigation",
@@ -558,8 +558,8 @@
       "theme": "light",
       "expected": "An off-route catalog fallback navigates safely, preserves the palette, and hands ownership to the route action.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:15.761945+00:00",
-      "finishedAt": "2026-08-13T06:07:16.266946+00:00"
+      "startedAt": "2026-08-30T18:00:30.779475+00:00",
+      "finishedAt": "2026-08-30T18:00:31.796160+00:00"
     },
     {
       "id": "browse-search-validation",
@@ -569,8 +569,8 @@
       "theme": "light",
       "expected": "Empty and successful searches render correctly.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:16.290633+00:00",
-      "finishedAt": "2026-08-13T06:07:17.173900+00:00"
+      "startedAt": "2026-08-30T18:00:31.841402+00:00",
+      "finishedAt": "2026-08-30T18:00:32.990535+00:00"
     },
     {
       "id": "live-mibs-prerequisite",
@@ -580,8 +580,8 @@
       "theme": "light",
       "expected": "Missing target state provides inline creation.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:17.198629+00:00",
-      "finishedAt": "2026-08-13T06:07:17.525449+00:00"
+      "startedAt": "2026-08-30T18:00:33.034036+00:00",
+      "finishedAt": "2026-08-30T18:00:33.578456+00:00"
     },
     {
       "id": "query-local-get",
@@ -591,8 +591,8 @@
       "theme": "light",
       "expected": "Fixture sysDescr returns one varbind.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:17.549671+00:00",
-      "finishedAt": "2026-08-13T06:07:17.994580+00:00"
+      "startedAt": "2026-08-30T18:00:33.620756+00:00",
+      "finishedAt": "2026-08-30T18:00:34.385235+00:00"
     },
     {
       "id": "agents-required-fields",
@@ -602,8 +602,8 @@
       "theme": "light",
       "expected": "Invalid profile shows actionable validation.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:18.018928+00:00",
-      "finishedAt": "2026-08-13T06:07:18.410422+00:00"
+      "startedAt": "2026-08-30T18:00:34.432222+00:00",
+      "finishedAt": "2026-08-30T18:00:35.253209+00:00"
     },
     {
       "id": "traps-required-fields",
@@ -613,8 +613,8 @@
       "theme": "light",
       "expected": "Invalid send shows actionable validation.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:18.435644+00:00",
-      "finishedAt": "2026-08-13T06:07:18.880445+00:00"
+      "startedAt": "2026-08-30T18:00:35.285985+00:00",
+      "finishedAt": "2026-08-30T18:00:36.004204+00:00"
     },
     {
       "id": "tools-local-discovery",
@@ -624,8 +624,52 @@
       "theme": "dark",
       "expected": "Discovery finds the local SNMP fixture.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:18.904236+00:00",
-      "finishedAt": "2026-08-13T06:07:19.329401+00:00"
+      "startedAt": "2026-08-30T18:00:36.042996+00:00",
+      "finishedAt": "2026-08-30T18:00:36.745362+00:00"
+    },
+    {
+      "id": "tools-switch-map-target-gate-desktop",
+      "title": "Switch map target gate on desktop",
+      "route": "tools",
+      "viewport": "desktop",
+      "theme": "light",
+      "expected": "Switch map exposes either target selection or an inline create-target gate, and its filter remains reachable.",
+      "status": "pass",
+      "startedAt": "2026-08-30T18:00:36.793631+00:00",
+      "finishedAt": "2026-08-30T18:00:37.656539+00:00"
+    },
+    {
+      "id": "tools-switch-map-target-gate-phone",
+      "title": "Switch map target gate on phone",
+      "route": "tools",
+      "viewport": "phone",
+      "theme": "light",
+      "expected": "Switch map target setup and scroll remain reachable on a phone viewport.",
+      "status": "pass",
+      "startedAt": "2026-08-30T18:00:37.689790+00:00",
+      "finishedAt": "2026-08-30T18:00:38.571805+00:00"
+    },
+    {
+      "id": "tools-cisco-snapshot-target-gate-desktop",
+      "title": "Cisco snapshot target gate on desktop",
+      "route": "tools",
+      "viewport": "desktop",
+      "theme": "dark",
+      "expected": "Cisco snapshot exposes either target selection or an inline create-target gate, and its filter remains reachable.",
+      "status": "pass",
+      "startedAt": "2026-08-30T18:00:38.604730+00:00",
+      "finishedAt": "2026-08-30T18:00:39.454712+00:00"
+    },
+    {
+      "id": "tools-cisco-snapshot-target-gate-phone",
+      "title": "Cisco snapshot target gate on phone",
+      "route": "tools",
+      "viewport": "phone",
+      "theme": "dark",
+      "expected": "Cisco snapshot target setup and scroll remain reachable on a phone viewport.",
+      "status": "pass",
+      "startedAt": "2026-08-30T18:00:39.486907+00:00",
+      "finishedAt": "2026-08-30T18:00:40.334956+00:00"
     },
     {
       "id": "mib-invalid-paste",
@@ -635,8 +679,8 @@
       "theme": "light",
       "expected": "Invalid input produces diagnostics without breaking layout.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:19.354299+00:00",
-      "finishedAt": "2026-08-13T06:07:19.885766+00:00"
+      "startedAt": "2026-08-30T18:00:40.367766+00:00",
+      "finishedAt": "2026-08-30T18:00:41.837158+00:00"
     },
     {
       "id": "settings-theme",
@@ -646,10 +690,10 @@
       "theme": "light",
       "expected": "Dark theme selection persists.",
       "status": "pass",
-      "startedAt": "2026-08-13T06:07:19.910228+00:00",
-      "finishedAt": "2026-08-13T06:07:20.440329+00:00"
+      "startedAt": "2026-08-30T18:00:41.867902+00:00",
+      "finishedAt": "2026-08-30T18:00:42.903373+00:00"
     }
   ],
   "firstDefect": null,
-  "finishedAt": "2026-08-13T06:07:20.468058+00:00"
+  "finishedAt": "2026-08-30T18:00:42.976254+00:00"
 }

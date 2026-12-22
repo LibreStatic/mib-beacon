@@ -1,6 +1,15 @@
-import { forwardRef, useState, type ReactNode } from 'react';
+import {
+  forwardRef,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import {
   ActivityIndicator,
+  AccessibilityInfo,
+  Animated,
   Platform,
   View,
   Text,
@@ -17,6 +26,86 @@ import { useTheme } from './theme';
 import { resolveButtonState } from './button-state';
 import { resolveButtonVisualState, resolveChipVisualState } from './component-states';
 import { resolveSwitchColors } from './switch-colors';
+import {
+  getMotionTransition,
+  resolveMotion,
+  type MotionEnvironment,
+  type MotionResolution,
+  type MotionTransitionName,
+} from './motion';
+
+export function useMotionResolution(
+  preference: 'system' | 'reduce' | 'full' = 'system',
+  environment: Omit<MotionEnvironment, 'systemReducedMotion'> = {},
+): MotionResolution {
+  const [systemReducedMotion, setSystemReducedMotion] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
+      if (active) setSystemReducedMotion(value);
+    });
+    const subscription = AccessibilityInfo.addEventListener(
+      'reduceMotionChanged',
+      setSystemReducedMotion,
+    );
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
+  return resolveMotion(preference, { ...environment, systemReducedMotion });
+}
+
+/** Non-blocking semantic motion wrapper. Content remains mounted and interactive while it animates. */
+export function MotionView({
+  children,
+  transition = 'fade',
+  visible = true,
+  motionResolution,
+  style,
+  ...props
+}: ComponentProps<typeof Animated.View> & {
+  transition?: MotionTransitionName;
+  visible?: boolean;
+  motionResolution?: MotionResolution;
+}) {
+  const systemResolution = useMotionResolution();
+  const resolved = motionResolution ?? systemResolution;
+  const progress = useRef(new Animated.Value(visible ? 0 : 0)).current;
+  const previousVisible = useRef(false);
+  useEffect(() => {
+    const token = getMotionTransition(transition, resolved);
+    const entering = visible && !previousVisible.current;
+    previousVisible.current = visible;
+    progress.stopAnimation();
+    if (token.duration === 0) {
+      progress.setValue(visible ? 1 : 0);
+      return;
+    }
+    if (entering || !visible) {
+      Animated.timing(progress, {
+        toValue: visible ? 1 : 0,
+        duration: token.duration,
+        useNativeDriver: true,
+      }).start();
+    }
+    return () => progress.stopAnimation();
+  }, [progress, resolved, transition, visible]);
+  const token = getMotionTransition(transition, resolved);
+  const animatedStyle = token.opacityOnly
+    ? { opacity: progress }
+    : {
+        opacity: progress,
+        transform: [
+          { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
+        ],
+      };
+  return (
+    <Animated.View {...props} style={[style, animatedStyle]}>
+      {children}
+    </Animated.View>
+  );
+}
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const t = useTheme();

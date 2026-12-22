@@ -1,6 +1,14 @@
-import type { HttpClient } from '@mibbeacon/transport';
+import type { HttpClient, SshFileClient } from '@mibbeacon/transport';
 
-export type SourceKind = 'cache' | 'http-template' | 'github-tree' | 'json-catalog' | 'ftp';
+export type SourceKind =
+  | 'cache'
+  | 'http-template'
+  | 'github-tree'
+  | 'json-catalog'
+  | 'ftp'
+  | 'sftp'
+  | 'scp'
+  | 'webdav';
 export type HttpAuthKind = 'none' | 'basic';
 
 export interface SourceConfigBase {
@@ -68,12 +76,45 @@ export interface JsonCatalogSourceConfig extends SourceConfigBase, HttpAuthConfi
   refreshDays?: number;
 }
 
+export interface WebDavSourceConfig extends SourceConfigBase {
+  kind: 'webdav';
+  baseUrl: string;
+  root: string;
+  auth: HttpAuthConfig;
+}
+
+export interface SshSourceConfigBase extends SourceConfigBase {
+  host: string;
+  port?: number;
+  root: string;
+  username: string;
+  credentialRef?: string;
+  /** Public/export marker; the credential value and reference are never exported. */
+  credentialRequired?: boolean;
+  credentialKind: 'password' | 'private-key';
+  passphraseRef?: string;
+  /** Exact accepted host key fingerprint, without the optional sha256: prefix. */
+  hostKeySha256: string;
+}
+
+export interface SftpSourceConfig extends SshSourceConfigBase {
+  kind: 'sftp';
+}
+
+export interface ScpSourceConfig extends SshSourceConfigBase {
+  kind: 'scp';
+  pathTemplate: string;
+}
+
 export type SourceConfig =
   | CacheSourceConfig
   | HttpTemplateSourceConfig
   | GitHubTreeSourceConfig
   | JsonCatalogSourceConfig
-  | FtpSourceConfig;
+  | FtpSourceConfig
+  | WebDavSourceConfig
+  | SftpSourceConfig
+  | ScpSourceConfig;
 
 export interface SourceFetchFound {
   status: 'found';
@@ -110,6 +151,19 @@ export interface SourceCandidate {
   location?: string;
 }
 
+export interface SourceBrowseEntry {
+  name: string;
+  path: string;
+  kind: 'directory' | 'file';
+  size?: number;
+  modifiedAt?: number;
+}
+
+export interface SourceBrowseResult {
+  entries: SourceBrowseEntry[];
+  truncated: boolean;
+}
+
 export interface MibSource {
   readonly id: string;
   readonly kind: SourceKind;
@@ -118,6 +172,7 @@ export interface MibSource {
   readonly priority: number;
   readonly hosts: string[];
   fetch(module: string, context?: SourceFetchContext): Promise<SourceFetchResult>;
+  browse?(path?: string, context?: SourceFetchContext): Promise<SourceBrowseResult | SourceBrowseEntry[]>;
   discover?(evidence: string[], context?: SourceFetchContext): Promise<SourceCandidate[]>;
 }
 
@@ -125,6 +180,7 @@ export type SecretResolver = (reference: string) => Promise<string | null>;
 
 export interface SourceFactoryContext {
   http: HttpClient;
+  ssh?: SshFileClient;
   resolveSecret?: SecretResolver;
 }
 

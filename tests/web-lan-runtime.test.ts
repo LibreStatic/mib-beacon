@@ -17,25 +17,27 @@ describe('web LAN runtime', () => {
     expect(readme).toContain('no authentication');
   });
 
-  it('shares the Linux host network so SNMP can reach agents on the server host', () => {
+  it('uses a dedicated bridge network and explicit published ports for SNMP/HTTP', () => {
     const compose = read('compose.yml');
 
     expect(compose).toContain('mibbeacon-server:');
-    expect(compose).toContain('network_mode: host');
+    expect(compose).not.toContain('network_mode: host');
+    expect(compose).toContain('mibbeacon-workers');
+    expect(compose).toContain('ports:');
     expect(compose).toContain('MIB_BEACON_SERVER_HOST: 0.0.0.0');
     expect(compose).toContain('MIB_BEACON_SERVER_PORT: ${MIB_BEACON_SERVER_PORT:-8899}');
     expect(compose).toContain('MIB_BEACON_SERVER_DATA: /data');
-    expect(compose).not.toContain('ports:');
     expect(compose).toContain('mibbeacon-server-data:/data');
     expect(compose).toContain('healthcheck:');
     expect(compose).toContain('no-new-privileges:true');
   });
 
-  it('documents host networking and local-agent addressing', () => {
+  it('documents the explicit Docker network and host trust boundary', () => {
     const readme = read('README.md');
 
-    expect(readme).toContain('network_mode: host');
-    expect(readme).toContain('127.0.0.1');
+    expect(readme).toContain('dedicated bridge network');
+    expect(readme).toContain('rootful Docker daemon');
+    expect(readme).toContain('published by Compose');
     expect(readme).toContain('Linux');
   });
 

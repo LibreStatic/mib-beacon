@@ -15,6 +15,11 @@ export interface MessageCatalog {
     languageDescription: string;
     languageReady: string;
     languageLoading: string;
+    layoutDirectionRestartRequired: string;
+    layoutDirectionRestartAction: string;
+    layoutDirectionRestartTitle: string;
+    layoutDirectionRestartDescription: string;
+    layoutDirectionRestartError: string;
   };
 }
 
@@ -33,9 +38,16 @@ export const ENGLISH_CATALOG: MessageCatalog = {
     language: 'Language & region',
     system: 'System default',
     languageDescription:
-      'Choose an app language. System mode follows the host locale; Arabic also switches the document direction on web hosts.',
-    languageReady: 'Language preference ready.',
+      'Choose an app language. System mode follows the host locale. Native right-to-left direction changes require a confirmed restart.',
+    languageReady: 'Language preference saved and layout direction applied.',
     languageLoading: 'Loading saved language preference…',
+    layoutDirectionRestartRequired:
+      'The language is saved, but its layout direction needs an app restart before it is applied.',
+    layoutDirectionRestartAction: 'Restart and apply direction',
+    layoutDirectionRestartTitle: 'Restart MIB Beacon?',
+    layoutDirectionRestartDescription:
+      'The app will restart now to apply the selected language direction. Unsaved drafts may be lost.',
+    layoutDirectionRestartError: 'MIB Beacon could not restart automatically.',
   },
 };
 

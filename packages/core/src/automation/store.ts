@@ -1,10 +1,11 @@
-import type { StorageAdapter } from '@mibbeacon/transport';
+import type { SecretStore, StorageAdapter } from '@mibbeacon/transport';
 import {
   AutomationStateConflictError,
   type AutomationEvent,
   type AutomationRun,
   type AutomationRunInput,
   type AutomationRunState,
+  type AutomationProfileDraft,
   type AutomationProfile,
 } from './types';
 
@@ -36,6 +37,17 @@ interface EventRow {
   to_state: AutomationRunState;
   at: number;
   detail_json: string | null;
+}
+
+interface ProfileRow {
+  id: string;
+  kind: AutomationProfile['kind'];
+  name: string;
+  config_json: string;
+  secret_ref: string | null;
+  enabled: number;
+  created_at: number;
+  updated_at: number;
 }
 
 const TERMINAL: AutomationRunState[] = ['succeeded', 'failed', 'uncertain', 'cancelled'];
@@ -113,6 +125,31 @@ function redacted(value: unknown, key?: string): unknown {
   return value;
 }
 
+function idFor(prefix: string): string {
+  const random = globalThis.crypto?.randomUUID?.();
+  return `${prefix}-${random ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`}`;
+}
+
+function publicProfile(row: ProfileRow): AutomationProfile {
+  return {
+    id: row.id,
+    kind: row.kind,
+    name: row.name,
+    config: jsonObject(row.config_json) ?? {},
+    ...(row.secret_ref === null ? {} : { credentialRequired: true }),
+    enabled: row.enabled === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function publicProfileFromRecord(
+  record: AutomationProfile & { secretRef?: string },
+): AutomationProfile {
+  const { secretRef: _secretRef, ...profile } = record;
+  return profile;
+}
+
 export class AutomationStore {
   constructor(
     private readonly db: StorageAdapter,
@@ -160,26 +197,113 @@ export class AutomationStore {
 
   listProfiles(): AutomationProfile[] {
     return this.db
-      .all<{
-        id: string;
-        kind: AutomationProfile['kind'];
-        name: string;
-        config_json: string;
-        secret_ref: string | null;
-        enabled: number;
-        created_at: number;
-        updated_at: number;
-      }>('SELECT * FROM automation_profiles ORDER BY name COLLATE NOCASE')
-      .map((row) => ({
-        id: row.id,
-        kind: row.kind,
-        name: row.name,
-        config: jsonObject(row.config_json) ?? {},
-        ...(row.secret_ref === null ? {} : { secretRef: row.secret_ref }),
-        enabled: row.enabled === 1,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-      }));
+      .all<ProfileRow>('SELECT * FROM automation_profiles ORDER BY name COLLATE NOCASE')
+      .map((row) => publicProfile(row));
+  }
+
+  /** Internal lookup used by executors; the secret reference never crosses the API boundary. */
+  getProfileRecord(id: string): (AutomationProfile & { secretRef?: string }) | null {
+    const row = this.db.get<ProfileRow>('SELECT * FROM automation_profiles WHERE id = ?', [id]);
+    if (!row) return null;
+    return {
+      ...publicProfile(row),
+      ...(row.secret_ref === null ? {} : { secretRef: row.secret_ref }),
+    };
+  }
+
+  async saveProfile(
+    input: AutomationProfileDraft,
+    secrets: SecretStore,
+  ): Promise<AutomationProfile> {
+    const name = input.name.trim();
+    if (!name) throw new Error('Automation profile name is required.');
+    if (!['smtp', 'command-template', 'shell-script', 'sound'].includes(input.kind)) {
+      throw new Error(`Unsupported automation profile kind: ${input.kind}`);
+    }
+    if (!input.config || Array.isArray(input.config))
+      throw new Error('Automation profile config must be an object.');
+    if (input.clearSecret && input.secret !== undefined) {
+      throw new Error('A profile update cannot set and clear its credential simultaneously.');
+    }
+    if (input.secret !== undefined && input.kind !== 'smtp') {
+      throw new Error('Only SMTP profiles may contain a credential.');
+    }
+    if (input.secret !== undefined && !secrets.isEncrypted()) {
+      throw new Error('Encrypted secret storage is required for automation credentials.');
+    }
+    const now = this.now();
+    const id = input.id ?? idFor('automation-profile');
+    const current = this.db.get<ProfileRow>('SELECT * FROM automation_profiles WHERE id = ?', [id]);
+    if (
+      current &&
+      input.expectedUpdatedAt !== undefined &&
+      current.updated_at !== input.expectedUpdatedAt
+    ) {
+      throw new AutomationStateConflictError(
+        'Automation profile changed before this update completed.',
+      );
+    }
+    if (input.kind === 'smtp' && !current && input.secret === undefined) {
+      throw new Error('SMTP profiles require a password when created.');
+    }
+    const ref = `automation/${id}/secret`;
+    const previousSecret = current?.secret_ref ?? null;
+    const nextSecret = input.clearSecret ? null : input.secret !== undefined ? ref : previousSecret;
+    const persist = async (): Promise<AutomationProfile> => {
+      const previousValue = previousSecret ? await secrets.get(previousSecret) : null;
+      try {
+        if (input.secret !== undefined) await secrets.set(ref, input.secret);
+        if (input.clearSecret && previousSecret) await secrets.delete(previousSecret);
+        const enabled = input.enabled ?? (current ? current.enabled === 1 : true);
+        const result = current
+          ? this.db.run(
+              `UPDATE automation_profiles SET kind=?, name=?, config_json=?, secret_ref=?, enabled=?, updated_at=? WHERE id=? AND updated_at=?`,
+              [
+                input.kind,
+                name,
+                JSON.stringify(redacted(input.config)),
+                nextSecret,
+                enabled ? 1 : 0,
+                now,
+                id,
+                current.updated_at,
+              ],
+            )
+          : this.db.run(
+              `INSERT INTO automation_profiles (id, kind, name, config_json, secret_ref, enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+              [
+                id,
+                input.kind,
+                name,
+                JSON.stringify(redacted(input.config)),
+                nextSecret,
+                enabled ? 1 : 0,
+                now,
+                now,
+              ],
+            );
+        if (current && result.changes !== 1) throw new AutomationStateConflictError();
+        const saved = this.getProfileRecord(id);
+        if (!saved) throw new Error('Automation profile was not persisted.');
+        return publicProfileFromRecord(saved);
+      } catch (error) {
+        if (previousSecret) {
+          if (previousValue === null) await secrets.delete(previousSecret);
+          else await secrets.set(previousSecret, previousValue);
+        } else if (input.secret !== undefined) {
+          await secrets.delete(ref);
+        }
+        throw error;
+      }
+    };
+    return persist();
+  }
+
+  async removeProfile(id: string, secrets: SecretStore): Promise<void> {
+    const current = this.db.get<ProfileRow>('SELECT * FROM automation_profiles WHERE id = ?', [id]);
+    if (!current) return;
+    this.db.run('DELETE FROM automation_profiles WHERE id = ?', [id]);
+    if (current.secret_ref) await secrets.delete(current.secret_ref);
   }
 
   listDue(now = this.now(), limit = 20): AutomationRun[] {

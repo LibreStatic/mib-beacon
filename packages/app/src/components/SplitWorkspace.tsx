@@ -301,6 +301,15 @@ export function SplitWorkspace({
   const paneSizes = getSplitPaneSizes(containerSize, ratio, { minPrimary, minSecondary });
   const splitContentSize = paneSizes ? paneSizes.primary + paneSizes.secondary : 0;
   const primaryBasis = paneSizes?.primary ?? minPrimary;
+  const dividerValue = Math.round(ratio * 100);
+  const webDividerValueProps =
+    Platform.OS === 'web'
+      ? {
+          'aria-valuemin': 0,
+          'aria-valuemax': 100,
+          'aria-valuenow': dividerValue,
+        }
+      : {};
   const webKeyboardProps =
     Platform.OS === 'web'
       ? {
@@ -505,7 +514,8 @@ export function SplitWorkspace({
           ref={dividerRef}
           accessibilityRole="adjustable"
           accessibilityLabel={accessibilityLabel ?? `Resize ${workspace} workspace panes`}
-          accessibilityValue={{ min: 0, max: 100, now: Math.round(ratio * 100) }}
+          accessibilityValue={{ min: 0, max: 100, now: dividerValue }}
+          {...webDividerValueProps}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={(event) => {
             const delta = splitAccessibilityDelta(event.nativeEvent.actionName);

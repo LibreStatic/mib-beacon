@@ -22,6 +22,22 @@ export type PaletteCommandId =
   | 'query:prepare-set'
   | 'traps:receive'
   | 'traps:send'
+  | 'automation:open-history'
+  | 'automation:pause-queue'
+  | 'automation:resume-queue'
+  | 'automation:test-profile'
+  | 'automation:retry-run'
+  | 'automation:cancel-run'
+  | 'resolver:browse-source'
+  | 'resolver:test-source'
+  | 'resolver:refresh-listing'
+  | 'resolver:copy-path'
+  | 'resolver:import-selected-mib'
+  | 'resolver:check-source-health'
+  | 'resolver:check-all-source-health'
+  | 'resolver:cancel-source-health'
+  | 'resolver:open-health-history'
+  | 'resolver:toggle-health-schedule'
   | 'query:get'
   | 'query:get-next'
   | 'query:get-bulk'
@@ -42,7 +58,8 @@ export type PaletteCommandEffect =
   | { kind: 'show-shortcuts' }
   | { kind: 'new-window' }
   | { kind: 'prepare-query'; operation: QueryOperation }
-  | { kind: 'open-traps'; mode: TrapMode };
+  | { kind: 'open-traps'; mode: TrapMode }
+  | { kind: 'unavailable'; reason: string };
 
 export interface PaletteCommand {
   id: PaletteCommandId;
@@ -50,7 +67,31 @@ export interface PaletteCommand {
   group: 'Navigation' | 'Preferences' | 'Application' | 'Agents' | 'Query' | 'Traps';
   glyph: string;
   keywords: readonly string[];
+  enabled: AppAction['enabled'];
   effect: PaletteCommandEffect;
+}
+
+export type PaletteCommandExecutor = (
+  command: PaletteCommand,
+) => void | boolean | Promise<void | boolean>;
+
+export function createPaletteAppAction(
+  command: PaletteCommand,
+  execute: PaletteCommandExecutor,
+): AppAction {
+  return {
+    id: command.id,
+    label: command.label,
+    group: command.group,
+    glyph: command.glyph,
+    keywords: command.keywords,
+    keyboard: { suitable: true },
+    palette: { exposed: true },
+    enabled: command.enabled,
+    confirmation: { kind: 'none' },
+    platforms: ['web', 'desktop', 'native'],
+    execute: () => execute(command),
+  };
 }
 
 export type PaletteRecentItem =
@@ -87,6 +128,7 @@ export function applyPaletteCommandEffect(
   effect: PaletteCommandEffect,
   context: PaletteCommandContext,
 ): void {
+  if (effect.kind === 'unavailable') throw new Error(effect.reason);
   if (effect.kind === 'navigate') context.navigate(effect.tab);
   else if (effect.kind === 'focus-browse-search') {
     context.navigate('browse');
@@ -105,7 +147,7 @@ export function applyPaletteCommandEffect(
   else if (effect.kind === 'prepare-query') {
     context.prepareQuery(effect.operation);
     context.navigate('query');
-  } else {
+  } else if (effect.kind === 'open-traps') {
     context.openTraps(effect.mode);
     context.navigate('traps');
   }
@@ -127,6 +169,63 @@ export type PaletteEntry =
       recent: true;
     };
 
+const ENABLED_PALETTE_COMMAND = { value: true } as const;
+
+export const PALETTE_UNAVAILABLE_REASONS = {
+  'automation:open-history':
+    'Select Automation in Settings to view run history; no palette history view is registered.',
+  'automation:pause-queue':
+    'Automation queue pause is unavailable because EngineAPI exposes no queue-control operation.',
+  'automation:resume-queue':
+    'Automation queue resume is unavailable because EngineAPI exposes no queue-control operation.',
+  'automation:test-profile':
+    'Run Test from a specific automation profile in Settings; no profile is selected in the palette.',
+  'automation:retry-run':
+    'Retry requires a failed or uncertain run selected in Settings; no run is selected in the palette.',
+  'automation:cancel-run':
+    'Cancel requires a queued run selected in Settings; no run is selected in the palette.',
+  'resolver:browse-source':
+    'Browse requires a resolver source selected in the source browser; no browser controller is registered with the palette.',
+  'resolver:test-source':
+    'Test requires a resolver source and module selected in Settings; neither selection is exposed to the palette.',
+  'resolver:refresh-listing':
+    'Refresh requires an active resolver browser session; no browser controller is registered with the palette.',
+  'resolver:copy-path':
+    'Copy requires a selected remote file; the resolver browser does not expose a file selection to the palette.',
+  'resolver:import-selected-mib':
+    'Import requires a selected remote MIB; the resolver browser does not expose a file selection to the palette.',
+  'resolver:check-source-health':
+    'Health check requires a resolver source selected in the health dashboard; no source is selected in the palette.',
+  'resolver:check-all-source-health':
+    'Resolver health actions are not registered with the palette; run Check enabled sources from Source priority settings.',
+  'resolver:cancel-source-health':
+    'Cancel requires an active resolver health handle owned by the health dashboard; none is exposed to the palette.',
+  'resolver:open-health-history':
+    'Health history requires a resolver source selected in the health dashboard; no source is selected in the palette.',
+  'resolver:toggle-health-schedule':
+    'Schedule changes require current resolver health and consent state; no health controller is registered with the palette.',
+} as const satisfies Partial<Record<PaletteCommandId, string>>;
+
+type UnavailablePaletteCommandId = keyof typeof PALETTE_UNAVAILABLE_REASONS;
+
+function unavailablePaletteCommand(
+  id: UnavailablePaletteCommandId,
+  label: string,
+  keywords: readonly string[],
+  glyph: string,
+): PaletteCommand {
+  const reason = PALETTE_UNAVAILABLE_REASONS[id];
+  return {
+    id,
+    label,
+    group: 'Preferences',
+    glyph,
+    keywords,
+    enabled: { value: false, reason },
+    effect: { kind: 'unavailable', reason },
+  };
+}
+
 export const STATIC_PALETTE_COMMANDS: readonly PaletteCommand[] = [
   {
     id: 'browse:focus-search',
@@ -134,6 +233,7 @@ export const STATIC_PALETTE_COMMANDS: readonly PaletteCommand[] = [
     group: 'Application',
     glyph: '⌕',
     keywords: ['mib', 'oid', 'find', 'catalog'],
+    enabled: ENABLED_PALETTE_COMMAND,
     effect: { kind: 'focus-browse-search' },
   },
   {
@@ -142,6 +242,7 @@ export const STATIC_PALETTE_COMMANDS: readonly PaletteCommand[] = [
     group: 'Application',
     glyph: '↑',
     keywords: ['file', 'load', 'catalog'],
+    enabled: ENABLED_PALETTE_COMMAND,
     effect: { kind: 'import-mib' },
   },
   {
@@ -150,6 +251,7 @@ export const STATIC_PALETTE_COMMANDS: readonly PaletteCommand[] = [
     group: 'Preferences',
     glyph: '◐',
     keywords: ['appearance', 'color', 'theme', 'light', 'dark'],
+    enabled: ENABLED_PALETTE_COMMAND,
     effect: { kind: 'open-theme-picker' },
   },
   {
@@ -158,6 +260,7 @@ export const STATIC_PALETTE_COMMANDS: readonly PaletteCommand[] = [
     group: 'Preferences',
     glyph: '＋',
     keywords: ['appearance', 'color', 'theme', 'open vsx', 'install', 'download'],
+    enabled: ENABLED_PALETTE_COMMAND,
     effect: { kind: 'open-theme-catalog' },
   },
   {
@@ -166,6 +269,7 @@ export const STATIC_PALETTE_COMMANDS: readonly PaletteCommand[] = [
     group: 'Preferences',
     glyph: '⇧',
     keywords: ['appearance', 'color', 'theme', 'json', 'jsonc', 'vsix', 'file'],
+    enabled: ENABLED_PALETTE_COMMAND,
     effect: { kind: 'import-theme' },
   },
   {
@@ -174,6 +278,7 @@ export const STATIC_PALETTE_COMMANDS: readonly PaletteCommand[] = [
     group: 'Agents',
     glyph: '＋',
     keywords: ['agent', 'target', 'snmp', 'profile', 'live mibs'],
+    enabled: ENABLED_PALETTE_COMMAND,
     effect: { kind: 'create-agent-profile' },
   },
   {
@@ -182,6 +287,7 @@ export const STATIC_PALETTE_COMMANDS: readonly PaletteCommand[] = [
     group: 'Application',
     glyph: '?',
     keywords: ['keys', 'help'],
+    enabled: ENABLED_PALETTE_COMMAND,
     effect: { kind: 'show-shortcuts' },
   },
   {
@@ -190,6 +296,7 @@ export const STATIC_PALETTE_COMMANDS: readonly PaletteCommand[] = [
     group: 'Application',
     glyph: '＋',
     keywords: ['desktop', 'open'],
+    enabled: ENABLED_PALETTE_COMMAND,
     effect: { kind: 'new-window' },
   },
   {
@@ -198,6 +305,7 @@ export const STATIC_PALETTE_COMMANDS: readonly PaletteCommand[] = [
     group: 'Traps',
     glyph: '⚑',
     keywords: ['trap', 'receive', 'listen'],
+    enabled: ENABLED_PALETTE_COMMAND,
     effect: { kind: 'open-traps', mode: 'receive' },
   },
   {
@@ -206,8 +314,69 @@ export const STATIC_PALETTE_COMMANDS: readonly PaletteCommand[] = [
     group: 'Traps',
     glyph: '↗',
     keywords: ['trap', 'send', 'notification'],
+    enabled: ENABLED_PALETTE_COMMAND,
     effect: { kind: 'open-traps', mode: 'send' },
   },
+  ...(
+    [
+      ['automation:open-history', 'Open automation history', ['automation', 'runs', 'history']],
+      ['automation:pause-queue', 'Pause automation queue', ['automation', 'pause', 'queue']],
+      ['automation:resume-queue', 'Resume automation queue', ['automation', 'resume', 'queue']],
+      ['automation:test-profile', 'Test automation profile', ['automation', 'smtp', 'test']],
+      ['automation:retry-run', 'Retry automation run', ['automation', 'retry', 'run']],
+      ['automation:cancel-run', 'Cancel queued automation run', ['automation', 'cancel', 'run']],
+    ] as const
+  ).map(([id, label, keywords]) => unavailablePaletteCommand(id, label, keywords, '⚙')),
+  ...(
+    [
+      [
+        'resolver:browse-source',
+        'Browse resolver source',
+        ['resolver', 'source', 'browse', 'remote'],
+      ],
+      [
+        'resolver:test-source',
+        'Test resolver source',
+        ['resolver', 'source', 'test', 'connection'],
+      ],
+      [
+        'resolver:refresh-listing',
+        'Refresh resolver source listing',
+        ['resolver', 'source', 'refresh', 'reload'],
+      ],
+      ['resolver:copy-path', 'Copy selected resolver path', ['resolver', 'source', 'copy', 'path']],
+      [
+        'resolver:import-selected-mib',
+        'Import selected remote MIB',
+        ['resolver', 'source', 'import', 'mib'],
+      ],
+      [
+        'resolver:check-source-health',
+        'Check selected source health',
+        ['resolver', 'health', 'check', 'source'],
+      ],
+      [
+        'resolver:check-all-source-health',
+        'Check all resolver source health',
+        ['resolver', 'health', 'check', 'all'],
+      ],
+      [
+        'resolver:cancel-source-health',
+        'Cancel resolver health checks',
+        ['resolver', 'health', 'cancel'],
+      ],
+      [
+        'resolver:open-health-history',
+        'Open resolver health history',
+        ['resolver', 'health', 'history'],
+      ],
+      [
+        'resolver:toggle-health-schedule',
+        'Enable or disable resolver health schedule',
+        ['resolver', 'health', 'schedule'],
+      ],
+    ] as const
+  ).map(([id, label, keywords]) => unavailablePaletteCommand(id, label, keywords, '⇄')),
 ];
 
 export function getPaletteCommands(
@@ -220,6 +389,7 @@ export function getPaletteCommands(
     group: 'Navigation',
     glyph: tab.glyph,
     keywords: ['navigate', 'tab', 'screen', tab.label.toLowerCase()],
+    enabled: ENABLED_PALETTE_COMMAND,
     effect: { kind: 'navigate', tab: tab.key },
   }));
   return navigation.concat(

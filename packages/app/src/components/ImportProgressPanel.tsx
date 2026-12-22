@@ -1,7 +1,9 @@
+import { useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Label, Mono, Pill, useTheme } from '@mibbeacon/ui';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
+import { cancelActiveParserImport, getParserProgressSnapshot, subscribeParserProgress } from '../file-import';
 import { cancelImport } from '../actions';
 
 /** Live import progress plus the last import outcome, fed from the shared store. */
@@ -15,20 +17,43 @@ export function ImportProgressPanel() {
   const progress = useAppStore((s) => s.importProgress);
   const completed = useAppStore((s) => s.importCompleted);
   const total = useAppStore((s) => s.importTotal);
+  const parser = useSyncExternalStore(
+    subscribeParserProgress,
+    getParserProgressSnapshot,
+    getParserProgressSnapshot,
+  );
+  const parserBusy = parser.stage === 'queued' || parser.stage === 'parsing' || parser.stage === 'applying';
+  const visible = busy || importStatus || parser.stage;
+  const parserCount = parser.total > 0 ? `${parser.completed}/${parser.total}` : null;
   return (
     <>
-      {busy || importStatus ? (
+      {visible ? (
         <View
           style={[styles.progressPanel, { borderColor: t.border, backgroundColor: t.surfaceAlt }]}
         >
           <View style={styles.eyebrowRow}>
-            <Label tone={importStatus?.state === 'error' ? 'error' : 'dim'} size={11}>
-              {busy
-                ? (importStatus?.state ?? 'starting resolver')
-                : (importStatus?.state ?? 'finished')}
+            <Label tone={parser.stage === 'failed' || importStatus?.state === 'error' ? 'error' : 'dim'} size={11}>
+              {parserBusy
+                ? `parser ${parser.stage}`
+                : busy
+                  ? (importStatus?.state ?? 'starting resolver')
+                  : (parser.stage ?? importStatus?.state ?? 'finished')}
             </Label>
-            {total > 0 ? <Pill text={`${completed}/${total}`} color={t.accent} /> : null}
+            {parserCount ? <Pill text={parserCount} color={t.accent} /> : total > 0 ? <Pill text={`${completed}/${total}`} color={t.accent} /> : null}
           </View>
+          {parser.stage ? (
+            <>
+              <View style={styles.progressRow}>
+                <Pill text={parser.mode ?? 'direct'} color={parser.mode === 'fallback' ? t.warn : t.accent} />
+                <Mono dim size={10} numberOfLines={1}>
+                  {[parser.file, parser.message].filter(Boolean).join(' · ') || 'Parser review'}
+                </Mono>
+              </View>
+              <Label tone="dim" size={11}>
+                Confirmed catalog remains visible; the review is applied atomically by the engine.
+              </Label>
+            </>
+          ) : null}
           {progress.slice(-6).map((item) => (
             <View key={item.id} style={styles.progressRow}>
               <Pill text={item.kind.replaceAll('-', ' ')} />
@@ -50,7 +75,14 @@ export function ImportProgressPanel() {
               {failure.message}
             </Label>
           ))}
-          {busy ? (
+          {parserBusy ? (
+            <Button
+              title="Cancel parser"
+              small
+              variant="danger"
+              onPress={() => cancelActiveParserImport('Parser cancelled by the user')}
+            />
+          ) : busy ? (
             <Button
               title="Cancel resolution"
               small

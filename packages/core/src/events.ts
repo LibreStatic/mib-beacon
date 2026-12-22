@@ -17,6 +17,7 @@ export type EngineEventChannel =
 export interface EngineEvent<T = unknown> {
   channel: EngineEventChannel;
   handleId?: string;
+  generation?: number;
   kind: string; // e.g. 'batch' | 'done' | 'error' | 'trap'
   payload: T;
 }

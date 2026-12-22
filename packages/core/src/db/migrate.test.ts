@@ -40,8 +40,26 @@ describe('runMigrations', () => {
         'monitoring_exports',
         'mib_workspace_documents',
         'mib_workspace_revisions',
+        'resolver_source_health',
+        'mib_pack_publishers',
+        'mib_pack_manifest_snapshots',
+        'mib_pack_consents',
+        'mib_pack_versions',
+        'mib_pack_files',
+        'mib_pack_installed',
+        'switch_map_snapshots',
+        'cisco_snapshot_snapshots',
       ]),
     );
+    db.close();
+  });
+
+  it('adds resolver source health records as migration 17', () => {
+    const db = nodeStorageFactory.open(':memory:');
+    expect(runMigrations(db, MIGRATIONS.filter(({ id }) => id <= 16))).toBe(16);
+    expect(runMigrations(db)).toBe(4);
+    expect(db.all<{ name: string }>('PRAGMA table_info(resolver_source_health)').map(({ name }) => name))
+      .toEqual(expect.arrayContaining(['source_id', 'run_id', 'state', 'stage', 'latency_ms', 'checked_at', 'next_due_at', 'response_metadata_json', 'error_message', 'revision']));
     db.close();
   });
 
@@ -67,7 +85,7 @@ describe('runMigrations', () => {
         1,
       ],
     );
-    expect(runMigrations(db)).toBe(4);
+    expect(runMigrations(db)).toBe(8);
     const readActions = () =>
       JSON.parse(
         db.get<{ actions_json: string }>('SELECT actions_json FROM trap_rules WHERE id = ?', [
@@ -92,7 +110,7 @@ describe('runMigrations', () => {
         MIGRATIONS.filter(({ id }) => id <= 15),
       ),
     ).toBe(15);
-    expect(runMigrations(db)).toBe(1);
+    expect(runMigrations(db)).toBe(5);
     expect(runMigrations(db)).toBe(0);
 
     const documentColumns = db.all<{ name: string }>('PRAGMA table_info(mib_workspace_documents)');

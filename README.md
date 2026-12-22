@@ -437,22 +437,24 @@ pnpm --filter @mibbeacon/mobile ios
 
 ### Web LAN server
 
-The LAN server runs the SNMP engine on one trusted host and serves the UI to browsers on
-the same network. Docker Compose is the easiest way to bring up this runtime kind; it
-builds the browser/server bundles, uses the Linux host network, and persists application
-data in a named volume. Host networking lets the engine reach SNMP agents running on the
-same computer: `127.0.0.1` refers to the Docker host rather than an isolated container,
-and requests to the host's LAN address retain a source address accepted by LAN-only agent
-ACLs.
+The LAN server runs on one trusted host and serves the UI to browsers on the same network.
+Docker Compose builds the control-plane bundle, persists application data in a named
+volume, and places the control and tenant workers on a dedicated bridge network. HTTP and
+the optional trap port are published explicitly rather than using host networking.
 
-`compose.yml` is the canonical definition. `docker-compose.yml` is a compatibility
-symlink for tools that still require the legacy filename.
+`compose.yml` is the canonical Docker Compose definition. `docker-compose.yml` is a
+compatibility symlink for tools that still require the legacy filename. Production tenant
+workers use an explicitly authorized **rootful Docker daemon**. The control image still
+runs as a non-root user with a read-only root filesystem, dropped capabilities,
+no-new-privileges, bounded resources, and only the configured Docker socket, IPC root,
+and control data mounts. Access to a rootful Docker socket is equivalent to host-admin
+access; use this deployment only on a trusted host and protect the socket accordingly.
 
-The server persists saved SNMP credentials only in authenticated encrypted form. On its
-first Compose start, it creates a random stable key in the private named data volume and
-reuses it on every restart, so the following command works without a separate setup
-step. Preserve that volume: deleting it also deletes the encrypted profiles and their
-key. The generated key is never committed or sent to browser clients.
+The server persists saved SNMP credentials only in authenticated encrypted form. Compose
+requires an owner-only key file and passes it as a Docker secret; it never generates a
+production key or puts the key in the Compose file. Preserve both the data volume and
+the key file: losing either prevents decrypting saved profiles. The key is never sent to
+browser clients.
 
 On startup, the server verifies that this key decrypts all saved credentials before it
 begins listening. If the key was changed or a credential file was tampered with, startup
@@ -463,8 +465,24 @@ another host), provide a stable 32-byte value from a password/secret manager bef
 first start. Do not change it while preserving existing profiles:
 
 ```bash
-export MIB_BEACON_SERVER_SECRET_KEY="$(openssl rand -base64 32)"
+install -d -m 700 .secrets
+openssl rand -base64 32 > .secrets/mibbeacon-server.key
+chmod 600 .secrets/mibbeacon-server.key
+export MIB_BEACON_SERVER_SECRET_KEY_FILE="$PWD/.secrets/mibbeacon-server.key"
+
+# Rootful Docker is deliberate host-root authorization. DOCKER_GID must be the
+# group owning the socket, and the worker image must be available in the same
+# Docker daemon with an immutable sha256 digest.
+export DOCKER_SOCKET=/var/run/docker.sock
+export DOCKER_GID="$(stat -c '%g' "$DOCKER_SOCKET")"
+export MIB_BEACON_WORKER_IPC_ROOT=/var/lib/mibbeacon/worker-ipc
+sudo install -d -m 700 "$MIB_BEACON_WORKER_IPC_ROOT"
+export MIB_BEACON_WORKER_IMAGE='registry.example/mibbeacon-worker@sha256:<64-hex-digest>'
 ```
+
+Build and publish/load `apps/server/Dockerfile.worker` separately, then replace the
+placeholder with its real digest. The control image intentionally refuses an unpinned
+worker image, missing key, missing Docker socket, or missing IPC root.
 
 ```bash
 docker compose -f compose.yml up --build -d
@@ -473,9 +491,8 @@ docker compose -f compose.yml logs -f mibbeacon-server
 
 When the health check reports `healthy`, open `http://<server-lan-ip>:8899` from another
 device on the LAN. On Linux, `hostname -I` is a quick way to list candidate server
-addresses. The Compose service uses `network_mode: host`, so TCP 8899 and any configured
-trap receiver port (normally UDP 1162) bind directly on the Linux host. Those ports must
-be free before startup.
+addresses. TCP 8899 and the configured trap receiver port (normally UDP 1162) are
+published by Compose; those ports must be free before startup.
 
 Stop the runtime without deleting its data:
 
@@ -491,31 +508,40 @@ MIB_BEACON_SERVER_PORT=9000 docker compose -f compose.yml up --build -d
 # Open http://<server-lan-ip>:9000.
 ```
 
-Choose the trap receiver port in MIB Beacon itself; host networking does not remap it.
+Choose the trap receiver port in MIB Beacon itself and publish the matching UDP port.
 Allow the selected ports through the host firewall, but do not forward them from the
-router. An SNMP daemon must also authorize the queried address: host networking makes
-`127.0.0.1` reachable, but it cannot override the daemon's own source-address ACL.
+router. An SNMP daemon must authorize the container's management-network address.
 
 For source development without Docker:
 
 ```bash
-# Set MIB_BEACON_SERVER_SECRET_KEY as shown above before running this command.
+# Set MIB_BEACON_SERVER_SECRET_KEY to a stable base64 32-byte value before running this command.
 pnpm dev:server
 # Open http://<server-ip>:8899
 ```
 
 Configuration variables:
 
-| Variable                       | Default                                               | Purpose                                                      |
-| ------------------------------ | ----------------------------------------------------- | ------------------------------------------------------------ |
-| `MIB_BEACON_SERVER_HOST`       | `0.0.0.0`                                             | Address on which the server listens                          |
-| `MIB_BEACON_SERVER_PORT`       | `8899`                                                | HTTP/WebSocket port                                          |
-| `MIB_BEACON_SERVER_DATA`       | `~/.mibbeacon/server`                                 | Database/cache directory                                     |
-| `MIB_BEACON_SERVER_SECRET_KEY` | Generated in Compose; required for source development | Base64-encoded 32-byte key used to encrypt saved credentials |
+| Variable                            | Default               | Purpose                                                      |
+| ----------------------------------- | --------------------- | ------------------------------------------------------------ |
+| `MIB_BEACON_SERVER_HOST`            | `0.0.0.0`             | Address on which the server listens                          |
+| `MIB_BEACON_SERVER_PORT`            | `8899`                | HTTP/WebSocket port                                          |
+| `MIB_BEACON_SERVER_DATA`            | `~/.mibbeacon/server` | Database/cache directory                                     |
+| `MIB_BEACON_SERVER_SECRET_KEY`      | unset                 | Base64-encoded 32-byte key used to encrypt saved credentials |
+| `MIB_BEACON_SERVER_SECRET_KEY_FILE` | unset                 | Owner-only file containing the base64-encoded 32-byte key    |
+| `MIB_BEACON_SERVER_METRICS`         | `false`               | Enable admin-authenticated aggregate `/metrics`             |
+| `MIB_BEACON_TENANT_WORKER_RUNTIME`  | `docker` in production | Use the isolated Docker worker runtime                      |
+| `MIB_BEACON_WORKER_IMAGE`           | required in production | Digest-pinned worker image reference                        |
+| `MIB_BEACON_WORKER_NETWORK`         | `mibbeacon-workers`   | Dedicated Docker bridge network                             |
+| `MIB_BEACON_WORKER_IPC_ROOT`        | required in production | Absolute host path for private worker sockets               |
+| `DOCKER_SOCKET`                     | required by Compose  | Rootful Docker socket                                      |
+| `DOCKER_GID`                        | required by Compose  | Host group ID owning `DOCKER_SOCKET`                       |
 
-**The LAN server has no authentication.** Run it only on a trusted, firewalled network;
-never forward its ports from a router or expose them to the internet. Anyone who can
-reach this runtime can drive SNMP operations from the server host.
+The versioned control-plane API exposes authenticated login/session routes, curated tenant
+worker health/MIB routes, and rejects the legacy unauthenticated engine bridge in
+production. The remaining administration surface is still being completed; do not expose
+this development server to the internet. Keep it on
+a trusted, firewalled management network and never forward its ports from a router.
 
 ## Run a hosted release build
 
@@ -575,7 +601,8 @@ pnpm spike:engine
   it is disabled until enabled by the user.
 - Review imported vendor MIBs and their licenses before redistributing them.
 - Prefer UDP 1162 for traps rather than elevated execution.
-- The LAN server is unauthenticated and is suitable only for isolated testing.
+- The production LAN deployment requires authenticated control-plane access and an
+  explicitly authorized rootful Docker daemon; keep it on a trusted, firewalled network.
 
 ## Documentation map
 

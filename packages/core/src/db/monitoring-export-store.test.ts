@@ -94,4 +94,23 @@ describe('monitoring export store', () => {
     ).toThrow(/sensitive/i);
     db.close();
   });
+
+  it('does not classify numeric OIDs in imported node warnings as IPv4 targets', () => {
+    const { db, instance } = store();
+    expect(() =>
+      instance.save({
+        draft: draft({
+          selectedNodes: [
+            {
+              node: {
+                ...draft().selectedNodes[0].node,
+                warnings: ['Duplicate OID 1.3.6.1.2.1.1.3 is defined by two base MIBs.'],
+              },
+            },
+          ],
+        }),
+      }),
+    ).not.toThrow();
+    db.close();
+  });
 });

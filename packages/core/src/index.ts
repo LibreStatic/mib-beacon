@@ -8,6 +8,9 @@ export type {
   RuntimeHost,
   AutomationAPI,
   AutomationAction,
+  AutomationProfile,
+  AutomationProfileDraft,
+  AutomationProfileTestResult,
   AutomationRunState,
   AutomationPreviewRequest,
   AutomationPreviewResult,
@@ -48,6 +51,10 @@ export type {
   ResolverOperationStatus,
   ResolverConsentResponse,
   ResolverSettings,
+  ResolverHealthSchedule,
+  ResolverHealthSchedulePatch,
+  ResolverSourceHealthSummary,
+  ResolverSourceHealthRecord,
   ResolverSourceDraft,
   ResolverSourceSecrets,
   ResolverSourceTestResult,
@@ -194,3 +201,22 @@ export {
   type MibWorkspacePreviewResult,
   type MibWorkspaceServiceOptions,
 } from './mib-workspace-service';
+export {
+  MibPackStore,
+  MibPackStoreError,
+  type MibPackConsent,
+  type MibPackFileRecord,
+  type MibPackInstalled,
+  type MibPackManifestSnapshot,
+  type MibPackPublisher,
+  type RegisterPublisherInput,
+  type SaveManifestInput,
+  type InstallPackInput,
+} from './db/mib-pack-store';
+export {
+  MibPackService,
+  MibPackServiceError,
+  type MibPackServiceOptions,
+  type PackInstallConsent,
+  type PackInstallProgress,
+} from './mib-pack-service';

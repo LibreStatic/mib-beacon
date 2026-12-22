@@ -15,9 +15,16 @@ const catalog: MessageCatalog = {
     language: 'Idioma e região',
     system: 'Padrão do sistema',
     languageDescription:
-      'Escolha o idioma do aplicativo. O modo do sistema segue a localidade do host; o árabe também altera a direção do documento em hosts web.',
-    languageReady: 'Preferência de idioma pronta.',
+      'Escolha o idioma do aplicativo. O modo do sistema segue a localidade do host. Mudanças nativas para a direção da direita para a esquerda exigem uma reinicialização confirmada.',
+    languageReady: 'Preferência de idioma salva e direção do layout aplicada.',
     languageLoading: 'Carregando a preferência de idioma salva…',
+    layoutDirectionRestartRequired:
+      'O idioma foi salvo, mas é preciso reiniciar o aplicativo para aplicar a direção do layout.',
+    layoutDirectionRestartAction: 'Reiniciar e aplicar a direção',
+    layoutDirectionRestartTitle: 'Reiniciar o MIB Beacon?',
+    layoutDirectionRestartDescription:
+      'O aplicativo será reiniciado agora para aplicar a direção do idioma selecionado. Rascunhos não salvos podem ser perdidos.',
+    layoutDirectionRestartError: 'Não foi possível reiniciar o MIB Beacon automaticamente.',
   },
 };
 

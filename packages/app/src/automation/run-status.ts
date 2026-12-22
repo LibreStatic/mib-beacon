@@ -1,14 +1,21 @@
-import type { AutomationRunState } from '@mibbeacon/core';
+import type { AutomationRunState } from '@mibbeacon/core/client';
 
 const LABELS: Record<AutomationRunState, string> = {
-  queued: 'Queued', running: 'Running', succeeded: 'Succeeded', failed: 'Failed', uncertain: 'Outcome unknown', cancelled: 'Cancelled',
+  queued: 'Queued',
+  running: 'Running',
+  succeeded: 'Succeeded',
+  failed: 'Failed',
+  uncertain: 'Outcome unknown',
+  cancelled: 'Cancelled',
 };
 
 export function automationRunStatusLabel(state: AutomationRunState): string {
   return LABELS[state]!;
 }
 
-export function automationRunStatusTone(state: AutomationRunState): 'muted' | 'active' | 'success' | 'error' | 'warning' {
+export function automationRunStatusTone(
+  state: AutomationRunState,
+): 'muted' | 'active' | 'success' | 'error' | 'warning' {
   if (state === 'succeeded') return 'success';
   if (state === 'failed' || state === 'cancelled') return 'error';
   if (state === 'uncertain') return 'warning';

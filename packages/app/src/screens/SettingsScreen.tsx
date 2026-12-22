@@ -29,6 +29,10 @@ import {
   useTheme,
 } from '@mibbeacon/ui';
 import type {
+  AutomationProfile,
+  AutomationProfileDraft,
+  AutomationRun,
+  ResolverSourceBrowseResult,
   EngineEvent,
   EngineInfo,
   LiveMibSettings,
@@ -36,10 +40,16 @@ import type {
   ResolverSourceDraft,
   SourceConfig,
   SourceKind,
+  CiscoSnapshotCollectorSection,
 } from '@mibbeacon/core/client';
 import { CapabilityGate } from '../components/CapabilityGate';
-import { createTypedTranslator, type I18nInstance } from '../i18n';
+import { createTypedTranslator, isRtlLocale, type I18nInstance } from '../i18n';
 import { DiagnosticsExport } from '../components/DiagnosticsExport';
+import {
+  RemoteSourceBrowser,
+  type RemoteSourceBrowseResult,
+} from '../components/RemoteSourceBrowser';
+import { ResolverHealthDashboard } from '../components/ResolverHealthDashboard';
 import { capabilityLabel, type CapabilityKey } from '../capabilities';
 import type { SupportedLocale } from '../i18n/types';
 import { useEngine, useEngineOwnership } from '../engine-context';
@@ -122,6 +132,9 @@ const CUSTOM_KINDS: { kind: Exclude<SourceKind, 'cache'>; label: string }[] = [
   { kind: 'ftp', label: 'FTP / FTPS' },
   { kind: 'json-catalog', label: 'JSON catalog' },
   { kind: 'github-tree', label: 'GitHub tree' },
+  { kind: 'webdav', label: 'WebDAV' },
+  { kind: 'sftp', label: 'SFTP' },
+  { kind: 'scp', label: 'SCP' },
 ];
 
 const CAPABILITY_KEYS: CapabilityKey[] = [
@@ -145,6 +158,16 @@ const LOCALE_OPTIONS: { value: SupportedLocale | 'system'; label: string }[] = [
   { value: 'pt', label: 'Português' },
   { value: 'fr', label: 'Français' },
   { value: 'ar', label: 'العربية' },
+];
+
+const CISCO_SNAPSHOT_SECTIONS: { value: CiscoSnapshotCollectorSection; label: string }[] = [
+  { value: 'inventory', label: 'Inventory' },
+  { value: 'sensors', label: 'Sensors' },
+  { value: 'cpu', label: 'CPU' },
+  { value: 'memory', label: 'Memory' },
+  { value: 'software', label: 'Software' },
+  { value: 'neighbors', label: 'Neighbors' },
+  { value: 'stack', label: 'Stack' },
 ];
 
 function normalizeMonitoringInterval(value: string): number | null {
@@ -189,14 +212,45 @@ export function SettingsScreen({
   const notificationPreferences = useAppStore((s) => s.notificationPreferences);
   const setNotificationPreference = useAppStore((s) => s.setNotificationPreference);
   const densityMode = useAppStore((s) => s.densityMode);
+  const motionPreference = useAppStore((s) => s.motionPreference);
+  const motionResolution = useAppStore((s) => s.motionResolution);
+  const motionSystemReducedMotion = useAppStore((s) => s.motionSystemReducedMotion);
   const localePreference = useAppStore((s) => s.localePreference);
   const localeHydrated = useAppStore((s) => s.localeHydrated);
   const translate = useMemo(() => createTypedTranslator(i18n), [i18n]);
+  const layoutDirectionAdapter = host?.layoutDirection;
+  const requiredLayoutDirection = i18n ? (isRtlLocale(i18n.language) ? 'rtl' : 'ltr') : undefined;
+  const activeLayoutDirection = layoutDirectionAdapter?.current();
+  const layoutDirectionRestartRequired = Boolean(
+    localeHydrated &&
+    requiredLayoutDirection &&
+    activeLayoutDirection &&
+    requiredLayoutDirection !== activeLayoutDirection,
+  );
+  const [layoutRestartBusy, setLayoutRestartBusy] = useState(false);
+  const [layoutRestartError, setLayoutRestartError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!layoutDirectionRestartRequired) setLayoutRestartError(null);
+  }, [layoutDirectionRestartRequired]);
   const monitoringExportPreferences = useAppStore((s) => s.monitoringExportPreferences);
+  const switchMapPreferences = useAppStore((s) => s.switchMapPreferences);
+  const setSwitchMapPreferences = useAppStore((s) => s.setSwitchMapPreferences);
+  const ciscoSnapshotPreferences = useAppStore((s) => s.ciscoSnapshotPreferences);
+  const setCiscoSnapshotPreferences = useAppStore((s) => s.setCiscoSnapshotPreferences);
   const mibWorkspacePreferences = useAppStore((s) => s.mibWorkspacePreferences);
   const setMibWorkspacePreferences = useAppStore((s) => s.setMibWorkspacePreferences);
   const patternTraceColor = useAppStore((s) => s.patternTraceColor);
   const agentProfiles = useAppStore((s) => s.agentProfiles);
+  const [automationProfiles, setAutomationProfiles] = useState<AutomationProfile[]>([]);
+  const [automationRuns, setAutomationRuns] = useState<AutomationRun[]>([]);
+  const [automationProfileName, setAutomationProfileName] = useState('');
+  const [automationProfileHost, setAutomationProfileHost] = useState('');
+  const [automationProfileSecret, setAutomationProfileSecret] = useState('');
+  const [automationProfileStatus, setAutomationProfileStatus] = useState<
+    'queued' | 'updating' | 'success' | 'error' | 'uncertain' | 'conflict'
+  >('queued');
+  const [automationProfileMessage, setAutomationProfileMessage] = useState<string | null>(null);
+  const [automationBusy, setAutomationBusy] = useState(false);
   const [editing, setEditing] = useState<SourceConfig | 'new' | null>(null);
   const sourceCollectionController = useMemo(
     () => resolverSourceController(engine, ownsEngine, false),
@@ -254,6 +308,27 @@ export function SettingsScreen({
   const [monitoringIntervalDraft, setMonitoringIntervalDraft] = useState(
     String(monitoringExportPreferences.defaultIntervalSeconds),
   );
+  const [switchMapMaxRowsDraft, setSwitchMapMaxRowsDraft] = useState(
+    String(switchMapPreferences.maxRows),
+  );
+  const [switchMapStaleThresholdDraft, setSwitchMapStaleThresholdDraft] = useState(
+    String(switchMapPreferences.staleEvidenceThresholdMs),
+  );
+  const [switchMapRetentionDraft, setSwitchMapRetentionDraft] = useState(
+    String(switchMapPreferences.snapshotRetention),
+  );
+  const [ciscoMaxRowsDraft, setCiscoMaxRowsDraft] = useState(
+    String(ciscoSnapshotPreferences.maxRows),
+  );
+  const [ciscoTimeoutDraft, setCiscoTimeoutDraft] = useState(
+    String(ciscoSnapshotPreferences.sectionTimeoutMs),
+  );
+  const [ciscoRetentionDraft, setCiscoRetentionDraft] = useState(
+    String(ciscoSnapshotPreferences.snapshotRetention),
+  );
+  const [ciscoVolatileThresholdDraft, setCiscoVolatileThresholdDraft] = useState(
+    String(ciscoSnapshotPreferences.volatileDiffThreshold),
+  );
   const [mibAutosaveDraft, setMibAutosaveDraft] = useState(
     String(mibWorkspacePreferences.autosaveDelayMs),
   );
@@ -296,6 +371,27 @@ export function SettingsScreen({
   const cacheSource = sources.find((source) => source.kind === 'cache');
   const availableThemes = [...CODE_OSS_DEFAULT_THEMES, ...installedThemes];
 
+  useEffect(() => {
+    setSwitchMapMaxRowsDraft(String(switchMapPreferences.maxRows));
+    setSwitchMapStaleThresholdDraft(String(switchMapPreferences.staleEvidenceThresholdMs));
+    setSwitchMapRetentionDraft(String(switchMapPreferences.snapshotRetention));
+  }, [
+    switchMapPreferences.maxRows,
+    switchMapPreferences.snapshotRetention,
+    switchMapPreferences.staleEvidenceThresholdMs,
+  ]);
+  useEffect(() => {
+    setCiscoMaxRowsDraft(String(ciscoSnapshotPreferences.maxRows));
+    setCiscoTimeoutDraft(String(ciscoSnapshotPreferences.sectionTimeoutMs));
+    setCiscoRetentionDraft(String(ciscoSnapshotPreferences.snapshotRetention));
+    setCiscoVolatileThresholdDraft(String(ciscoSnapshotPreferences.volatileDiffThreshold));
+  }, [
+    ciscoSnapshotPreferences.maxRows,
+    ciscoSnapshotPreferences.sectionTimeoutMs,
+    ciscoSnapshotPreferences.snapshotRetention,
+    ciscoSnapshotPreferences.volatileDiffThreshold,
+  ]);
+
   const importThemes = async () => {
     setThemeImportBusy(true);
     setThemeImportMessage(null);
@@ -331,6 +427,93 @@ export function SettingsScreen({
       void cacheClearController.load().catch(() => undefined);
     }
   }, [cacheClearController]);
+  useEffect(() => {
+    let active = true;
+    setAutomationProfileStatus('queued');
+    void Promise.all([engine.automation.profiles.list(), engine.automation.runs.list(25)])
+      .then(([profiles, runs]) => {
+        if (!active) return;
+        setAutomationProfiles(profiles);
+        setAutomationRuns(runs);
+        setAutomationProfileStatus('success');
+      })
+      .catch((cause) => {
+        if (!active) return;
+        setAutomationProfileStatus('error');
+        setAutomationProfileMessage(cause instanceof Error ? cause.message : String(cause));
+      });
+    return () => {
+      active = false;
+    };
+  }, [engine]);
+
+  const refreshAutomation = useCallback(async () => {
+    const [profiles, runs] = await Promise.all([
+      engine.automation.profiles.list(),
+      engine.automation.runs.list(25),
+    ]);
+    setAutomationProfiles(profiles);
+    setAutomationRuns(runs);
+  }, [engine]);
+
+  const saveAutomationProfile = useCallback(async () => {
+    const name = automationProfileName.trim();
+    const host = automationProfileHost.trim();
+    if (!name || !host) {
+      setAutomationProfileStatus('error');
+      setAutomationProfileMessage('SMTP profile name and host are required.');
+      return;
+    }
+    setAutomationBusy(true);
+    setAutomationProfileStatus('updating');
+    setAutomationProfileMessage(null);
+    try {
+      const draft: AutomationProfileDraft = {
+        kind: 'smtp',
+        name,
+        config: { host },
+        ...(automationProfileSecret ? { secret: automationProfileSecret } : {}),
+        enabled: true,
+      };
+      await engine.automation.profiles.save(draft);
+      setAutomationProfileSecret('');
+      setAutomationProfileStatus('success');
+      setAutomationProfileMessage(
+        'Profile saved. Secret material is write-only and was not returned.',
+      );
+      await refreshAutomation();
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : String(cause);
+      setAutomationProfileStatus(message.includes('CONFLICT') ? 'conflict' : 'error');
+      setAutomationProfileMessage(message);
+    } finally {
+      setAutomationBusy(false);
+    }
+  }, [
+    automationProfileHost,
+    automationProfileName,
+    automationProfileSecret,
+    engine,
+    refreshAutomation,
+  ]);
+
+  const testAutomationProfile = useCallback(
+    async (id: string) => {
+      setAutomationProfileStatus('updating');
+      setAutomationProfileMessage('Profile test queued…');
+      try {
+        const result = await engine.automation.profiles.test(id);
+        setAutomationProfileStatus(result.ok ? 'success' : 'error');
+        setAutomationProfileMessage(
+          `${result.ok ? 'Test succeeded' : 'Test failed'}${result.phase ? ` · ${result.phase}` : ''}: ${result.message}`,
+        );
+      } catch (cause) {
+        setAutomationProfileStatus('uncertain');
+        setAutomationProfileMessage(cause instanceof Error ? cause.message : String(cause));
+      }
+    },
+    [engine],
+  );
   useEffect(() => {
     updatePreferenceController.activate();
     updateStatusCoordinator.activate();
@@ -659,6 +842,47 @@ export function SettingsScreen({
     setEditing(null);
   };
 
+  const browseRemoteSource = useCallback(
+    async (
+      sourceId: string,
+      path: string,
+      signal: AbortSignal,
+    ): Promise<RemoteSourceBrowseResult> => {
+      const settings = await engine.resolver.settings.get();
+      if (!settings.externalConsentRemembered) {
+        throw new Error(
+          'External access consent is required. Enable remembered resolver consent or use the normal resolver consent prompt before browsing.',
+        );
+      }
+      const operation = await engine.resolver.sources.browse(sourceId, path);
+      const deadline = Date.now() + 30_000;
+      while (Date.now() < deadline) {
+        if (signal.aborted) {
+          await engine.resolver.cancel(operation.handleId).catch(() => undefined);
+          throw new Error('Remote browse cancelled');
+        }
+        const status = await engine.resolver.status(operation.handleId);
+        if (!status) throw new Error('Remote browse operation disappeared');
+        if (status.state === 'awaiting-consent')
+          throw new Error('Remote browse needs explicit resolver consent before it can continue.');
+        if (['done', 'partial', 'error', 'cancelled', 'expired'].includes(status.state)) {
+          const browseResult = status.result as ResolverSourceBrowseResult | undefined;
+          if (status.state !== 'done' || browseResult?.kind !== 'source-browse') {
+            throw new Error(status.failures[0]?.message ?? `Remote browse ${status.state}.`);
+          }
+          return {
+            entries: browseResult.entries,
+            currentPath: browseResult.path,
+          };
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      await engine.resolver.cancel(operation.handleId).catch(() => undefined);
+      throw new Error('Remote browse timed out.');
+    },
+    [engine],
+  );
+
   const importConfiguration = async () => {
     setTransferMessage(null);
     try {
@@ -698,6 +922,20 @@ export function SettingsScreen({
     }
   }, [notificationAdapter]);
 
+  const restartLayoutDirection = useCallback(async () => {
+    if (!layoutDirectionAdapter) throw new Error('Layout restart is unavailable on this host.');
+    setLayoutRestartBusy(true);
+    setLayoutRestartError(null);
+    try {
+      await layoutDirectionAdapter.restart();
+    } catch (cause) {
+      setLayoutRestartError(cause instanceof Error ? cause.message : String(cause));
+      throw cause;
+    } finally {
+      setLayoutRestartBusy(false);
+    }
+  }, [layoutDirectionAdapter]);
+
   const captureSection = (section: SettingsSectionId) => (event: LayoutChangeEvent) => {
     sectionOffsets.current[section] = event.nativeEvent.layout.y;
   };
@@ -734,6 +972,36 @@ export function SettingsScreen({
           'Settings',
           () => scrollToSection(section.id),
         ),
+      ),
+      keyboardAction(
+        'settings:show-motion',
+        'Preferences: Motion',
+        'Settings',
+        () => scrollToSection('appearance'),
+        { keywords: ['appearance', 'accessibility', 'reduced motion', 'animation'] },
+      ),
+      keyboardAction(
+        'settings:restart-layout-direction',
+        translate('settings.layoutDirectionRestartAction'),
+        'Settings',
+        restartLayoutDirection,
+        {
+          enabled: layoutRestartBusy
+            ? { value: false, reason: 'MIB Beacon is restarting.' }
+            : layoutDirectionRestartRequired
+              ? { value: true }
+              : {
+                  value: false,
+                  reason: 'The selected language direction is already active.',
+                },
+          confirmation: {
+            kind: 'destructive',
+            title: translate('settings.layoutDirectionRestartTitle'),
+            description: translate('settings.layoutDirectionRestartDescription'),
+          },
+          keywords: ['settings', 'language', 'locale', 'rtl', 'ltr', 'restart'],
+          platforms: ['native'],
+        },
       ),
       keyboardAction(
         'settings:request-notification-permission',
@@ -1114,6 +1382,8 @@ export function SettingsScreen({
       liveNumericValidation.valid,
       liveScopeKey,
       liveState.phase,
+      layoutDirectionRestartRequired,
+      layoutRestartBusy,
       notificationAdapter,
       notificationPermission,
       packetRetentionController,
@@ -1123,6 +1393,7 @@ export function SettingsScreen({
       packetRetentionValidation.valid,
       requestNotificationPermission,
       resetLiveNumericForm,
+      restartLayoutDirection,
       resolverController,
       resolverState.phase,
       resolverTransport,
@@ -1135,6 +1406,7 @@ export function SettingsScreen({
       updateStatus?.phase,
       updates,
       liveTransport,
+      translate,
     ],
   );
   useRegisteredCatalogActions('settings', settingsActions);
@@ -1350,6 +1622,25 @@ export function SettingsScreen({
                   />
                 ))}
               </Row>
+              <Label size={11}>Motion</Label>
+              <Row style={styles.wrap}>
+                {(['system', 'reduce', 'full'] as const).map((value) => (
+                  <Chip
+                    key={value}
+                    label={value === 'system' ? 'System' : value === 'reduce' ? 'Reduce' : 'Full'}
+                    active={motionPreference === value}
+                    onPress={() => useAppStore.getState().setMotionPreference(value)}
+                  />
+                ))}
+              </Row>
+              <Label tone="dim" size={10}>
+                System follows the device setting. Effective motion:{' '}
+                {motionResolution === 'reduce' ? 'reduced' : 'full'}
+                {motionPreference === 'system'
+                  ? ` · device ${motionSystemReducedMotion ? 'requests reduced motion' : 'allows motion'}`
+                  : ''}
+                . Capture and visual-regression modes always use instant motion.
+              </Label>
               <Label size={11}>Pattern tracer marker color</Label>
               <Row style={[styles.wrap, styles.patternColorRow]}>
                 <Field
@@ -1423,11 +1714,37 @@ export function SettingsScreen({
                   );
                 })}
               </Row>
-              <Label tone={localeHydrated ? 'ok' : 'dim'} size={10}>
-                {localeHydrated
-                  ? translate('settings.languageReady')
-                  : translate('settings.languageLoading')}
+              <Label
+                tone={
+                  !localeHydrated || layoutDirectionRestartRequired
+                    ? 'dim'
+                    : layoutRestartError
+                      ? 'error'
+                      : 'ok'
+                }
+                size={10}
+              >
+                {!localeHydrated
+                  ? translate('settings.languageLoading')
+                  : layoutDirectionRestartRequired
+                    ? translate('settings.layoutDirectionRestartRequired')
+                    : translate('settings.languageReady')}
               </Label>
+              {layoutDirectionRestartRequired ? (
+                <Row style={styles.wrap}>
+                  <Button
+                    title={translate('settings.layoutDirectionRestartAction')}
+                    small
+                    disabled={layoutRestartBusy}
+                    onPress={() => void dispatchRegistered('settings:restart-layout-direction')}
+                  />
+                </Row>
+              ) : null}
+              {layoutRestartError ? (
+                <Label tone="error" size={10}>
+                  {translate('settings.layoutDirectionRestartError')} {layoutRestartError}
+                </Label>
+              ) : null}
             </Card>
           </View>
           <View style={styles.sectionGroup} onLayout={captureSection('runtime')}>
@@ -1829,6 +2146,184 @@ export function SettingsScreen({
               <Label tone="ok" size={10}>
                 Defaults are saved locally and can be changed without affecting confirmed drafts.
               </Label>
+              <View style={styles.mibWorkspaceSettings}>
+                <SectionTitle>Switch port mapper</SectionTitle>
+                <Label tone="dim" size={11}>
+                  Bound discovery work and snapshot history locally. Low-confidence rows stay
+                  visible by default but are always marked as non-authoritative.
+                </Label>
+                <Row style={styles.wrap}>
+                  <Field
+                    label="Raw row cap (1,000–100,000)"
+                    value={switchMapMaxRowsDraft}
+                    onChangeText={setSwitchMapMaxRowsDraft}
+                    onBlur={() => {
+                      const next = normalizeMibWorkspaceNumber(
+                        switchMapMaxRowsDraft,
+                        1_000,
+                        100_000,
+                      );
+                      if (next == null) {
+                        setSwitchMapMaxRowsDraft(String(switchMapPreferences.maxRows));
+                        return;
+                      }
+                      setSwitchMapMaxRowsDraft(String(next));
+                      setSwitchMapPreferences({ maxRows: next });
+                    }}
+                    keyboardType="numeric"
+                  />
+                  <Field
+                    label="Stale evidence threshold ms (0–86400000)"
+                    value={switchMapStaleThresholdDraft}
+                    onChangeText={setSwitchMapStaleThresholdDraft}
+                    onBlur={() => {
+                      const next = normalizeMibWorkspaceNumber(
+                        switchMapStaleThresholdDraft,
+                        0,
+                        86_400_000,
+                      );
+                      if (next == null) {
+                        setSwitchMapStaleThresholdDraft(
+                          String(switchMapPreferences.staleEvidenceThresholdMs),
+                        );
+                        return;
+                      }
+                      setSwitchMapStaleThresholdDraft(String(next));
+                      setSwitchMapPreferences({ staleEvidenceThresholdMs: next });
+                    }}
+                    keyboardType="numeric"
+                  />
+                  <Field
+                    label="Snapshot retention (1–100)"
+                    value={switchMapRetentionDraft}
+                    onChangeText={setSwitchMapRetentionDraft}
+                    onBlur={() => {
+                      const next = normalizeMibWorkspaceNumber(switchMapRetentionDraft, 1, 100);
+                      if (next == null) {
+                        setSwitchMapRetentionDraft(String(switchMapPreferences.snapshotRetention));
+                        return;
+                      }
+                      setSwitchMapRetentionDraft(String(next));
+                      setSwitchMapPreferences({ snapshotRetention: next });
+                    }}
+                    keyboardType="numeric"
+                  />
+                </Row>
+                <Row style={styles.wrap}>
+                  <Chip
+                    label="Include low-confidence rows by default"
+                    active={switchMapPreferences.includeLowConfidence}
+                    onPress={() =>
+                      setSwitchMapPreferences({
+                        includeLowConfidence: !switchMapPreferences.includeLowConfidence,
+                      })
+                    }
+                  />
+                </Row>
+              </View>
+              <View style={styles.mibWorkspaceSettings}>
+                <SectionTitle>Cisco device snapshot</SectionTitle>
+                <Label tone="dim" size={11}>
+                  Choose independent read-only sections and keep collection limits explicit. Missing
+                  proprietary MIB text never disables standard identity or inventory data.
+                </Label>
+                <Row style={styles.wrap}>
+                  {CISCO_SNAPSHOT_SECTIONS.map(({ value, label }) => {
+                    const active = ciscoSnapshotPreferences.enabledSections.includes(value);
+                    return (
+                      <Chip
+                        key={value}
+                        label={label}
+                        active={active}
+                        onPress={() =>
+                          setCiscoSnapshotPreferences({
+                            enabledSections: active
+                              ? ciscoSnapshotPreferences.enabledSections.filter(
+                                  (section) => section !== value,
+                                )
+                              : [...ciscoSnapshotPreferences.enabledSections, value],
+                          })
+                        }
+                      />
+                    );
+                  })}
+                </Row>
+                <Row style={styles.wrap}>
+                  <Field
+                    label="Rows per section (100–100000)"
+                    value={ciscoMaxRowsDraft}
+                    onChangeText={setCiscoMaxRowsDraft}
+                    onBlur={() => {
+                      const next = normalizeMibWorkspaceNumber(ciscoMaxRowsDraft, 100, 100_000);
+                      if (next == null) {
+                        setCiscoMaxRowsDraft(String(ciscoSnapshotPreferences.maxRows));
+                        return;
+                      }
+                      setCiscoMaxRowsDraft(String(next));
+                      setCiscoSnapshotPreferences({ maxRows: next });
+                    }}
+                    keyboardType="numeric"
+                  />
+                  <Field
+                    label="Section timeout ms (1000–120000)"
+                    value={ciscoTimeoutDraft}
+                    onChangeText={setCiscoTimeoutDraft}
+                    onBlur={() => {
+                      const next = normalizeMibWorkspaceNumber(ciscoTimeoutDraft, 1_000, 120_000);
+                      if (next == null) {
+                        setCiscoTimeoutDraft(String(ciscoSnapshotPreferences.sectionTimeoutMs));
+                        return;
+                      }
+                      setCiscoTimeoutDraft(String(next));
+                      setCiscoSnapshotPreferences({ sectionTimeoutMs: next });
+                    }}
+                    keyboardType="numeric"
+                  />
+                  <Field
+                    label="Snapshot retention (1–100)"
+                    value={ciscoRetentionDraft}
+                    onChangeText={setCiscoRetentionDraft}
+                    onBlur={() => {
+                      const next = normalizeMibWorkspaceNumber(ciscoRetentionDraft, 1, 100);
+                      if (next == null) {
+                        setCiscoRetentionDraft(String(ciscoSnapshotPreferences.snapshotRetention));
+                        return;
+                      }
+                      setCiscoRetentionDraft(String(next));
+                      setCiscoSnapshotPreferences({ snapshotRetention: next });
+                    }}
+                    keyboardType="numeric"
+                  />
+                  <Field
+                    label="Volatile diff threshold % (0–100)"
+                    value={ciscoVolatileThresholdDraft}
+                    onChangeText={setCiscoVolatileThresholdDraft}
+                    onBlur={() => {
+                      const next = normalizeMibWorkspaceNumber(ciscoVolatileThresholdDraft, 0, 100);
+                      if (next == null) {
+                        setCiscoVolatileThresholdDraft(
+                          String(ciscoSnapshotPreferences.volatileDiffThreshold),
+                        );
+                        return;
+                      }
+                      setCiscoVolatileThresholdDraft(String(next));
+                      setCiscoSnapshotPreferences({ volatileDiffThreshold: next });
+                    }}
+                    keyboardType="numeric"
+                  />
+                </Row>
+                <Row style={styles.wrap}>
+                  <Chip
+                    label="Show raw OIDs in snapshot detail"
+                    active={ciscoSnapshotPreferences.includeRawOids}
+                    onPress={() =>
+                      setCiscoSnapshotPreferences({
+                        includeRawOids: !ciscoSnapshotPreferences.includeRawOids,
+                      })
+                    }
+                  />
+                </Row>
+              </View>
               <View style={styles.mibWorkspaceSettings}>
                 <SectionTitle>MIB source workspace</SectionTitle>
                 <Label tone="dim" size={11}>
@@ -2312,6 +2807,132 @@ export function SettingsScreen({
                 </>
               )}
             </Card>
+            <Card>
+              <SectionTitle>Automation</SectionTitle>
+              <Label tone="dim" size={11}>
+                Delivery profiles and run history are managed through the current EngineAPI. Draft
+                values stay local until saved; confirmed values are reloaded after every operation.
+              </Label>
+              <Label size={11}>Operational limits</Label>
+              <Label tone="dim" size={11}>
+                Queue concurrency, 10 runs/minute per rule, and 30-day retention use engine defaults
+                in this build. No settings seam is exposed by EngineAPI yet, so this UI does not
+                pretend to change them. Add the engine settings seam before making these editable.
+              </Label>
+              <Label size={11}>SMTP delivery profile</Label>
+              <Field
+                label="Profile name"
+                value={automationProfileName}
+                onChangeText={setAutomationProfileName}
+                placeholder="Operations SMTP"
+                autoCapitalize="sentences"
+              />
+              <Field
+                label="SMTP host"
+                value={automationProfileHost}
+                onChangeText={setAutomationProfileHost}
+                placeholder="smtp.example.com"
+                autoCapitalize="none"
+              />
+              <Field
+                label="Password / token (write-only)"
+                value={automationProfileSecret}
+                onChangeText={setAutomationProfileSecret}
+                placeholder="Leave blank to keep the stored secret"
+                secureTextEntry
+                autoCapitalize="none"
+              />
+              <Row style={styles.wrap}>
+                <Button
+                  title="Save profile"
+                  small
+                  disabled={automationBusy}
+                  onPress={() => void saveAutomationProfile()}
+                />
+                <Button
+                  title="Refresh runs"
+                  small
+                  variant="ghost"
+                  disabled={automationBusy}
+                  onPress={() => void refreshAutomation().catch(() => undefined)}
+                />
+              </Row>
+              <Label
+                tone={
+                  ['error', 'uncertain', 'conflict'].includes(automationProfileStatus)
+                    ? 'error'
+                    : 'dim'
+                }
+                size={11}
+              >
+                {automationProfileMessage ?? `Automation state: ${automationProfileStatus}`}
+              </Label>
+              {automationProfiles.map((profile) => (
+                <View key={profile.id} style={styles.settingRow}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={{ color: t.text, fontSize: 13, fontWeight: '700' }}>
+                      {profile.name}
+                    </Text>
+                    <Text style={{ color: t.textDim, fontSize: 11 }}>
+                      {profile.kind} · {profile.enabled ? 'enabled' : 'disabled'}
+                      {profile.credentialRequired ? ' · secret configured' : ''}
+                    </Text>
+                  </View>
+                  <Button
+                    title="Test"
+                    small
+                    variant="ghost"
+                    onPress={() => void testAutomationProfile(profile.id)}
+                  />
+                </View>
+              ))}
+              <Label size={11}>Recent runs</Label>
+              {automationRuns.length ? (
+                automationRuns.slice(0, 8).map((run) => (
+                  <View key={run.id} style={styles.settingRow}>
+                    <Text style={{ color: t.text, fontSize: 11, flex: 1 }}>
+                      {run.actionKind} · {run.state} · attempt {run.attempt}
+                    </Text>
+                    {run.state === 'queued' ? (
+                      <Button
+                        title="Cancel"
+                        small
+                        variant="danger"
+                        onPress={() =>
+                          void engine.automation.runs
+                            .cancel(run.id)
+                            .then(refreshAutomation)
+                            .catch(() => undefined)
+                        }
+                      />
+                    ) : null}
+                    {['failed', 'uncertain'].includes(run.state) ? (
+                      <Button
+                        title="Retry"
+                        small
+                        variant="ghost"
+                        onPress={() =>
+                          void engine.automation.runs
+                            .retry(run.id)
+                            .then(refreshAutomation)
+                            .catch(() => undefined)
+                        }
+                      />
+                    ) : null}
+                  </View>
+                ))
+              ) : (
+                <Label tone="dim" size={11}>
+                  No automation runs recorded.
+                </Label>
+              )}
+              <Label tone="dim" size={11}>
+                Direct commands require an administrator-allowlisted template. Shell scripts are a
+                separate appliance-admin capability and are unavailable from desktop/mobile local
+                Settings; neither gate can be enabled here. Secrets are never displayed or included
+                in run summaries.
+              </Label>
+            </Card>
             <CapabilityGate
               capability="diagnosticsExport"
               availability={
@@ -2483,6 +3104,17 @@ export function SettingsScreen({
                   onEdit={() => openEditor(source)}
                 />
               ))}
+              <RemoteSourceBrowser
+                sources={externalSources}
+                onBrowse={browseRemoteSource}
+                onConfigureSources={() => openEditor('new')}
+              />
+              <ResolverHealthDashboard
+                engine={engine}
+                sources={externalSources}
+                onConfigureSources={() => openEditor('new')}
+                onOpenPrivacy={() => scrollToSection('privacy')}
+              />
             </Card>
           </View>
 
@@ -3028,6 +3660,14 @@ interface FormState {
   catalogUrl: string;
   urlQuery: string;
   nameQuery: string;
+  baseUrl: string;
+  root: string;
+  credentialKind: 'password' | 'private-key';
+  privateKey: string;
+  passphrase: string;
+  storedCredential: boolean;
+  clearStoredCredential: boolean;
+  hostKeySha256: string;
 }
 
 function SourceEditor({
@@ -3189,6 +3829,31 @@ function SourceEditorBody({ source, onClose }: { source?: SourceConfig; onClose:
           </>
         ) : null}
 
+        {form.kind === 'webdav' ? (
+          <>
+            <Field
+              label="WebDAV base URL"
+              value={form.baseUrl}
+              onChangeText={(baseUrl) => patch({ baseUrl })}
+              placeholder="https://dav.example/"
+              autoCapitalize="none"
+              keyboardType="url"
+            />
+            <Field
+              label="Remote root"
+              value={form.root}
+              onChangeText={(root) => patch({ root })}
+              placeholder="/mibs/"
+              autoCapitalize="none"
+            />
+            <Label tone="dim" size={11}>
+              WebDAV browsing is bounded to one directory level; paths stay inside this root and
+              never execute remote content.
+            </Label>
+            <HttpAuthFields form={form} patch={patch} />
+          </>
+        ) : null}
+
         {form.kind === 'ftp' ? (
           <>
             <Row>
@@ -3254,6 +3919,124 @@ function SourceEditorBody({ source, onClose }: { source?: SourceConfig; onClose:
               onChangeText={(fixedExtension) => patch({ fixedExtension })}
               placeholder=".mib"
             />
+          </>
+        ) : null}
+
+        {form.kind === 'sftp' || form.kind === 'scp' ? (
+          <>
+            <Row>
+              <Field label="Host" value={form.host} onChangeText={(host) => patch({ host })} />
+              <Field
+                label="Port"
+                keyboardType="number-pad"
+                value={form.port}
+                onChangeText={(port) => patch({ port })}
+                placeholder="22"
+              />
+            </Row>
+            <Row>
+              <Field
+                label="Username"
+                value={form.username}
+                onChangeText={(username) => patch({ username })}
+                autoCapitalize="none"
+              />
+              <Field
+                label="Remote root"
+                value={form.root}
+                onChangeText={(root) => patch({ root })}
+                autoCapitalize="none"
+                placeholder="/srv/mibs"
+              />
+            </Row>
+            <Row style={styles.wrap}>
+              <Chip
+                label="Password"
+                active={form.credentialKind === 'password'}
+                onPress={() => patch({ credentialKind: 'password', privateKey: '' })}
+              />
+              <Chip
+                label="Private key"
+                active={form.credentialKind === 'private-key'}
+                onPress={() => patch({ credentialKind: 'private-key', password: '' })}
+              />
+            </Row>
+            {form.credentialKind === 'password' ? (
+              <Field
+                label="SSH password (write-only)"
+                secureTextEntry
+                value={form.password}
+                onChangeText={(password) => patch({ password, clearStoredCredential: false })}
+                placeholder={form.storedCredential ? 'Stored securely · leave blank to keep' : ''}
+              />
+            ) : (
+              <Field
+                label="Private key (write-only)"
+                secureTextEntry
+                multiline
+                value={form.privateKey}
+                onChangeText={(privateKey) => patch({ privateKey, clearStoredCredential: false })}
+                placeholder={
+                  form.storedCredential
+                    ? 'Stored securely · leave blank to keep'
+                    : '-----BEGIN OPENSSH PRIVATE KEY-----'
+                }
+              />
+            )}
+            <Field
+              label="Passphrase (write-only, optional)"
+              secureTextEntry
+              value={form.passphrase}
+              onChangeText={(passphrase) => patch({ passphrase })}
+              placeholder="Leave blank to keep existing"
+            />
+            {form.storedCredential ? (
+              <Row style={styles.wrap}>
+                <Pill
+                  text={
+                    form.clearStoredCredential ? 'CREDENTIAL WILL BE CLEARED' : 'CREDENTIAL STORED'
+                  }
+                  color={form.clearStoredCredential ? t.warn : t.ok}
+                />
+                <Button
+                  title={
+                    form.clearStoredCredential
+                      ? 'Keep stored credential'
+                      : 'Clear stored credential'
+                  }
+                  small
+                  variant="ghost"
+                  onPress={() =>
+                    patch({
+                      clearStoredCredential: !form.clearStoredCredential,
+                      password: '',
+                      privateKey: '',
+                      passphrase: '',
+                    })
+                  }
+                />
+              </Row>
+            ) : null}
+            {form.kind === 'scp' ? (
+              <Field
+                label="SCP path template"
+                value={form.pathTemplate}
+                onChangeText={(pathTemplate) => patch({ pathTemplate })}
+                placeholder="/srv/mibs/@mib@"
+              />
+            ) : null}
+            <Field
+              label="Pinned host-key SHA-256 fingerprint"
+              value={form.hostKeySha256}
+              onChangeText={(hostKeySha256) => patch({ hostKeySha256 })}
+              placeholder="base64 fingerprint, without sha256:"
+              autoCapitalize="none"
+            />
+            <Label tone="dim" size={11}>
+              SSH never uses TOFU or a remote shell. Probe the host key first and save only after
+              explicitly confirming the exact SHA-256 fingerprint. SSH file sources require a Node,
+              Electron, daemon, or appliance engine host.
+            </Label>
           </>
         ) : null}
 
@@ -3557,6 +4340,14 @@ function sourceToForm(source?: SourceConfig): FormState {
     catalogUrl: '',
     urlQuery: '$.modules[*].url',
     nameQuery: '$.modules[*].name',
+    baseUrl: '',
+    root: '/',
+    credentialKind: 'password' as const,
+    privateKey: '',
+    passphrase: '',
+    storedCredential: false,
+    clearStoredCredential: false,
+    hostKeySha256: '',
   };
   if (!source || source.kind === 'cache') return shared;
   if (source.kind === 'http-template')
@@ -3595,6 +4386,31 @@ function sourceToForm(source?: SourceConfig): FormState {
       headers: jsonOrBlank(source.headers),
       storedSecretHeaders: Object.keys(source.secretHeaders ?? {}).length,
     };
+  if (source.kind === 'sftp' || source.kind === 'scp')
+    return {
+      ...shared,
+      kind: source.kind,
+      host: source.host,
+      port: source.port ? String(source.port) : '',
+      root: source.root,
+      username: source.username,
+      credentialKind: source.credentialKind,
+      storedCredential: Boolean(source.credentialRef || source.credentialRequired),
+      hostKeySha256: source.hostKeySha256,
+      pathTemplate: source.kind === 'scp' ? source.pathTemplate : '',
+    };
+  if (source.kind === 'webdav')
+    return {
+      ...shared,
+      kind: source.kind,
+      baseUrl: source.baseUrl,
+      root: source.root,
+      authKind: source.auth.authKind,
+      username: source.auth.username ?? '',
+      headers: jsonOrBlank(source.auth.headers),
+      storedSecretHeaders: Object.keys(source.auth.secretHeaders ?? {}).length,
+      password: '',
+    };
   return {
     ...shared,
     kind: source.kind,
@@ -3620,11 +4436,14 @@ function buildSourceDraft(form: FormState, source?: SourceConfig): ResolverSourc
   };
   const secrets: ResolverSourceDraft['secrets'] = {};
   if (form.password) secrets.password = form.password;
+  if (form.privateKey) secrets.privateKey = form.privateKey;
+  if (form.passphrase) secrets.passphrase = form.passphrase;
   if (form.token) secrets.token = form.token;
   const secretHeaders = parseHeaders(form.secretHeaders);
   if (Object.keys(secretHeaders).length) secrets.headers = secretHeaders;
   const clearSecrets: NonNullable<ResolverSourceDraft['clearSecrets']> = [];
   if (form.clearStoredToken) clearSecrets.push('token');
+  if (form.clearStoredCredential) clearSecrets.push('password');
   if (form.clearStoredSecretHeaders) clearSecrets.push('headers');
   let config: SourceConfig;
   if (form.kind === 'http-template') {
@@ -3658,6 +4477,26 @@ function buildSourceDraft(form: FormState, source?: SourceConfig): ResolverSourc
       pathTemplate: form.pathTemplate.trim(),
       fixedExtension: form.fixedExtension.trim() || undefined,
     };
+  } else if (form.kind === 'sftp' || form.kind === 'scp') {
+    if (!form.host.trim() || !form.username.trim() || !form.root.trim())
+      throw new Error('SSH host, username, and root are required.');
+    if (!form.hostKeySha256.trim())
+      throw new Error('Confirm the observed SSH host-key SHA-256 fingerprint before saving.');
+    if (form.kind === 'scp' && !form.pathTemplate.includes('@mib@'))
+      throw new Error('SCP path template must contain @mib@.');
+    const sshBase = {
+      ...base,
+      host: form.host.trim(),
+      port: numberOrUndefined(form.port),
+      root: form.root.trim(),
+      username: form.username.trim(),
+      credentialKind: form.credentialKind,
+      hostKeySha256: form.hostKeySha256.trim().replace(/^sha256:/i, ''),
+    };
+    config =
+      form.kind === 'sftp'
+        ? { ...sshBase, kind: 'sftp' }
+        : { ...sshBase, kind: 'scp', pathTemplate: form.pathTemplate.trim() };
   } else if (form.kind === 'json-catalog') {
     if (!form.catalogUrl.trim() || !form.urlQuery.trim())
       throw new Error('Catalog URL and URL JSONPath are required.');
@@ -3671,6 +4510,22 @@ function buildSourceDraft(form: FormState, source?: SourceConfig): ResolverSourc
       authKind: form.authKind,
       username: form.username.trim() || undefined,
       headers: parseHeaders(form.headers),
+    };
+  } else if (form.kind === 'webdav') {
+    if (!form.baseUrl.trim() || !form.root.trim())
+      throw new Error('WebDAV base URL and remote root are required.');
+    if (!/^https?:\/\//i.test(form.baseUrl.trim()))
+      throw new Error('WebDAV base URL must use HTTP or HTTPS.');
+    config = {
+      ...base,
+      kind: form.kind,
+      baseUrl: form.baseUrl.trim(),
+      root: form.root.trim(),
+      auth: {
+        authKind: form.authKind,
+        username: form.username.trim() || undefined,
+        headers: parseHeaders(form.headers),
+      },
     };
   } else {
     if (!form.owner.trim() || !form.repo.trim() || !form.branch.trim())
@@ -3732,6 +4587,9 @@ function sourceLocation(source: SourceConfig): string {
   if (source.kind === 'github-tree')
     return `github.com/${source.owner}/${source.repo}/${source.branch}/${source.pathPrefix ?? ''}`;
   if (source.kind === 'json-catalog') return `${source.catalogUrl} · ${source.urlQuery}`;
+  if (source.kind === 'webdav') return `${source.baseUrl}${source.root}`;
+  if (source.kind === 'sftp') return `sftp://${source.host}${source.root}`;
+  if (source.kind === 'scp') return `scp://${source.host}${source.pathTemplate}`;
   return `${source.secure === 'ftps-explicit' ? 'ftps' : 'ftp'}://${source.host}${source.pathTemplate}`;
 }
 

@@ -168,12 +168,15 @@ export class SnmpSession {
           requestOids: string[],
           requestNonRepeaters: number,
           requestMaxRepetitions: number,
-          callback: (error: Error | null, varbinds: Varbind[]) => void,
+          callback: (error: Error | null, varbinds: Array<Varbind | Varbind[]>) => void,
         ): void;
       };
       bulkSession.getBulk(oids, nonRepeaters, maxRepetitions, (error, varbinds) => {
         if (error) return reject(mapSnmpError(error));
-        resolve(varbinds.map(decodeVarbind));
+        // net-snmp groups repeating columns into nested arrays while returning
+        // non-repeaters as individual varbinds. Normalize both shapes before
+        // decoding so downstream consumers always receive a flat batch.
+        resolve(varbinds.flatMap((varbind) => varbind).map(decodeVarbind));
       });
     });
   }

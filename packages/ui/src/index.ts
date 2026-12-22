@@ -20,6 +20,8 @@ export {
   EmptyState,
   Row,
   ThemedSwitch,
+  MotionView,
+  useMotionResolution,
 } from './primitives';
 export { resolveSwitchColors } from './switch-colors';
 export { resolveButtonState } from './button-state';
@@ -56,3 +58,17 @@ export {
 } from './breakpoints';
 export { Dialog, type DialogProps } from './dialog';
 export { SafeAreaBottomInsetProvider, useSafeAreaBottomInset } from './safe-area';
+export {
+  MOTION_DURATIONS,
+  MOTION_EASINGS,
+  MOTION_TRANSITIONS,
+  defaultMotionPreference,
+  getMotionTransition,
+  isMotionPreference,
+  resolveMotion,
+  type MotionEnvironment,
+  type MotionPreference,
+  type MotionResolution,
+  type MotionTransition,
+  type MotionTransitionName,
+} from './motion';

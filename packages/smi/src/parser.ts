@@ -1,6 +1,19 @@
 import type { ParseDiagnostic } from './diagnostics';
 import { MibStore } from './mib-store';
 import type { MibTextFile } from './types';
+import {
+  importsFromText,
+  PARSER_HASH_ALGORITHM,
+  PARSER_PROTOCOL_VERSION,
+  hashParserInput,
+  validateParserSnapshot,
+  type ParserError,
+  type ParserProgress,
+  type ParserSnapshot,
+  type ParserSymbol,
+  type ParserTable,
+  type ParserOptions,
+} from './worker/protocol';
 
 export interface NormalizedMibSource extends MibTextFile {
   diagnostics: ParseDiagnostic[];
@@ -153,6 +166,142 @@ export async function parseModulesIncremental(
     }
   }
   return batchFromFiles(files);
+}
+
+/**
+ * Parse into a JSON-safe result. The live catalog is never passed across this
+ * boundary; callers can apply the snapshot transactionally on its owner side.
+ */
+export async function parseToSnapshot(
+  input: MibTextFile[],
+  options: ParserOptions = {},
+  signalProgress?: (progress: ParserProgress) => void,
+  isCancelled: () => boolean = () => false,
+): Promise<ParserSnapshot> {
+  const inputHash = hashParserInput(input);
+  const errors: ParserError[] = [];
+  const progress = (value: ParserProgress) => signalProgress?.({ ...value });
+  progress({ stage: 'queued', completed: 0, total: input.length });
+  if (isCancelled()) {
+    errors.push({ code: 'PARSER_CANCELLED', message: 'Parser job cancelled before parsing' });
+    return makeSnapshot(input, inputHash, [], [], [], [], progress, errors, 'cancelled');
+  }
+  const parsed = await parseModulesIncremental(input, {
+    yieldEvery: options.yieldEvery,
+    onProgress: ({ completed, total, file }) => {
+      progress({ stage: 'parsing', completed, total, file: file.name });
+    },
+  });
+  if (isCancelled()) {
+    errors.push({ code: 'PARSER_CANCELLED', message: 'Parser job cancelled during parsing' });
+  }
+  if (parsed.files.some((file) => file.status === 'failed')) {
+    errors.push({ code: 'PARSER_FAILED', message: 'One or more MIB files failed to parse' });
+  }
+  const symbols = extractSymbols(input, parsed.files);
+  const tables = extractTables(input, parsed.files);
+  const imports = input.flatMap((file) => importsFromText(file.content));
+  const stage = errors.some((error) => error.code === 'PARSER_CANCELLED')
+    ? 'cancelled'
+    : errors.length > 0
+      ? 'failed'
+      : 'completed';
+  return makeSnapshot(input, inputHash, parsed.loaded, parsed.files, parsed.diagnostics, symbols, progress, errors, stage, tables, imports);
+}
+
+/** Apply only a validated, successful snapshot; active state remains untouched on failure. */
+export function applyParsedSnapshot(store: MibStore, snapshot: ParserSnapshot): string[] {
+  validateParserSnapshot(snapshot);
+  if (snapshot.errors.length > 0 || snapshot.progress.stage !== 'completed') {
+    throw new Error('Cannot apply an incomplete or failed parser snapshot');
+  }
+  const candidate = store.fork();
+  const result = candidate.importTexts(snapshot.normalizedFiles);
+  if (result.errors.length > 0) {
+    const message = result.errors.map((error) => error.message).join('; ').slice(0, 1000);
+    throw new Error(`Parser snapshot rejected: ${message}`);
+  }
+  store.adopt(candidate);
+  return [...result.loaded];
+}
+
+function makeSnapshot(
+  files: MibTextFile[],
+  inputHash: string,
+  loaded: string[],
+  parsedFiles: ParsedFile[],
+  diagnostics: ParseDiagnostic[],
+  symbols: ParserSymbol[],
+  progress: (value: ParserProgress) => void,
+  errors: ParserError[],
+  stage: ParserProgress['stage'],
+  tables: ParserTable[] = [],
+  imports = importsFromText(''),
+): ParserSnapshot {
+  const normalizedFiles = files.map((file) => {
+    const normalized = normalizeMibSource(file);
+    const modules = definedModules(normalized.content);
+    const content = modules.length > 0 && !/\bEND\s*$/i.test(structureOnly(normalized.content).trim())
+      ? `${normalized.content.trimEnd()}\nEND`
+      : normalized.content;
+    return { ...normalized, content };
+  });
+  const terminal = { stage, completed: parsedFiles.length, total: files.length, ...(parsedFiles.at(-1) ? { file: parsedFiles.at(-1)!.name } : {}) } as ParserProgress;
+  progress(terminal);
+  return {
+    protocolVersion: PARSER_PROTOCOL_VERSION,
+    hashAlgorithm: PARSER_HASH_ALGORITHM,
+    inputHash,
+    files: files.map((file) => ({ ...file })),
+    normalizedFiles,
+    loaded: [...loaded],
+    parsedFiles: parsedFiles.map((file) => ({ ...file, modules: [...file.modules], diagnostics: [...file.diagnostics] })),
+    diagnostics: [...diagnostics],
+    symbols,
+    tables,
+    imports,
+    progress: terminal,
+    errors,
+  };
+}
+
+function extractSymbols(files: MibTextFile[], parsedFiles: ParsedFile[]): ParserSymbol[] {
+  const result: ParserSymbol[] = [];
+  for (const file of files) {
+    const modules = parsedFiles.find((parsed) => parsed.name === file.name)?.modules ?? [];
+    for (const match of file.content.matchAll(/\b([A-Za-z][A-Za-z0-9-]*)\s+(OBJECT IDENTIFIER|OBJECT-TYPE|OBJECT-IDENTITY|NOTIFICATION-TYPE|MODULE-IDENTITY)\b/gi)) {
+      const module = modules[0];
+      const kind = symbolKind(match[2]);
+      if (module && match[1]) result.push({ module, name: match[1], kind });
+    }
+  }
+  return result;
+}
+
+function symbolKind(value: string | undefined): ParserSymbol['kind'] {
+  switch (value?.toUpperCase()) {
+    case 'OBJECT IDENTIFIER': return 'object-identifier';
+    case 'OBJECT-TYPE': return 'object-type';
+    case 'OBJECT-IDENTITY': return 'object-identity';
+    case 'NOTIFICATION-TYPE': return 'notification';
+    case 'MODULE-IDENTITY': return 'module-identity';
+    default: return 'other';
+  }
+}
+
+function extractTables(files: MibTextFile[], parsedFiles: ParsedFile[]): ParserTable[] {
+  const tables: ParserTable[] = [];
+  for (const file of files) {
+    const module = parsedFiles.find((parsed) => parsed.name === file.name)?.modules[0];
+    if (!module) continue;
+    for (const match of file.content.matchAll(/\b([A-Za-z][A-Za-z0-9-]*)\s+OBJECT-TYPE\b([\s\S]*?)(?=\n[A-Za-z][A-Za-z0-9-]*\s+(?:OBJECT|MODULE|NOTIFICATION)|\nEND\b)/gi)) {
+      const body = match[2] ?? '';
+      if (!/\bINDEX\b|\bAUGMENTS\b/i.test(body)) continue;
+      const columns = [...body.matchAll(/\b([A-Za-z][A-Za-z0-9-]*)\b/g)].map((item) => item[1]!).filter((name) => !/^(OBJECT|TYPE|INDEX|AUGMENTS)$/i.test(name));
+      tables.push({ module, name: match[1]!, columns: [...new Set(columns)].slice(0, 32) });
+    }
+  }
+  return tables;
 }
 
 function parseSource(store: MibStore, source: MibTextFile): ParsedFile {

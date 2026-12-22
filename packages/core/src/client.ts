@@ -24,6 +24,13 @@ export type {
   RuntimeHost,
   AutomationAPI,
   AutomationAction,
+  AutomationEvent,
+  AutomationProfile,
+  AutomationProfileDraft,
+  AutomationProfileTestResult,
+  AutomationRun,
+  AutomationRunState,
+  AutomationTrigger,
   AutomationPreviewRequest,
   AutomationPreviewResult,
   DiagnosticsAPI,
@@ -106,10 +113,15 @@ export type {
   ResolverOperationStatus,
   ResolverConsentResponse,
   ResolverSettings,
+  ResolverHealthSchedule,
+  ResolverHealthSchedulePatch,
+  ResolverSourceHealthSummary,
+  ResolverSourceHealthRecord,
   ResolverSourceDraft,
   ResolverSourceSecrets,
   ResolverSourceTestResult,
   ResolverSourcePreviewResult,
+  ResolverSourceBrowseResult,
   ResolverOperationResult,
   ResolverCacheStats,
   OidLookupRequest,
@@ -119,6 +131,14 @@ export type {
   VendorMibBrowseResult,
   ResolverResolveOptions,
   ResolverHistoryEntry,
+  ResolverPackState,
+  ResolverPackPublisher,
+  ResolverPackSummary,
+  ResolverPackConsentPreview,
+  ResolverPackOperationHandle,
+  ResolverPackOperationStatus,
+  ResolverPackEventPayload,
+  ResolverPacksAPI,
   PollMode,
   PollSeries,
   PollSeriesDraft,
@@ -136,7 +156,44 @@ export type {
   WalkDiffRow,
   PortViewRow,
   ToolsAPI,
+  SwitchMapAPI,
+  SwitchMapStartInput,
+  SwitchMapOperationStatus,
+  CiscoSnapshotAPI,
+  CiscoSnapshotStartInput,
+  CiscoSnapshotOperationStatus,
 } from './api/engine-api';
+export type {
+  SwitchMapCollectionResult,
+  SwitchMapProbeResult,
+  SwitchMapProbeResponse,
+  SwitchMapRoot,
+} from './tools/switch-map/service';
+export type { SwitchMapDiffRow, SwitchMapDiffKind } from './tools/switch-map/diff';
+export type {
+  SwitchMapSnapshot,
+  SwitchMapSnapshotSummary,
+} from './db/switch-map-store';
+export type {
+  CiscoSnapshot,
+  CiscoSnapshotSummary,
+} from './db/cisco-snapshot-store';
+export type {
+  CiscoSnapshotCollected,
+  CiscoSnapshotCollectedSection,
+  CiscoSnapshotCollectedValue,
+  CiscoSnapshotCollectorSection,
+} from './tools/cisco-snapshot/collectors';
+export type {
+  CiscoSnapshotProbeResult,
+  CiscoSnapshotSectionCapability,
+  CiscoSnapshotDetection,
+} from './tools/cisco-snapshot/types';
+export type {
+  CiscoSnapshotDiff,
+  CiscoSnapshotDiffRow,
+  CiscoSnapshotDiffKind,
+} from './tools/cisco-snapshot/diff';
 export type {
   MonitoringExportDraft,
   MonitoringExportFormat,

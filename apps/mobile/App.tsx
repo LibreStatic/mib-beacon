@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
-import { Platform, StatusBar, useColorScheme } from 'react-native';
+import { DevSettings, I18nManager, Platform, StatusBar, useColorScheme } from 'react-native';
+import { reloadAppAsync } from 'expo';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
 import Storage from 'expo-sqlite/kv-store';
@@ -12,6 +13,7 @@ import type { AgentSpec } from '@mibbeacon/core/client';
 import {
   EngineProvider,
   AppRoot,
+  createReloadLayoutDirectionAdapter,
   FileImportProvider,
   useAppStore,
   type FileImportAdapter,
@@ -22,6 +24,24 @@ import { acquireNativeMibDirectory, acquireNativeMibFiles } from './src/file-imp
 import { acquireNativeThemeFiles } from './src/theme-import';
 import { nativeNotifications, shareNativeChartPng } from './src/native-host';
 import { installNativeEffectsAudit } from './src/native-audit';
+
+const nativeLayoutDirection = createReloadLayoutDirectionAdapter({
+  isRtl: () => I18nManager.isRTL,
+  allowRtl: (enabled) => I18nManager.allowRTL(enabled),
+  swapLeftAndRightInRtl: (enabled) => I18nManager.swapLeftAndRightInRTL(enabled),
+  forceRtl: (enabled) => I18nManager.forceRTL(enabled),
+  restart: async () => {
+    // Let the native confirmation dialog finish dismissing before the React
+    // runtime is replaced. Reloading from inside its button callback otherwise
+    // leaves the already-confirmed dialog attached to the restarted activity.
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    if (__DEV__) {
+      DevSettings.reload('MIB Beacon layout direction changed');
+      return;
+    }
+    await reloadAppAsync('MIB Beacon layout direction changed');
+  },
+});
 
 // The Android emulator reaches the host machine (where snmpd runs) via 10.0.2.2.
 const SPIKE_HOST = '10.0.2.2';
@@ -116,6 +136,7 @@ function MobileApp() {
     () => ({
       canOpenWindow: false,
       newWindow: () => undefined,
+      layoutDirection: nativeLayoutDirection,
       themeStorage: {
         getItem: (key) => Storage.getItem(key),
         setItem: (key, value) => Storage.setItem(key, value),

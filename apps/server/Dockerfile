@@ -29,7 +29,7 @@ ENV NODE_ENV=production \
     MIB_BEACON_SERVER_DATA=/data
 
 RUN apt-get update \
-  && apt-get install --yes --no-install-recommends ca-certificates iputils-ping traceroute \
+  && apt-get install --yes --no-install-recommends ca-certificates docker.io iputils-ping traceroute \
   && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -44,6 +44,6 @@ EXPOSE 8899/tcp
 EXPOSE 1162/udp
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:8899').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+process.env.MIB_BEACON_SERVER_PORT+'/api/v1/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
 
 CMD ["node", "dist/server.cjs"]

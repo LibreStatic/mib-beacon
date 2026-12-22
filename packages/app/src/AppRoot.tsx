@@ -37,6 +37,10 @@ import { createI18n, isRtlLocale, type I18nInstance } from './i18n';
 import type { RawThemeImportFile } from './theme-import';
 import type { ThemeStorageAdapter } from './theme-storage';
 import {
+  prepareHydratedLayoutDirection,
+  type HostLayoutDirectionAdapter,
+} from './layout-direction';
+import {
   handleResolverEvent,
   loadChildren,
   refreshModules,
@@ -97,6 +101,7 @@ import {
 } from './file-import';
 import {
   applyPaletteCommandEffect,
+  createPaletteAppAction,
   createBrowserPaletteHistoryStorage,
   getPaletteCommands,
   type PaletteCommand,
@@ -185,6 +190,7 @@ export interface AppHostAdapter {
   canOpenWindow: boolean;
   newWindow: () => void;
   setWindowTitle?: (title: string) => void;
+  layoutDirection?: HostLayoutDirectionAdapter;
   updates?: HostUpdateAdapter;
   subscribeOpenFiles?: (listener: (files: RawSelectedFile[]) => void) => () => void;
   savePacketCapture?: (capture: PacketCaptureExportReader) => Promise<void>;
@@ -236,6 +242,7 @@ function ThemedAppRoot({
   const installedThemes = useAppStore((state) => state.installedThemes);
   const densityMode = useAppStore((state) => state.densityMode);
   const localePreference = useAppStore((state) => state.localePreference);
+  const localeHydrated = useAppStore((state) => state.localeHydrated);
   const [i18nInstance, setI18nInstance] = useState<I18nInstance>();
   const [previewTheme, setPreviewTheme] = useState<ThemeDescriptor | null>(null);
   const actionRegistry = useMemo(() => new ActionRegistry(), []);
@@ -257,12 +264,17 @@ function ThemedAppRoot({
           document.documentElement.lang = instance.language;
           document.documentElement.dir = isRtlLocale(instance.language) ? 'rtl' : 'ltr';
         }
+        prepareHydratedLayoutDirection(
+          host?.layoutDirection,
+          localeHydrated,
+          isRtlLocale(instance.language) ? 'rtl' : 'ltr',
+        );
       })
       .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [localePreference]);
+  }, [host?.layoutDirection, localeHydrated, localePreference]);
   const density =
     densityMode === 'auto' ? (mode === 'expanded' ? 'compact' : 'comfortable') : densityMode;
   const lightTheme =
@@ -500,15 +512,9 @@ function ResponsiveAppRoot({
 
   const staticActions = useMemo<AppAction[]>(
     () =>
-      legacyPaletteCommands.map((command) => ({
-        ...command,
-        keyboard: { suitable: true },
-        palette: { exposed: true },
-        enabled: { value: true },
-        confirmation: { kind: 'none' },
-        platforms: ['web', 'desktop', 'native'] as const,
-        execute: () => executePaletteCommand(command),
-      })),
+      legacyPaletteCommands.map((command) =>
+        createPaletteAppAction(command, executePaletteCommand),
+      ),
     [executePaletteCommand, legacyPaletteCommands],
   );
   useRegisteredActions(staticActions);

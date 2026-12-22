@@ -2,11 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import type {
   AgentProfile,
+  AutomationAction,
+  CiscoSnapshotOperationStatus,
+  CiscoSnapshotProbeResult,
+  CiscoSnapshotSummary,
   DiscoveryResult,
+  EngineAPI,
   EngineInfo,
   PollSample,
   PollSeries,
   PortViewRow,
+  SwitchMapOperationStatus,
+  SwitchMapSnapshotSummary,
   WalkDiffRow,
   WalkSnapshotSummary,
 } from '@mibbeacon/core/client';
@@ -50,6 +57,33 @@ import {
 } from '../action-registry-react';
 import { keyboardAction } from '../keyboard-action-catalog';
 import { MonitoringExportWizard } from '../components/MonitoringExportWizard';
+import { AutomationActionEditor } from '../components/AutomationActionEditor';
+import { SwitchPortMapper, type SwitchPortMapperHandle } from '../components/SwitchPortMapper';
+import { CiscoSnapshot, type CiscoSnapshotHandle } from '../components/CiscoSnapshot';
+import type {
+  AutomationProfileOption,
+  AutomationActionAuthorization,
+} from '../components/AutomationActionCard';
+
+const WATCH_ACTION_AUTHORIZATION: Partial<
+  Record<AutomationAction['kind'], AutomationActionAuthorization>
+> = {
+  'forward-trap': {
+    allowed: false,
+    reason: 'Trap forwarding is not supported as a watch transition action.',
+    alternative: 'Use a notification or configured email delivery instead.',
+  },
+  command: {
+    allowed: false,
+    reason: 'Direct command execution is disabled for watch transitions.',
+    alternative: 'Use an allowlisted automation profile from a dedicated workflow.',
+  },
+  shell: {
+    allowed: false,
+    reason: 'Shell actions are disabled for watch transitions.',
+    alternative: 'Use a notification or sound action.',
+  },
+};
 
 interface PingSummary {
   transmitted: number;
@@ -60,15 +94,58 @@ interface PingSummary {
   maxMs?: number;
 }
 
+type WorkflowHistoryPhase = 'idle' | 'loading' | 'ready' | 'error';
+
+interface WorkflowHistoryState<T> {
+  agentId: string;
+  phase: WorkflowHistoryPhase;
+  snapshots: T[];
+}
+
+interface CiscoProbeState {
+  agentId: string;
+  phase: 'idle' | 'loading' | 'ready' | 'error';
+  result: CiscoSnapshotProbeResult | null;
+}
+
+type CommandAvailability =
+  { readonly value: true } | { readonly value: false; readonly reason: string };
+
+const AVAILABLE_COMMAND: CommandAvailability = Object.freeze({ value: true });
+const unavailableCommandAvailability = new Map<string, CommandAvailability>();
+
+const commandAvailability = (reason?: string): CommandAvailability => {
+  if (!reason) return AVAILABLE_COMMAND;
+  const cached = unavailableCommandAvailability.get(reason);
+  if (cached) return cached;
+  const unavailable: CommandAvailability = Object.freeze({ value: false, reason });
+  unavailableCommandAvailability.set(reason, unavailable);
+  return unavailable;
+};
+
+const operationIsActive = (
+  operation: SwitchMapOperationStatus | CiscoSnapshotOperationStatus | null,
+): boolean => operation?.state === 'queued' || operation?.state === 'running';
+
 type ToolSection =
-  'graphs' | 'watches' | 'discovery' | 'compare' | 'ports' | 'reachability' | 'exports';
-type TargetSetupSection = Extract<ToolSection, 'graphs' | 'compare' | 'ports'>;
+  | 'graphs'
+  | 'watches'
+  | 'discovery'
+  | 'compare'
+  | 'ports'
+  | 'switch-map'
+  | 'cisco'
+  | 'reachability'
+  | 'exports';
+type TargetSetupSection = Extract<ToolSection, 'graphs' | 'compare' | 'ports' | 'cisco'>;
 const SECTIONS: { key: ToolSection; label: string }[] = [
   { key: 'graphs', label: 'Graphs' },
   { key: 'watches', label: 'Watches' },
   { key: 'discovery', label: 'Discovery' },
   { key: 'compare', label: 'Compare' },
   { key: 'ports', label: 'Ports' },
+  { key: 'switch-map', label: 'Switch map' },
+  { key: 'cisco', label: 'Cisco snapshot' },
   { key: 'reachability', label: 'Ping / trace' },
   { key: 'exports', label: 'Exports' },
 ];
@@ -84,6 +161,8 @@ export function ToolsScreen({
   const t = useTheme();
   const { supportsSplitView } = useResponsiveLayout();
   const agents = useAppStore((state) => state.agentProfiles);
+  const switchMapPreferences = useAppStore((state) => state.switchMapPreferences);
+  const ciscoSnapshotPreferences = useAppStore((state) => state.ciscoSnapshotPreferences);
   const patternTraceColor = useAppStore((state) => state.patternTraceColor);
   const [section, setSection] = useState<ToolSection>('graphs');
   const persistent = useMemo(
@@ -160,6 +239,9 @@ export function ToolsScreen({
   const [operator, setOperator] = useState<'>' | '<' | '==' | '!='>('>');
   const [threshold, setThreshold] = useState('0');
   const [thresholdMode, setThresholdMode] = useState<'value' | 'raw'>('value');
+  const [watchEnterActions, setWatchEnterActions] = useState<AutomationAction[]>([]);
+  const [watchClearActions, setWatchClearActions] = useState<AutomationAction[]>([]);
+  const [automationProfiles, setAutomationProfiles] = useState<AutomationProfileOption[]>([]);
   const [target, setTarget] = useState('192.0.2.0/24');
   const [credentialIds, setCredentialIds] = useState<string[]>([]);
   const [communities, setCommunities] = useState('');
@@ -191,6 +273,33 @@ export function ToolsScreen({
   const [portFilter, setPortFilter] = useState<'all' | 'up' | 'down'>('all');
   const [portSort, setPortSort] = useState<'index' | 'name' | 'speed'>('index');
   const [portDetail, setPortDetail] = useState<string | null>(null);
+  const [switchMapAgentId, setSwitchMapAgentId] = useState('');
+  const switchMapRef = useRef<SwitchPortMapperHandle>(null);
+  const [switchMapMounted, setSwitchMapMounted] = useState(false);
+  const [switchMapOperation, setSwitchMapOperation] = useState<SwitchMapOperationStatus | null>(
+    null,
+  );
+  const [switchMapHistory, setSwitchMapHistory] = useState<
+    WorkflowHistoryState<SwitchMapSnapshotSummary>
+  >({ agentId: '', phase: 'idle', snapshots: [] });
+  const [ciscoSnapshotAgentId, setCiscoSnapshotAgentId] = useState('');
+  const ciscoSnapshotRef = useRef<CiscoSnapshotHandle>(null);
+  const [ciscoSnapshotMounted, setCiscoSnapshotMounted] = useState(false);
+  const [ciscoSnapshotOperation, setCiscoSnapshotOperation] =
+    useState<CiscoSnapshotOperationStatus | null>(null);
+  const [ciscoSnapshotHistory, setCiscoSnapshotHistory] = useState<
+    WorkflowHistoryState<CiscoSnapshotSummary>
+  >({ agentId: '', phase: 'idle', snapshots: [] });
+  const [ciscoSnapshotProbe, setCiscoSnapshotProbe] = useState<CiscoProbeState>({
+    agentId: '',
+    phase: 'idle',
+    result: null,
+  });
+  const [workflowCommandNotice, setWorkflowCommandNotice] = useState<string | null>(null);
+  const switchMapAgentIdRef = useRef(switchMapAgentId);
+  const ciscoSnapshotAgentIdRef = useRef(ciscoSnapshotAgentId);
+  switchMapAgentIdRef.current = switchMapAgentId;
+  ciscoSnapshotAgentIdRef.current = ciscoSnapshotAgentId;
   const [reachKind, setReachKind] = useState<'ping' | 'traceroute'>('ping');
   const [reachTarget, setReachTarget] = useState('127.0.0.1');
   const [reachCount, setReachCount] = useState('4');
@@ -201,6 +310,276 @@ export function ToolsScreen({
   const acceptedHandles = useRef<
     Partial<Record<'discovery' | 'compare' | 'ports' | 'reach', string>>
   >({});
+
+  const captureSwitchMapRef = useCallback((handle: SwitchPortMapperHandle | null) => {
+    switchMapRef.current = handle;
+    setSwitchMapMounted(handle !== null);
+  }, []);
+  const captureCiscoSnapshotRef = useCallback((handle: CiscoSnapshotHandle | null) => {
+    ciscoSnapshotRef.current = handle;
+    setCiscoSnapshotMounted(handle !== null);
+  }, []);
+
+  const workflowEngine = useMemo<EngineAPI>(() => {
+    const switchMap = engine.tools.switchMap;
+    const cisco = engine.tools.cisco;
+    return {
+      ...engine,
+      tools: {
+        ...engine.tools,
+        switchMap: {
+          ...switchMap,
+          start: async (input) => {
+            const handle = await switchMap.start(input);
+            if (ownsEngine()) {
+              setSwitchMapOperation({
+                handleId: handle.handleId,
+                agentId: input.agentId,
+                state: 'queued',
+                rowsCollected: 0,
+                truncated: false,
+                startedAt: Date.now(),
+              });
+            }
+            return handle;
+          },
+          status: async (handleId) => {
+            const status = await switchMap.status(handleId);
+            if (status && ownsEngine()) {
+              setSwitchMapOperation((current) =>
+                current && current.handleId !== handleId ? current : status,
+              );
+            }
+            return status;
+          },
+          snapshots: {
+            ...switchMap.snapshots,
+            list: async (agentId) => {
+              const requestedAgentId = agentId ?? switchMapAgentIdRef.current;
+              const current = () =>
+                ownsEngine() && switchMapAgentIdRef.current === requestedAgentId;
+              if (current()) {
+                setSwitchMapHistory({
+                  agentId: requestedAgentId,
+                  phase: 'loading',
+                  snapshots: [],
+                });
+              }
+              try {
+                const snapshots = await switchMap.snapshots.list(agentId);
+                if (current()) {
+                  setSwitchMapHistory({
+                    agentId: requestedAgentId,
+                    phase: 'ready',
+                    snapshots,
+                  });
+                }
+                return snapshots;
+              } catch (caught) {
+                if (current()) {
+                  setSwitchMapHistory({
+                    agentId: requestedAgentId,
+                    phase: 'error',
+                    snapshots: [],
+                  });
+                }
+                throw caught;
+              }
+            },
+          },
+        },
+        cisco: {
+          ...cisco,
+          probe: async (input) => {
+            const current = () => ownsEngine() && ciscoSnapshotAgentIdRef.current === input.agentId;
+            if (current()) {
+              setCiscoSnapshotProbe({
+                agentId: input.agentId,
+                phase: 'loading',
+                result: null,
+              });
+            }
+            try {
+              const result = await cisco.probe(input);
+              if (current()) {
+                setCiscoSnapshotProbe({
+                  agentId: input.agentId,
+                  phase: 'ready',
+                  result,
+                });
+              }
+              return result;
+            } catch (caught) {
+              if (current()) {
+                setCiscoSnapshotProbe({
+                  agentId: input.agentId,
+                  phase: 'error',
+                  result: null,
+                });
+              }
+              throw caught;
+            }
+          },
+          start: async (input) => {
+            const handle = await cisco.start(input);
+            if (ownsEngine()) {
+              setCiscoSnapshotOperation({
+                handleId: handle.handleId,
+                agentId: input.agentId,
+                state: 'queued',
+                startedAt: Date.now(),
+              });
+            }
+            return handle;
+          },
+          status: async (handleId) => {
+            const status = await cisco.status(handleId);
+            if (status && ownsEngine()) {
+              setCiscoSnapshotOperation((current) =>
+                current && current.handleId !== handleId ? current : status,
+              );
+            }
+            return status;
+          },
+          snapshots: {
+            ...cisco.snapshots,
+            list: async (agentId) => {
+              const requestedAgentId = agentId ?? ciscoSnapshotAgentIdRef.current;
+              const current = () =>
+                ownsEngine() && ciscoSnapshotAgentIdRef.current === requestedAgentId;
+              if (current()) {
+                setCiscoSnapshotHistory({
+                  agentId: requestedAgentId,
+                  phase: 'loading',
+                  snapshots: [],
+                });
+              }
+              try {
+                const snapshots = await cisco.snapshots.list(agentId);
+                if (current()) {
+                  setCiscoSnapshotHistory({
+                    agentId: requestedAgentId,
+                    phase: 'ready',
+                    snapshots,
+                  });
+                }
+                return snapshots;
+              } catch (caught) {
+                if (current()) {
+                  setCiscoSnapshotHistory({
+                    agentId: requestedAgentId,
+                    phase: 'error',
+                    snapshots: [],
+                  });
+                }
+                throw caught;
+              }
+            },
+          },
+        },
+      },
+    };
+  }, [engine, ownsEngine]);
+
+  useEffect(() => {
+    const operation = switchMapOperation;
+    if (!operation || !operationIsActive(operation)) return;
+    const handleId = operation.handleId;
+    let current = true;
+    const poll = () => {
+      void engine.tools.switchMap
+        .status(handleId)
+        .then((status) => {
+          if (!current || !ownsEngine()) return;
+          setSwitchMapOperation((active) => (active?.handleId === handleId ? status : active));
+        })
+        .catch(() => undefined);
+    };
+    poll();
+    const timer = setInterval(poll, 500);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [engine, ownsEngine, switchMapOperation?.handleId, switchMapOperation?.state]);
+
+  useEffect(() => {
+    const operation = ciscoSnapshotOperation;
+    if (!operation || !operationIsActive(operation)) return;
+    const handleId = operation.handleId;
+    let current = true;
+    const poll = () => {
+      void engine.tools.cisco
+        .status(handleId)
+        .then((status) => {
+          if (!current || !ownsEngine()) return;
+          setCiscoSnapshotOperation((active) => (active?.handleId === handleId ? status : active));
+        })
+        .catch(() => undefined);
+    };
+    poll();
+    const timer = setInterval(poll, 500);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [ciscoSnapshotOperation?.handleId, ciscoSnapshotOperation?.state, engine, ownsEngine]);
+
+  useEffect(() => {
+    if (!agents.some((agent) => agent.id === switchMapAgentId)) {
+      setSwitchMapAgentId(agents[0]?.id ?? '');
+    }
+    if (!agents.some((agent) => agent.id === ciscoSnapshotAgentId)) {
+      setCiscoSnapshotAgentId(agents[0]?.id ?? '');
+    }
+  }, [agents, ciscoSnapshotAgentId, switchMapAgentId]);
+
+  useEffect(() => {
+    setSwitchMapHistory((current) =>
+      current.agentId === switchMapAgentId
+        ? current
+        : { agentId: switchMapAgentId, phase: 'idle', snapshots: [] },
+    );
+    setWorkflowCommandNotice(null);
+  }, [switchMapAgentId]);
+
+  useEffect(() => {
+    setCiscoSnapshotHistory((current) =>
+      current.agentId === ciscoSnapshotAgentId
+        ? current
+        : { agentId: ciscoSnapshotAgentId, phase: 'idle', snapshots: [] },
+    );
+    setCiscoSnapshotProbe((current) =>
+      current.agentId === ciscoSnapshotAgentId
+        ? current
+        : { agentId: ciscoSnapshotAgentId, phase: 'idle', result: null },
+    );
+    setWorkflowCommandNotice(null);
+  }, [ciscoSnapshotAgentId]);
+
+  useEffect(() => {
+    let current = true;
+    void engine.automation.profiles
+      .list()
+      .then((profiles) => {
+        if (!current) return;
+        setAutomationProfiles(
+          profiles.map((profile) => ({
+            id: profile.id,
+            name: profile.name,
+            kind: profile.kind,
+            enabled: profile.enabled,
+            credentialRequired: profile.credentialRequired,
+          })),
+        );
+      })
+      .catch(() => {
+        if (current) setAutomationProfiles([]);
+      });
+    return () => {
+      current = false;
+    };
+  }, [engine]);
 
   useEffect(
     () => () => {
@@ -265,6 +644,8 @@ export function ToolsScreen({
       if (!ownsEngine()) return;
       if (targetSetupSection === 'graphs') setSeriesAgent(created.id);
       if (targetSetupSection === 'ports') setPortAgent(created.id);
+      if (targetSetupSection === 'ports') setSwitchMapAgentId(created.id);
+      if (targetSetupSection === 'cisco') setCiscoSnapshotAgentId(created.id);
       if (targetSetupSection === 'compare') {
         if (!compareA) setCompareA(created.id);
         else setCompareB(created.id);
@@ -564,6 +945,288 @@ export function ToolsScreen({
     );
   }, [engine, reachCount, reachInterval, reachKind, reachTarget, runToolStart]);
 
+  const requireSwitchMapWorkflow = useCallback((): SwitchPortMapperHandle => {
+    const workflow = switchMapRef.current;
+    if (!workflow) throw new Error('Open the Switch map section before using this command.');
+    return workflow;
+  }, []);
+  const requireCiscoSnapshotWorkflow = useCallback((): CiscoSnapshotHandle => {
+    const workflow = ciscoSnapshotRef.current;
+    if (!workflow) throw new Error('Open the Cisco snapshot section before using this command.');
+    return workflow;
+  }, []);
+
+  const startSwitchMapFromCommand = useCallback(async () => {
+    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
+    if (!switchMapAgentId) throw new Error('Choose a saved agent first.');
+    if (operationIsActive(switchMapOperation)) {
+      throw new Error('A switch map collection is already running.');
+    }
+    await requireSwitchMapWorkflow().start();
+  }, [ownsEngine, requireSwitchMapWorkflow, switchMapAgentId, switchMapOperation]);
+  const cancelSwitchMapFromCommand = useCallback(async () => {
+    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
+    const operation = switchMapOperation;
+    if (!operation || !operationIsActive(operation)) {
+      throw new Error('No switch map collection is running.');
+    }
+    requireSwitchMapWorkflow();
+    await engine.tools.switchMap.cancel(operation.handleId);
+    if (!ownsEngine()) throw new Error('The engine connection changed during cancellation.');
+    setWorkflowCommandNotice('Switch map cancellation requested.');
+  }, [engine, ownsEngine, requireSwitchMapWorkflow, switchMapOperation]);
+  const compareSwitchMapFromCommand = useCallback(async () => {
+    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
+    if (
+      switchMapHistory.agentId !== switchMapAgentId ||
+      switchMapHistory.phase !== 'ready' ||
+      switchMapHistory.snapshots.length < 2
+    ) {
+      throw new Error('At least two switch map snapshots are required.');
+    }
+    requireSwitchMapWorkflow();
+    const [latest, previous] = switchMapHistory.snapshots;
+    const diff = await engine.tools.switchMap.diff(previous!.id, latest!.id);
+    if (!ownsEngine() || switchMapAgentIdRef.current !== switchMapHistory.agentId) {
+      throw new Error('The switch map selection changed before comparison completed.');
+    }
+    setWorkflowCommandNotice(
+      `Compared the latest switch map snapshots: ${diff.length} changed row${diff.length === 1 ? '' : 's'}.`,
+    );
+  }, [engine, ownsEngine, requireSwitchMapWorkflow, switchMapAgentId, switchMapHistory]);
+  const exportSwitchMapFromCommand = useCallback(async () => {
+    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
+    if (
+      switchMapHistory.agentId !== switchMapAgentId ||
+      switchMapHistory.phase !== 'ready' ||
+      !switchMapHistory.snapshots.length
+    ) {
+      throw new Error('A saved switch map snapshot is required for export.');
+    }
+    requireSwitchMapWorkflow();
+    const latest = switchMapHistory.snapshots[0]!;
+    const message = await engine.tools.switchMap.export(latest.id, 'csv');
+    if (!ownsEngine() || switchMapAgentIdRef.current !== switchMapHistory.agentId) {
+      throw new Error('The switch map selection changed before export completed.');
+    }
+    await Share.share({ title: 'switch-map.csv', message });
+    if (ownsEngine()) setWorkflowCommandNotice('Shared the latest switch map CSV export.');
+  }, [engine, ownsEngine, requireSwitchMapWorkflow, switchMapAgentId, switchMapHistory]);
+  const focusSwitchMapFilterFromCommand = useCallback(() => {
+    if (!switchMapAgentId) throw new Error('Choose a saved agent first.');
+    requireSwitchMapWorkflow().focusFilter();
+  }, [requireSwitchMapWorkflow, switchMapAgentId]);
+
+  const probeCiscoSnapshotFromCommand = useCallback(async () => {
+    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
+    if (!ciscoSnapshotAgentId) throw new Error('Choose a saved agent first.');
+    if (operationIsActive(ciscoSnapshotOperation)) {
+      throw new Error('A Cisco snapshot is already running.');
+    }
+    if (
+      ciscoSnapshotProbe.agentId === ciscoSnapshotAgentId &&
+      ciscoSnapshotProbe.phase === 'loading'
+    ) {
+      throw new Error('A Cisco capability probe is already running.');
+    }
+    await requireCiscoSnapshotWorkflow().probe();
+  }, [
+    ciscoSnapshotAgentId,
+    ciscoSnapshotOperation,
+    ciscoSnapshotProbe,
+    ownsEngine,
+    requireCiscoSnapshotWorkflow,
+  ]);
+  const startCiscoSnapshotFromCommand = useCallback(async () => {
+    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
+    if (!ciscoSnapshotAgentId) throw new Error('Choose a saved agent first.');
+    if (operationIsActive(ciscoSnapshotOperation)) {
+      throw new Error('A Cisco snapshot is already running.');
+    }
+    if (
+      ciscoSnapshotProbe.agentId !== ciscoSnapshotAgentId ||
+      ciscoSnapshotProbe.phase !== 'ready'
+    ) {
+      throw new Error('Probe the selected Cisco target first.');
+    }
+    if (!ciscoSnapshotProbe.result?.detection.isCiscoEnterprise) {
+      throw new Error('The selected target is not a Cisco Enterprise device.');
+    }
+    await requireCiscoSnapshotWorkflow().start();
+  }, [
+    ciscoSnapshotAgentId,
+    ciscoSnapshotOperation,
+    ciscoSnapshotProbe,
+    ownsEngine,
+    requireCiscoSnapshotWorkflow,
+  ]);
+  const cancelCiscoSnapshotFromCommand = useCallback(async () => {
+    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
+    const operation = ciscoSnapshotOperation;
+    if (!operation || !operationIsActive(operation)) {
+      throw new Error('No Cisco snapshot is running.');
+    }
+    requireCiscoSnapshotWorkflow();
+    await engine.tools.cisco.cancel(operation.handleId);
+    if (!ownsEngine()) throw new Error('The engine connection changed during cancellation.');
+    setWorkflowCommandNotice('Cisco snapshot cancellation requested.');
+  }, [ciscoSnapshotOperation, engine, ownsEngine, requireCiscoSnapshotWorkflow]);
+  const compareCiscoSnapshotFromCommand = useCallback(async () => {
+    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
+    if (
+      ciscoSnapshotHistory.agentId !== ciscoSnapshotAgentId ||
+      ciscoSnapshotHistory.phase !== 'ready' ||
+      ciscoSnapshotHistory.snapshots.length < 2
+    ) {
+      throw new Error('At least two Cisco snapshots are required.');
+    }
+    requireCiscoSnapshotWorkflow();
+    const [latest, previous] = ciscoSnapshotHistory.snapshots;
+    await engine.tools.cisco.diff(previous!.id, latest!.id);
+    if (!ownsEngine() || ciscoSnapshotAgentIdRef.current !== ciscoSnapshotHistory.agentId) {
+      throw new Error('The Cisco snapshot selection changed before comparison completed.');
+    }
+    setWorkflowCommandNotice('Compared the latest two Cisco snapshots.');
+  }, [
+    ciscoSnapshotAgentId,
+    ciscoSnapshotHistory,
+    engine,
+    ownsEngine,
+    requireCiscoSnapshotWorkflow,
+  ]);
+  const exportCiscoSnapshotFromCommand = useCallback(async () => {
+    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
+    if (
+      ciscoSnapshotHistory.agentId !== ciscoSnapshotAgentId ||
+      ciscoSnapshotHistory.phase !== 'ready' ||
+      !ciscoSnapshotHistory.snapshots.length
+    ) {
+      throw new Error('A saved Cisco snapshot is required for export.');
+    }
+    requireCiscoSnapshotWorkflow();
+    const latest = ciscoSnapshotHistory.snapshots[0]!;
+    const message = await engine.tools.cisco.export(latest.id, 'json');
+    if (!ownsEngine() || ciscoSnapshotAgentIdRef.current !== ciscoSnapshotHistory.agentId) {
+      throw new Error('The Cisco snapshot selection changed before export completed.');
+    }
+    await Share.share({ title: 'cisco-snapshot.json', message });
+    if (ownsEngine()) setWorkflowCommandNotice('Shared the latest Cisco snapshot JSON export.');
+  }, [
+    ciscoSnapshotAgentId,
+    ciscoSnapshotHistory,
+    engine,
+    ownsEngine,
+    requireCiscoSnapshotWorkflow,
+  ]);
+  const focusCiscoSnapshotFilterFromCommand = useCallback(() => {
+    if (!ciscoSnapshotAgentId) throw new Error('Choose a saved agent first.');
+    requireCiscoSnapshotWorkflow().focusFilter();
+  }, [ciscoSnapshotAgentId, requireCiscoSnapshotWorkflow]);
+
+  const ownsCurrentEngine = ownsEngine();
+  const switchMapMountReason = !switchMapMounted
+    ? section === 'switch-map'
+      ? 'Wait for the Switch map workflow to finish mounting.'
+      : 'Open the Switch map section first.'
+    : undefined;
+  const switchMapTargetReason =
+    switchMapMountReason ?? (!switchMapAgentId ? 'Choose a saved agent first.' : undefined);
+  const switchMapRemoteReason =
+    switchMapTargetReason ??
+    (!ownsCurrentEngine ? 'The engine connection is not ready.' : undefined);
+  const switchMapHistoryReason =
+    switchMapHistory.agentId !== switchMapAgentId ||
+    switchMapHistory.phase === 'idle' ||
+    switchMapHistory.phase === 'loading'
+      ? 'Switch map snapshot history is still loading.'
+      : switchMapHistory.phase === 'error'
+        ? 'Switch map snapshot history could not be loaded.'
+        : undefined;
+  const switchMapStartAvailability = commandAvailability(
+    switchMapRemoteReason ??
+      (operationIsActive(switchMapOperation)
+        ? 'A switch map collection is already running.'
+        : undefined),
+  );
+  const switchMapCancelAvailability = commandAvailability(
+    switchMapRemoteReason ??
+      (!operationIsActive(switchMapOperation) ? 'No switch map collection is running.' : undefined),
+  );
+  const switchMapCompareAvailability = commandAvailability(
+    switchMapRemoteReason ??
+      switchMapHistoryReason ??
+      (switchMapHistory.snapshots.length < 2
+        ? 'At least two switch map snapshots are required.'
+        : undefined),
+  );
+  const switchMapExportAvailability = commandAvailability(
+    switchMapRemoteReason ??
+      switchMapHistoryReason ??
+      (!switchMapHistory.snapshots.length
+        ? 'A saved switch map snapshot is required for export.'
+        : undefined),
+  );
+  const switchMapFilterAvailability = commandAvailability(switchMapTargetReason);
+
+  const ciscoSnapshotMountReason = !ciscoSnapshotMounted
+    ? section === 'cisco'
+      ? 'Wait for the Cisco snapshot workflow to finish mounting.'
+      : 'Open the Cisco snapshot section first.'
+    : undefined;
+  const ciscoSnapshotTargetReason =
+    ciscoSnapshotMountReason ?? (!ciscoSnapshotAgentId ? 'Choose a saved agent first.' : undefined);
+  const ciscoSnapshotRemoteReason =
+    ciscoSnapshotTargetReason ??
+    (!ownsCurrentEngine ? 'The engine connection is not ready.' : undefined);
+  const ciscoSnapshotHistoryReason =
+    ciscoSnapshotHistory.agentId !== ciscoSnapshotAgentId ||
+    ciscoSnapshotHistory.phase === 'idle' ||
+    ciscoSnapshotHistory.phase === 'loading'
+      ? 'Cisco snapshot history is still loading.'
+      : ciscoSnapshotHistory.phase === 'error'
+        ? 'Cisco snapshot history could not be loaded.'
+        : undefined;
+  const ciscoSnapshotActive = operationIsActive(ciscoSnapshotOperation);
+  const ciscoSnapshotProbeAvailability = commandAvailability(
+    ciscoSnapshotRemoteReason ??
+      (ciscoSnapshotActive
+        ? 'A Cisco snapshot is already running.'
+        : ciscoSnapshotProbe.agentId === ciscoSnapshotAgentId &&
+            ciscoSnapshotProbe.phase === 'loading'
+          ? 'A Cisco capability probe is already running.'
+          : undefined),
+  );
+  const ciscoSnapshotStartAvailability = commandAvailability(
+    ciscoSnapshotRemoteReason ??
+      (ciscoSnapshotActive
+        ? 'A Cisco snapshot is already running.'
+        : ciscoSnapshotProbe.agentId !== ciscoSnapshotAgentId ||
+            ciscoSnapshotProbe.phase !== 'ready'
+          ? 'Probe the selected Cisco target first.'
+          : !ciscoSnapshotProbe.result?.detection.isCiscoEnterprise
+            ? 'The selected target is not a Cisco Enterprise device.'
+            : undefined),
+  );
+  const ciscoSnapshotCancelAvailability = commandAvailability(
+    ciscoSnapshotRemoteReason ??
+      (!ciscoSnapshotActive ? 'No Cisco snapshot is running.' : undefined),
+  );
+  const ciscoSnapshotCompareAvailability = commandAvailability(
+    ciscoSnapshotRemoteReason ??
+      ciscoSnapshotHistoryReason ??
+      (ciscoSnapshotHistory.snapshots.length < 2
+        ? 'At least two Cisco snapshots are required.'
+        : undefined),
+  );
+  const ciscoSnapshotExportAvailability = commandAvailability(
+    ciscoSnapshotRemoteReason ??
+      ciscoSnapshotHistoryReason ??
+      (!ciscoSnapshotHistory.snapshots.length
+        ? 'A saved Cisco snapshot is required for export.'
+        : undefined),
+  );
+  const ciscoSnapshotFilterAvailability = commandAvailability(ciscoSnapshotTargetReason);
+
   const reportActionError = useCallback((message: string) => setError(message), []);
   const dispatchAction = useRegisteredActionDispatcher(reportActionError);
   const toolActions = useMemo(
@@ -648,6 +1311,96 @@ export function ToolsScreen({
             : { value: false, reason: 'Choose a saved agent first.' },
       }),
       keyboardAction(
+        'tools:start-switch-map',
+        'Run and save switch map snapshot',
+        'Tools',
+        startSwitchMapFromCommand,
+        { enabled: switchMapStartAvailability },
+      ),
+      keyboardAction(
+        'tools:save-switch-map',
+        'Save switch map snapshot',
+        'Tools',
+        startSwitchMapFromCommand,
+        { enabled: switchMapStartAvailability },
+      ),
+      keyboardAction(
+        'tools:compare-switch-map',
+        'Compare latest switch map snapshots',
+        'Tools',
+        compareSwitchMapFromCommand,
+        { enabled: switchMapCompareAvailability },
+      ),
+      keyboardAction(
+        'tools:export-switch-map',
+        'Export switch map CSV',
+        'Tools',
+        exportSwitchMapFromCommand,
+        { enabled: switchMapExportAvailability },
+      ),
+      keyboardAction(
+        'tools:focus-switch-map-filter',
+        'Focus switch map filter',
+        'Tools',
+        focusSwitchMapFilterFromCommand,
+        { enabled: switchMapFilterAvailability },
+      ),
+      keyboardAction(
+        'tools:cancel-switch-map',
+        'Cancel switch map collection',
+        'Tools',
+        cancelSwitchMapFromCommand,
+        {
+          enabled: switchMapCancelAvailability,
+          confirmation: { kind: 'remote', title: 'Cancel switch map collection?' },
+        },
+      ),
+      keyboardAction(
+        'tools:probe-cisco-snapshot',
+        'Probe Cisco snapshot capabilities',
+        'Tools',
+        probeCiscoSnapshotFromCommand,
+        { enabled: ciscoSnapshotProbeAvailability },
+      ),
+      keyboardAction(
+        'tools:start-cisco-snapshot',
+        'Run and save Cisco snapshot',
+        'Tools',
+        startCiscoSnapshotFromCommand,
+        { enabled: ciscoSnapshotStartAvailability },
+      ),
+      keyboardAction(
+        'tools:compare-cisco-snapshot',
+        'Compare Cisco snapshot history',
+        'Tools',
+        compareCiscoSnapshotFromCommand,
+        { enabled: ciscoSnapshotCompareAvailability },
+      ),
+      keyboardAction(
+        'tools:export-cisco-snapshot',
+        'Export latest Cisco snapshot',
+        'Tools',
+        exportCiscoSnapshotFromCommand,
+        { enabled: ciscoSnapshotExportAvailability },
+      ),
+      keyboardAction(
+        'tools:focus-cisco-snapshot-filter',
+        'Focus Cisco snapshot filter',
+        'Tools',
+        focusCiscoSnapshotFilterFromCommand,
+        { enabled: ciscoSnapshotFilterAvailability },
+      ),
+      keyboardAction(
+        'tools:cancel-cisco-snapshot',
+        'Cancel Cisco snapshot',
+        'Tools',
+        cancelCiscoSnapshotFromCommand,
+        {
+          enabled: ciscoSnapshotCancelAvailability,
+          confirmation: { kind: 'remote', title: 'Cancel Cisco snapshot?' },
+        },
+      ),
+      keyboardAction(
         'tools:start-reachability',
         'Run reachability tool',
         'Tools',
@@ -658,7 +1411,7 @@ export function ToolsScreen({
             : reachTarget.trim()
               ? { value: true }
               : { value: false, reason: 'Enter a host or address first.' },
-          platforms: ['desktop'],
+          platforms: ['web', 'desktop'],
         },
       ),
       keyboardAction(
@@ -714,12 +1467,26 @@ export function ToolsScreen({
       activeChartId,
       activeChartName,
       communities,
+      cancelCiscoSnapshotFromCommand,
+      cancelSwitchMapFromCommand,
+      ciscoSnapshotCancelAvailability,
+      ciscoSnapshotCompareAvailability,
+      ciscoSnapshotExportAvailability,
+      ciscoSnapshotFilterAvailability,
+      ciscoSnapshotProbeAvailability,
+      ciscoSnapshotStartAvailability,
       compareA,
       compareB,
+      compareCiscoSnapshotFromCommand,
       credentialIds,
       compareHandle,
+      compareSwitchMapFromCommand,
       discoveryHandle,
       engine,
+      exportCiscoSnapshotFromCommand,
+      exportSwitchMapFromCommand,
+      focusCiscoSnapshotFilterFromCommand,
+      focusSwitchMapFilterFromCommand,
       hiddenPatternSessionIds,
       ownsEngine,
       patternBlocked,
@@ -733,13 +1500,21 @@ export function ToolsScreen({
       reachTarget,
       reachHandle,
       refresh,
+      probeCiscoSnapshotFromCommand,
       startCompare,
+      startCiscoSnapshotFromCommand,
       startDiscovery,
       selectedSeries,
       startPattern,
       startPorts,
       startReachability,
+      startSwitchMapFromCommand,
       stopPattern,
+      switchMapCancelAvailability,
+      switchMapCompareAvailability,
+      switchMapExportAvailability,
+      switchMapFilterAvailability,
+      switchMapStartAvailability,
     ],
   );
   useRegisteredCatalogActions('tools', toolActions);
@@ -786,6 +1561,17 @@ export function ToolsScreen({
           <Card>
             <Label tone="error">{error}</Label>
             <Button title="Dismiss" small variant="ghost" onPress={() => setError(null)} />
+          </Card>
+        ) : null}
+        {workflowCommandNotice ? (
+          <Card>
+            <Label>{workflowCommandNotice}</Label>
+            <Button
+              title="Dismiss"
+              small
+              variant="ghost"
+              onPress={() => setWorkflowCommandNotice(null)}
+            />
           </Card>
         ) : null}
         {persistentSnapshot.readiness.phase !== 'ready' ||
@@ -1220,6 +2006,34 @@ export function ToolsScreen({
                   />
                 ))}
               </Row>
+              <View style={styles.watchActionSection}>
+                <Label tone="dim" size={11}>
+                  When the threshold is breached
+                </Label>
+                <AutomationActionEditor
+                  actions={watchEnterActions}
+                  onChange={setWatchEnterActions}
+                  disabled={persistentBlocked}
+                  profiles={automationProfiles}
+                  capabilities={info?.capabilities ?? {}}
+                  authorization={WATCH_ACTION_AUTHORIZATION}
+                  onOpenSettings={() => useAppStore.getState().setTab('settings')}
+                />
+              </View>
+              <View style={styles.watchActionSection}>
+                <Label tone="dim" size={11}>
+                  When the threshold clears
+                </Label>
+                <AutomationActionEditor
+                  actions={watchClearActions}
+                  onChange={setWatchClearActions}
+                  disabled={persistentBlocked}
+                  profiles={automationProfiles}
+                  capabilities={info?.capabilities ?? {}}
+                  authorization={WATCH_ACTION_AUTHORIZATION}
+                  onOpenSettings={() => useAppStore.getState().setTab('settings')}
+                />
+              </View>
               <Button
                 title="Save watch"
                 disabled={!watchSeries || persistentBlocked}
@@ -1232,6 +2046,8 @@ export function ToolsScreen({
                         operator,
                         threshold: Number(threshold),
                         thresholdMode,
+                        onEnterActions: watchEnterActions,
+                        onClearActions: watchClearActions,
                       },
                       ownsEngine,
                     )
@@ -1655,6 +2471,33 @@ export function ToolsScreen({
             ))}
           </>
         ) : null}
+        {section === 'switch-map' ? (
+          <SwitchPortMapper
+            ref={captureSwitchMapRef}
+            agents={agents}
+            preferences={switchMapPreferences}
+            selectedAgentId={switchMapAgentId}
+            onSelectedAgentIdChange={setSwitchMapAgentId}
+            engine={workflowEngine}
+            ownsEngine={ownsEngine}
+            onAddTarget={() => openTargetSetup('ports')}
+          />
+        ) : null}
+        {section === 'cisco' ? (
+          <CiscoSnapshot
+            ref={captureCiscoSnapshotRef}
+            agents={agents}
+            preferences={ciscoSnapshotPreferences}
+            selectedAgentId={ciscoSnapshotAgentId}
+            onSelectedAgentIdChange={setCiscoSnapshotAgentId}
+            engine={workflowEngine}
+            ownsEngine={ownsEngine}
+            onAddTarget={() => openTargetSetup('cisco')}
+            onOpenSwitchMapper={() => setSection('switch-map')}
+            onOpenMibImport={() => useAppStore.getState().setTab('mibs')}
+            onOpenMibResolver={() => useAppStore.getState().setTab('settings')}
+          />
+        ) : null}
         {section === 'reachability' ? (
           <Card>
             <SectionTitle>Desktop reachability</SectionTitle>
@@ -1903,6 +2746,7 @@ const styles = StyleSheet.create({
   targetCopy: { flex: 1, minWidth: 0, gap: 3 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   watchCard: { minWidth: 230, flexGrow: 1, borderWidth: 1 },
+  watchActionSection: { gap: 6, minWidth: 0 },
   console: { minHeight: 180, maxHeight: 420, padding: 10, borderRadius: 8 },
   diffRow: { paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, gap: 3 },
 });

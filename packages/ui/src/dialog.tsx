@@ -12,7 +12,8 @@ import {
   View,
 } from 'react-native';
 import { getResponsiveMode } from './breakpoints';
-import { Button, Card, Label, SectionTitle } from './primitives';
+import { Button, Card, Label, MotionView, SectionTitle, useMotionResolution } from './primitives';
+import type { MotionResolution } from './motion';
 import { useSafeAreaBottomInset } from './safe-area';
 
 const DIALOG_CARD_PADDING = 12;
@@ -38,6 +39,7 @@ export interface DialogProps {
   closeAccessibilityLabel?: string;
   /** Override the responsive entrance/exit animation when modal sequencing must be immediate. */
   animationType?: 'none' | 'slide' | 'fade';
+  motionResolution?: MotionResolution;
 }
 
 type FocusTarget = { focus?: () => void; isConnected?: boolean } | null;
@@ -57,14 +59,16 @@ export function Dialog({
   dismissable = true,
   closeAccessibilityLabel,
   animationType,
+  motionResolution,
 }: DialogProps) {
   const { width, height } = useWindowDimensions();
   const safeAreaBottomInset = useSafeAreaBottomInset();
   const sheet =
-    presentation === 'sheet' ||
-    (presentation === 'auto' && getResponsiveMode(width) === 'compact');
+    presentation === 'sheet' || (presentation === 'auto' && getResponsiveMode(width) === 'compact');
   const heading = useRef<View>(null);
   const previousFocus = useRef<FocusTarget>(null);
+  const systemMotion = useMotionResolution();
+  const resolvedMotion = motionResolution ?? systemMotion;
 
   useEffect(() => {
     if (!visible || Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -107,7 +111,7 @@ export function Dialog({
       transparent
       navigationBarTranslucent
       statusBarTranslucent
-      animationType={animationType ?? (sheet ? 'slide' : 'fade')}
+      animationType={animationType ?? 'none'}
       onShow={focusHeading}
       onRequestClose={requestClose}
     >
@@ -126,52 +130,53 @@ export function Dialog({
           behavior={Platform.OS === 'web' ? undefined : 'padding'}
           style={[styles.avoider, sheet ? null : { maxWidth }]}
         >
-          <Card
-            style={[
-              styles.sheet,
-              sheet ? styles.sheetBottom : null,
-              sheet ? { paddingBottom: DIALOG_CARD_PADDING + safeAreaBottomInset } : null,
-              { maxHeight: sheetMaxHeight },
-              fillHeight ? { height: sheetMaxHeight } : null,
-            ]}
+          <MotionView
+            transition="dialog"
+            motionResolution={resolvedMotion}
+            style={styles.motionContainer}
           >
-            <View
-              ref={heading}
-              tabIndex={-1}
-              style={styles.heading}
-              accessible
-              accessibilityRole="header"
-              accessibilityLabel={title}
+            <Card
+              style={[
+                styles.sheet,
+                sheet ? styles.sheetBottom : null,
+                sheet ? { paddingBottom: DIALOG_CARD_PADDING + safeAreaBottomInset } : null,
+                { maxHeight: sheetMaxHeight },
+                fillHeight ? { height: sheetMaxHeight } : null,
+              ]}
             >
-              <View style={styles.headingText}>
-                <SectionTitle>{title}</SectionTitle>
-                {subtitle ? (
-                  <Label tone="dim" size={11}>
-                    {subtitle}
-                  </Label>
-                ) : null}
-              </View>
-              {headerAccessory}
-              <Button
-                title="Close"
-                variant="ghost"
-                small
-                onPress={onRequestClose}
-              />
-            </View>
-            {scrollable ? (
-              <ScrollView
-                style={styles.body}
-                contentContainerStyle={styles.bodyContent}
-                keyboardShouldPersistTaps="handled"
+              <View
+                ref={heading}
+                tabIndex={-1}
+                style={styles.heading}
+                accessible
+                accessibilityRole="header"
+                accessibilityLabel={title}
               >
-                {children}
-              </ScrollView>
-            ) : (
-              <View style={styles.bodyStatic}>{children}</View>
-            )}
-            {footer ? <View style={styles.footer}>{footer}</View> : null}
-          </Card>
+                <View style={styles.headingText}>
+                  <SectionTitle>{title}</SectionTitle>
+                  {subtitle ? (
+                    <Label tone="dim" size={11}>
+                      {subtitle}
+                    </Label>
+                  ) : null}
+                </View>
+                {headerAccessory}
+                <Button title="Close" variant="ghost" small onPress={onRequestClose} />
+              </View>
+              {scrollable ? (
+                <ScrollView
+                  style={styles.body}
+                  contentContainerStyle={styles.bodyContent}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {children}
+                </ScrollView>
+              ) : (
+                <View style={styles.bodyStatic}>{children}</View>
+              )}
+              {footer ? <View style={styles.footer}>{footer}</View> : null}
+            </Card>
+          </MotionView>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -200,6 +205,7 @@ const styles = StyleSheet.create({
     width: '100%',
     flexShrink: 1,
   },
+  motionContainer: { width: '100%', flexShrink: 1 },
   sheetBottom: {
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,

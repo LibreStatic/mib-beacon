@@ -3,6 +3,7 @@ import { availableParallelism } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
+import { calculatePercentile } from '../../packages/smi/src/parse-benchmark';
 import { classifyCorpusFailure, summarizeCorpusResults, type CorpusFileResult } from './report';
 
 interface Candidate {
@@ -34,6 +35,10 @@ for (const corpus of corpusNames) {
 if (candidates.length === 0) {
   throw new Error('No fetched MIB corpus files found. Run `pnpm corpus:fetch` first.');
 }
+candidates.sort(
+  (left, right) =>
+    left.corpus.localeCompare(right.corpus) || left.relativePath.localeCompare(right.relativePath),
+);
 const requestedLimit = Number.parseInt(process.env.CORPUS_LIMIT ?? '', 10);
 if (requestedLimit > 0) candidates.splice(requestedLimit);
 
@@ -52,6 +57,7 @@ const report = {
   generatedAt: new Date().toISOString(),
   revisions: JSON.parse(await readFile(join(corpusDir, 'corpus-lock.json'), 'utf8')) as unknown,
   summary: summarizeCorpusResults(results),
+  timingMs: summarizeCorpusTiming(results),
   files: results.sort(
     (left, right) => left.corpus.localeCompare(right.corpus) || left.path.localeCompare(right.path),
   ),
@@ -190,4 +196,23 @@ function parseWithTimeout(
 
 function roundMs(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+function summarizeCorpusTiming(files: readonly CorpusFileResult[]): {
+  sampleCount: number;
+  p50Ms: number | null;
+  p95Ms: number | null;
+  maxMs: number | null;
+} {
+  const durations = files.map(({ durationMs }) => durationMs);
+  return {
+    sampleCount: durations.length,
+    p50Ms: roundNullable(calculatePercentile(durations, 50)),
+    p95Ms: roundNullable(calculatePercentile(durations, 95)),
+    maxMs: durations.length === 0 ? null : roundMs(Math.max(...durations)),
+  };
+}
+
+function roundNullable(value: number | null): number | null {
+  return value === null ? null : roundMs(value);
 }

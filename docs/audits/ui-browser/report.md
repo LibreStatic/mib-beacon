@@ -1,9 +1,9 @@
 # Browser UI audit
 
 Status: **pass**
-Tested commit: `c85ddc651d1056eca0865640b366b9ce5a5f848a`
-Tested worktree: **clean** (0 changed paths)
-Base URL: `http://127.0.0.1:8912`
+Tested commit: `51481cdba50c55bb0db3b24113075d6091c9bb1c`
+Tested worktree: **dirty** (179 changed paths)
+Base URL: `http://127.0.0.1:8900`
 
 | Scenario | Viewport | Theme | Status |
 | --- | --- | --- | --- |
@@ -63,5 +63,9 @@ Base URL: `http://127.0.0.1:8912`
 | agents-required-fields | desktop | light | pass |
 | traps-required-fields | desktop | light | pass |
 | tools-local-discovery | desktop | dark | pass |
+| tools-switch-map-target-gate-desktop | desktop | light | pass |
+| tools-switch-map-target-gate-phone | phone | light | pass |
+| tools-cisco-snapshot-target-gate-desktop | desktop | dark | pass |
+| tools-cisco-snapshot-target-gate-phone | phone | dark | pass |
 | mib-invalid-paste | phone | light | pass |
 | settings-theme | phone | light | pass |

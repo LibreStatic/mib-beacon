@@ -3,7 +3,7 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "lib": ["ES2022", "DOM"],
-    "types": ["react"],
+    "types": ["react", "node"],
     "moduleResolution": "bundler",
     // Expo packages ship TS source as their entry point (Metro transpiles them),
     // so these strict-emit flags would flag THEIR code, not ours. Relaxed for the

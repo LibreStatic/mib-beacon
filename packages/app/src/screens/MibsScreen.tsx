@@ -96,7 +96,7 @@ export function MibsScreen() {
     return (
       <View style={styles.workspace}>
         <WorkspaceHeader
-          title="MIB catalog"
+          title="Browse"
           subtitle="LOAD MODULES · REVIEW DEPENDENCIES · OPEN A FOCUSED OID TREE"
           actions={<Pill text={`${modules.length} LOADED`} color={t.kind.module} />}
         />
@@ -215,6 +215,12 @@ export function MibsScreen() {
                 title={busy ? 'View import progress…' : 'Import MIBs'}
                 small
                 onPress={() => useAppStore.getState().setBrowserImportOpen(true)}
+              />
+              <Button
+                title="Open source workspace"
+                small
+                variant="ghost"
+                onPress={() => setWorkspaceOpen(true)}
               />
               {compactStatus ? (
                 <Label tone={importStatus?.state === 'error' ? 'error' : 'dim'} size={11}>

@@ -344,7 +344,11 @@ export function QueryScreen({
               ? 'Review Set request'
               : `Run ${OPERATIONS.find((x) => x.key === operation)?.label}`
           }
-          onPress={() => void dispatchQueryAction('query:run-current')}
+          onPress={() =>
+            void (operation === 'set'
+              ? prepareSetReview(engine, ownsEngine)
+              : dispatchQueryAction('query:run-current'))
+          }
           disabled={!!running || (operation === 'set' && !!setValidationError)}
         />
       )}

@@ -8,7 +8,11 @@ function makeStore(now = 1_000) {
   const db = createNodeTransport({ host: 'cli-local' }).storage.open(':memory:');
   runMigrations(db);
   let clock = now;
-  return { db, store: new AutomationStore(db, () => clock), setNow: (value: number) => (clock = value) };
+  return {
+    db,
+    store: new AutomationStore(db, () => clock),
+    setNow: (value: number) => (clock = value),
+  };
 }
 
 const input = {
@@ -20,6 +24,57 @@ const input = {
 };
 
 describe('AutomationStore', () => {
+  it('persists profile config without exposing secret references', async () => {
+    const { db, store } = makeStore();
+    const transport = createNodeTransport({ host: 'cli-local' });
+    const profile = await store.saveProfile(
+      {
+        kind: 'sound',
+        name: 'Operator chime',
+        config: { soundId: 'chime', secret: 'not-persisted' },
+      },
+      transport.secrets,
+    );
+    expect(profile).toMatchObject({ kind: 'sound', name: 'Operator chime', enabled: true });
+    expect(profile).not.toHaveProperty('secretRef');
+    expect(profile.config).toEqual({ soundId: 'chime', secret: '[REDACTED]' });
+    expect(store.listProfiles()).toEqual([profile]);
+    db.close();
+  });
+
+  it('uses encrypted write-only secrets and rejects stale profile updates', async () => {
+    const { db, store } = makeStore();
+    const transport = createNodeTransport({ host: 'cli-local' });
+    await expect(
+      store.saveProfile(
+        {
+          kind: 'smtp',
+          name: 'Mail',
+          config: { host: 'smtp.example', port: 587, username: 'mib' },
+          secret: 'pw',
+        },
+        transport.secrets,
+      ),
+    ).rejects.toThrow('Encrypted secret storage');
+    const first = await store.saveProfile(
+      { kind: 'sound', name: 'Sound', config: { soundId: 'chime' } },
+      transport.secrets,
+    );
+    await expect(
+      store.saveProfile(
+        {
+          id: first.id,
+          kind: 'sound',
+          name: 'Changed',
+          config: { soundId: 'bell' },
+          expectedUpdatedAt: first.updatedAt - 1,
+        },
+        transport.secrets,
+      ),
+    ).rejects.toThrow('profile changed');
+    db.close();
+  });
+
   it('enqueues immutable snapshots and leases due work in FIFO order', () => {
     const { db, store } = makeStore();
     store.enqueue({ ...input, id: 'run-2', actionOrdinal: 2 });
@@ -27,7 +82,12 @@ describe('AutomationStore', () => {
     expect(store.listDue(1_000, 10).map(({ id }) => id)).toEqual(['run-1', 'run-2']);
     const leased = store.leaseDue('worker-a', 5_000, 1_000, 1);
     expect(leased).toHaveLength(1);
-    expect(leased[0]).toMatchObject({ id: 'run-1', state: 'running', attempt: 1, leaseOwner: 'worker-a' });
+    expect(leased[0]).toMatchObject({
+      id: 'run-1',
+      state: 'running',
+      attempt: 1,
+      leaseOwner: 'worker-a',
+    });
     expect(store.listDue(1_000, 10)).toHaveLength(1);
     db.close();
   });
@@ -38,17 +98,25 @@ describe('AutomationStore', () => {
     store.leaseDue('worker-a', 10, 1_000);
     expect(store.expireLeases(1_011)).toBe(1);
     expect(store.get('run-1')).toMatchObject({ state: 'uncertain', errorCode: 'LEASE_EXPIRED' });
-    expect(store.events('run-1').map(({ toState }) => toState)).toEqual(['queued', 'running', 'uncertain']);
+    expect(store.events('run-1').map(({ toState }) => toState)).toEqual([
+      'queued',
+      'running',
+      'uncertain',
+    ]);
     db.close();
   });
 
   it('uses compare-and-set transitions and rejects stale or illegal changes', () => {
     const { db, store } = makeStore();
     store.enqueue({ ...input, id: 'run-1' });
-    expect(() => store.transition('run-1', 'running', 'succeeded')).toThrow(AutomationStateConflictError);
+    expect(() => store.transition('run-1', 'running', 'succeeded')).toThrow(
+      AutomationStateConflictError,
+    );
     const running = store.leaseDue('worker-a', 1_000, 1_000)[0]!;
     store.transition(running.id, 'running', 'succeeded', { outputSummary: { ok: true } });
-    expect(() => store.transition(running.id, 'running', 'failed')).toThrow(AutomationStateConflictError);
+    expect(() => store.transition(running.id, 'running', 'failed')).toThrow(
+      AutomationStateConflictError,
+    );
     db.close();
   });
 

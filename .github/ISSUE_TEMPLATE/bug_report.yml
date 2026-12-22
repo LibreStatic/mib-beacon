@@ -26,7 +26,7 @@ body:
     validations: { required: true }
   - type: textarea
     id: logs
-    attributes: { label: Sanitized logs, placeholder: "Remove hosts, communities, users, keys, and tokens." }
+    attributes: { label: Sanitized logs, description: Do not paste raw packet payloads or MIB content., placeholder: "Remove hosts, communities, users, keys, and tokens." }
   - type: input
     id: diagnostic_bundle
     attributes: { label: Diagnostic bundle filename and SHA-256, description: Review the bundle locally and attach it manually; never paste credentials or private MIB content. }

@@ -1,0 +1,634 @@
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type {
+  AuthService,
+  AuthorizationService,
+  ControlIdentity,
+  ControlPlaneStore,
+  ControlServiceAccount,
+  ControlSession,
+  ControlTenant,
+  ServiceAccountService,
+  SessionService,
+} from '@mibbeacon/control-plane';
+import { createTenantKeyEnvelope, PERMISSIONS } from '@mibbeacon/control-plane';
+import { buildApplianceReadiness, renderApplianceMetrics } from './operations/health';
+import { CONTROL_PLANE_OPENAPI_DOCUMENT } from './control-plane-openapi';
+
+const SESSION_COOKIE = 'mib_session';
+const CSRF_COOKIE = 'mib_csrf';
+const DEFAULT_BODY_LIMIT = 32 * 1024;
+const AUTH_SECURITY_HEADERS = {
+  'cache-control': 'no-store',
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+} as const;
+
+export interface ControlPlaneHttpOptions {
+  auth: AuthService;
+  authorization: AuthorizationService;
+  store: ControlPlaneStore;
+  tenantKeyMasterKey: Uint8Array;
+  sessions: SessionService;
+  serviceAccounts: ServiceAccountService;
+  csrfKey: Uint8Array;
+  allowedOrigins?: readonly string[];
+  allowedReferers?: readonly string[];
+  secureCookies?: boolean;
+  sameSite?: 'Strict' | 'Lax' | 'None';
+  cookiePath?: string;
+  bodyLimitBytes?: number;
+  metricsEnabled?: boolean;
+  /** Optional authenticated bridge to the isolated tenant worker runtime. */
+  tenantEngine?: TenantEngineHttpAdapter;
+}
+
+export interface TenantEngineHttpAdapter {
+  start(tenantId: string): Promise<unknown>;
+  call(
+    auth: { applianceAdmin?: boolean; tenantIds?: readonly string[] },
+    tenantId: string,
+    method: 'health.get' | 'mibs.list',
+    args?: readonly unknown[],
+  ): Promise<unknown>;
+}
+
+export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) {
+  if (options.csrfKey.byteLength < 32) throw new Error('CSRF key must be at least 32 bytes.');
+  if (options.tenantKeyMasterKey.byteLength !== 32)
+    throw new Error('Tenant key master key must be exactly 32 bytes.');
+  const bodyLimit = options.bodyLimitBytes ?? DEFAULT_BODY_LIMIT;
+  const cookieAttributes = `Path=${options.cookiePath ?? '/'}; SameSite=${options.sameSite ?? 'Lax'}${options.secureCookies === false ? '' : '; Secure'}`;
+
+  return async function handleControlPlaneHttp(
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<boolean> {
+    let url: URL;
+    try {
+      url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
+    } catch {
+      sendJson(res, 400, { error: 'invalid_request' });
+      return true;
+    }
+    if (
+      (url.pathname === '/health/live' || url.pathname === '/api/v1/health') &&
+      req.method === 'GET'
+    ) {
+      sendJson(res, 200, { apiVersion: 'v1', status: 'ok' });
+      return true;
+    }
+    if (url.pathname === '/api/v1/health/ready' && req.method === 'GET') {
+      await handleReadiness(req, res);
+      return true;
+    }
+    if (url.pathname === '/api/v1/openapi.json' && req.method === 'GET') {
+      await handleOpenApi(req, res);
+      return true;
+    }
+    if (url.pathname === '/metrics' && req.method === 'GET') {
+      await handleMetrics(req, res);
+      return true;
+    }
+    if (url.pathname === '/api/v1/auth/login' && req.method === 'POST') {
+      await handleLogin(req, res);
+      return true;
+    }
+    if (url.pathname === '/api/v1/auth/session' && req.method === 'GET') {
+      await handleSession(req, res);
+      return true;
+    }
+    if (url.pathname === '/api/v1/auth/logout' && req.method === 'POST') {
+      await handleLogout(req, res);
+      return true;
+    }
+    if (url.pathname === '/api/v1/me' && req.method === 'GET') {
+      await handleMe(req, res);
+      return true;
+    }
+    if (url.pathname === '/api/v1/tenants' && req.method === 'GET') {
+      await handleTenantList(req, res);
+      return true;
+    }
+    if (url.pathname === '/api/v1/tenants' && req.method === 'POST') {
+      await handleTenantCreate(req, res);
+      return true;
+    }
+    const tenantEngineMatch = url.pathname.match(
+      /^\/api\/v1\/tenants\/([0-9a-f-]+)\/engine\/(health|mibs)$/i,
+    );
+    if (tenantEngineMatch && req.method === 'GET') {
+      await handleTenantEngine(req, res, tenantEngineMatch[1]!, tenantEngineMatch[2]!);
+      return true;
+    }
+    const tenantMatch = url.pathname.match(/^\/api\/v1\/tenants\/([0-9a-f-]+)$/i);
+    if (tenantMatch && req.method === 'GET') {
+      await handleTenant(req, res, tenantMatch[1]!);
+      return true;
+    }
+    if (url.pathname.startsWith('/api/v1/')) {
+      sendApiError(req, res, 404, 'not_found', 'The requested API route does not exist.');
+      return true;
+    }
+    return false;
+  };
+
+  async function handleMe(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const actor = await authenticate(req);
+    if (!actor) return sendApiError(req, res, 401, 'unauthorized', 'Authentication is required.');
+    sendJson(res, 200, {
+      authKind: actor.authKind,
+      identity: actor.identity ? publicIdentity(actor.identity) : undefined,
+      tenantId: actor.tenantId,
+      tenants: visibleTenants(actor).map(publicTenant),
+      expiresAt: actor.session?.absoluteExpiresAt,
+    });
+  }
+
+  async function handleOpenApi(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const actor = await authenticate(req);
+    if (!actor) return sendApiError(req, res, 401, 'unauthorized', 'Authentication is required.');
+    sendJson(res, 200, CONTROL_PLANE_OPENAPI_DOCUMENT, 'application/vnd.oai.openapi+json');
+  }
+
+  async function handleReadiness(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const actor = await authenticate(req);
+    if (!actor?.identity?.applianceAdmin) {
+      return sendApiError(
+        req,
+        res,
+        actor ? 403 : 401,
+        actor ? 'forbidden' : 'unauthorized',
+        actor ? 'Appliance administrator access is required.' : 'Authentication is required.',
+      );
+    }
+    sendJson(res, 200, buildApplianceReadiness(options.store));
+  }
+
+  async function handleMetrics(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (options.metricsEnabled !== true)
+      return sendApiError(req, res, 404, 'not_found', 'Metrics are disabled.');
+    const actor = await authenticate(req);
+    if (!actor?.identity?.applianceAdmin) {
+      return sendApiError(
+        req,
+        res,
+        actor ? 403 : 401,
+        actor ? 'forbidden' : 'unauthorized',
+        actor ? 'Appliance administrator access is required.' : 'Authentication is required.',
+      );
+    }
+    sendText(
+      res,
+      200,
+      renderApplianceMetrics(buildApplianceReadiness(options.store)),
+      'text/plain; version=0.0.4; charset=utf-8',
+    );
+  }
+
+  async function handleTenantList(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const actor = await authenticate(req);
+    if (!actor) return sendApiError(req, res, 401, 'unauthorized', 'Authentication is required.');
+    sendJson(res, 200, { items: visibleTenants(actor).map(publicTenant), nextCursor: null });
+  }
+
+  async function handleTenant(
+    req: IncomingMessage,
+    res: ServerResponse,
+    tenantId: string,
+  ): Promise<void> {
+    const actor = await authenticate(req);
+    if (!actor || !isTenantId(tenantId) || !canReadTenant(actor, tenantId)) {
+      return sendApiError(req, res, 404, 'not_found', 'The requested tenant does not exist.');
+    }
+    const tenant = options.store.getTenant(tenantId);
+    if (!tenant)
+      return sendApiError(req, res, 404, 'not_found', 'The requested tenant does not exist.');
+    sendJson(res, 200, {
+      tenant: publicTenant(tenant),
+      worker: options.store.getWorkerLifecycleState(tenantId),
+    });
+  }
+
+  async function handleTenantEngine(
+    req: IncomingMessage,
+    res: ServerResponse,
+    tenantId: string,
+    resource: string,
+  ): Promise<void> {
+    const actor = await authenticate(req);
+    if (!actor || !isTenantId(tenantId) || !canReadTenant(actor, tenantId)) {
+      return sendApiError(req, res, 404, 'not_found', 'The requested tenant does not exist.');
+    }
+    const tenantEngine = options.tenantEngine;
+    if (!tenantEngine) {
+      return sendApiError(
+        req,
+        res,
+        503,
+        'worker_runtime_unavailable',
+        'The tenant worker runtime is not configured on this appliance.',
+      );
+    }
+    const method = resource === 'health' ? 'health.get' : 'mibs.list';
+    try {
+      const worker = await tenantEngine.start(tenantId);
+      const result = await tenantEngine.call(actorEngineAuth(actor, tenantId), tenantId, method);
+      sendJson(res, 200, { tenantId, worker, result });
+    } catch {
+      sendApiError(
+        req,
+        res,
+        503,
+        'worker_unavailable',
+        'The tenant worker is not currently available.',
+      );
+    }
+  }
+
+  async function handleTenantCreate(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const actor = await authenticate(req);
+    if (
+      !actor ||
+      actor.authKind !== 'session' ||
+      !actor.identity ||
+      !actor.session ||
+      !actor.token
+    ) {
+      return sendApiError(
+        req,
+        res,
+        403,
+        'forbidden',
+        'Only an authenticated appliance administrator may create tenants.',
+      );
+    }
+    if (
+      !options.authorization.can({ identityId: actor.identity.id }, PERMISSIONS.manageTenants)
+        .allowed
+    ) {
+      return sendApiError(
+        req,
+        res,
+        403,
+        'forbidden',
+        'The authenticated identity cannot create tenants.',
+      );
+    }
+    if (!validateRequestIntegrity(req, actor.session.id, actor.token, cookies(req)[CSRF_COOKIE])) {
+      return sendApiError(
+        req,
+        res,
+        403,
+        'csrf_required',
+        'A valid origin and CSRF token are required.',
+      );
+    }
+    const body = await readJson(req, res);
+    if (!body) return;
+    const slug = stringValue(body.slug);
+    const name = stringValue(body.name);
+    if (!slug || !name)
+      return sendApiError(req, res, 400, 'invalid_request', 'Tenant slug and name are required.');
+    try {
+      const tenant = options.store.transaction(() => {
+        const created = options.store.createTenant({ slug, name });
+        const key = createTenantKeyEnvelope(created.id, options.tenantKeyMasterKey);
+        try {
+          options.store.setTenantKeyEnvelope({
+            tenantId: created.id,
+            keyVersion: 1,
+            encryptedKey: key.envelope,
+          });
+        } finally {
+          key.tenantKey.fill(0);
+        }
+        options.store.appendAudit({
+          actorIdentityId: actor.identity!.id,
+          authKind: 'local',
+          tenantId: created.id,
+          action: 'tenant.create',
+          targetType: 'tenant',
+          targetId: created.id,
+          outcome: 'success',
+          ipAddress: req.socket.remoteAddress ?? null,
+          requestId: requestId(req),
+          metadata: {},
+        });
+        return created;
+      });
+      sendJson(res, 201, { tenant: publicTenant(tenant) });
+    } catch {
+      sendApiError(req, res, 409, 'conflict', 'The tenant could not be created with those values.');
+    }
+  }
+
+  async function authenticate(req: IncomingMessage): Promise<RequestActor | null> {
+    const authorization = req.headers.authorization;
+    if (authorization?.startsWith('Bearer ')) {
+      const account = await bearerAccount(req);
+      if (!account || !options.store.getTenant(account.tenantId)?.enabled) return null;
+      return {
+        authKind: 'service-account',
+        account,
+        identity: null,
+        session: null,
+        token: null,
+        tenantId: account.tenantId,
+      };
+    }
+    const token = cookies(req)[SESSION_COOKIE];
+    if (!token) return null;
+    const session = options.sessions.validate(token);
+    if (!session) return null;
+    const identity = options.store.getIdentity(session.identityId);
+    if (!identity) return null;
+    return {
+      authKind: 'session',
+      account: null,
+      identity,
+      session,
+      token,
+      tenantId: session.tenantId,
+    };
+  }
+
+  function visibleTenants(actor: RequestActor) {
+    if (actor.account) {
+      const tenant = options.store.getTenant(actor.account.tenantId);
+      return tenant ? [tenant] : [];
+    }
+    if (actor.identity?.applianceAdmin)
+      return options.store.listTenants().filter((tenant) => tenant.enabled);
+    return options.store
+      .listMemberships()
+      .filter((membership) => membership.identityId === actor.identity?.id && membership.enabled)
+      .map((membership) => options.store.getTenant(membership.tenantId))
+      .filter((tenant): tenant is NonNullable<typeof tenant> => Boolean(tenant?.enabled));
+  }
+
+  function canReadTenant(actor: RequestActor, tenantId: string): boolean {
+    if (actor.account)
+      return (
+        actor.account.tenantId === tenantId &&
+        actor.account.scopes.includes(PERMISSIONS.readTenantData)
+      );
+    return Boolean(
+      actor.identity &&
+      options.authorization.can(
+        { identityId: actor.identity.id, tenantId, authKind: 'local' },
+        PERMISSIONS.readTenantData,
+      ).allowed,
+    );
+  }
+
+  function actorEngineAuth(
+    actor: RequestActor,
+    tenantId: string,
+  ): { applianceAdmin?: boolean; tenantIds?: readonly string[] } {
+    return actor.identity?.applianceAdmin
+      ? { applianceAdmin: true }
+      : { tenantIds: [tenantId] };
+  }
+
+  async function handleLogin(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const body = await readJson(req, res);
+    if (!body) return;
+    const username = stringValue(body.username);
+    const password = stringValue(body.password);
+    if (!username || !password) return sendJson(res, 400, { error: 'invalid_request' });
+    const result = await options.auth.login({
+      username,
+      password,
+      totpCode: stringValue(body.totpCode),
+      recoveryCode: stringValue(body.recoveryCode),
+      tenantId: stringValue(body.tenantId) ?? null,
+      ipAddress: req.socket.remoteAddress ?? 'unknown',
+    });
+    if (!result.ok)
+      return sendJson(
+        res,
+        result.reason === 'factor_required' ? 401 : result.reason === 'rate_limited' ? 429 : 401,
+        { error: result.reason === 'factor_required' ? 'factor_required' : 'invalid_credentials' },
+      );
+    const csrf = deriveCsrf(result.session.id, result.sessionToken);
+    setCookie(res, `${SESSION_COOKIE}=${result.sessionToken}; HttpOnly; ${cookieAttributes}`);
+    setCookie(res, `${CSRF_COOKIE}=${csrf}; ${cookieAttributes}`);
+    sendJson(res, 200, {
+      identity: publicIdentity(result.identity),
+      tenantId: result.session.tenantId,
+      expiresAt: result.session.absoluteExpiresAt,
+    });
+  }
+
+  async function handleSession(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (req.headers.authorization?.startsWith('Bearer ')) {
+      const bearer = await bearerAccount(req);
+      if (!bearer) return sendJson(res, 401, { error: 'unauthorized' });
+      return sendJson(res, 200, { authKind: 'service-account', tenantId: bearer.tenantId });
+    }
+    const token = cookies(req)[SESSION_COOKIE];
+    if (!token) return sendJson(res, 401, { error: 'unauthorized' });
+    const session = options.sessions.validate(token);
+    if (!session) return sendJson(res, 401, { error: 'unauthorized' });
+    const identity = options.store.getIdentity(session.identityId);
+    sendJson(res, 200, {
+      authKind: 'session',
+      identity: identity ? publicIdentity(identity) : undefined,
+      tenantId: session.tenantId,
+      expiresAt: session.absoluteExpiresAt,
+    });
+  }
+
+  async function handleLogout(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    if (req.headers.authorization?.startsWith('Bearer ')) {
+      if (!(await bearerAccount(req))) return sendJson(res, 401, { error: 'unauthorized' });
+      return clearCookies(res, cookieAttributes);
+    }
+    const token = cookies(req)[SESSION_COOKIE];
+    const session = token ? options.sessions.validate(token, { touch: false }) : null;
+    if (!session || !validateRequestIntegrity(req, session.id, token!, cookies(req)[CSRF_COOKIE]))
+      return sendJson(res, 403, { error: 'forbidden' });
+    options.sessions.revoke(token!);
+    clearCookies(res, cookieAttributes);
+  }
+
+  async function bearerAccount(req: IncomingMessage) {
+    const header = req.headers.authorization;
+    if (!header?.startsWith('Bearer ')) return null;
+    try {
+      return await options.serviceAccounts.authenticate({
+        token: header.slice(7),
+        source: 'authorization-header',
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  function validateRequestIntegrity(
+    req: IncomingMessage,
+    sessionId: string,
+    sessionToken: string,
+    csrfCookie: string | undefined,
+  ): boolean {
+    const origin = req.headers.origin;
+    const referer = req.headers.referer;
+    const originAllowed = origin ? (options.allowedOrigins ?? []).includes(origin) : false;
+    const refererAllowed = referer ? (options.allowedReferers ?? []).includes(referer) : false;
+    if (!originAllowed && !refererAllowed) return false;
+    const csrfHeader = req.headers['x-csrf-token'];
+    if (!csrfCookie || typeof csrfHeader !== 'string') return false;
+    const expected = deriveCsrf(sessionId, sessionToken);
+    return safeEqual(csrfCookie, expected) && safeEqual(csrfHeader, expected);
+  }
+
+  function deriveCsrf(sessionId: string, sessionToken: string): string {
+    return createHmac('sha256', options.csrfKey)
+      .update('mib-csrf\0')
+      .update(sessionId)
+      .update('\0')
+      .update(sessionToken)
+      .digest('base64url');
+  }
+
+  async function readJson(
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<Record<string, unknown> | null> {
+    if (
+      !String(req.headers['content-type'] ?? '')
+        .toLowerCase()
+        .startsWith('application/json')
+    ) {
+      sendJson(res, 415, { error: 'unsupported_media_type' });
+      return null;
+    }
+    let size = 0;
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) {
+      size += Buffer.byteLength(chunk);
+      if (size > bodyLimit) {
+        sendJson(res, 413, { error: 'request_too_large' });
+        req.destroy();
+        return null;
+      }
+      chunks.push(Buffer.from(chunk));
+    }
+    try {
+      const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        sendJson(res, 400, { error: 'invalid_json' });
+        return null;
+      }
+      return parsed as Record<string, unknown>;
+    } catch {
+      sendJson(res, 400, { error: 'invalid_json' });
+      return null;
+    }
+  }
+}
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length <= 512 ? value : undefined;
+}
+function publicIdentity(identity: ControlIdentity) {
+  return {
+    id: identity.id,
+    username: identity.usernameNormalized,
+    displayName: identity.displayName,
+    kind: identity.kind,
+    applianceAdmin: identity.applianceAdmin,
+  };
+}
+function publicTenant(tenant: ControlTenant) {
+  return {
+    id: tenant.id,
+    slug: tenant.slug,
+    name: tenant.name,
+    enabled: tenant.enabled,
+    createdAt: tenant.createdAt,
+    updatedAt: tenant.updatedAt,
+  };
+}
+function isTenantId(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+function requestId(req: IncomingMessage): string {
+  const candidate = req.headers['x-request-id'];
+  const value = Array.isArray(candidate) ? candidate[0] : candidate;
+  return value && /^[A-Za-z0-9._:-]{1,128}$/.test(value) ? value : randomUUID();
+}
+function sendApiError(
+  req: IncomingMessage,
+  res: ServerResponse,
+  status: number,
+  code: string,
+  message: string,
+): void {
+  sendJson(res, status, { error: { code, message, requestId: requestId(req) } });
+}
+function cookies(req: IncomingMessage): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const part of String(req.headers.cookie ?? '').split(';')) {
+    const separator = part.indexOf('=');
+    if (separator <= 0) continue;
+    try {
+      const key = decodeURIComponent(part.slice(0, separator).trim());
+      const value = decodeURIComponent(part.slice(separator + 1).trim());
+      if (key && value) result[key] = value;
+    } catch {
+      /* Ignore malformed cookies and fail closed below. */
+    }
+  }
+  return result;
+}
+function setCookie(res: ServerResponse, value: string): void {
+  res.setHeader('Set-Cookie', [
+    ...(Array.isArray(res.getHeader('Set-Cookie'))
+      ? (res.getHeader('Set-Cookie') as string[])
+      : res.getHeader('Set-Cookie')
+        ? [String(res.getHeader('Set-Cookie'))]
+        : []),
+    value,
+  ]);
+}
+function clearCookies(res: ServerResponse, cookieAttributes: string): void {
+  res.setHeader('Set-Cookie', [
+    `${SESSION_COOKIE}=; Max-Age=0; HttpOnly; ${cookieAttributes}`,
+    `${CSRF_COOKIE}=; Max-Age=0; ${cookieAttributes}`,
+  ]);
+  res.writeHead(204, AUTH_SECURITY_HEADERS).end();
+}
+function sendJson(
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  contentType = 'application/json; charset=utf-8',
+): void {
+  res
+    .writeHead(status, {
+      'content-type': contentType,
+      ...AUTH_SECURITY_HEADERS,
+    })
+    .end(JSON.stringify(body));
+}
+function sendText(res: ServerResponse, status: number, body: string, contentType: string): void {
+  res.writeHead(status, { 'content-type': contentType, ...AUTH_SECURITY_HEADERS }).end(body);
+}
+function safeEqual(actual: string, expected: string): boolean {
+  const actualBuffer = Buffer.from(actual);
+  const expectedBuffer = Buffer.from(expected);
+  return (
+    actualBuffer.length === expectedBuffer.length && timingSafeEqual(actualBuffer, expectedBuffer)
+  );
+}
+
+interface RequestActor {
+  readonly authKind: 'session' | 'service-account';
+  readonly account: ControlServiceAccount | null;
+  readonly identity: ControlIdentity | null;
+  readonly session: ControlSession | null;
+  readonly token: string | null;
+  readonly tenantId: string | null;
+}

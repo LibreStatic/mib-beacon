@@ -5,6 +5,7 @@ import {
   PassiveFtpClient,
   buildFtpPathCandidates,
   renderFtpPath,
+  type FtpListRequest,
   type FtpRetrieveRequest,
 } from './ftp';
 
@@ -212,6 +213,23 @@ describe('FTP safety and compatibility', () => {
 });
 
 describe('FtpSource', () => {
+  it('browses the directory prefix instead of the module placeholder', async () => {
+    let listed: FtpListRequest | undefined;
+    const source = new FtpSource({
+      id: 'ftp-browse', kind: 'ftp', name: 'MIB FTP', enabled: true, priority: 1,
+      host: 'ftp.example.test', secure: 'none', anonymous: true, pathTemplate: '/mibs/@mib@',
+    }, {
+      retrieve: async () => new Uint8Array(),
+      list: async (request) => {
+        listed = request;
+        return { entries: [], truncated: false };
+      },
+    });
+
+    await source.browse();
+    expect(listed?.path).toBe('/mibs');
+  });
+
   it('probes paths, validates content, and attributes the accepted file', async () => {
     const requests: FtpRetrieveRequest[] = [];
     const client = {

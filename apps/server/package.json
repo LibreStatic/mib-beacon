@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "build": "pnpm build:web && pnpm build:server",
-    "build:server": "esbuild src/server.ts --bundle --platform=node --target=node22 --format=cjs --define:import.meta.dirname=__dirname --outfile=dist/server.cjs",
+    "build:server": "node build-server.mjs --format=cjs",
     "build:web": "vite build",
     "start": "node dist/server.cjs",
     "dev": "vite build && node --import tsx src/server.ts",
@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@mibbeacon/app": "workspace:*",
+    "@mibbeacon/control-plane": "workspace:*",
     "@mibbeacon/core": "workspace:*",
     "@mibbeacon/transport": "workspace:*",
     "@mibbeacon/ui": "workspace:*",

@@ -35,12 +35,15 @@ import type {
   IanaEnterpriseRecord,
   OidBaseRecord,
   OidRefRecord,
+  SourceBrowseEntry,
   SourceConfig,
 } from '@mibbeacon/resolver';
 import type { RuntimeTransportHost, Transport } from '@mibbeacon/transport';
 import type {
   AutomationEvent,
   AutomationProfile,
+  AutomationProfileDraft,
+  AutomationProfileTestResult,
   AutomationRun,
   AutomationRunInput,
   AutomationRunState,
@@ -56,6 +59,32 @@ import type {
   MibWorkspaceRevision,
 } from '../db/mib-workspace-store';
 import type { MibWorkspaceExport, MibWorkspacePreviewResult } from '../mib-workspace-service';
+import type {
+  ResolverSourceHealthRecord,
+  SourceHealthStage,
+  SourceHealthState,
+} from '../resolver-health';
+import type {
+  SwitchMapCollectionResult,
+  SwitchMapProbeResult,
+} from '../tools/switch-map/service';
+import type { SwitchMapDiffRow } from '../tools/switch-map/diff';
+import type {
+  SwitchMapSnapshot,
+  SwitchMapSnapshotSummary,
+} from '../db/switch-map-store';
+import type {
+  CiscoSnapshotCollected,
+  CiscoSnapshotCollectedSection,
+  CiscoSnapshotCollectorSection,
+} from '../tools/cisco-snapshot/collectors';
+import type { CiscoSnapshotProbeResult } from '../tools/cisco-snapshot/types';
+import type {
+  CiscoSnapshot,
+  CiscoSnapshotSummary,
+} from '../db/cisco-snapshot-store';
+import type { CiscoSnapshotDiff } from '../tools/cisco-snapshot/diff';
+export type { ResolverSourceHealthRecord } from '../resolver-health';
 export type {
   MibWorkspaceCloneInput,
   MibWorkspaceCreateInput,
@@ -76,6 +105,8 @@ import type {
 export type {
   AutomationEvent,
   AutomationProfile,
+  AutomationProfileDraft,
+  AutomationProfileTestResult,
   AutomationRun,
   AutomationRunInput,
   AutomationRunState,
@@ -441,10 +472,38 @@ export interface ResolverSettings {
   externalConsentRemembered: boolean;
 }
 
+export interface ResolverHealthSchedule {
+  enabled: boolean;
+  intervalMs: number;
+  concurrency: number;
+}
+
+export interface ResolverHealthSchedulePatch {
+  sourceId?: string;
+  enabled?: boolean;
+  intervalMs?: number;
+  concurrency?: number;
+}
+
+export interface ResolverSourceHealthSummary {
+  sourceId: string;
+  state: SourceHealthState;
+  stage?: SourceHealthStage;
+  latencyMs?: number;
+  checkedAt?: number;
+  nextDueAt?: number;
+  remediation?: string;
+  confirmed?: ResolverSourceHealthRecord;
+  current?: ResolverSourceHealthRecord;
+  schedule: ResolverHealthSchedule;
+}
+
 export interface ResolverSourceSecrets {
   password?: string;
   token?: string;
   headers?: Record<string, string>;
+  privateKey?: string;
+  passphrase?: string;
 }
 
 export interface ResolverSourceDraft {
@@ -478,6 +537,14 @@ export interface ResolverSourcePreviewResult {
   sourceId: string;
   entries: { name: string; url: string }[];
   rawSnippet?: string;
+}
+
+export interface ResolverSourceBrowseResult {
+  kind: 'source-browse';
+  sourceId: string;
+  path: string;
+  entries: SourceBrowseEntry[];
+  truncated: boolean;
 }
 
 export interface ResolverCacheStats {
@@ -536,6 +603,8 @@ export type ResolverOperationResult =
   | ResolverSourceTestResult
   | OidLookupResult
   | VendorMibBrowseResult
+  | ResolverSourceBrowseResult
+  | { kind: 'source-health'; sourceId: string; record: ResolverSourceHealthRecord }
   | ImportResult
   | {
       resolution?: unknown;
@@ -554,6 +623,74 @@ export interface ResolverHistoryEntry {
   finishedAt: number;
 }
 
+export type ResolverPackState =
+  | 'idle'
+  | 'queued'
+  | 'awaiting-consent'
+  | 'running'
+  | 'done'
+  | 'error'
+  | 'cancelled'
+  | 'uncertain'
+  | 'unavailable';
+
+export interface ResolverPackPublisher {
+  publisher: string;
+  keyFingerprint: string;
+  state: 'trusted' | 'revoked' | 'unavailable';
+  diagnostic?: string;
+}
+
+export interface ResolverPackSummary {
+  publisher: string;
+  packId: string;
+  version?: string;
+  state: ResolverPackState;
+  updateAvailable?: boolean;
+  diagnostic?: string;
+}
+
+export interface ResolverPackConsentPreview {
+  publisher: string;
+  packId: string;
+  version?: string;
+  state: Extract<ResolverPackState, 'awaiting-consent' | 'unavailable'>;
+  diagnostic: string;
+}
+
+export interface ResolverPackOperationHandle extends OperationHandle {
+  generation: number;
+}
+
+export interface ResolverPackOperationStatus {
+  handleId: string;
+  generation: number;
+  packId?: string;
+  state: ResolverPackState;
+  progress?: { completed: number; total?: number };
+  diagnostic?: string;
+}
+
+export interface ResolverPackEventPayload {
+  generation: number;
+  packId?: string;
+  state: ResolverPackState;
+  progress?: { completed: number; total?: number };
+  diagnostic?: string;
+}
+
+export interface ResolverPacksAPI {
+  publishers(): Promise<ResolverPackPublisher[]>;
+  list(): Promise<ResolverPackSummary[]>;
+  refresh(): Promise<ResolverPackOperationHandle>;
+  previewConsent(packId: string): Promise<ResolverPackConsentPreview>;
+  install(packId: string, generation?: number): Promise<ResolverPackOperationHandle>;
+  update(packId: string, generation?: number): Promise<ResolverPackOperationHandle>;
+  remove(packId: string, generation?: number): Promise<ResolverPackOperationHandle>;
+  status(handleId: string, generation?: number): Promise<ResolverPackOperationStatus | null>;
+  cancel(handleId: string, generation?: number): Promise<void>;
+}
+
 export interface ResolverAPI {
   respondConsent(handleId: string, response: ResolverConsentResponse): Promise<void>;
   cancel(handleId: string): Promise<void>;
@@ -569,9 +706,18 @@ export interface ResolverAPI {
     remove(sourceId: string): Promise<void>;
     reorder(sourceIds: string[]): Promise<SourceConfig[]>;
     test(sourceId: string, module: string): Promise<OperationHandle>;
+    browse(sourceIdOrDraft: string | ResolverSourceDraft, path?: string): Promise<OperationHandle>;
     preview(draft: ResolverSourceDraft): Promise<OperationHandle>;
     exportCustom(): Promise<string>;
     importCustom(serialized: string): Promise<SourceConfig[]>;
+  };
+  health: {
+    schedule(): Promise<ResolverHealthSchedule>;
+    summary(): Promise<ResolverSourceHealthSummary[]>;
+    history(sourceId: string, limit?: number): Promise<ResolverSourceHealthRecord[]>;
+    check(sourceId: string): Promise<OperationHandle>;
+    cancel(handleId: string): Promise<void>;
+    updateSchedule(patch: ResolverHealthSchedulePatch): Promise<ResolverHealthSchedule>;
   };
   cache: {
     stats(): Promise<ResolverCacheStats>;
@@ -583,6 +729,7 @@ export interface ResolverAPI {
   loadCachedModules(modules: string[]): Promise<OperationHandle>;
   lookupOid(request: OidLookupRequest): Promise<OperationHandle>;
   browseVendorMibs(request: VendorMibBrowseRequest): Promise<OperationHandle>;
+  packs: ResolverPacksAPI;
 }
 
 export interface TrapReceiverStatus {
@@ -691,6 +838,9 @@ export interface AutomationPreviewResult {
 export interface AutomationAPI {
   profiles: {
     list(): Promise<AutomationProfile[]>;
+    save(input: AutomationProfileDraft): Promise<AutomationProfile>;
+    remove(id: string): Promise<void>;
+    test(id: string): Promise<AutomationProfileTestResult>;
   };
   runs: {
     list(limit?: number): Promise<AutomationRun[]>;
@@ -942,6 +1092,74 @@ export interface PortViewRow {
   inErrorRate?: number;
   outErrorRate?: number;
 }
+
+export interface SwitchMapOperationStatus {
+  handleId: string;
+  agentId: string;
+  state: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed' | 'uncertain';
+  rowsCollected: number;
+  truncated: boolean;
+  startedAt: number;
+  finishedAt?: number;
+  error?: string;
+  result?: SwitchMapCollectionResult;
+}
+
+export interface SwitchMapStartInput {
+  agentId: string;
+  saveSnapshot?: boolean;
+  maxRows?: number;
+  staleEvidenceThresholdMs?: number;
+  snapshotRetention?: number;
+}
+
+export interface SwitchMapAPI {
+  probe(input: { agentId: string }): Promise<SwitchMapProbeResult>;
+  start(input: SwitchMapStartInput): Promise<OperationHandle>;
+  status(handleId: string): Promise<SwitchMapOperationStatus | null>;
+  cancel(handleId: string): Promise<void>;
+  snapshots: {
+    list(agentId?: string): Promise<SwitchMapSnapshotSummary[]>;
+    get(id: string): Promise<SwitchMapSnapshot | null>;
+  };
+  diff(beforeId: string, afterId: string): Promise<SwitchMapDiffRow[]>;
+  export(snapshotId: string, format: 'json' | 'csv'): Promise<string>;
+}
+
+export interface CiscoSnapshotOperationStatus {
+  handleId: string;
+  agentId: string;
+  state: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed' | 'uncertain';
+  startedAt: number;
+  finishedAt?: number;
+  section?: CiscoSnapshotCollectedSection['section'];
+  error?: string;
+  probe?: CiscoSnapshotProbeResult;
+  result?: CiscoSnapshotCollected;
+}
+
+export interface CiscoSnapshotStartInput {
+  agentId: string;
+  saveSnapshot?: boolean;
+  maxRows?: number;
+  sectionTimeoutMs?: number;
+  snapshotRetention?: number;
+  enabledSections?: CiscoSnapshotCollectorSection[];
+}
+
+export interface CiscoSnapshotAPI {
+  probe(input: { agentId: string }): Promise<CiscoSnapshotProbeResult>;
+  start(input: CiscoSnapshotStartInput): Promise<OperationHandle>;
+  status(handleId: string): Promise<CiscoSnapshotOperationStatus | null>;
+  cancel(handleId: string): Promise<void>;
+  snapshots: {
+    list(agentId?: string): Promise<CiscoSnapshotSummary[]>;
+    get(id: string): Promise<CiscoSnapshot | null>;
+  };
+  diff(beforeId: string, afterId: string): Promise<CiscoSnapshotDiff>;
+  export(snapshotId: string, format: 'json' | 'csv' | 'markdown'): Promise<string>;
+}
+
 export interface ToolsAPI {
   polls: {
     list(): Promise<PollSeries[]>;
@@ -1040,6 +1258,8 @@ export interface ToolsAPI {
     }): Promise<OperationHandle>;
     cancel(handleId: string): Promise<void>;
   };
+  switchMap: SwitchMapAPI;
+  cisco: CiscoSnapshotAPI;
 }
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';

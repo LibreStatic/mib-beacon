@@ -17,11 +17,13 @@ import {
 } from '@mibbeacon/ui';
 import type {
   AuthProtocol,
+  AutomationAction,
   EngineInfo,
   PrivProtocol,
   SecurityLevel,
   TrapRecord,
   TrapQuery,
+  TrapRule,
 } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { clearTrapCapture } from '../engine-manual-actions';
@@ -53,6 +55,9 @@ import {
   useRegisteredCatalogActions,
 } from '../action-registry-react';
 import { keyboardAction, type CatalogKeyboardActionId } from '../keyboard-action-catalog';
+import { AutomationActionEditor } from '../components/AutomationActionEditor';
+import { actionDefaults } from '../automation/action-draft';
+import { trapRuleActions, trapRulePatchMatchesDraft } from '../trap-rule-actions';
 
 const LEVELS: SecurityLevel[] = ['noAuthNoPriv', 'authNoPriv', 'authPriv'];
 const AUTHS: AuthProtocol[] = ['md5', 'sha', 'sha256', 'sha512'];
@@ -298,6 +303,14 @@ function TrapCaptureTools({
   const [ruleSeverity, setRuleSeverity] = useState<'info' | 'warning' | 'critical'>('warning');
   const [ruleColor, setRuleColor] = useState('#f59e0b');
   const [ruleNotify, setRuleNotify] = useState(false);
+  const [ruleActions, setRuleActions] = useState<AutomationAction[]>(() => [
+    actionDefaults('notify', 'trap-rule-action-1'),
+  ]);
+  const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
+  const [editingRule, setEditingRule] = useState<TrapRule | null>(null);
+  const [editingConfirmedRule, setEditingConfirmedRule] = useState<TrapRule | null>(null);
+  const [editingActions, setEditingActions] = useState<AutomationAction[]>([]);
+  const [editingError, setEditingError] = useState<string | null>(null);
   const updateQuery = (patch: Partial<TrapQuery>) => setQuery({ ...query, ...patch });
   const blocked =
     collection.readiness.phase !== 'ready' ||
@@ -311,6 +324,62 @@ function TrapCaptureTools({
           (privIntent === 'clear' || (privIntent === 'retain' && !selectedV3User?.hasPrivKey))
         ? 'This security level requires a privacy key; choose Replace.'
         : null;
+  const actionAuthorization = {
+    'forward-trap': {
+      allowed: false,
+      reason: 'Trap forwarding requires a configured notification agent.',
+      alternative: 'Use a local notification action until an agent is configured.',
+    },
+    command: {
+      allowed: false,
+      reason: 'Direct command execution is unavailable in the Trap rule editor.',
+    },
+    shell: {
+      allowed: false,
+      reason: 'Shell actions are unavailable in the Trap rule editor.',
+    },
+  } as const;
+  const beginEditRule = (rule: TrapRule) => {
+    setEditingRuleId(rule.id);
+    setEditingRule({ ...rule, condition: { ...rule.condition }, actions: { ...rule.actions } });
+    setEditingConfirmedRule(rule);
+    setEditingActions(trapRuleActions(rule));
+    setEditingError(null);
+  };
+  const cancelEditRule = () => {
+    setEditingRuleId(null);
+    setEditingRule(null);
+    setEditingConfirmedRule(null);
+    setEditingActions([]);
+    setEditingError(null);
+  };
+  const saveEditedRule = () => {
+    if (!editingRule || editingRule.id !== editingRuleId) return;
+    const current = rules.find((candidate) => candidate.id === editingRule.id);
+    if (!current || !editingConfirmedRule || !trapRulePatchMatchesDraft(current, editingConfirmedRule)) {
+      setEditingError('This rule changed remotely. Reload it before saving your draft.');
+      return;
+    }
+    if (!editingRule.name.trim()) {
+      setEditingError('Rule name is required.');
+      return;
+    }
+    setEditingError(null);
+    const patch = {
+      name: editingRule.name.trim(),
+      enabled: editingRule.enabled,
+      priority: Math.max(0, Math.trunc(editingRule.priority)),
+      condition: editingRule.condition,
+      actions: {
+        ...editingRule.actions,
+        version: 2 as const,
+        actions: editingActions,
+      },
+    };
+    void controller.updateRule(editingRule.id, patch, ownsEngine).then(cancelEditRule).catch((cause) => {
+      if (ownsEngine()) setEditingError(cause instanceof Error ? cause.message : String(cause));
+    });
+  };
   return (
     <View style={styles.captureToolStack}>
       <Card style={styles.card}>
@@ -686,6 +755,14 @@ function TrapCaptureTools({
           />
         </Row>
         <Field label="Color" value={ruleColor} onChangeText={setRuleColor} />
+        <AutomationActionEditor
+          actions={ruleActions}
+          onChange={setRuleActions}
+          disabled={blocked}
+          authorization={actionAuthorization}
+          confirmedActions={[]}
+          saveState={blocked ? 'idle' : 'idle'}
+        />
         <Button
           title="Create rule"
           small
@@ -714,7 +791,13 @@ function TrapCaptureTools({
                       : {}),
                     ...(ruleText.trim() ? { varbindSubstrings: [ruleText.trim()] } : {}),
                   },
-                  actions: { severity: ruleSeverity, color: ruleColor, notify: ruleNotify },
+                  actions: {
+                    severity: ruleSeverity,
+                    color: ruleColor,
+                    notify: ruleNotify,
+                    version: 2,
+                    actions: ruleActions,
+                  },
                 },
                 ownsEngine,
               )
@@ -751,6 +834,13 @@ function TrapCaptureTools({
               </Label>
             ) : null}
             <Button
+              title="Edit"
+              small
+              variant="ghost"
+              disabled={blocked || Boolean(controller.statusFor(`rule:update:${rule.id}`))}
+              onPress={() => beginEditRule(rule)}
+            />
+            <Button
               title="Delete"
               small
               variant="danger"
@@ -765,6 +855,37 @@ function TrapCaptureTools({
             />
           </Row>
         ))}
+        {editingRule ? (
+          <Card style={styles.ruleEditorCard}>
+            <SectionTitle>{`Edit rule · ${editingRule.name}`}</SectionTitle>
+            <Field
+              label="Rule name"
+              value={editingRule.name}
+              onChangeText={(name) => setEditingRule((current) => (current ? { ...current, name } : current))}
+            />
+            <Field
+              label="Priority"
+              value={String(editingRule.priority)}
+              keyboardType="number-pad"
+              onChangeText={(value) => setEditingRule((current) => (current ? { ...current, priority: Number(value) || 0 } : current))}
+            />
+            <AutomationActionEditor
+              actions={editingActions}
+              onChange={setEditingActions}
+              disabled={blocked}
+              authorization={actionAuthorization}
+              confirmedActions={trapRuleActions(editingRule)}
+              saveState={editingError ? 'error' : 'idle'}
+              error={editingError ?? undefined}
+              onReloadConfirmed={() => editingRule && beginEditRule(rules.find((rule) => rule.id === editingRule.id) ?? editingRule)}
+              onReapplyDraft={() => setEditingError(null)}
+            />
+            <Row style={styles.wrap}>
+              <Button title="Save rule" small disabled={blocked} onPress={saveEditedRule} />
+              <Button title="Cancel" small variant="ghost" onPress={cancelEditRule} />
+            </Row>
+          </Card>
+        ) : null}
         <Label tone="dim" size={10}>
           Sound, command execution, and forwarding are post-v1 actions and intentionally disabled.
         </Label>
@@ -1630,6 +1751,7 @@ const styles = StyleSheet.create({
   captureControls: { padding: 12, paddingBottom: 0 },
   captureToolStack: { gap: 8 },
   savedToolRow: { justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  ruleEditorCard: { gap: 8, marginTop: 8 },
   captureHead: {
     paddingHorizontal: 14,
     paddingVertical: 9,

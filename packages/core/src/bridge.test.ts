@@ -29,6 +29,17 @@ describe('engine bridge', () => {
     expect(proxyMethods.filter((method) => !(method in ENGINE_METHODS))).toEqual([]);
   });
 
+  it('dispatches Cisco snapshot operations through the structured bridge', async () => {
+    const start = vi.fn().mockResolvedValue({ handleId: 'cisco-1' });
+    const engine = { tools: { cisco: { start } } } as unknown as EngineAPI;
+    const input = { agentId: 'agent-1', saveSnapshot: true, maxRows: 100 };
+    await expect(dispatchEngineCall(engine, 'tools.cisco.start', [input])).resolves.toEqual({
+      ok: true,
+      value: { handleId: 'cisco-1' },
+    });
+    expect(start).toHaveBeenCalledWith(input);
+  });
+
   it('dispatches the in-memory logs query, level, and export methods', async () => {
     const query = vi.fn().mockResolvedValue([{ id: 'log-1', level: 'error' }]);
     const setLevel = vi.fn().mockResolvedValue(undefined);
@@ -235,6 +246,28 @@ describe('engine bridge', () => {
       value: { handleId: 'preview-1' },
     });
     expect(preview).toHaveBeenCalledWith(draft);
+  });
+
+  it('dispatches resolver health schedule and operation methods', async () => {
+    const health = {
+      schedule: vi.fn().mockResolvedValue({ enabled: false, intervalMs: 86_400_000, concurrency: 2 }),
+      summary: vi.fn().mockResolvedValue([]),
+      history: vi.fn().mockResolvedValue([]),
+      check: vi.fn().mockResolvedValue({ handleId: 'health-1' }),
+      cancel: vi.fn().mockResolvedValue(undefined),
+      updateSchedule: vi.fn().mockResolvedValue({ enabled: true, intervalMs: 3_600_000, concurrency: 1 }),
+    };
+    const engine = { resolver: { health } } as unknown as EngineAPI;
+    await expect(dispatchEngineCall(engine, 'resolver.health.schedule', [])).resolves.toMatchObject({ ok: true });
+    await expect(dispatchEngineCall(engine, 'resolver.health.summary', [])).resolves.toMatchObject({ ok: true });
+    await dispatchEngineCall(engine, 'resolver.health.history', ['source-1', 10]);
+    await dispatchEngineCall(engine, 'resolver.health.check', ['source-1']);
+    await dispatchEngineCall(engine, 'resolver.health.cancel', ['health-1']);
+    await dispatchEngineCall(engine, 'resolver.health.updateSchedule', [{ enabled: true }]);
+    expect(health.history).toHaveBeenCalledWith('source-1', 10);
+    expect(health.check).toHaveBeenCalledWith('source-1');
+    expect(health.cancel).toHaveBeenCalledWith('health-1');
+    expect(health.updateSchedule).toHaveBeenCalledWith({ enabled: true });
   });
 
   it('dispatches agent profile and group methods without exposing a credential resolver', async () => {

@@ -1,0 +1,28 @@
+services:
+  prometheus-generator:
+    image: prom/snmp-generator:v0.30.1
+    profiles: [validators]
+    working_dir: /fixtures
+    volumes:
+      - ./prometheus:/fixtures/prometheus:ro
+    # External-gated: run only with an intentionally supplied validator image
+    # and fixture command. No credentials or deployment targets are mounted.
+    entrypoint: ["/bin/sh", "-c"]
+    command: >-
+      echo "snmp_exporter generator validator 0.30.1 is external-gated";
+      test -f /fixtures/prometheus/README.md
+
+  zabbix-validator:
+    image: zabbix/zabbix-appliance:7.4.0
+    profiles: [validators]
+    working_dir: /fixtures
+    volumes:
+      - ./zabbix:/fixtures/zabbix:ro
+    # External-gated: a real import requires a disposable Zabbix appliance,
+    # its supported import path, and operator-approved runtime resources.
+    # This fixture deliberately supplies no database, user, password, host,
+    # community, or SNMPv3 secret.
+    entrypoint: ["/bin/sh", "-c"]
+    command: >-
+      echo "Zabbix validator 7.4.0 is external-gated";
+      test -f /fixtures/zabbix/README.md

@@ -168,6 +168,27 @@ describe('nodeHttpClient', () => {
     expect(seenUa).toMatch(/MIBBeacon/);
   });
 
+  it('supports bounded PROPFIND requests with a request body', async () => {
+    let seenMethod = '';
+    let seenBody = '';
+    const srv = createServer((req, res) => {
+      seenMethod = req.method ?? '';
+      req.setEncoding('utf8');
+      req.on('data', (chunk) => { seenBody += chunk; });
+      req.on('end', () => {
+        res.writeHead(207, { 'content-type': 'application/xml' });
+        res.end('<multistatus/>');
+      });
+    });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    servers.push(srv);
+    const port = (srv.address() as { port: number }).port;
+    const response = await nodeHttpClient.fetch({ url: `http://127.0.0.1:${port}/dav/`, method: 'PROPFIND', headers: { Depth: '1' }, body: '' });
+    expect(response.status).toBe(207);
+    expect(seenMethod).toBe('PROPFIND');
+    expect(seenBody).toBe('');
+  });
+
   it('aborts on timeout', async () => {
     const srv = createServer(() => {
       /* never responds */

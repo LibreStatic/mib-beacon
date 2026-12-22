@@ -1,0 +1,491 @@
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { Share, ScrollView, StyleSheet, View, type TextInput } from 'react-native';
+import type {
+  AgentProfile,
+  CiscoSnapshotCollectedSection,
+  CiscoSnapshotDiff,
+  CiscoSnapshotOperationStatus,
+  CiscoSnapshotProbeResult,
+  CiscoSnapshotSummary,
+  EngineAPI,
+} from '@mibbeacon/core/client';
+import type { CiscoSnapshotPreferences } from '../store';
+import {
+  Button,
+  Card,
+  Chip,
+  Field,
+  Label,
+  Mono,
+  Pill,
+  Row,
+  SectionTitle,
+  useTheme,
+} from '@mibbeacon/ui';
+
+export interface CiscoSnapshotHandle {
+  probe(): Promise<void>;
+  start(): Promise<void>;
+  cancel(): Promise<void>;
+  compare(): Promise<void>;
+  exportLatest(): Promise<void>;
+  focusFilter(): void;
+}
+
+type Props = {
+  agents: AgentProfile[];
+  preferences?: CiscoSnapshotPreferences;
+  selectedAgentId: string;
+  onSelectedAgentIdChange: (id: string) => void;
+  engine: EngineAPI;
+  ownsEngine: () => boolean;
+  onAddTarget: () => void;
+  onOpenSwitchMapper: () => void;
+  onOpenMibImport: () => void;
+  onOpenMibResolver: () => void;
+};
+
+const DEFAULTS: CiscoSnapshotPreferences = {
+  enabledSections: ['inventory', 'sensors', 'cpu', 'memory', 'software', 'neighbors', 'stack'],
+  maxRows: 10_000,
+  sectionTimeoutMs: 15_000,
+  snapshotRetention: 20,
+  includeRawOids: true,
+  volatileDiffThreshold: 5,
+};
+
+function stateTone(
+  state: CiscoSnapshotCollectedSection['state'],
+): 'success' | 'warn' | 'error' | 'dim' {
+  if (state === 'supported') return 'success';
+  if (state === 'partial' || state === 'missing-mib') return 'warn';
+  if (state === 'failed') return 'error';
+  return 'dim';
+}
+
+export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function CiscoSnapshot(
+  {
+    agents,
+    preferences = DEFAULTS,
+    selectedAgentId,
+    onSelectedAgentIdChange,
+    engine,
+    ownsEngine,
+    onAddTarget,
+    onOpenSwitchMapper,
+    onOpenMibImport,
+    onOpenMibResolver,
+  },
+  ref,
+) {
+  const theme = useTheme();
+  const filterRef = useRef<TextInput>(null);
+  const [filter, setFilter] = useState('');
+  const [probe, setProbe] = useState<CiscoSnapshotProbeResult | null>(null);
+  const [status, setStatus] = useState<CiscoSnapshotOperationStatus | null>(null);
+  const [snapshots, setSnapshots] = useState<CiscoSnapshotSummary[]>([]);
+  const [diff, setDiff] = useState<CiscoSnapshotDiff | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const handleRef = useRef<string | null>(null);
+  const agent = agents.find((candidate) => candidate.id === selectedAgentId);
+
+  useEffect(() => {
+    if (!agents.some((candidate) => candidate.id === selectedAgentId))
+      onSelectedAgentIdChange(agents[0]?.id ?? '');
+  }, [agents, onSelectedAgentIdChange, selectedAgentId]);
+
+  const loadHistory = useCallback(async () => {
+    if (!selectedAgentId) return;
+    try {
+      setSnapshots(await engine.tools.cisco.snapshots.list(selectedAgentId));
+    } catch (caught) {
+      if (ownsEngine()) setError(caught instanceof Error ? caught.message : String(caught));
+    }
+  }, [engine, ownsEngine, selectedAgentId]);
+  useEffect(() => {
+    void loadHistory();
+  }, [loadHistory]);
+  useEffect(
+    () => () => {
+      if (pollRef.current) clearInterval(pollRef.current);
+      handleRef.current = null;
+    },
+    [],
+  );
+
+  const runProbe = useCallback(async () => {
+    if (!selectedAgentId || !ownsEngine()) return;
+    setError(null);
+    try {
+      setProbe(await engine.tools.cisco.probe({ agentId: selectedAgentId }));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    }
+  }, [engine, ownsEngine, selectedAgentId]);
+
+  const run = useCallback(async () => {
+    if (
+      !selectedAgentId ||
+      !probe?.detection.isCiscoEnterprise ||
+      !ownsEngine() ||
+      status?.state === 'queued' ||
+      status?.state === 'running'
+    )
+      return;
+    setError(null);
+    try {
+      const handle = await engine.tools.cisco.start({
+        agentId: selectedAgentId,
+        saveSnapshot: true,
+        maxRows: preferences.maxRows,
+        sectionTimeoutMs: preferences.sectionTimeoutMs,
+        snapshotRetention: preferences.snapshotRetention,
+        enabledSections: preferences.enabledSections,
+      });
+      handleRef.current = handle.handleId;
+      setStatus({
+        handleId: handle.handleId,
+        agentId: selectedAgentId,
+        state: 'queued',
+        startedAt: Date.now(),
+      });
+      if (pollRef.current) clearInterval(pollRef.current);
+      pollRef.current = setInterval(() => {
+        void engine.tools.cisco
+          .status(handle.handleId)
+          .then((next) => {
+            if (handleRef.current !== handle.handleId || !next) return;
+            setStatus(next);
+            if (next.state !== 'queued' && next.state !== 'running') {
+              if (pollRef.current) clearInterval(pollRef.current);
+              pollRef.current = null;
+              handleRef.current = null;
+              void loadHistory();
+            }
+          })
+          .catch((caught) => setError(caught instanceof Error ? caught.message : String(caught)));
+      }, 500);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    }
+  }, [engine, loadHistory, ownsEngine, preferences, probe, selectedAgentId, status?.state]);
+
+  const cancel = useCallback(async () => {
+    if (status?.state === 'queued' || status?.state === 'running')
+      await engine.tools.cisco.cancel(status.handleId);
+  }, [engine, status]);
+  const compare = useCallback(async () => {
+    if (snapshots.length < 2) return;
+    try {
+      setDiff(await engine.tools.cisco.diff(snapshots[1]!.id, snapshots[0]!.id));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    }
+  }, [engine, snapshots]);
+  const exportLatest = useCallback(async () => {
+    if (!snapshots[0]) return;
+    try {
+      await Share.share({
+        title: 'cisco-snapshot.json',
+        message: await engine.tools.cisco.export(snapshots[0].id, 'json'),
+      });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    }
+  }, [engine, snapshots]);
+  useImperativeHandle(
+    ref,
+    () => ({
+      probe: runProbe,
+      start: run,
+      cancel,
+      compare,
+      exportLatest,
+      focusFilter: () => filterRef.current?.focus(),
+    }),
+    [cancel, compare, exportLatest, run, runProbe],
+  );
+
+  const visibleSections = useMemo(
+    () =>
+      (status?.result?.sections ?? [])
+        .filter(
+          (section) =>
+            preferences.enabledSections.includes(section.section) || section.section === 'identity',
+        )
+        .filter((section) => {
+          const query = filter.trim().toLowerCase();
+          return (
+            !query ||
+            section.section.includes(query) ||
+            section.values.some((value) => JSON.stringify(value).toLowerCase().includes(query))
+          );
+        }),
+    [filter, preferences.enabledSections, status?.result?.sections],
+  );
+
+  if (!agents.length)
+    return (
+      <Card>
+        <SectionTitle>Cisco snapshot</SectionTitle>
+        <Label>No SNMP target is configured. Add one here to probe Cisco capabilities.</Label>
+        <Button title="Add an SNMP target" onPress={onAddTarget} />
+      </Card>
+    );
+
+  const isCisco = probe?.detection.isCiscoEnterprise === true;
+  return (
+    <Card>
+      <Row style={styles.between}>
+        <View style={styles.copy}>
+          <SectionTitle>Cisco snapshot</SectionTitle>
+          <Label tone="dim" size={10}>
+            Probe first. Non-Cisco targets remain available in Switch mapper.
+          </Label>
+        </View>
+        <Button title="Add target" small variant="ghost" onPress={onAddTarget} />
+      </Row>
+      <Row style={styles.wrap}>
+        {agents.map((candidate) => (
+          <Chip
+            key={candidate.id}
+            label={candidate.name}
+            active={candidate.id === selectedAgentId}
+            onPress={() => {
+              onSelectedAgentIdChange(candidate.id);
+              setProbe(null);
+              setStatus(null);
+            }}
+          />
+        ))}
+      </Row>
+      {agent ? (
+        <Mono dim size={10}>
+          {agent.name} — {agent.host}:{agent.port} · SNMP {agent.version}
+        </Mono>
+      ) : null}
+      <Row style={styles.wrap}>
+        <Button
+          title="Probe Cisco"
+          small
+          onPress={() => void runProbe()}
+          disabled={!selectedAgentId}
+        />
+        <Button
+          title={
+            status?.state === 'running' || status?.state === 'queued' ? 'Running…' : 'Run snapshot'
+          }
+          small
+          onPress={() => void run()}
+          disabled={!isCisco || status?.state === 'running' || status?.state === 'queued'}
+        />
+        <Button
+          title="Cancel"
+          small
+          variant="ghost"
+          onPress={() => void cancel()}
+          disabled={status?.state !== 'running' && status?.state !== 'queued'}
+        />
+        <Button
+          title="Compare history"
+          small
+          variant="ghost"
+          onPress={() => void compare()}
+          disabled={snapshots.length < 2}
+        />
+        <Button
+          title="Export JSON"
+          small
+          variant="ghost"
+          onPress={() => void exportLatest()}
+          disabled={!snapshots.length}
+        />
+      </Row>
+      {!probe ? (
+        <Label tone="dim" size={10}>
+          No capability probe yet. Run Probe Cisco before collecting.
+        </Label>
+      ) : null}
+      {probe && !isCisco ? (
+        <Card style={styles.inner}>
+          <SectionTitle>Not a Cisco Enterprise target</SectionTitle>
+          <Label>
+            This target is {probe.detection.vendor === 'non-cisco' ? 'non-Cisco' : 'standards-only'}
+            ; use Switch mapper for generic bridge/FDB correlation.
+          </Label>
+          <Button title="Open Switch mapper" small onPress={onOpenSwitchMapper} />
+        </Card>
+      ) : null}
+      {probe?.detection.isCiscoEnterprise ? (
+        <Card style={styles.inner}>
+          <SectionTitle>Capability probe</SectionTitle>
+          <View style={styles.wrap}>
+            {probe.sections.map((item) => (
+              <Pill
+                key={item.section}
+                text={`${item.section}: ${item.state}`}
+                color={
+                  item.state === 'supported'
+                    ? theme.semantic.diff.added
+                    : theme.semantic.diff.changed
+                }
+              />
+            ))}
+          </View>
+        </Card>
+      ) : null}
+      {probe?.sections.some((item) => item.state === 'missing-mib') ? (
+        <Card style={styles.inner}>
+          <Label tone="warn" size={10}>
+            Missing MIB action — modules:{' '}
+            {[
+              ...new Set(
+                probe.sections
+                  .filter((item) => item.state === 'missing-mib')
+                  .flatMap((item) => item.sources.map((source) => source.module).filter(Boolean)),
+              ),
+            ].join(', ') || 'text metadata unavailable'}
+            . Numeric OID evidence remains available.
+          </Label>
+          <Row style={styles.wrap}>
+            <Button title="Import MIB" small onPress={onOpenMibImport} />
+            <Button title="Resolve dependency" small variant="ghost" onPress={onOpenMibResolver} />
+            <Button
+              title="Find signed MIB pack (unavailable)"
+              small
+              variant="ghost"
+              disabled
+              onPress={() => undefined}
+            />
+          </Row>
+          <Label tone="dim" size={10}>
+            Signed MIB packs are unavailable because the resolver pack service is not connected.
+            Import a MIB or resolve its dependency instead.
+          </Label>
+        </Card>
+      ) : null}
+      {status ? (
+        <Label tone="dim" size={10}>
+          Operation {status.state}
+          {status.error ? ` · ${status.error}` : ''}
+        </Label>
+      ) : null}
+      {error ? (
+        <Label tone="error" size={10}>
+          {error}
+        </Label>
+      ) : null}
+      <Field
+        ref={filterRef}
+        label="Filter section, label or raw OID"
+        value={filter}
+        onChangeText={setFilter}
+      />
+      <ScrollView style={styles.results} nestedScrollEnabled>
+        {visibleSections.length ? (
+          visibleSections.map((section) => (
+            <Card key={section.section} style={styles.inner}>
+              <Row style={styles.between}>
+                <SectionTitle>{section.section}</SectionTitle>
+                <Pill
+                  text={section.state}
+                  color={
+                    theme.semantic.diff[
+                      stateTone(section.state) === 'success'
+                        ? 'added'
+                        : stateTone(section.state) === 'error'
+                          ? 'removed'
+                          : 'changed'
+                    ]
+                  }
+                />
+              </Row>
+              <Label tone="dim" size={9}>
+                Sources: {section.sources.join(', ') || '—'}
+                {section.truncated ? ' · truncated' : ''}
+              </Label>
+              {section.diagnostics.map((diagnostic, index) => (
+                <Label
+                  key={`${diagnostic.code}-${index}`}
+                  tone={diagnostic.code === 'missing-mib' ? 'warn' : 'dim'}
+                  size={9}
+                >
+                  {diagnostic.message}
+                  {diagnostic.oid ? ` · OID ${diagnostic.oid}` : ''}
+                </Label>
+              ))}
+              {section.values.slice(0, 100).map((value, index) => (
+                <View
+                  key={`${value.oid}-${value.index ?? index}`}
+                  style={[styles.value, { borderBottomColor: theme.border }]}
+                >
+                  <Mono size={9}>
+                    {value.name ?? value.oid} {value.index ? `[${value.index}]` : ''}:{' '}
+                    {value.formattedValue ?? value.enumLabel ?? String(value.value)}
+                  </Mono>
+                  {preferences.includeRawOids ? (
+                    <Mono dim size={8}>
+                      raw OID {value.oid}
+                      {value.rawHex ? ` · ${value.rawHex}` : ''} · source {value.sourceOid}
+                    </Mono>
+                  ) : null}
+                </View>
+              ))}
+            </Card>
+          ))
+        ) : (
+          <Label tone="dim" size={10}>
+            {status?.result
+              ? 'No sections matched the filter.'
+              : 'Run a successful Cisco snapshot to see section cards.'}
+          </Label>
+        )}
+      </ScrollView>
+      {snapshots.length ? (
+        <Card style={styles.inner}>
+          <SectionTitle>History</SectionTitle>
+          {snapshots.slice(0, 5).map((item) => (
+            <Mono key={item.id} size={9}>
+              {new Date(item.capturedAt).toLocaleString()} · {item.id} ·{' '}
+              {Object.entries(item.sectionStates)
+                .map(([key, value]) => `${key}:${value}`)
+                .join(', ')}
+            </Mono>
+          ))}
+        </Card>
+      ) : null}
+      {diff ? (
+        <Card style={styles.inner}>
+          <SectionTitle>Latest diff</SectionTitle>
+          <Label tone="dim" size={9}>
+            Structural: {diff.structural.length} · volatile: {diff.volatile.length} · capability:{' '}
+            {diff.support.length}
+          </Label>
+          {[...diff.structural, ...diff.support].slice(0, 100).map((item, index) => (
+            <Mono key={`${item.section}-${item.key}-${index}`} size={9}>
+              {item.kind}: {item.section} {item.key}
+            </Mono>
+          ))}
+        </Card>
+      ) : null}
+    </Card>
+  );
+});
+
+const styles = StyleSheet.create({
+  between: { justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  copy: { flex: 1, minWidth: 0, gap: 3 },
+  inner: { gap: 6 },
+  results: { maxHeight: 460, minHeight: 120 },
+  value: { paddingVertical: 5, gap: 2, borderBottomWidth: StyleSheet.hairlineWidth },
+});

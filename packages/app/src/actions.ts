@@ -335,7 +335,58 @@ export async function openTableView(
   }
   if (!owns()) return;
   if (!entry || entry.kind !== 'entry') throw new Error(`${node.name} is not a table or entry`);
-  openLiveMibScope(entry.oid);
+
+  const childSummaries = await engine.mibs.tree(entry.oid);
+  if (!owns()) return;
+  const childDetails = await Promise.all(
+    childSummaries
+      .filter((child) => child.kind === 'column')
+      .map((child) => engine.mibs.node(child.oid, child.module ?? entry!.module)),
+  );
+  if (!owns()) return;
+  const columns = childDetails
+    .filter((child): child is MibNodeDetail => child?.kind === 'column')
+    .map(({ oid, name, access, syntax }) => ({ oid, name, access, syntax }));
+  if (columns.length === 0) throw new Error(`${entry.name} does not expose any table columns`);
+
+  // AUGMENTS entries inherit the base entry's INDEX clause. Follow that chain
+  // before resolving descriptors so composite and IMPLIED indexes decode in
+  // Query's Table View exactly as they do in the MIB catalog.
+  let indexOwner = entry;
+  const visitedEntries = new Set([entry.oid]);
+  while (!indexOwner.indexes?.length && indexOwner.augments?.[0]) {
+    const augmented = await engine.mibs.node(indexOwner.augments[0], indexOwner.module);
+    if (!owns()) return;
+    if (!augmented || augmented.kind !== 'entry' || visitedEntries.has(augmented.oid)) break;
+    visitedEntries.add(augmented.oid);
+    indexOwner = augmented;
+  }
+  const indexes = await Promise.all(
+    (indexOwner.indexes ?? []).map(async (name) => {
+      const detail = await engine.mibs.node(name, indexOwner.module);
+      if (!detail?.syntax) throw new Error(`Unable to resolve table index ${name}`);
+      return {
+        name: detail.name,
+        syntax: detail.syntax,
+        implied: indexOwner.impliedIndexes?.includes(name),
+        displayHint: detail.displayHint,
+      };
+    }),
+  );
+  if (!owns()) return;
+
+  const state = useAppStore.getState();
+  state.setTableView({
+    entryOid: entry.oid,
+    name: entry.name,
+    columns,
+    indexes,
+    selectedColumnOids: columns.map(({ oid }) => oid),
+    rotate: false,
+    pollMs: 0,
+  });
+  state.setTab('query');
+  replaceRouteForTab('query');
 }
 
 export async function runTableView(

@@ -34,7 +34,8 @@ export type {
 
 export { parseCheckMibText } from './parse-check';
 export type { MibParseCheck } from './parse-check';
-export { normalizeMibSource, parseModules, parseModulesIncremental } from './parser';
+export { normalizeMibSource, parseModules, parseModulesIncremental, parseToSnapshot } from './parser';
+export { applyParsedSnapshot } from './parser';
 export type {
   IncrementalParseOptions,
   NormalizedMibSource,
@@ -42,6 +43,21 @@ export type {
   ParsedFile,
 } from './parser';
 export type { ParseDiagnostic, ParseDiagnosticSeverity } from './diagnostics';
+
+export {
+  hashParserInput,
+  validateParserRequest,
+  validateParserSnapshot,
+  PARSER_HASH_ALGORITHM,
+  PARSER_PROTOCOL_VERSION,
+} from './worker/protocol';
+export type {
+  ParserJobRequest,
+  ParserJobResult,
+  ParserOptions,
+  ParserProgress,
+  ParserSnapshot,
+} from './worker/protocol';
 
 export {
   compareMibSources,

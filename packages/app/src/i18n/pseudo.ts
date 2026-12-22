@@ -45,6 +45,13 @@ export function pseudoCatalog(kind: 'en-XA' | 'ar-XB', catalog: MessageCatalog):
       languageDescription: transform(catalog.settings.languageDescription),
       languageReady: transform(catalog.settings.languageReady),
       languageLoading: transform(catalog.settings.languageLoading),
+      layoutDirectionRestartRequired: transform(catalog.settings.layoutDirectionRestartRequired),
+      layoutDirectionRestartAction: transform(catalog.settings.layoutDirectionRestartAction),
+      layoutDirectionRestartTitle: transform(catalog.settings.layoutDirectionRestartTitle),
+      layoutDirectionRestartDescription: transform(
+        catalog.settings.layoutDirectionRestartDescription,
+      ),
+      layoutDirectionRestartError: transform(catalog.settings.layoutDirectionRestartError),
     },
   };
 }

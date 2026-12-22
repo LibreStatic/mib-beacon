@@ -34,7 +34,9 @@ interface StoredArtifact {
 const SECRET_KEY = /(community|password|secret|token|credential|authkey|privkey|privatekey)/i;
 const SECRET_ASSIGNMENT =
   /\b(?:community|password|secret|token|credential|authKey|privKey)\b\s*[:=]\s*["']?(?!\$\{[^}]+\}|\{\$[^}]+\}|<SET_IN_ZABBIX>)[^\s,"'}]+/i;
-const IPV4 = /\b(?:\d{1,3}\.){3}\d{1,3}\b/;
+// Do not mistake the first four arcs of a longer numeric OID for an IPv4
+// address when scanning imported MIB descriptions and duplicate-OID warnings.
+const IPV4 = /(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/;
 const AUTHENTICATED_URL = /https?:\/\/[^\s/@:]+(?::[^\s/@]*)?@/i;
 
 function message(error: unknown): string {

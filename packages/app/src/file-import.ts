@@ -1,6 +1,280 @@
 import { Unzip, UnzipInflate, unzip } from 'fflate';
 import ClientMibParser from './vendor-net-snmp-mib-parser.js';
 import { BASE_MIBS as CLIENT_BASE_MIBS } from './client-base-mibs.generated';
+import type { ParserProgress as SmiParserProgress, ParserSnapshot } from '../../smi/src/worker/protocol';
+
+export type AppParserProgressStage =
+  | 'queued'
+  | 'parsing'
+  | 'applying'
+  | 'completed'
+  | 'cancelled'
+  | 'failed';
+
+export type ParserExecutionMode = 'worker' | 'direct' | 'fallback';
+
+export interface ParserProgressSnapshot {
+  handleId: string | null;
+  stage: AppParserProgressStage | null;
+  completed: number;
+  total: number;
+  file?: string;
+  mode: ParserExecutionMode | null;
+  message?: string;
+  /** The renderer only ever builds an isolated review until the engine commits atomically. */
+  confirmedCatalogVisible: true;
+  sequence: number;
+}
+
+export interface ParserProgressEvent {
+  handleId: string;
+  stage: AppParserProgressStage;
+  completed: number;
+  total: number;
+  file?: string;
+  mode?: ParserExecutionMode;
+  message?: string;
+  /** Optional for callers that replay or test transport events. */
+  sequence?: number;
+}
+
+export interface ParserProgressController {
+  readonly handleId: string;
+  publish(event: Omit<ParserProgressEvent, 'handleId' | 'sequence'>): boolean;
+  setMode(mode: ParserExecutionMode): boolean;
+  attachCancellation(cancel: (reason?: string) => void): void;
+  cancel(reason?: string): boolean;
+  isCancelled(): boolean;
+  isCurrent(): boolean;
+  complete(file?: string): boolean;
+  fail(message: string): boolean;
+}
+
+const EMPTY_PARSER_PROGRESS: ParserProgressSnapshot = {
+  handleId: null,
+  stage: null,
+  completed: 0,
+  total: 0,
+  mode: null,
+  confirmedCatalogVisible: true,
+  sequence: 0,
+};
+
+let parserProgressSnapshot = EMPTY_PARSER_PROGRESS;
+let parserProgressSequence = 0;
+let activeParserProgress: ParserProgressController | null = null;
+const parserProgressListeners = new Set<() => void>();
+
+const parserStageRank = (stage: AppParserProgressStage): number => {
+  switch (stage) {
+    case 'queued': return 0;
+    case 'parsing': return 1;
+    case 'applying': return 2;
+    case 'completed':
+    case 'cancelled':
+    case 'failed': return 3;
+  }
+};
+
+const parserTerminal = (stage: AppParserProgressStage | null) =>
+  stage === 'completed' || stage === 'cancelled' || stage === 'failed';
+
+function notifyParserProgress(): void {
+  for (const listener of parserProgressListeners) listener();
+}
+
+export function subscribeParserProgress(listener: () => void): () => void {
+  parserProgressListeners.add(listener);
+  return () => parserProgressListeners.delete(listener);
+}
+
+export function getParserProgressSnapshot(): ParserProgressSnapshot {
+  return parserProgressSnapshot;
+}
+
+/**
+ * Accept only monotonic events for the current parser handle. This is the app
+ * boundary in addition to the worker client's protocol guard: a late event
+ * from a superseded import can never replace the current progress or catalog.
+ */
+export function acceptParserProgressEvent(event: ParserProgressEvent): boolean {
+  const current = parserProgressSnapshot;
+  if (!current.handleId || current.handleId !== event.handleId) return false;
+  if (parserTerminal(current.stage)) return false;
+  const sequence = event.sequence ?? current.sequence + 1;
+  if (!Number.isInteger(sequence) || sequence <= current.sequence) return false;
+  if (!Number.isInteger(event.total) || event.total < 0 || event.total !== current.total) return false;
+  if (!Number.isInteger(event.completed) || event.completed < 0 || event.completed > event.total) return false;
+  if (current.stage && parserStageRank(event.stage) < parserStageRank(current.stage)) return false;
+  parserProgressSnapshot = {
+    handleId: current.handleId,
+    stage: event.stage,
+    completed: event.completed,
+    total: event.total,
+    ...(event.file ? { file: event.file } : {}),
+    mode: event.mode ?? current.mode,
+    ...(event.message ? { message: event.message } : {}),
+    confirmedCatalogVisible: true,
+    sequence,
+  };
+  notifyParserProgress();
+  return true;
+}
+
+export function beginParserProgress(
+  total: number,
+  mode: ParserExecutionMode = 'direct',
+): ParserProgressController {
+  activeParserProgress?.cancel('Superseded by a newer parser job');
+  const handleId = `parser-import-${Date.now().toString(36)}-${(++parserProgressSequence).toString(36)}`;
+  let sequence = 0;
+  let cancelled = false;
+  let cancellation: ((reason?: string) => void) | undefined;
+  let terminal = false;
+  const boundedTotal = Number.isInteger(total) && total >= 0 ? total : 0;
+  parserProgressSnapshot = {
+    handleId,
+    stage: 'queued',
+    completed: 0,
+    total: boundedTotal,
+    mode,
+    confirmedCatalogVisible: true,
+    sequence,
+  };
+  notifyParserProgress();
+
+  const controller: ParserProgressController = {
+    handleId,
+    publish(event) {
+      if (terminal || cancelled) return false;
+      sequence += 1;
+      const accepted = acceptParserProgressEvent({ ...event, handleId, sequence });
+      if (!accepted) sequence -= 1;
+      return accepted;
+    },
+    setMode(nextMode) {
+      return this.publish({
+        stage: parserProgressSnapshot.stage ?? 'queued',
+        completed: parserProgressSnapshot.completed,
+        total: boundedTotal,
+        mode: nextMode,
+      });
+    },
+    attachCancellation(cancel) {
+      cancellation = cancel;
+      if (cancelled) cancel('Parser job was cancelled before dispatch');
+    },
+    cancel(reason = 'Parser job cancelled by the user') {
+      if (terminal || cancelled || !this.isCurrent()) return false;
+      cancelled = true;
+      cancellation?.(reason);
+      terminal = true;
+      sequence += 1;
+      const accepted = acceptParserProgressEvent({
+        handleId,
+        sequence,
+        stage: 'cancelled',
+        completed: parserProgressSnapshot.completed,
+        total: boundedTotal,
+        mode: parserProgressSnapshot.mode ?? mode,
+        message: reason,
+      });
+      if (!accepted) sequence -= 1;
+      return accepted;
+    },
+    isCancelled: () => cancelled,
+    isCurrent: () => parserProgressSnapshot.handleId === handleId,
+    complete(file) {
+      if (terminal || cancelled || !this.isCurrent()) return false;
+      terminal = true;
+      sequence += 1;
+      const accepted = acceptParserProgressEvent({
+        handleId,
+        sequence,
+        stage: 'completed',
+        completed: boundedTotal,
+        total: boundedTotal,
+        ...(file ? { file } : {}),
+        mode: parserProgressSnapshot.mode ?? mode,
+      });
+      if (!accepted) sequence -= 1;
+      return accepted;
+    },
+    fail(message) {
+      if (terminal || cancelled || !this.isCurrent()) return false;
+      terminal = true;
+      sequence += 1;
+      const accepted = acceptParserProgressEvent({
+        handleId,
+        sequence,
+        stage: 'failed',
+        completed: parserProgressSnapshot.completed,
+        total: boundedTotal,
+        mode: parserProgressSnapshot.mode ?? mode,
+        message,
+      });
+      if (!accepted) sequence -= 1;
+      return accepted;
+    },
+  };
+  activeParserProgress = controller;
+  return controller;
+}
+
+export function cancelActiveParserImport(reason?: string): boolean {
+  return activeParserProgress?.cancel(reason) ?? false;
+}
+
+export interface ParserWorkerJobLike {
+  readonly promise: Promise<{ snapshot: ParserSnapshot }>;
+  cancel(reason?: string): void;
+}
+
+export interface ParserWorkerClientLike {
+  parseFiles(
+    files: readonly { name: string; content: string; relativePath?: string }[],
+    options?: { yieldEvery?: number; onProgress?: (progress: SmiParserProgress) => void },
+  ): ParserWorkerJobLike;
+}
+
+export interface FileImportParserOptions {
+  /** Test seam and host-provided client; null explicitly models unavailable worker. */
+  parserWorkerClient?: ParserWorkerClientLike | null;
+}
+
+let defaultParserWorkerClientPromise: Promise<ParserWorkerClientLike | null> | null = null;
+
+function webParserWorkerIsAvailable(): boolean {
+  const global = globalThis as typeof globalThis & {
+    Worker?: unknown;
+    navigator?: { product?: string };
+  };
+  return global.navigator?.product !== 'ReactNative' && typeof global.Worker === 'function';
+}
+
+async function defaultParserWorkerClient(): Promise<ParserWorkerClientLike | null> {
+  if (!webParserWorkerIsAvailable()) return null;
+  if (!defaultParserWorkerClientPromise) {
+    defaultParserWorkerClientPromise = import('../../smi/src/worker/web-client')
+      .then(({ createWebParserClient }) => createWebParserClient())
+      .catch(() => null);
+  }
+  return defaultParserWorkerClientPromise;
+}
+
+function workerUnavailable(error: unknown): boolean {
+  const code = typeof error === 'object' && error !== null && 'code' in error
+    ? (error as { code?: unknown }).code
+    : undefined;
+  return code === 'PARSER_WORKER_UNAVAILABLE' ||
+    (error instanceof Error && /worker is unavailable|could not create parser worker/i.test(error.message));
+}
+
+function parserCancelledError(reason = 'Parser job cancelled by the user'): Error {
+  const error = new Error(reason);
+  error.name = 'ParserImportCancelledError';
+  return error;
+}
 
 export const FILE_IMPORT_LIMITS = {
   maxCandidateBytes: 5 * 1024 * 1024,
@@ -282,16 +556,30 @@ function parseSemanticBatch(candidates: readonly PreparedMibCandidate[]): string
   }
 }
 
+export interface SemanticMibDiagnosticsOptions {
+  onProgress?: (progress: { completed: number; total: number; file?: string }) => void;
+  isCancelled?: () => boolean;
+}
+
 /** Full client-side node-net-snmp semantic parse; isolated, async-yielded, and filesystem-free. */
-export async function semanticMibDiagnostics(candidates: readonly PreparedMibCandidate[]): Promise<Map<string, string[]>> {
+export async function semanticMibDiagnostics(
+  candidates: readonly PreparedMibCandidate[],
+  options: SemanticMibDiagnosticsOptions = {},
+): Promise<Map<string, string[]>> {
   const result = new Map<string, string[]>();
-  for (const candidate of candidates) {
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  for (const [index, candidate] of candidates.entries()) {
+    if (options.isCancelled?.()) throw parserCancelledError();
+    await yieldToHost();
+    if (options.isCancelled?.()) throw parserCancelledError();
+    options.onProgress?.({ completed: index, total: candidates.length, file: candidate.name });
     const error = parseSemanticBatch([candidate]);
     if (error) result.set(candidate.id, [`Semantic SMI parse failed: ${error}`]);
+    options.onProgress?.({ completed: index + 1, total: candidates.length, file: candidate.name });
   }
   if (candidates.length > 1 && result.size === 0) {
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    if (options.isCancelled?.()) throw parserCancelledError();
+    await yieldToHost();
+    if (options.isCancelled?.()) throw parserCancelledError();
     const batchError = parseSemanticBatch(candidates);
     if (batchError) {
       for (const candidate of candidates) result.set(candidate.id, [`Semantic batch parse failed: ${batchError}`]);
@@ -370,20 +658,149 @@ export function buildFileImportReview(
 }
 
 /** Builds review data locally; the callback receives module names only, never file content. */
+function workerSafeForReview(candidates: readonly PreparedMibCandidate[]): boolean {
+  // The worker owns a fresh MibStore. It can therefore validate standalone
+  // files and bundled base imports, but it does not have the confirmed user's
+  // modules or an ordered view of intra-batch dependencies. Those inputs stay
+  // on the existing isolated direct path instead of producing false errors.
+  return candidates.every((candidate) =>
+    scanMibMetadata(candidate.text).imports.every((item) => CLIENT_BASE_BY_NAME.has(item.module)),
+  );
+}
+
+function semanticDiagnosticsFromSnapshot(
+  candidates: readonly PreparedMibCandidate[],
+  snapshot: ParserSnapshot,
+): Map<string, string[]> {
+  const result = new Map<string, string[]>();
+  const idByName = new Map(candidates.map((candidate) => [candidate.name, candidate.id]));
+  for (const [index, file] of snapshot.parsedFiles.entries()) {
+    const candidate = candidates[index];
+    const id = candidate?.id ?? idByName.get(file.name);
+    if (!id) continue;
+    const diagnostics = file.diagnostics
+      .filter((diagnostic) => diagnostic.severity === 'error')
+      .map((diagnostic) => diagnostic.message);
+    if (file.status === 'failed' && diagnostics.length === 0) diagnostics.push('Worker could not parse this MIB file.');
+    if (diagnostics.length) result.set(id, [...new Set(diagnostics)]);
+  }
+  for (const error of snapshot.errors) {
+    if (error.code === 'PARSER_CANCELLED') continue;
+    const id = error.file ? idByName.get(error.file) : undefined;
+    if (id) {
+      result.set(id, [...new Set([...(result.get(id) ?? []), error.message])]);
+      continue;
+    }
+    const targets = snapshot.parsedFiles.length > 0
+      ? snapshot.parsedFiles.map((file, index) => candidates[index]?.id ?? idByName.get(file.name)).filter((value): value is string => Boolean(value))
+      : candidates.map((candidate) => candidate.id);
+    for (const target of targets) result.set(target, [...new Set([...(result.get(target) ?? []), error.message])]);
+  }
+  return result;
+}
+
+async function semanticDiagnosticsForImport(
+  candidates: readonly PreparedMibCandidate[],
+  progress: ParserProgressController,
+  options: FileImportParserOptions,
+): Promise<Map<string, string[]>> {
+  const direct = () => semanticMibDiagnostics(candidates, {
+    isCancelled: () => progress.isCancelled(),
+    onProgress: ({ completed, total, file }) => {
+      progress.publish({ stage: 'parsing', completed, total, ...(file ? { file } : {}) });
+    },
+  });
+
+  if (!workerSafeForReview(candidates)) {
+    progress.setMode('direct');
+    return direct();
+  }
+
+  const worker = options.parserWorkerClient === undefined
+    ? await defaultParserWorkerClient()
+    : options.parserWorkerClient;
+  if (!worker) {
+    progress.setMode('fallback');
+    return direct();
+  }
+
+  progress.setMode('worker');
+  const files = candidates.map((candidate) => ({
+    name: candidate.name,
+    relativePath: candidate.relativePath,
+    content: candidate.text,
+  }));
+  let job: ParserWorkerJobLike;
+  try {
+    job = worker.parseFiles(files, {
+      yieldEvery: 1,
+      onProgress: (event) => {
+        if (progress.isCancelled()) return;
+        // The worker's completed event is an internal terminal marker. Keep
+        // the app in parsing until the validated snapshot reaches applying.
+        const stage = event.stage === 'queued' || event.stage === 'parsing' ? event.stage : 'parsing';
+        progress.publish({
+          stage,
+          completed: event.completed,
+          total: event.total,
+          ...(event.file ? { file: event.file } : {}),
+        });
+      },
+    });
+    progress.attachCancellation((reason) => job.cancel(reason));
+    const result = await job.promise;
+    if (progress.isCancelled()) throw parserCancelledError();
+    return semanticDiagnosticsFromSnapshot(candidates, result.snapshot);
+  } catch (error) {
+    if (progress.isCancelled()) throw parserCancelledError();
+    if (workerUnavailable(error)) {
+      // Only construction/capability failure falls back. A crashed or
+      // protocol-invalid worker remains a visible failed operation and is not
+      // silently retried against potentially hostile input.
+      progress.setMode('fallback');
+      return direct();
+    }
+    throw error;
+  }
+}
+
 export async function stageAcquiredFileImport(
   acquisition: Extract<AcquisitionResult, { status: 'selected' }>,
   loadedModules: readonly FileReviewModuleInfo[],
   replacementGroup: (moduleName: string) => Promise<string[] | null>,
+  options: FileImportParserOptions = {},
 ): Promise<FileImportReview> {
   const prepared = await prepareFileImport(acquisition.files);
-  const semanticErrors = await semanticMibDiagnostics(prepared.candidates);
-  const loadedUsers = new Set(loadedModules.filter((module) => !module.isBase).map((module) => module.name));
-  const colliding = new Set(prepared.candidates.flatMap((candidate) => scanMibMetadata(candidate.text).modules).filter((module) => loadedUsers.has(module)));
-  const groups = new Map<string, string[]>();
-  await Promise.all([...colliding].map(async (module) => {
-    groups.set(module, await replacementGroup(module) ?? [module]);
-  }));
-  return buildFileImportReview(prepared, acquisition.rejections ?? [], loadedModules, groups, semanticErrors);
+  const progress = beginParserProgress(prepared.candidates.length);
+  try {
+    const semanticErrors = await semanticDiagnosticsForImport(prepared.candidates, progress, options);
+    if (progress.isCancelled()) throw parserCancelledError();
+    progress.publish({
+      stage: 'applying',
+      completed: prepared.candidates.length,
+      total: prepared.candidates.length,
+      mode: getParserProgressSnapshot().mode ?? 'direct',
+    });
+    const loadedUsers = new Set(loadedModules.filter((module) => !module.isBase).map((module) => module.name));
+    const colliding = new Set(prepared.candidates.flatMap((candidate) => scanMibMetadata(candidate.text).modules).filter((module) => loadedUsers.has(module)));
+    const groups = new Map<string, string[]>();
+    await Promise.all([...colliding].map(async (module) => {
+      if (progress.isCancelled()) return;
+      groups.set(module, await replacementGroup(module) ?? [module]);
+    }));
+    if (progress.isCancelled()) throw parserCancelledError();
+    const review = buildFileImportReview(prepared, acquisition.rejections ?? [], loadedModules, groups, semanticErrors);
+    progress.complete(review.files.at(-1)?.candidate.name);
+    return review;
+  } catch (error) {
+    if (progress.isCancelled() || (error instanceof Error && error.name === 'ParserImportCancelledError')) {
+      progress.cancel(error instanceof Error ? error.message : undefined);
+      throw error;
+    }
+    const message = error instanceof Error ? error.message : String(error);
+    progress.fail(message);
+    throw error;
+  }
 }
 
 export function selectedExternalMissingImports(

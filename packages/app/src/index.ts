@@ -2,6 +2,13 @@ export { EngineProvider, useEngine, useEngineOwnership } from './engine-context'
 export { EngineEffectHarness } from './engine-effect-harness';
 export { EngineOwnershipSlot } from './engine-ownership-slot';
 export { AppRoot, type AppHostAdapter } from './AppRoot';
+export {
+  createReloadLayoutDirectionAdapter,
+  prepareHydratedLayoutDirection,
+  type HostLayoutDirectionAdapter,
+  type LayoutDirection,
+  type ReloadLayoutDirectionRuntime,
+} from './layout-direction';
 export type { HostNotificationAdapter, NotificationPermissionState } from './notification-delivery';
 export type {
   PaletteCommand,
@@ -42,6 +49,26 @@ export {
   type EngineInfoSnapshot,
 } from './capabilities';
 export { CapabilityGate } from './components/CapabilityGate';
+export {
+  AutomationActionEditor,
+  type AutomationActionEditorProps,
+} from './components/AutomationActionEditor';
+export {
+  ACTION_KIND_LABELS,
+  AutomationActionCard,
+  type AutomationActionAuthorization,
+  type AutomationActionCardProps,
+  type AutomationProfileKind,
+  type AutomationProfileOption,
+} from './components/AutomationActionCard';
+export {
+  AutomationTemplatePreview,
+  previewTriggerForActionKind,
+  syntheticAutomationContext,
+  type AutomationPreviewTrigger,
+  type AutomationTemplatePreviewOutput,
+  type AutomationTemplatePreviewProps,
+} from './components/AutomationTemplatePreview';
 export { MonitoringExportWizard } from './components/MonitoringExportWizard';
 export {
   DiagnosticsExport,
@@ -141,6 +168,18 @@ export {
 } from './issue-guide';
 export * from './automation/action-draft';
 export { automationRunStatusLabel, automationRunStatusTone } from './automation/run-status';
+export {
+  RemoteSourceBrowser,
+  isRemoteSourceKind,
+  normalizeRemotePath,
+  remoteSourceKindLabel,
+  resolveRemotePath,
+  type RemoteSourceBrowserEntry,
+  type RemoteSourceBrowserProps,
+  type RemoteSourceBrowserSource,
+  type RemoteSourceBrowse,
+  type RemoteSourceBrowseResult,
+} from './components/RemoteSourceBrowser';
 export {
   FileImportProvider,
   useFileImportAdapter,

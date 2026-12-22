@@ -160,7 +160,10 @@ export class DiagnosticsService {
     const manifestBytes = jsonBytes(manifest);
     contents.set(`${root}/manifest.json`, manifestBytes);
     const archiveEntries = Object.fromEntries([...contents].sort(([a], [b]) => a.localeCompare(b)));
-    const bytes = zipSync(archiveEntries, { level: 6 });
+    // A fixed ZIP timestamp keeps identical previews/creates byte-for-byte
+    // reproducible; the bundle's authoritative timestamp is in manifest.json.
+    // Use Jan 2 UTC so local time zones cannot shift the DOS year below 1980.
+    const bytes = zipSync(archiveEntries, { level: 6, mtime: 315619200000 });
     const maxBytes = this.options.maxBundleBytes ?? 10 * 1024 * 1024;
     if (bytes.length > maxBytes)
       throw new Error(`Diagnostic bundle exceeds the ${maxBytes}-byte limit.`);

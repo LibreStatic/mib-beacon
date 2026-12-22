@@ -1,6 +1,7 @@
 import netSnmpPkg from 'net-snmp/package.json';
 import type { Transport, StorageAdapter } from '@mibbeacon/transport';
 import { MibStore } from '@mibbeacon/smi';
+import type { NodeParserClient } from '@mibbeacon/smi/node';
 import { EventBus } from './events';
 import { MibBeaconError } from './errors';
 import { SnmpSession } from './snmp/session';
@@ -44,6 +45,8 @@ export interface EngineOptions {
     consentTtlMs?: number;
     /** Defaults to the oid-base operator-friendly minimum of one second. */
     oidBaseIntervalMs?: number;
+    parserClient?: NodeParserClient;
+    parserTimeoutMs?: number;
   };
   tools?: { now?: () => number };
   /** Deterministic test seam; production uses SnmpSession.get. */
@@ -166,9 +169,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
               email: transport.email,
               secrets: transport.secrets,
               smtpProfile: async (profileId) => {
-                const profile = automationStore
-                  .listProfiles()
-                  .find((candidate) => candidate.id === profileId && candidate.kind === 'smtp');
+                const profile = automationStore.getProfileRecord(profileId);
                 if (!profile?.enabled || !profile.secretRef) return null;
                 const config = profile.config;
                 if (
@@ -295,7 +296,16 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
     mibStore,
     bus,
     mibMutations,
-    opts.resolver,
+    {
+      ...opts.resolver,
+      parserClientFactory:
+        opts.resolver?.parserClient || transport.platform !== 'node'
+          ? undefined
+          : async () => {
+              const smi = await import('@mibbeacon/smi/node');
+              return smi.createNodeParserClient();
+            },
+    },
   );
   const agentStore = new AgentStore(db, transport);
   const queryArtifacts = new QueryArtifactStore(db, transport);
@@ -455,6 +465,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
         activeOperations.clear();
         operationKeys.clear();
         cancelledOperations.clear();
+        await resolverService.shutdown();
       })();
     }
     await shutdownPromise;
@@ -1190,6 +1201,86 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
     automation: {
       profiles: {
         list: async () => automationStore.listProfiles(),
+        save: async (input) => automationStore.saveProfile(input, transport.secrets),
+        remove: async (id) => automationStore.removeProfile(id, transport.secrets),
+        test: async (id) => {
+          const profile = automationStore.getProfileRecord(id);
+          if (!profile)
+            return { ok: false, phase: 'configuration', message: 'Automation profile not found.' };
+          if (!profile.enabled)
+            return {
+              ok: false,
+              phase: 'configuration',
+              message: 'Automation profile is disabled.',
+            };
+          switch (profile.kind) {
+            case 'smtp': {
+              const config = profile.config;
+              if (
+                typeof config.host !== 'string' ||
+                !config.host.trim() ||
+                typeof config.port !== 'number' ||
+                !Number.isInteger(config.port) ||
+                config.port < 1 ||
+                config.port > 65_535 ||
+                typeof config.username !== 'string' ||
+                !profile.secretRef
+              ) {
+                return {
+                  ok: false,
+                  phase: 'configuration',
+                  message: 'SMTP host, port, username, and password are required.',
+                };
+              }
+              if (!transport.email)
+                return {
+                  ok: false,
+                  phase: 'connect',
+                  message: 'SMTP is unavailable on this host.',
+                };
+              if (!(await transport.secrets.get(profile.secretRef))) {
+                return { ok: false, phase: 'secret', message: 'SMTP password is unavailable.' };
+              }
+              return {
+                ok: true,
+                phase: 'configuration',
+                message: 'SMTP profile is configured; no message was sent.',
+              };
+            }
+            case 'sound':
+              return transport.sounds
+                ? { ok: true, phase: 'configuration', message: 'Sound profile is available.' }
+                : {
+                    ok: false,
+                    phase: 'configuration',
+                    message: 'Sound playback is unavailable on this host.',
+                  };
+            case 'command-template':
+              return transport.commands
+                ? {
+                    ok: true,
+                    phase: 'configuration',
+                    message: 'Command runner is available; no command was executed.',
+                  }
+                : {
+                    ok: false,
+                    phase: 'configuration',
+                    message: 'Direct commands are unavailable on this host.',
+                  };
+            case 'shell-script':
+              return transport.host === 'appliance' && transport.commands
+                ? {
+                    ok: true,
+                    phase: 'configuration',
+                    message: 'Appliance shell runner is available; no script was executed.',
+                  }
+                : {
+                    ok: false,
+                    phase: 'configuration',
+                    message: 'Shell scripts require the appliance host and command capability.',
+                  };
+          }
+        },
       },
       runs: {
         list: async (limit) => automationStore.list(limit),

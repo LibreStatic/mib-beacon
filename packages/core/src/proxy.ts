@@ -45,7 +45,12 @@ export function createEngineProxy(adapter: ProxyAdapter): EngineAPI {
       shutdown: () => call('system.shutdown'),
     },
     automation: {
-      profiles: { list: () => call('automation.profiles.list') },
+      profiles: {
+        list: () => call('automation.profiles.list'),
+        save: (input) => call('automation.profiles.save', input),
+        remove: (id) => call('automation.profiles.remove', id),
+        test: (id) => call('automation.profiles.test', id),
+      },
       runs: {
         list: (limit) => call('automation.runs.list', limit),
         get: (id) => call('automation.runs.get', id),
@@ -237,9 +242,18 @@ export function createEngineProxy(adapter: ProxyAdapter): EngineAPI {
         remove: (sourceId) => call('resolver.sources.remove', sourceId),
         reorder: (sourceIds) => call('resolver.sources.reorder', sourceIds),
         test: (sourceId, module) => call('resolver.sources.test', sourceId, module),
+        browse: (sourceIdOrDraft, path) => call('resolver.sources.browse', sourceIdOrDraft, path),
         preview: (draft) => call('resolver.sources.preview', draft),
         exportCustom: () => call('resolver.sources.exportCustom'),
         importCustom: (serialized) => call('resolver.sources.importCustom', serialized),
+      },
+      health: {
+        schedule: () => call('resolver.health.schedule'),
+        summary: () => call('resolver.health.summary'),
+        history: (sourceId, limit) => call('resolver.health.history', sourceId, limit),
+        check: (sourceId) => call('resolver.health.check', sourceId),
+        cancel: (handleId) => call('resolver.health.cancel', handleId),
+        updateSchedule: (patch) => call('resolver.health.updateSchedule', patch),
       },
       cache: {
         stats: () => call('resolver.cache.stats'),
@@ -250,6 +264,17 @@ export function createEngineProxy(adapter: ProxyAdapter): EngineAPI {
       loadCachedModules: (modules) => call('resolver.loadCachedModules', modules),
       lookupOid: (request) => call('resolver.lookupOid', request),
       browseVendorMibs: (request) => call('resolver.browseVendorMibs', request),
+      packs: {
+        publishers: () => call('resolver.packs.publishers'),
+        list: () => call('resolver.packs.list'),
+        refresh: () => call('resolver.packs.refresh'),
+        previewConsent: (packId) => call('resolver.packs.previewConsent', packId),
+        install: (packId, generation) => call('resolver.packs.install', packId, generation),
+        update: (packId, generation) => call('resolver.packs.update', packId, generation),
+        remove: (packId, generation) => call('resolver.packs.remove', packId, generation),
+        status: (handleId, generation) => call('resolver.packs.status', handleId, generation),
+        cancel: (handleId, generation) => call('resolver.packs.cancel', handleId, generation),
+      },
     },
     tools: {
       polls: {
@@ -301,6 +326,30 @@ export function createEngineProxy(adapter: ProxyAdapter): EngineAPI {
       reachability: {
         start: (input) => call('tools.reachability.start', input),
         cancel: (handleId) => call('tools.reachability.cancel', handleId),
+      },
+      switchMap: {
+        probe: (input) => call('tools.switchMap.probe', input),
+        start: (input) => call('tools.switchMap.start', input),
+        status: (handleId) => call('tools.switchMap.status', handleId),
+        cancel: (handleId) => call('tools.switchMap.cancel', handleId),
+        snapshots: {
+          list: (agentId) => call('tools.switchMap.snapshots.list', agentId),
+          get: (id) => call('tools.switchMap.snapshots.get', id),
+        },
+        diff: (beforeId, afterId) => call('tools.switchMap.diff', beforeId, afterId),
+        export: (id, format) => call('tools.switchMap.export', id, format),
+      },
+      cisco: {
+        probe: (input) => call('tools.cisco.probe', input),
+        start: (input) => call('tools.cisco.start', input),
+        status: (handleId) => call('tools.cisco.status', handleId),
+        cancel: (handleId) => call('tools.cisco.cancel', handleId),
+        snapshots: {
+          list: (agentId) => call('tools.cisco.snapshots.list', agentId),
+          get: (id) => call('tools.cisco.snapshots.get', id),
+        },
+        diff: (beforeId, afterId) => call('tools.cisco.diff', beforeId, afterId),
+        export: (id, format) => call('tools.cisco.export', id, format),
       },
     },
     logs: {

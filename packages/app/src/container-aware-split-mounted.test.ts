@@ -37,6 +37,34 @@ import { TRAP_SPLIT_MINIMUMS } from './responsive-layout';
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('mounted container-aware split transitions', () => {
+  it('exposes the adjustable divider range directly to web accessibility APIs', () => {
+    const renderer = createRoot();
+    act(() =>
+      renderer.render(
+        createElement(ContainerAwareSplitWorkspace, {
+          workspace: 'browse',
+          minPrimary: 300,
+          minSecondary: 380,
+          primary: createElement(View, { testID: 'primary' }),
+          secondary: createElement(View, { testID: 'secondary' }),
+        }),
+      ),
+    );
+    const measure = renderer.container.queryAll(
+      (node) => typeof node.props.onLayout === 'function',
+    )[0]!;
+
+    act(() => measure.props.onLayout({ nativeEvent: { layout: { width: 900 } } }));
+
+    const divider = renderer.container.queryAll(
+      (node) => node.props.accessibilityRole === 'adjustable',
+    )[0]!;
+    expect(divider.props.accessibilityValue).toEqual({ min: 0, max: 100, now: 50 });
+    expect(divider.props['aria-valuemin']).toBe(0);
+    expect(divider.props['aria-valuemax']).toBe(100);
+    expect(divider.props['aria-valuenow']).toBe(50);
+  });
+
   it('skips a disabled first focus candidate when moving focus into a pane', () => {
     const disabled = {
       disabled: true,

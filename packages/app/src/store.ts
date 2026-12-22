@@ -33,6 +33,7 @@ import type {
   TableIndexDescriptor,
   PacketTraceEvent,
   PacketTraceServiceStatus,
+  CiscoSnapshotCollectorSection,
 } from '@mibbeacon/core/client';
 import { upsertPacketTrace } from './packet-console';
 import { enqueueToast, toastDuration, type ToastInput, type ToastItem } from './toast-queue';
@@ -56,6 +57,18 @@ import {
   serializeLocalePreference,
 } from './i18n/locale-storage';
 import type { LocalePreference } from './i18n/types';
+import {
+  MOTION_STORAGE_KEY,
+  parseMotionPreference,
+  readSystemReducedMotion,
+  serializeMotionPreference,
+} from './motion-preference';
+import {
+  resolveMotion,
+  type MotionEnvironment,
+  type MotionPreference,
+  type MotionResolution,
+} from '@mibbeacon/ui/motion';
 
 export type Tab =
   'browse' | 'liveMibs' | 'query' | 'agents' | 'traps' | 'tools' | 'mibs' | 'settings';
@@ -74,6 +87,38 @@ export const DEFAULT_MONITORING_EXPORT_PREFERENCES: MonitoringExportPreferences 
   defaultIntervalSeconds: 60,
   namingPrefix: 'MIB Beacon monitoring export',
   includeDescriptions: false,
+};
+
+export interface SwitchMapPreferences {
+  maxRows: number;
+  staleEvidenceThresholdMs: number;
+  snapshotRetention: number;
+  includeLowConfidence: boolean;
+}
+
+export const DEFAULT_SWITCH_MAP_PREFERENCES: SwitchMapPreferences = {
+  maxRows: 100_000,
+  staleEvidenceThresholdMs: 60_000,
+  snapshotRetention: 20,
+  includeLowConfidence: true,
+};
+
+export interface CiscoSnapshotPreferences {
+  enabledSections: CiscoSnapshotCollectorSection[];
+  maxRows: number;
+  sectionTimeoutMs: number;
+  snapshotRetention: number;
+  includeRawOids: boolean;
+  volatileDiffThreshold: number;
+}
+
+export const DEFAULT_CISCO_SNAPSHOT_PREFERENCES: CiscoSnapshotPreferences = {
+  enabledSections: ['inventory', 'sensors', 'cpu', 'memory', 'software', 'neighbors', 'stack'],
+  maxRows: 10_000,
+  sectionTimeoutMs: 15_000,
+  snapshotRetention: 20,
+  includeRawOids: true,
+  volatileDiffThreshold: 5,
 };
 
 export interface MibWorkspacePreferences {
@@ -189,6 +234,16 @@ export interface AppState {
   themesHydrated: boolean;
   openVsxThemeCatalogEnabled: boolean;
   densityMode: AppDensityMode;
+  motionPreference: MotionPreference;
+  motionResolution: MotionResolution;
+  motionSystemReducedMotion: boolean;
+  motionCaptureMode: boolean;
+  motionVisualRegressionMode: boolean;
+  motionHydrated: boolean;
+  setMotionPreference: (preference: MotionPreference) => void;
+  setMotionSystemReducedMotion: (reduced: boolean) => void;
+  setMotionCaptureMode: (capture: boolean) => void;
+  setMotionVisualRegressionMode: (visualRegression: boolean) => void;
   localePreference: LocalePreference;
   localeHydrated: boolean;
   setLocalePreference: (preference: LocalePreference) => void;
@@ -200,6 +255,10 @@ export interface AppState {
   setDensityMode: (mode: AppDensityMode) => void;
   monitoringExportPreferences: MonitoringExportPreferences;
   setMonitoringExportPreferences: (patch: Partial<MonitoringExportPreferences>) => void;
+  switchMapPreferences: SwitchMapPreferences;
+  setSwitchMapPreferences: (patch: Partial<SwitchMapPreferences>) => void;
+  ciscoSnapshotPreferences: CiscoSnapshotPreferences;
+  setCiscoSnapshotPreferences: (patch: Partial<CiscoSnapshotPreferences>) => void;
   mibWorkspacePreferences: MibWorkspacePreferences;
   setMibWorkspacePreferences: (patch: Partial<MibWorkspacePreferences>) => void;
   mibWorkspaceOpen: boolean;
@@ -514,6 +573,60 @@ function readMonitoringExportPreferences(raw: string | null): MonitoringExportPr
   }
 }
 
+export function readSwitchMapPreferences(raw: string | null): SwitchMapPreferences {
+  if (!raw) return { ...DEFAULT_SWITCH_MAP_PREFERENCES };
+  try {
+    const value = JSON.parse(raw) as Partial<SwitchMapPreferences>;
+    const numberValue = (input: unknown, fallback: number, min: number, max: number) => {
+      const parsed = Number(input);
+      return Number.isFinite(parsed) ? Math.min(max, Math.max(min, Math.trunc(parsed))) : fallback;
+    };
+    return {
+      maxRows: numberValue(value.maxRows, DEFAULT_SWITCH_MAP_PREFERENCES.maxRows, 1_000, 100_000),
+      staleEvidenceThresholdMs: numberValue(
+        value.staleEvidenceThresholdMs,
+        DEFAULT_SWITCH_MAP_PREFERENCES.staleEvidenceThresholdMs,
+        0,
+        86_400_000,
+      ),
+      snapshotRetention: numberValue(
+        value.snapshotRetention,
+        DEFAULT_SWITCH_MAP_PREFERENCES.snapshotRetention,
+        1,
+        100,
+      ),
+      includeLowConfidence: value.includeLowConfidence !== false,
+    };
+  } catch {
+    return { ...DEFAULT_SWITCH_MAP_PREFERENCES };
+  }
+}
+
+export function readCiscoSnapshotPreferences(raw: string | null): CiscoSnapshotPreferences {
+  if (!raw) return { ...DEFAULT_CISCO_SNAPSHOT_PREFERENCES, enabledSections: [...DEFAULT_CISCO_SNAPSHOT_PREFERENCES.enabledSections] };
+  try {
+    const value = JSON.parse(raw) as Partial<CiscoSnapshotPreferences>;
+    const numberValue = (input: unknown, fallback: number, min: number, max: number) => {
+      const parsed = Number(input);
+      return Number.isFinite(parsed) ? Math.min(max, Math.max(min, Math.trunc(parsed))) : fallback;
+    };
+    const validSections = new Set<CiscoSnapshotCollectorSection>(DEFAULT_CISCO_SNAPSHOT_PREFERENCES.enabledSections);
+    const enabledSections = Array.isArray(value.enabledSections)
+      ? [...new Set(value.enabledSections.filter((section): section is CiscoSnapshotCollectorSection => validSections.has(section)))]
+      : [...DEFAULT_CISCO_SNAPSHOT_PREFERENCES.enabledSections];
+    return {
+      enabledSections,
+      maxRows: numberValue(value.maxRows, DEFAULT_CISCO_SNAPSHOT_PREFERENCES.maxRows, 100, 100_000),
+      sectionTimeoutMs: numberValue(value.sectionTimeoutMs, DEFAULT_CISCO_SNAPSHOT_PREFERENCES.sectionTimeoutMs, 1_000, 120_000),
+      snapshotRetention: numberValue(value.snapshotRetention, DEFAULT_CISCO_SNAPSHOT_PREFERENCES.snapshotRetention, 1, 100),
+      includeRawOids: value.includeRawOids !== false,
+      volatileDiffThreshold: numberValue(value.volatileDiffThreshold, DEFAULT_CISCO_SNAPSHOT_PREFERENCES.volatileDiffThreshold, 0, 100),
+    };
+  } catch {
+    return { ...DEFAULT_CISCO_SNAPSHOT_PREFERENCES, enabledSections: [...DEFAULT_CISCO_SNAPSHOT_PREFERENCES.enabledSections] };
+  }
+}
+
 export function readMibWorkspacePreferences(raw: string | null): MibWorkspacePreferences {
   if (!raw) return { ...DEFAULT_MIB_WORKSPACE_PREFERENCES };
   try {
@@ -551,6 +664,23 @@ export function readMibWorkspacePreferences(raw: string | null): MibWorkspacePre
 let configuredThemeStorage = browserThemeStorage();
 let themePreferenceRevision = 0;
 let mibWorkspacePreferenceRevision = 0;
+let switchMapPreferenceRevision = 0;
+let ciscoSnapshotPreferenceRevision = 0;
+let motionPreferenceRevision = 0;
+let motionStorageGeneration = 0;
+
+function motionEnvironmentFromState(
+  state: Pick<
+    AppState,
+    'motionSystemReducedMotion' | 'motionCaptureMode' | 'motionVisualRegressionMode'
+  >,
+): MotionEnvironment {
+  return {
+    systemReducedMotion: state.motionSystemReducedMotion,
+    capture: state.motionCaptureMode,
+    visualRegression: state.motionVisualRegressionMode,
+  };
+}
 
 function readStoredPreference(key: string): string | null {
   try {
@@ -584,8 +714,12 @@ async function storedValue(storage: ThemeStorageAdapter | undefined, key: string
 
 export async function configureThemeStorage(storage?: ThemeStorageAdapter): Promise<void> {
   configuredThemeStorage = storage ?? browserThemeStorage();
+  const motionReadGeneration = ++motionStorageGeneration;
   const revision = themePreferenceRevision;
   const mibWorkspaceRevision = mibWorkspacePreferenceRevision;
+  const switchMapRevision = switchMapPreferenceRevision;
+  const ciscoSnapshotRevision = ciscoSnapshotPreferenceRevision;
+  const motionRevision = motionPreferenceRevision;
   const [
     mode,
     light,
@@ -597,7 +731,10 @@ export async function configureThemeStorage(storage?: ThemeStorageAdapter): Prom
     notifyTraps,
     notifyWatches,
     monitoringExports,
+    switchMap,
+    ciscoSnapshot,
     mibWorkspace,
+    motion,
   ] = await Promise.all([
     storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.mode),
     storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.light),
@@ -609,7 +746,10 @@ export async function configureThemeStorage(storage?: ThemeStorageAdapter): Prom
     storedValue(configuredThemeStorage, 'mibbeacon:notifications:trap-rules'),
     storedValue(configuredThemeStorage, 'mibbeacon:notifications:watch-alerts'),
     storedValue(configuredThemeStorage, 'mibbeacon:monitoring-exports:v1'),
+    storedValue(configuredThemeStorage, 'mibbeacon:switch-map:v1'),
+    storedValue(configuredThemeStorage, 'mibbeacon:cisco-snapshot:v1'),
     storedValue(configuredThemeStorage, 'mibbeacon:mib-workspace:v1'),
+    storedValue(configuredThemeStorage, MOTION_STORAGE_KEY),
   ]);
   const themes = parseStoredThemes(installed);
   const installedIds = new Set(themes.map(({ id }) => id));
@@ -619,9 +759,28 @@ export async function configureThemeStorage(storage?: ThemeStorageAdapter): Prom
   const validDark =
     getCodeOssDefaultTheme(dark ?? '')?.scheme === 'dark' ||
     (dark != null && installedIds.has(dark));
+  const currentState = useAppStore.getState();
+  const persistedMotionPreference = parseMotionPreference(motion);
+  const shouldApplyMotion = motionReadGeneration === motionStorageGeneration;
+  const shouldApplyPersistedMotion =
+    shouldApplyMotion && motionRevision === motionPreferenceRevision;
   useAppStore.setState({
     installedThemes: themes,
     themesHydrated: true,
+    ...(shouldApplyMotion
+      ? {
+          motionHydrated: true,
+          ...(shouldApplyPersistedMotion
+            ? {
+                motionPreference: persistedMotionPreference,
+                motionResolution: resolveMotion(
+                  persistedMotionPreference,
+                  motionEnvironmentFromState(currentState),
+                ),
+              }
+            : {}),
+        }
+      : {}),
     ...(revision === themePreferenceRevision
       ? {
           themeMode: mode === 'system' || mode === 'light' || mode === 'dark' ? mode : 'system',
@@ -639,6 +798,12 @@ export async function configureThemeStorage(storage?: ThemeStorageAdapter): Prom
             watchAlerts: notifyWatches === 'true',
           },
           monitoringExportPreferences: readMonitoringExportPreferences(monitoringExports),
+          ...(switchMapRevision === switchMapPreferenceRevision
+            ? { switchMapPreferences: readSwitchMapPreferences(switchMap) }
+            : {}),
+          ...(ciscoSnapshotRevision === ciscoSnapshotPreferenceRevision
+            ? { ciscoSnapshotPreferences: readCiscoSnapshotPreferences(ciscoSnapshot) }
+            : {}),
           ...(mibWorkspaceRevision === mibWorkspacePreferenceRevision
             ? { mibWorkspacePreferences: readMibWorkspacePreferences(mibWorkspace) }
             : {}),
@@ -670,6 +835,9 @@ function fileImportReopenMessage(
     : `Import ${terminal}. Review your original selection and try again.`;
 }
 
+const initialMotionPreference = parseMotionPreference(readStoredPreference(MOTION_STORAGE_KEY));
+const initialMotionSystemReducedMotion = readSystemReducedMotion();
+
 export const useAppStore = create<AppState>((set) => ({
   tab: 'browse',
   setTab: (tab) => set({ tab }),
@@ -682,6 +850,16 @@ export const useAppStore = create<AppState>((set) => ({
     readStoredPreference(THEME_STORAGE_KEYS.openVsxEnabled),
   ),
   densityMode: readUiPreference('mibbeacon:density', ['auto', 'compact', 'comfortable'], 'auto'),
+  motionPreference: initialMotionPreference,
+  motionSystemReducedMotion: initialMotionSystemReducedMotion,
+  motionResolution: resolveMotion(initialMotionPreference, {
+    systemReducedMotion: initialMotionSystemReducedMotion,
+    capture: false,
+    visualRegression: false,
+  }),
+  motionCaptureMode: false,
+  motionVisualRegressionMode: false,
+  motionHydrated: Boolean(configuredThemeStorage),
   localePreference: parseLocalePreference(readStoredPreference(LOCALE_STORAGE_KEY)),
   localeHydrated: Boolean(configuredThemeStorage),
   patternTraceColor: normalizePatternTraceColor(
@@ -694,10 +872,14 @@ export const useAppStore = create<AppState>((set) => ({
   monitoringExportPreferences: readMonitoringExportPreferences(
     readStoredPreference('mibbeacon:monitoring-exports:v1'),
   ),
+  switchMapPreferences: readSwitchMapPreferences(readStoredPreference('mibbeacon:switch-map:v1')),
+  ciscoSnapshotPreferences: readCiscoSnapshotPreferences(
+    readStoredPreference('mibbeacon:cisco-snapshot:v1'),
+  ),
   mibWorkspacePreferences: readMibWorkspacePreferences(
     readStoredPreference('mibbeacon:mib-workspace:v1'),
   ),
-  mibWorkspaceOpen: true,
+  mibWorkspaceOpen: false,
   setThemeMode: (themeMode) => {
     themePreferenceRevision += 1;
     writeUiPreference('mibbeacon:theme', themeMode);
@@ -745,6 +927,38 @@ export const useAppStore = create<AppState>((set) => ({
     writeUiPreference('mibbeacon:density', densityMode);
     set({ densityMode });
   },
+  setMotionPreference: (motionPreference) => {
+    motionPreferenceRevision += 1;
+    writeUiPreference(MOTION_STORAGE_KEY, serializeMotionPreference(motionPreference));
+    set((state) => ({
+      motionPreference,
+      motionResolution: resolveMotion(motionPreference, motionEnvironmentFromState(state)),
+    }));
+  },
+  setMotionSystemReducedMotion: (motionSystemReducedMotion) =>
+    set((state) => ({
+      motionSystemReducedMotion,
+      motionResolution: resolveMotion(
+        state.motionPreference,
+        motionEnvironmentFromState({ ...state, motionSystemReducedMotion }),
+      ),
+    })),
+  setMotionCaptureMode: (motionCaptureMode) =>
+    set((state) => ({
+      motionCaptureMode,
+      motionResolution: resolveMotion(
+        state.motionPreference,
+        motionEnvironmentFromState({ ...state, motionCaptureMode }),
+      ),
+    })),
+  setMotionVisualRegressionMode: (motionVisualRegressionMode) =>
+    set((state) => ({
+      motionVisualRegressionMode,
+      motionResolution: resolveMotion(
+        state.motionPreference,
+        motionEnvironmentFromState({ ...state, motionVisualRegressionMode }),
+      ),
+    })),
   setMonitoringExportPreferences: (patch) => {
     set((state) => {
       const next = readMonitoringExportPreferences(
@@ -752,6 +966,26 @@ export const useAppStore = create<AppState>((set) => ({
       );
       writeUiPreference('mibbeacon:monitoring-exports:v1', JSON.stringify(next));
       return { monitoringExportPreferences: next };
+    });
+  },
+  setSwitchMapPreferences: (patch) => {
+    switchMapPreferenceRevision += 1;
+    set((state) => {
+      const next = readSwitchMapPreferences(
+        JSON.stringify({ ...state.switchMapPreferences, ...patch }),
+      );
+      writeUiPreference('mibbeacon:switch-map:v1', JSON.stringify(next));
+      return { switchMapPreferences: next };
+    });
+  },
+  setCiscoSnapshotPreferences: (patch) => {
+    ciscoSnapshotPreferenceRevision += 1;
+    set((state) => {
+      const next = readCiscoSnapshotPreferences(
+        JSON.stringify({ ...state.ciscoSnapshotPreferences, ...patch }),
+      );
+      writeUiPreference('mibbeacon:cisco-snapshot:v1', JSON.stringify(next));
+      return { ciscoSnapshotPreferences: next };
     });
   },
   setMibWorkspacePreferences: (patch) => {

@@ -12,7 +12,8 @@
     "./button-state": "./src/button-state.ts",
     "./text-tone": "./src/text-tone.ts",
     "./switch-colors": "./src/switch-colors.ts",
-    "./breakpoints": "./src/breakpoints.ts"
+    "./breakpoints": "./src/breakpoints.ts",
+    "./motion": "./src/motion.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

@@ -1,0 +1,92 @@
+import { randomBytes } from 'node:crypto';
+import argon2 from 'argon2';
+import type { AuthorizationService, Permission } from './authorization';
+import type { ControlPlaneStore, ControlServiceAccount } from './store';
+
+const TOKEN_PREFIX = 'mib_sa_';
+const TOKEN_BYTES = 32;
+
+export interface CreatedServiceAccount {
+  account: ControlServiceAccount;
+  token: string;
+}
+
+export interface ServiceTokenCredentials {
+  token: string;
+  source?: 'authorization-header' | 'body' | 'query-string';
+}
+
+/** Tenant-bound, one-time-display service credentials. */
+export class ServiceAccountService {
+  constructor(private readonly store: ControlPlaneStore, private readonly authorization: AuthorizationService, private readonly now: () => number = Date.now) {}
+
+  async create(input: { issuerIdentityId: string; tenantId: string; name: string; scopes: readonly Permission[]; expiresAt?: number | null; requestId?: string | null }): Promise<CreatedServiceAccount> {
+    this.authorization.require({ identityId: input.issuerIdentityId, tenantId: input.tenantId }, 'tenant.service-accounts.manage');
+    const issuerPermissions = new Set(this.permissionsForIssuer(input.issuerIdentityId, input.tenantId));
+    const scopes = [...new Set(input.scopes)];
+    if (scopes.some((scope) => !issuerPermissions.has(scope))) throw new Error('Service-account scopes exceed issuer permissions.');
+    if (input.expiresAt !== undefined && input.expiresAt !== null && input.expiresAt <= this.now()) throw new Error('Service-account expiry must be in the future.');
+    const token = `${TOKEN_PREFIX}${randomBytes(TOKEN_BYTES).toString('base64url')}`;
+    const tokenHash = await argon2.hash(token, { type: argon2.argon2id });
+    const account = this.store.transaction(() => {
+      const created = this.store.createServiceAccount({ tenantId: input.tenantId, name: input.name, tokenPrefix: token.slice(0, TOKEN_PREFIX.length + 8), tokenHash, scopes, expiresAt: input.expiresAt });
+      this.store.appendAudit({ actorIdentityId: input.issuerIdentityId, authKind: 'local', tenantId: input.tenantId, action: 'service-account.create', targetType: 'service-account', targetId: created.id, outcome: 'success', ipAddress: null, requestId: input.requestId ?? null, metadata: { scopes, expiresAt: input.expiresAt ?? null } });
+      return created;
+    });
+    return { account, token };
+  }
+
+  async authenticate(credentials: ServiceTokenCredentials | string): Promise<ControlServiceAccount | null> {
+    const input = typeof credentials === 'string' ? { token: credentials } : credentials;
+    if (input.source === 'query-string') throw new Error('Service tokens must not be supplied in query strings.');
+    if (!input.token || !input.token.startsWith(TOKEN_PREFIX)) return null;
+    const candidates = this.store.listServiceAccounts();
+    for (const account of candidates) {
+      if (account.revokedAt !== null || (account.expiresAt !== null && account.expiresAt <= this.now())) continue;
+      if (await argon2.verify(account.tokenHash, input.token)) return account;
+    }
+    return null;
+  }
+
+  async authorize(credentials: ServiceTokenCredentials | string, permission: Permission): Promise<boolean> {
+    const account = await this.authenticate(credentials);
+    const allowed = Boolean(account && account.scopes.includes(permission) && this.store.getTenant(account.tenantId)?.enabled);
+    this.store.appendAudit({
+      actorIdentityId: null,
+      authKind: 'service-account',
+      tenantId: account?.tenantId ?? null,
+      action: `service-account.authorize.${permission}`,
+      targetType: 'service-account',
+      targetId: account?.id ?? null,
+      outcome: allowed ? 'success' : 'denied',
+      ipAddress: null,
+      requestId: null,
+      metadata: { permission },
+    });
+    return allowed;
+  }
+
+  async rotate(input: { issuerIdentityId: string; accountId: string; expiresAt?: number | null; requestId?: string | null }): Promise<CreatedServiceAccount> {
+    const current = this.store.getServiceAccount(input.accountId);
+    if (!current) throw new Error('Unknown service account.');
+    this.authorization.require({ identityId: input.issuerIdentityId, tenantId: current.tenantId }, 'tenant.service-accounts.manage');
+    const created = await this.create({ issuerIdentityId: input.issuerIdentityId, tenantId: current.tenantId, name: current.name, scopes: current.scopes as Permission[], expiresAt: input.expiresAt, requestId: input.requestId });
+    this.store.revokeServiceAccount(current.id);
+    this.store.appendAudit({ actorIdentityId: input.issuerIdentityId, authKind: 'local', tenantId: current.tenantId, action: 'service-account.rotate', targetType: 'service-account', targetId: current.id, outcome: 'success', ipAddress: null, requestId: input.requestId ?? null, metadata: { replacementId: created.account.id } });
+    return created;
+  }
+
+  revoke(input: { issuerIdentityId: string; accountId: string; requestId?: string | null }): boolean {
+    const account = this.store.getServiceAccount(input.accountId);
+    if (!account) return false;
+    this.authorization.require({ identityId: input.issuerIdentityId, tenantId: account.tenantId }, 'tenant.service-accounts.manage');
+    const revoked = this.store.revokeServiceAccount(account.id);
+    if (revoked) this.store.appendAudit({ actorIdentityId: input.issuerIdentityId, authKind: 'local', tenantId: account.tenantId, action: 'service-account.revoke', targetType: 'service-account', targetId: account.id, outcome: 'success', ipAddress: null, requestId: input.requestId ?? null, metadata: {} });
+    return revoked;
+  }
+
+  private permissionsForIssuer(identityId: string, tenantId: string): readonly Permission[] {
+    const membership = this.store.getMembership(tenantId, identityId);
+    return membership ? this.authorization.permissionsForRole(membership.role) : [];
+  }
+}

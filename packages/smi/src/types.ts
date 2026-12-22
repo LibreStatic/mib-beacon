@@ -93,6 +93,9 @@ export interface MibTextFile {
   relativePath?: string;
 }
 
+/** JSON-safe file payload used at parser worker boundaries. */
+export type SerializableMibTextFile = Readonly<MibTextFile>;
+
 export interface MibFileImportInspection {
   module: string;
   symbols: string[];

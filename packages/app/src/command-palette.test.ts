@@ -46,6 +46,22 @@ describe('command palette inventory and filtering', () => {
       'window:new',
       'traps:receive',
       'traps:send',
+      'automation:open-history',
+      'automation:pause-queue',
+      'automation:resume-queue',
+      'automation:test-profile',
+      'automation:retry-run',
+      'automation:cancel-run',
+      'resolver:browse-source',
+      'resolver:test-source',
+      'resolver:refresh-listing',
+      'resolver:copy-path',
+      'resolver:import-selected-mib',
+      'resolver:check-source-health',
+      'resolver:check-all-source-health',
+      'resolver:cancel-source-health',
+      'resolver:open-health-history',
+      'resolver:toggle-health-schedule',
     ]);
     expect(commands.some(({ id }) => id.startsWith('query:prepare-'))).toBe(false);
     expect(getPaletteCommands(tabs, false).some(({ id }) => id === 'window:new')).toBe(false);

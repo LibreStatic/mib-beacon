@@ -3,12 +3,7 @@ export type AutomationTrigger =
   | { kind: 'watch-transition'; watchId: string; transition: 'entered' | 'cleared' };
 
 export type AutomationRunState =
-  | 'queued'
-  | 'running'
-  | 'succeeded'
-  | 'failed'
-  | 'uncertain'
-  | 'cancelled';
+  'queued' | 'running' | 'succeeded' | 'failed' | 'uncertain' | 'cancelled';
 
 export interface AutomationRunInput {
   id?: string;
@@ -57,10 +52,30 @@ export interface AutomationProfile {
   kind: 'smtp' | 'command-template' | 'shell-script' | 'sound';
   name: string;
   config: Record<string, unknown>;
-  secretRef?: string;
+  /** Secret material is never returned; this only tells the UI a credential exists. */
+  credentialRequired?: boolean;
   enabled: boolean;
   createdAt: number;
   updatedAt: number;
+}
+
+/** Write-only profile input. Secret material is consumed by the engine and never persisted in SQLite. */
+export interface AutomationProfileDraft {
+  id?: string;
+  kind: AutomationProfile['kind'];
+  name: string;
+  config: Record<string, unknown>;
+  secret?: string;
+  clearSecret?: boolean;
+  enabled?: boolean;
+  /** Optimistic concurrency guard for an update. */
+  expectedUpdatedAt?: number;
+}
+
+export interface AutomationProfileTestResult {
+  ok: boolean;
+  phase?: 'configuration' | 'secret' | 'connect' | 'tls' | 'auth' | 'accepted' | 'unknown';
+  message: string;
 }
 
 export class AutomationStateConflictError extends Error {
