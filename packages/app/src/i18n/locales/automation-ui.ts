@@ -87,6 +87,8 @@ export interface AutomationUiMessages {
   forwardSummary: string;
   noAgentParen: string;
   templatePreview: string;
+  trigger_trap: string;
+  trigger_watch: string;
   syntheticTrigger: string;
   previewAction: string;
   previewing: string;
@@ -216,6 +218,8 @@ export const automationUiEn: AutomationUiMessages = {
   forwardSummary: 'Forward {{mode}} through {{agentId}}',
   noAgentParen: '(no agent)',
   templatePreview: 'Template preview',
+  trigger_trap: 'trap',
+  trigger_watch: 'watch',
   syntheticTrigger: '{{kind}} · synthetic {{trigger}} trigger',
   previewAction: 'Preview action',
   previewing: 'Previewing…',
@@ -345,6 +349,8 @@ export const automationUiEs: AutomationUiMessages = {
   forwardSummary: 'Reenviar {{mode}} mediante {{agentId}}',
   noAgentParen: '(sin agente)',
   templatePreview: 'Vista previa de plantilla',
+  trigger_trap: 'trap',
+  trigger_watch: 'vigilancia',
   syntheticTrigger: '{{kind}} · disparador {{trigger}} sintético',
   previewAction: 'Previsualizar la acción',
   previewing: 'Previsualizando…',
@@ -474,6 +480,8 @@ export const automationUiPt: AutomationUiMessages = {
   forwardSummary: 'Encaminhar {{mode}} por {{agentId}}',
   noAgentParen: '(sem agente)',
   templatePreview: 'Prévia do modelo',
+  trigger_trap: 'trap',
+  trigger_watch: 'monitor',
   syntheticTrigger: '{{kind}} · gatilho {{trigger}} sintético',
   previewAction: 'Visualizar a ação',
   previewing: 'Visualizando…',
@@ -603,6 +611,8 @@ export const automationUiFr: AutomationUiMessages = {
   forwardSummary: 'Transférer {{mode}} via {{agentId}}',
   noAgentParen: '(aucun agent)',
   templatePreview: 'Aperçu du modèle',
+  trigger_trap: 'trap',
+  trigger_watch: 'surveillance',
   syntheticTrigger: '{{kind}} · déclencheur {{trigger}} synthétique',
   previewAction: 'Prévisualiser l’action',
   previewing: 'Aperçu en cours…',
@@ -732,6 +742,8 @@ export const automationUiAr: AutomationUiMessages = {
   forwardSummary: 'إعادة توجيه {{mode}} عبر {{agentId}}',
   noAgentParen: '(لا وكيل)',
   templatePreview: 'معاينة القالب',
+  trigger_trap: 'trap',
+  trigger_watch: 'المراقبة',
   syntheticTrigger: '{{kind}} · مشغّل {{trigger}} اصطناعي',
   previewAction: 'معاينة الإجراء',
   previewing: 'جارٍ المعاينة…',

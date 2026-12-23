@@ -34,7 +34,7 @@ function validateLogQuery(filter: LogQuery): void {
   }
 }
 
-function redactLogMessage(message: string): string {
+export function redactLogMessage(message: string): string {
   return message.replace(
     CREDENTIAL_VALUE,
     (_match, quote: string, key: string, separator: string) =>

@@ -146,6 +146,11 @@ export interface QueryUiMessages {
   deleteRow: string;
   tableView: string;
   tableSize: string;
+  tableLoading: string;
+  tableCancelled: string;
+  tableUncertain: string;
+  tableFailed: string;
+  tableEmpty: string;
   refresh: string;
   grid: string;
   rotate: string;
@@ -154,6 +159,10 @@ export interface QueryUiMessages {
   seconds: string;
   createRowHeading: string;
   createRow: string;
+  agentRunning: string;
+  agentDone: string;
+  agentError: string;
+  confirmationMismatch: string;
   rowCreated: string;
   rowActions: string;
   graphNeedsAgent: string;
@@ -386,6 +395,11 @@ export const queryUiEn: QueryUiMessages = {
   deleteRow: 'Delete row',
   tableView: 'Table View · {{name}}',
   tableSize: '{{rows}} rows · {{columns}} columns',
+  tableLoading: 'Fetching table rows…',
+  tableCancelled: 'Fetch cancelled. Refresh to fetch again.',
+  tableUncertain: 'The engine did not confirm the fetch. Refresh to try again.',
+  tableFailed: 'The fetch failed. Refresh to try again.',
+  tableEmpty: 'The agent returned no rows for this table.',
   refresh: 'Refresh',
   grid: 'Grid',
   rotate: 'Rotate',
@@ -394,6 +408,10 @@ export const queryUiEn: QueryUiMessages = {
   seconds: '{{seconds}} s',
   createRowHeading: 'CREATE ROW · {{name}}',
   createRow: 'Create row',
+  agentRunning: 'running',
+  agentDone: 'done',
+  agentError: 'error',
+  confirmationMismatch: 'Engine confirmation mismatch',
   rowCreated: 'Row created with {{mode}}.',
   rowActions: 'Row actions',
   graphNeedsAgent: 'Save or select an agent before creating a persistent graph series.',
@@ -626,6 +644,11 @@ export const queryUiEs: QueryUiMessages = {
   deleteRow: 'Eliminar fila',
   tableView: 'Vista de tabla · {{name}}',
   tableSize: '{{rows}} filas · {{columns}} columnas',
+  tableLoading: 'Obteniendo las filas de la tabla…',
+  tableCancelled: 'Consulta cancelada. Actualizá para volver a intentarlo.',
+  tableUncertain: 'El motor no confirmó la consulta. Actualizá para volver a intentarlo.',
+  tableFailed: 'La consulta falló. Actualizá para volver a intentarlo.',
+  tableEmpty: 'El agente no devolvió filas para esta tabla.',
   refresh: 'Actualizar',
   grid: 'Cuadrícula',
   rotate: 'Rotar',
@@ -634,6 +657,10 @@ export const queryUiEs: QueryUiMessages = {
   seconds: '{{seconds}} s',
   createRowHeading: 'CREAR FILA · {{name}}',
   createRow: 'Crear fila',
+  agentRunning: 'en ejecución',
+  agentDone: 'listo',
+  agentError: 'error',
+  confirmationMismatch: 'La confirmación del motor no coincide con el cambio',
   rowCreated: 'Fila creada con {{mode}}.',
   rowActions: 'Acciones de fila',
   graphNeedsAgent: 'Guardá o seleccioná un agente antes de crear una serie de gráfico persistente.',
@@ -866,6 +893,11 @@ export const queryUiPt: QueryUiMessages = {
   deleteRow: 'Excluir linha',
   tableView: 'Visão de tabela · {{name}}',
   tableSize: '{{rows}} linhas · {{columns}} colunas',
+  tableLoading: 'Obtendo as linhas da tabela…',
+  tableCancelled: 'Consulta cancelada. Atualize para tentar novamente.',
+  tableUncertain: 'O motor não confirmou a consulta. Atualize para tentar novamente.',
+  tableFailed: 'A consulta falhou. Atualize para tentar novamente.',
+  tableEmpty: 'O agente não retornou linhas para esta tabela.',
   refresh: 'Atualizar',
   grid: 'Grade',
   rotate: 'Girar',
@@ -874,6 +906,10 @@ export const queryUiPt: QueryUiMessages = {
   seconds: '{{seconds}} s',
   createRowHeading: 'CRIAR LINHA · {{name}}',
   createRow: 'Criar linha',
+  agentRunning: 'em execução',
+  agentDone: 'concluído',
+  agentError: 'erro',
+  confirmationMismatch: 'A confirmação do motor não corresponde à alteração',
   rowCreated: 'Linha criada com {{mode}}.',
   rowActions: 'Ações da linha',
   graphNeedsAgent: 'Salve ou selecione um agente antes de criar uma série de gráfico persistente.',
@@ -1106,6 +1142,11 @@ export const queryUiFr: QueryUiMessages = {
   deleteRow: 'Supprimer la ligne',
   tableView: 'Vue tableau · {{name}}',
   tableSize: '{{rows}} lignes · {{columns}} colonnes',
+  tableLoading: 'Récupération des lignes du tableau…',
+  tableCancelled: 'Récupération annulée. Actualisez pour réessayer.',
+  tableUncertain: 'Le moteur n’a pas confirmé la récupération. Actualisez pour réessayer.',
+  tableFailed: 'La récupération a échoué. Actualisez pour réessayer.',
+  tableEmpty: 'L’agent n’a renvoyé aucune ligne pour ce tableau.',
   refresh: 'Actualiser',
   grid: 'Grille',
   rotate: 'Pivoter',
@@ -1114,6 +1155,10 @@ export const queryUiFr: QueryUiMessages = {
   seconds: '{{seconds}} s',
   createRowHeading: 'CRÉER UNE LIGNE · {{name}}',
   createRow: 'Créer la ligne',
+  agentRunning: 'en cours',
+  agentDone: 'terminé',
+  agentError: 'erreur',
+  confirmationMismatch: 'La confirmation du moteur ne correspond pas à la modification',
   rowCreated: 'Ligne créée avec {{mode}}.',
   rowActions: 'Actions de ligne',
   graphNeedsAgent: 'Enregistrez ou sélectionnez un agent avant de créer une série de graphique persistante.',
@@ -1346,6 +1391,11 @@ export const queryUiAr: QueryUiMessages = {
   deleteRow: 'حذف الصف',
   tableView: 'عرض الجدول · {{name}}',
   tableSize: 'الصفوف: {{rows}} · الأعمدة: {{columns}}',
+  tableLoading: 'جارٍ جلب صفوف الجدول…',
+  tableCancelled: 'أُلغي الجلب. حدّث لإعادة المحاولة.',
+  tableUncertain: 'لم يؤكد المحرك عملية الجلب. حدّث لإعادة المحاولة.',
+  tableFailed: 'فشل الجلب. حدّث لإعادة المحاولة.',
+  tableEmpty: 'لم يُرجع الوكيل أي صفوف لهذا الجدول.',
   refresh: 'تحديث',
   grid: 'شبكة',
   rotate: 'تدوير',
@@ -1354,6 +1404,10 @@ export const queryUiAr: QueryUiMessages = {
   seconds: '{{seconds}} ث',
   createRowHeading: 'إنشاء صف · {{name}}',
   createRow: 'إنشاء صف',
+  agentRunning: 'قيد التنفيذ',
+  agentDone: 'تم',
+  agentError: 'خطأ',
+  confirmationMismatch: 'تأكيد المحرك لا يطابق التغيير',
   rowCreated: 'تم إنشاء الصف باستخدام {{mode}}.',
   rowActions: 'إجراءات الصف',
   graphNeedsAgent: 'احفظ وكيلاً أو حدده قبل إنشاء سلسلة رسم بياني دائمة.',

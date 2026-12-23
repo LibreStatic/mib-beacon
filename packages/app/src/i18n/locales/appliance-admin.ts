@@ -71,6 +71,7 @@ export interface ApplianceAdminMessages {
   linked: string;
   link: string;
   unlink: string;
+  linkConfirm: string;
   mySessions: string;
   thisSession: string;
   signOutOthers: string;
@@ -88,6 +89,7 @@ export interface ApplianceAdminMessages {
   applianceAdmin: string;
   makeAdmin: string;
   removeAdmin: string;
+  removeLinks: string;
   emergency: string;
   resetPassword: string;
   resetTotp: string;
@@ -108,6 +110,7 @@ export interface ApplianceAdminMessages {
   scopeRules: string;
   scopeSettings: string;
   scopeActions: string;
+  scopeMetrics: string;
   expiresDays: string;
   expires: string;
   revoked: string;
@@ -247,6 +250,7 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     linked: 'Linked sign-in accounts',
     link: 'Link',
     unlink: 'Unlink',
+    linkConfirm: 'Confirm your password to link a sign-in account.',
     mySessions: 'My sessions',
     thisSession: 'This session',
     signOutOthers: 'Sign out other sessions',
@@ -265,6 +269,7 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     applianceAdmin: 'Appliance administrator',
     makeAdmin: 'Grant server administration',
     removeAdmin: 'Remove server administration',
+    removeLinks: 'Also remove linked sign-in accounts',
     emergency: 'Emergency administrator',
     resetPassword: 'Set password',
     resetTotp: 'Reset two-factor',
@@ -286,6 +291,7 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     scopeRules: 'Manage rules',
     scopeSettings: 'Manage settings',
     scopeActions: 'Run SNMP actions',
+    scopeMetrics: 'Read server metrics',
     expiresDays: 'Expires after (days, empty for never)',
     expires: 'Expires',
     revoked: 'Revoked',
@@ -426,6 +432,7 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     linked: 'Cuentas de acceso vinculadas',
     link: 'Vincular',
     unlink: 'Desvincular',
+    linkConfirm: 'Confirma tu contraseña para vincular una cuenta de acceso.',
     mySessions: 'Mis sesiones',
     thisSession: 'Esta sesión',
     signOutOthers: 'Cerrar las demás sesiones',
@@ -444,6 +451,7 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     applianceAdmin: 'Administrador del servidor',
     makeAdmin: 'Conceder administración del servidor',
     removeAdmin: 'Quitar administración del servidor',
+    removeLinks: 'Quitar también las cuentas de acceso vinculadas',
     emergency: 'Administrador de emergencia',
     resetPassword: 'Establecer contraseña',
     resetTotp: 'Restablecer dos pasos',
@@ -465,6 +473,7 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     scopeRules: 'Gestionar reglas',
     scopeSettings: 'Gestionar ajustes',
     scopeActions: 'Ejecutar acciones SNMP',
+    scopeMetrics: 'Leer las métricas del servidor',
     expiresDays: 'Caduca en (días, vacío para nunca)',
     expires: 'Caduca',
     revoked: 'Revocada',
@@ -605,6 +614,7 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     linked: 'Contas de acesso associadas',
     link: 'Associar',
     unlink: 'Desassociar',
+    linkConfirm: 'Confirme a sua palavra-passe para associar uma conta de acesso.',
     mySessions: 'As minhas sessões',
     thisSession: 'Esta sessão',
     signOutOthers: 'Terminar as outras sessões',
@@ -623,6 +633,7 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     applianceAdmin: 'Administrador do servidor',
     makeAdmin: 'Conceder administração do servidor',
     removeAdmin: 'Remover administração do servidor',
+    removeLinks: 'Remover também as contas de acesso associadas',
     emergency: 'Administrador de emergência',
     resetPassword: 'Definir palavra-passe',
     resetTotp: 'Repor dois fatores',
@@ -644,6 +655,7 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     scopeRules: 'Gerir regras',
     scopeSettings: 'Gerir definições',
     scopeActions: 'Executar ações SNMP',
+    scopeMetrics: 'Ler as métricas do servidor',
     expiresDays: 'Expira em (dias, vazio para nunca)',
     expires: 'Expira',
     revoked: 'Revogada',
@@ -785,6 +797,7 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     linked: 'Comptes de connexion liés',
     link: 'Lier',
     unlink: 'Dissocier',
+    linkConfirm: 'Confirmez votre mot de passe pour lier un compte de connexion.',
     mySessions: 'Mes sessions',
     thisSession: 'Cette session',
     signOutOthers: 'Fermer les autres sessions',
@@ -803,6 +816,7 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     applianceAdmin: 'Administrateur du serveur',
     makeAdmin: 'Accorder l’administration du serveur',
     removeAdmin: 'Retirer l’administration du serveur',
+    removeLinks: 'Retirer aussi les comptes de connexion liés',
     emergency: 'Administrateur de secours',
     resetPassword: 'Définir le mot de passe',
     resetTotp: 'Réinitialiser la double authentification',
@@ -824,6 +838,7 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     scopeRules: 'Gérer les règles',
     scopeSettings: 'Gérer les réglages',
     scopeActions: 'Exécuter des actions SNMP',
+    scopeMetrics: 'Lire les métriques du serveur',
     expiresDays: 'Expire après (jours, vide pour jamais)',
     expires: 'Expire',
     revoked: 'Révoqué',
@@ -963,6 +978,7 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     linked: 'حسابات الدخول المرتبطة',
     link: 'ربط',
     unlink: 'إلغاء الربط',
+    linkConfirm: 'أكّد كلمة المرور لربط حساب دخول.',
     mySessions: 'جلساتي',
     thisSession: 'هذه الجلسة',
     signOutOthers: 'إنهاء الجلسات الأخرى',
@@ -980,6 +996,7 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     applianceAdmin: 'مسؤول الخادم',
     makeAdmin: 'منح إدارة الخادم',
     removeAdmin: 'سحب إدارة الخادم',
+    removeLinks: 'إزالة حسابات الدخول المرتبطة أيضًا',
     emergency: 'مسؤول الطوارئ',
     resetPassword: 'تعيين كلمة المرور',
     resetTotp: 'إعادة ضبط المصادقة الثنائية',
@@ -1000,6 +1017,7 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     scopeRules: 'إدارة القواعد',
     scopeSettings: 'إدارة الإعدادات',
     scopeActions: 'تنفيذ إجراءات SNMP',
+    scopeMetrics: 'قراءة مقاييس الخادم',
     expiresDays: 'تنتهي بعد (أيام، فارغ لعدم الانتهاء)',
     expires: 'تنتهي',
     revoked: 'مُبطل',

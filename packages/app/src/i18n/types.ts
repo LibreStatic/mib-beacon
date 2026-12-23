@@ -1,4 +1,5 @@
 import { appliance, type ApplianceMessages } from './locales/appliance';
+import { startup, type StartupMessages } from './locales/startup';
 import { snmp, type SnmpMessages } from './locales/snmp';
 import { mibs, type MibsMessages } from './locales/mibs';
 import { resolverUiEn, type ResolverUiMessages } from './locales/resolver-ui';
@@ -23,6 +24,7 @@ import { toolExportsUiEn, type ToolExportsUiMessages } from './locales/tool-expo
 
 export interface MessageCatalog {
   appliance: ApplianceMessages;
+  startup: StartupMessages;
   resolverUi: ResolverUiMessages;
   settingsUi: SettingsUiMessages;
   settingsPages: SettingsPagesMessages;
@@ -148,6 +150,7 @@ export const ENGLISH_CATALOG: MessageCatalog = {
   liveMibs: liveMibsUiEn,
   toolScreens: toolScreensUiEn,
   appliance: appliance.en,
+  startup: startup.en,
   resolverUi: resolverUiEn,
   settingsUi: settingsUiEn,
   settingsPages: settingsPagesEn,

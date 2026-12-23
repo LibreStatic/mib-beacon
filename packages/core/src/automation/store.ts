@@ -503,15 +503,43 @@ export class AutomationStore {
     return this.require(id);
   }
 
+  /** Work already being carried out cannot be taken back, so its outcome stays unknown. */
   cancel(id: string, now = this.now()): AutomationRun {
-    return this.transition(
-      id,
-      this.require(id).state === 'queued' ? 'queued' : 'running',
-      'cancelled',
-      {
-        now,
-      },
-    );
+    if (this.require(id).state !== 'running')
+      return this.transition(id, 'queued', 'cancelled', { now });
+    return this.transition(id, 'running', 'uncertain', {
+      errorCode: 'CANCELLED_WHILE_RUNNING',
+      errorMessage: 'Cancelled while running; its effect may already have happened.',
+      now,
+    });
+  }
+
+  /**
+   * Parks unfinished runs as uncertain, for data restored from a copy: they may have run
+   * after the copy was taken. Retrying one sends it again.
+   */
+  holdUnfinishedRuns(now = this.now()): number {
+    return this.db.transaction(() => {
+      const rows = this.db.all<RunRow>(
+        "SELECT * FROM automation_runs WHERE state IN ('queued', 'running')",
+      );
+      for (const row of rows) {
+        this.db.run(
+          `UPDATE automation_runs
+           SET state = 'uncertain', lease_owner = NULL, lease_expires_at = NULL,
+               updated_at = ?, error_code = ?, error_message = ?, revision = revision + 1
+           WHERE id = ?`,
+          [
+            now,
+            'RESTORED_COPY',
+            'This run was still waiting in restored data and may already have been carried out. Retry it to send it again.',
+            row.id,
+          ],
+        );
+        this.appendEvent(row.id, row.state, 'uncertain', now, { code: 'RESTORED_COPY' });
+      }
+      return rows.length;
+    });
   }
 
   retry(id: string, now = this.now()): AutomationRun {

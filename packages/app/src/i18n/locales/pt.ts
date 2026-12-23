@@ -3,6 +3,7 @@ import { automationUiPt } from './automation-ui';
 import { sourcesUiPt } from './sources-ui';
 import type { MessageCatalog } from '../types';
 import { appliance } from './appliance';
+import { startup } from './startup';
 import { snmp } from './snmp';
 import { resolverUiPt } from './resolver-ui';
 import { settingsUiPt } from './settings-ui';
@@ -24,6 +25,7 @@ const catalog: MessageCatalog = {
   liveMibs: liveMibsUiPt,
   toolScreens: toolScreensUiPt,
   appliance: appliance.pt,
+  startup: startup.pt,
   snmp: snmp.pt,
   resolverUi: resolverUiPt,
   settingsUi: settingsUiPt,

@@ -1,5 +1,14 @@
-import { useEffect, useMemo } from 'react';
-import { DevSettings, I18nManager, Platform, StatusBar, useColorScheme } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  DevSettings,
+  I18nManager,
+  Platform,
+  Pressable,
+  ScrollView,
+  StatusBar,
+  Text,
+  useColorScheme,
+} from 'react-native';
 import { reloadAppAsync } from 'expo';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
@@ -20,6 +29,7 @@ import {
   type AppHostAdapter,
   type PaletteHistoryStorage,
 } from '@mibbeacon/app';
+import { startupMessages } from '@mibbeacon/app/startup-messages';
 import { acquireNativeMibDirectory, acquireNativeMibFiles } from './src/file-import';
 import { acquireNativeThemeFiles } from './src/theme-import';
 import { nativeAlerts, nativeNotifications, shareNativeChartPng } from './src/native-host';
@@ -69,20 +79,74 @@ export default function App() {
   );
 }
 
-function MobileApp() {
-  const insets = useSafeAreaInsets();
-  const engine = useMemo(() => {
-    const transport = {
-      ...createReactNativeTransport({ host: Platform.OS === 'ios' ? 'ios' : 'android' }),
-      ...createMobileEffects(nativeAlerts),
-    };
-    return createEngine(transport, {
-      dbPath: `${transport.files.dataDir()}mibbeacon.db`,
-      // Without the scheduler, queued action runs would never execute.
-      automation: { enabled: true },
-    });
-  }, []);
+function createMobileEngine() {
+  const transport = {
+    ...createReactNativeTransport({ host: Platform.OS === 'ios' ? 'ios' : 'android' }),
+    ...createMobileEffects(nativeAlerts),
+  };
+  return createEngine(transport, {
+    dbPath: `${transport.files.dataDir()}mibbeacon.db`,
+    // Without the scheduler, queued action runs would never execute.
+    automation: { enabled: true },
+  });
+}
 
+function MobileApp() {
+  const [attempt, setAttempt] = useState(0);
+  const started = useMemo(() => {
+    try {
+      return { attempt, engine: createMobileEngine() };
+    } catch (error) {
+      console.error('ENGINE_FAILED', error);
+      return { attempt, error: error instanceof Error ? error.message : String(error) };
+    }
+  }, [attempt]);
+  if (!started.engine)
+    return <StartupFailure detail={started.error} onRetry={() => setAttempt(attempt + 1)} />;
+  return <MobileHost engine={started.engine} />;
+}
+
+/** A database that cannot be opened is reported and left alone, never silently replaced. */
+function StartupFailure({ detail, onRetry }: { detail: string; onRetry: () => void }) {
+  const locale = Intl.DateTimeFormat().resolvedOptions().locale;
+  const messages = startupMessages(locale);
+  const isDark = useColorScheme() === 'dark';
+  const color = isDark ? '#f0f0f0' : '#1a1a1a';
+  const direction = locale.startsWith('ar') ? 'rtl' : 'ltr';
+  const text = { color, writingDirection: direction, fontSize: 16, lineHeight: 24 } as const;
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: isDark ? '#1f1f1f' : '#f8f8f8' }}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <ScrollView contentContainerStyle={{ padding: 24, gap: 16, direction }}>
+        <Text accessibilityRole="header" style={[text, { fontSize: 20, fontWeight: '600' }]}>
+          {messages.databaseTitle}
+        </Text>
+        <Text style={text}>{messages.databaseHint}</Text>
+        <Text style={text}>{messages.details}</Text>
+        <Text selectable style={[text, { fontSize: 13, writingDirection: 'ltr' }]}>
+          {detail}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onRetry}
+          style={{
+            alignSelf: 'flex-start',
+            borderWidth: 1,
+            borderColor: color,
+            borderRadius: 8,
+            paddingHorizontal: 20,
+            paddingVertical: 12,
+          }}
+        >
+          <Text style={text}>{messages.retry}</Text>
+        </Pressable>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function MobileHost({ engine }: { engine: ReturnType<typeof createEngine> }) {
+  const insets = useSafeAreaInsets();
   useEffect(() => installNativeEffectsAudit(nativeNotifications, shareNativeChartPng), []);
 
   // Spike S3 self-test: exercise the RN transport (react-native-udp +

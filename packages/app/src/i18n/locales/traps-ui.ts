@@ -8,8 +8,18 @@ export interface TrapsUiMessages {
   sections: string;
   receivingOn: string;
   receiverStopped: string;
-  stored: string;
-  dropped: string;
+  stored_zero: string;
+  stored_one: string;
+  stored_two: string;
+  stored_few: string;
+  stored_many: string;
+  stored_other: string;
+  dropped_zero: string;
+  dropped_one: string;
+  dropped_two: string;
+  dropped_few: string;
+  dropped_many: string;
+  dropped_other: string;
   start: string;
   stop: string;
   options: string;
@@ -29,7 +39,12 @@ export interface TrapsUiMessages {
   colVersion: string;
   colVarbinds: string;
   colSeverity: string;
-  loaded: string;
+  loaded_zero: string;
+  loaded_one: string;
+  loaded_two: string;
+  loaded_few: string;
+  loaded_many: string;
+  loaded_other: string;
   loadMore: string;
   back: string;
   received: string;
@@ -321,8 +336,18 @@ export const trapsUiEn: TrapsUiMessages = {
   sections: 'Trap sections',
   receivingOn: 'Receiving on UDP {{port}}',
   receiverStopped: 'Receiver stopped',
-  stored: '{{count}} stored',
-  dropped: '{{count}} dropped',
+  stored_zero: '{{count}} stored',
+  stored_one: '{{count}} stored',
+  stored_two: '{{count}} stored',
+  stored_few: '{{count}} stored',
+  stored_many: '{{count}} stored',
+  stored_other: '{{count}} stored',
+  dropped_zero: '{{count}} dropped',
+  dropped_one: '{{count}} dropped',
+  dropped_two: '{{count}} dropped',
+  dropped_few: '{{count}} dropped',
+  dropped_many: '{{count}} dropped',
+  dropped_other: '{{count}} dropped',
   start: 'Start',
   stop: 'Stop',
   options: 'Options',
@@ -342,7 +367,12 @@ export const trapsUiEn: TrapsUiMessages = {
   colVersion: 'Version',
   colVarbinds: 'Varbinds',
   colSeverity: 'Severity',
-  loaded: '{{count}} shown',
+  loaded_zero: '{{count}} shown',
+  loaded_one: '{{count}} shown',
+  loaded_two: '{{count}} shown',
+  loaded_few: '{{count}} shown',
+  loaded_many: '{{count}} shown',
+  loaded_other: '{{count}} shown',
   loadMore: 'Load older traps',
   back: 'Back to inbox',
   received: 'Received',
@@ -634,8 +664,18 @@ export const trapsUiEs: TrapsUiMessages = {
   sections: 'Secciones de traps',
   receivingOn: 'Recibiendo en UDP {{port}}',
   receiverStopped: 'Receptor detenido',
-  stored: '{{count}} almacenados',
-  dropped: '{{count}} descartados',
+  stored_zero: '{{count}} almacenados',
+  stored_one: '{{count}} almacenado',
+  stored_two: '{{count}} almacenados',
+  stored_few: '{{count}} almacenados',
+  stored_many: '{{count}} almacenados',
+  stored_other: '{{count}} almacenados',
+  dropped_zero: '{{count}} descartados',
+  dropped_one: '{{count}} descartado',
+  dropped_two: '{{count}} descartados',
+  dropped_few: '{{count}} descartados',
+  dropped_many: '{{count}} descartados',
+  dropped_other: '{{count}} descartados',
   start: 'Iniciar',
   stop: 'Detener',
   options: 'Opciones',
@@ -655,7 +695,12 @@ export const trapsUiEs: TrapsUiMessages = {
   colVersion: 'Versión',
   colVarbinds: 'Varbinds',
   colSeverity: 'Severidad',
-  loaded: '{{count}} mostrados',
+  loaded_zero: '{{count}} mostrados',
+  loaded_one: '{{count}} mostrado',
+  loaded_two: '{{count}} mostrados',
+  loaded_few: '{{count}} mostrados',
+  loaded_many: '{{count}} mostrados',
+  loaded_other: '{{count}} mostrados',
   loadMore: 'Cargar traps anteriores',
   back: 'Volver a la bandeja',
   received: 'Recibido',
@@ -947,8 +992,18 @@ export const trapsUiPt: TrapsUiMessages = {
   sections: 'Seções de traps',
   receivingOn: 'Recebendo em UDP {{port}}',
   receiverStopped: 'Receptor parado',
-  stored: '{{count}} armazenados',
-  dropped: '{{count}} descartados',
+  stored_zero: '{{count}} armazenados',
+  stored_one: '{{count}} armazenado',
+  stored_two: '{{count}} armazenados',
+  stored_few: '{{count}} armazenados',
+  stored_many: '{{count}} armazenados',
+  stored_other: '{{count}} armazenados',
+  dropped_zero: '{{count}} descartados',
+  dropped_one: '{{count}} descartado',
+  dropped_two: '{{count}} descartados',
+  dropped_few: '{{count}} descartados',
+  dropped_many: '{{count}} descartados',
+  dropped_other: '{{count}} descartados',
   start: 'Iniciar',
   stop: 'Parar',
   options: 'Opções',
@@ -968,7 +1023,12 @@ export const trapsUiPt: TrapsUiMessages = {
   colVersion: 'Versão',
   colVarbinds: 'Varbinds',
   colSeverity: 'Severidade',
-  loaded: '{{count}} exibidos',
+  loaded_zero: '{{count}} exibidos',
+  loaded_one: '{{count}} exibido',
+  loaded_two: '{{count}} exibidos',
+  loaded_few: '{{count}} exibidos',
+  loaded_many: '{{count}} exibidos',
+  loaded_other: '{{count}} exibidos',
   loadMore: 'Carregar traps mais antigos',
   back: 'Voltar à caixa de entrada',
   received: 'Recebido',
@@ -1260,8 +1320,18 @@ export const trapsUiFr: TrapsUiMessages = {
   sections: 'Sections des traps',
   receivingOn: 'Réception sur UDP {{port}}',
   receiverStopped: 'Récepteur arrêté',
-  stored: '{{count}} enregistrés',
-  dropped: '{{count}} rejetés',
+  stored_zero: '{{count}} enregistrés',
+  stored_one: '{{count}} enregistré',
+  stored_two: '{{count}} enregistrés',
+  stored_few: '{{count}} enregistrés',
+  stored_many: '{{count}} enregistrés',
+  stored_other: '{{count}} enregistrés',
+  dropped_zero: '{{count}} rejetés',
+  dropped_one: '{{count}} rejeté',
+  dropped_two: '{{count}} rejetés',
+  dropped_few: '{{count}} rejetés',
+  dropped_many: '{{count}} rejetés',
+  dropped_other: '{{count}} rejetés',
   start: 'Démarrer',
   stop: 'Arrêter',
   options: 'Options',
@@ -1281,7 +1351,12 @@ export const trapsUiFr: TrapsUiMessages = {
   colVersion: 'Version',
   colVarbinds: 'Varbinds',
   colSeverity: 'Gravité',
-  loaded: '{{count}} affichés',
+  loaded_zero: '{{count}} affichés',
+  loaded_one: '{{count}} affiché',
+  loaded_two: '{{count}} affichés',
+  loaded_few: '{{count}} affichés',
+  loaded_many: '{{count}} affichés',
+  loaded_other: '{{count}} affichés',
   loadMore: 'Charger les traps plus anciens',
   back: 'Retour à la réception',
   received: 'Reçu',
@@ -1573,8 +1648,18 @@ export const trapsUiAr: TrapsUiMessages = {
   sections: 'أقسام الفخاخ',
   receivingOn: 'يستقبل على UDP {{port}}',
   receiverStopped: 'المستقبل متوقف',
-  stored: 'المخزّن: {{count}}',
-  dropped: 'المرفوض: {{count}}',
+  stored_zero: 'المخزّن: {{count}}',
+  stored_one: 'المخزّن: {{count}}',
+  stored_two: 'المخزّن: {{count}}',
+  stored_few: 'المخزّن: {{count}}',
+  stored_many: 'المخزّن: {{count}}',
+  stored_other: 'المخزّن: {{count}}',
+  dropped_zero: 'المرفوض: {{count}}',
+  dropped_one: 'المرفوض: {{count}}',
+  dropped_two: 'المرفوض: {{count}}',
+  dropped_few: 'المرفوض: {{count}}',
+  dropped_many: 'المرفوض: {{count}}',
+  dropped_other: 'المرفوض: {{count}}',
   start: 'بدء',
   stop: 'إيقاف',
   options: 'خيارات',
@@ -1594,7 +1679,12 @@ export const trapsUiAr: TrapsUiMessages = {
   colVersion: 'الإصدار',
   colVarbinds: 'المتغيرات المرتبطة',
   colSeverity: 'الخطورة',
-  loaded: 'المعروض: {{count}}',
+  loaded_zero: 'المعروض: {{count}}',
+  loaded_one: 'المعروض: {{count}}',
+  loaded_two: 'المعروض: {{count}}',
+  loaded_few: 'المعروض: {{count}}',
+  loaded_many: 'المعروض: {{count}}',
+  loaded_other: 'المعروض: {{count}}',
   loadMore: 'تحميل الفخاخ الأقدم',
   back: 'العودة إلى الوارد',
   received: 'وقت الاستلام',

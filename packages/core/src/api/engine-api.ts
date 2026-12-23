@@ -1655,7 +1655,10 @@ export interface EngineAPI {
     retryPersistence(): Promise<PacketTraceServiceStatus>;
     clear(): Promise<void>;
     export: {
-      create(): Promise<{ id: string; fileName: string; byteLength: number }>;
+      /** A masked file carries no v1/v2c community; its id says so. */
+      create(options?: {
+        maskCommunities?: boolean;
+      }): Promise<{ id: string; fileName: string; byteLength: number }>;
       readChunk(
         id: string,
         offset: number,

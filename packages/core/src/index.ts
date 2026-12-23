@@ -162,7 +162,13 @@ export type {
   PacketTraceServiceStatus,
   PacketTraceSettings,
 } from './packet-trace';
+export { MASKED_EXPORT_PREFIX, maskSnmpCommunityHex } from './packet-trace';
 export { runMigrations, MIGRATIONS, getSetting, setSetting } from './db/migrate';
+export {
+  prepareStoredDatabase,
+  holdStoredRuns,
+  type PrepareStoredDatabaseOptions,
+} from './db/offline';
 export {
   collectDiagnostics,
   createDefaultDiagnosticCollectors,

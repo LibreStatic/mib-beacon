@@ -20,7 +20,7 @@ export const ENGINE_METHODS: Record<string, Handler> = {
   'packets.updateSettings': (e, patch) => e.packets.updateSettings(patch as never),
   'packets.retryPersistence': (e) => e.packets.retryPersistence(),
   'packets.clear': (e) => e.packets.clear(),
-  'packets.export.create': (e) => e.packets.export.create(),
+  'packets.export.create': (e, options) => e.packets.export.create(options as never),
   'packets.export.readChunk': (e, id, offset, limit) =>
     e.packets.export.readChunk(id as string, offset as number, limit as number | undefined),
   'packets.export.dispose': (e, id) => e.packets.export.dispose(id as string),

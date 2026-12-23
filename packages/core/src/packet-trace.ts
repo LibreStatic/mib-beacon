@@ -166,7 +166,7 @@ export class PacketTraceService {
     await this.writes;
   }
 
-  exportPcapng(): Uint8Array {
+  exportPcapng(maskCommunities = false): Uint8Array {
     const merged = new Map<string, PacketTraceEvent>();
     for (const line of this.persistedLines) {
       try {
@@ -177,12 +177,26 @@ export class PacketTraceService {
       }
     }
     for (const event of this.ring.list()) merged.set(event.id, event);
-    return encodePacketTracePcapng([...merged.values()].sort((a, b) => a.timestamp - b.timestamp));
+    const events = [...merged.values()].sort((a, b) => a.timestamp - b.timestamp);
+    return encodePacketTracePcapng(
+      maskCommunities
+        ? events.map((event) => ({ ...event, rawHex: maskSnmpCommunityHex(event.rawHex) }))
+        : events,
+    );
   }
 
-  createExport(): { id: string; fileName: string; byteLength: number } {
-    const id = `pcapng-${Date.now()}-${this.exportSequence++}`;
-    const bytes = this.exportPcapng();
+  /**
+   * `maskCommunities` is for readers who may not manage agents. The id says which kind the
+   * file is, so a masked reader can be kept away from the other.
+   */
+  createExport(options: { maskCommunities?: boolean } = {}): {
+    id: string;
+    fileName: string;
+    byteLength: number;
+  } {
+    const prefix = options.maskCommunities ? MASKED_EXPORT_PREFIX : 'pcapng-';
+    const id = `${prefix}${Date.now()}-${this.exportSequence++}`;
+    const bytes = this.exportPcapng(options.maskCommunities);
     this.exports.set(id, bytes);
     return {
       id,
@@ -294,6 +308,36 @@ export function bytesToPacketHex(bytes: Uint8Array): string {
 export function packetHexToBytes(value: string): Uint8Array {
   const pairs = value.match(/[0-9a-f]{2}/gi) ?? [];
   return Uint8Array.from(pairs.map((pair) => Number.parseInt(pair, 16)));
+}
+
+export const MASKED_EXPORT_PREFIX = 'pcapng-masked-';
+
+/**
+ * The datagram with its v1/v2c community overwritten by asterisks, lengths unchanged.
+ * SNMPv3 messages carry none. What cannot be parsed is dropped entirely.
+ */
+export function maskSnmpCommunityHex(value: string): string {
+  const bytes = packetHexToBytes(value);
+  if (bytes[0] !== 0x30) return '';
+  const outer = berLength(bytes, 1);
+  if (!outer || bytes[outer.offset] !== 0x02) return '';
+  const version = berLength(bytes, outer.offset + 1);
+  if (!version || version.length !== 1) return '';
+  const number = bytes[version.offset];
+  if (number === 3) return value;
+  const tag = version.offset + version.length;
+  if ((number !== 0 && number !== 1) || bytes[tag] !== 0x04) return '';
+  const community = berLength(bytes, tag + 1);
+  if (!community || community.offset + community.length > bytes.length) return '';
+  const secret = bytes.slice(community.offset, community.offset + community.length);
+  const masked = bytes.slice();
+  masked.fill(0x2a, community.offset, community.offset + community.length);
+  // Proxies and traps repeat it in a varbind. A very short one would match by chance.
+  if (secret.length >= 4)
+    for (let at = community.offset + community.length; at + secret.length <= bytes.length; at += 1)
+      if (secret.every((byte, index) => bytes[at + index] === byte))
+        masked.fill(0x2a, at, at + secret.length);
+  return bytesToPacketHex(masked);
 }
 
 export function isPlausibleSnmpDatagram(bytes: Uint8Array): boolean {

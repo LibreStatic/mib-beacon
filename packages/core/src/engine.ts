@@ -36,7 +36,7 @@ import { normalizeTrapRuleActions } from './automation/action-migration';
 import type { AutomationRun, AutomationRunInput } from './automation/types';
 import { ToolService } from './tools/service';
 import { ENGINE_VERSION } from './generated/version';
-import { LogService } from './logs';
+import { LogService, redactLogMessage } from './logs';
 import { PacketTraceService, type PacketTraceEvent } from './packet-trace';
 import { LiveMibService } from './live-mibs/service';
 import { buildEngineCapabilities } from './api/engine-api';
@@ -89,7 +89,37 @@ function netSnmpVersion(): string {
   return (netSnmpPkg as { version?: string }).version ?? 'unknown';
 }
 
+/**
+ * A database that cannot be opened is never replaced by an empty in-memory one: the
+ * data would look lost and new writes would disappear at the next start.
+ */
+function openEngineDatabase(transport: Transport, dbPath: string): StorageAdapter {
+  let db: StorageAdapter | undefined;
+  try {
+    // Hosts pass an existing data dir (Electron userData / Expo documentDirectory);
+    // tests use ':memory:'. No dir creation needed here.
+    db = transport.storage.open(dbPath);
+    runMigrations(db);
+    return db;
+  } catch (error) {
+    try {
+      db?.close();
+    } catch {
+      /* the open failure is the one to report */
+    }
+    // Hosts show and print this, so it is redacted and the raw cause is not attached.
+    throw new MibBeaconError(
+      'INTERNAL',
+      redactLogMessage(
+        `The database ${dbPath} could not be opened. It was left as it is. ${String(error)}`,
+      ),
+    );
+  }
+}
+
 export function createEngine(transport: Transport, opts: EngineOptions = {}): EngineAPI {
+  const dbPath = opts.dbPath ?? transport.files.join(transport.files.dataDir(), 'mibbeacon.db');
+  const db = openEngineDatabase(transport, dbPath);
   const bus = new EventBus();
   const packetTrace = new PacketTraceService(
     transport.files,
@@ -99,44 +129,23 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
   const packetTraceReady = packetTrace.initialize();
   const tracePacket = (event: PacketTraceEvent) => packetTrace.record(event);
   const logService = new LogService(bus, Date.now, 2_000, transport.files);
-  const dbPath = opts.dbPath ?? transport.files.join(transport.files.dataDir(), 'mibbeacon.db');
-  let db: StorageAdapter | null = null;
-  try {
-    // Hosts pass an existing data dir (Electron userData / Expo documentDirectory);
-    // tests use ':memory:'. No dir creation needed here.
-    db = transport.storage.open(dbPath);
-    runMigrations(db);
-  } catch (e) {
-    // The UI must still work if the DB can't open; log and continue.
-    logService.write('error', `DB init failed: ${String(e)}`);
-    try {
-      db = transport.storage.open(':memory:');
-      runMigrations(db);
-    } catch {
-      /* transport storage is unavailable; handled below */
-    }
-  }
-
   // --- MIB store: base modules + persisted user modules ---
   const mibStore = new MibStore();
   const mibMutations = new AsyncMutationQueue();
-  if (db) {
-    try {
-      const rows = db.all<{ name: string; content: string }>(
-        'SELECT name, content FROM mib_modules ORDER BY loaded_at, rowid',
-      );
-      if (rows.length > 0) {
-        for (const error of mibStore.restore(rows).errors) {
-          logService.write('error', `MIB reload failed for ${error.name}: ${error.message}`);
-        }
+  try {
+    const rows = db.all<{ name: string; content: string }>(
+      'SELECT name, content FROM mib_modules ORDER BY loaded_at, rowid',
+    );
+    if (rows.length > 0) {
+      for (const error of mibStore.restore(rows).errors) {
+        logService.write('error', `MIB reload failed for ${error.name}: ${error.message}`);
       }
-    } catch (e) {
-      logService.write('error', `MIB reload failed: ${String(e)}`);
     }
+  } catch (e) {
+    logService.write('error', `MIB reload failed: ${String(e)}`);
   }
 
   async function persistCatalog(candidate: MibStore = mibStore): Promise<void> {
-    if (!db) return;
     await persistMibCatalog(db, transport.files, candidate);
   }
 
@@ -174,7 +183,6 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
     aes256: transport.crypto.hasCipher('aes-256-cfb'),
   };
 
-  if (!db) throw new MibBeaconError('INTERNAL', 'Resolver requires an available storage adapter');
   const engineDb = db;
   const automationStore = new AutomationStore(db);
   const automationSettings = new AutomationSettingsStore(db);
@@ -876,10 +884,10 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
         return packetTrace.clear();
       },
       export: {
-        async create() {
+        async create(options) {
           await packetTraceReady;
           await packetTrace.flush();
-          return packetTrace.createExport();
+          return packetTrace.createExport(options);
         },
         async readChunk(id, offset, limit) {
           return packetTrace.readExportChunk(id, offset, limit);

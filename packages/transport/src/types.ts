@@ -167,6 +167,8 @@ export interface CommandResult {
   stdout?: string;
   stderr?: string;
   truncated?: boolean;
+  /** The time limit passed; the command was stopped and its outcome is not known. */
+  timedOut?: boolean;
 }
 
 export type CommandKind = 'direct' | 'shell';

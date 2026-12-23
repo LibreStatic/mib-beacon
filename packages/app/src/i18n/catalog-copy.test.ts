@@ -5,19 +5,19 @@ import { ENGLISH_CATALOG } from './types';
 
 /** Words that are spelled the same in English and in the given language. */
 const SHARED_WORDS: Record<string, readonly string[]> = {
-  es: ['General', 'Software', 'Hosts', 'Series', 'bytes', 'BYTES', 'min'],
+  es: ['General', 'Software', 'Hosts', 'Series', 'bytes', 'BYTES', 'min', 'error'],
   pt: ['Backups', 'Hosts', 'Layout', 'download', 'downloads', 'item', 'bytes', 'BYTES', 'min'],
   fr: (
     'Action Actions Documents DOCUMENT DOCUMENTS Active Administration Agent Agents Application Auto Description Destination Index ' +
     'Info Navigation Notification Notifications Options Pause Ping Port Ports Source Sessions ' +
-    'Transport Type Version active direct min secrets sources trace agents'
+    'Transport Type Version configuration validation active direct min secrets sources trace agents'
   ).split(' '),
   ar: [],
 };
 
 /** Words kept in English in every language (protocol and product terms). */
 const KEPT_WORDS = new Set(
-  'Ad hoc Trap Traps Varbinds varbinds Script Host Inform Get Next Bulk Walk Set OK ERR IF rev'.split(
+  'Ad hoc trap Trap Traps Varbinds varbinds Script Host Inform Get Next Bulk Walk Set OK ERR IF rev'.split(
     ' ',
   ),
 );

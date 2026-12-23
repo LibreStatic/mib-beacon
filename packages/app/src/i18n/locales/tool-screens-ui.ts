@@ -183,6 +183,24 @@ export interface ToolScreensUiMessages {
   patternsQueued_other: string;
   updatingPatterns: string;
   patterns: string;
+  patternPhase_confirmed: string;
+  patternPhase_queued: string;
+  patternPhase_updating: string;
+  patternPhase_success: string;
+  'patternPhase_error-reverted': string;
+  patternPhase_uncertain: string;
+  patternPhase_conflict: string;
+  sampleMode_raw: string;
+  sampleMode_delta: string;
+  'sampleMode_rate-per-sec': string;
+  patternNotConfirmed: string;
+  patternRecoverFirst: string;
+  patternDiscardedRecover: string;
+  patternDiscardedReconcile: string;
+  patternChange_start: string;
+  patternChange_annotate: string;
+  patternChange_cancel: string;
+  patternChange_remove: string;
   patternPersistence: string;
   successful: string;
   statusFilter: string;
@@ -473,6 +491,24 @@ export const toolScreensUiEn: ToolScreensUiMessages = {
   patternsQueued_other: '{{count}} pattern changes queued',
   updatingPatterns: 'Updating {{name}}…',
   patterns: 'patterns',
+  patternPhase_confirmed: 'saved',
+  patternPhase_queued: 'queued',
+  patternPhase_updating: 'updating',
+  patternPhase_success: 'saved',
+  'patternPhase_error-reverted': 'rejected and reverted',
+  patternPhase_uncertain: 'uncertain',
+  patternPhase_conflict: 'conflict',
+  sampleMode_raw: 'raw',
+  sampleMode_delta: 'delta',
+  'sampleMode_rate-per-sec': 'rate per second',
+  patternNotConfirmed: 'Authoritative pattern state does not confirm {{change}}',
+  patternRecoverFirst: 'Recover pattern persistence before submitting another change',
+  patternDiscardedRecover: 'Queued pattern changes were discarded; recover pattern persistence',
+  patternDiscardedReconcile: 'Queued pattern changes were discarded; reconcile pattern persistence',
+  patternChange_start: 'pattern session start',
+  patternChange_annotate: 'pattern annotation',
+  patternChange_cancel: 'pattern session cancellation',
+  patternChange_remove: 'pattern session removal',
   patternPersistence: 'Pattern persistence {{phase}}',
   successful: '{{name}} · {{mode}} · {{success}}/{{total}} successful',
   statusFilter: 'Status: {{value}}',
@@ -768,6 +804,24 @@ export const toolScreensUiEs: ToolScreensUiMessages = {
   patternsQueued_other: '{{count}} cambios de patrones en cola',
   updatingPatterns: 'Actualizando {{name}}…',
   patterns: 'patrones',
+  patternPhase_confirmed: 'guardado',
+  patternPhase_queued: 'en cola',
+  patternPhase_updating: 'actualizando',
+  patternPhase_success: 'guardado',
+  'patternPhase_error-reverted': 'rechazado y revertido',
+  patternPhase_uncertain: 'incierto',
+  patternPhase_conflict: 'conflicto',
+  sampleMode_raw: 'sin procesar',
+  sampleMode_delta: 'diferencia',
+  'sampleMode_rate-per-sec': 'tasa por segundo',
+  patternNotConfirmed: 'El estado confirmado de los patrones no refleja {{change}}',
+  patternRecoverFirst: 'Recuperá la persistencia de patrones antes de enviar otro cambio',
+  patternDiscardedRecover: 'Se descartaron los cambios de patrones en cola; recuperá la persistencia',
+  patternDiscardedReconcile: 'Se descartaron los cambios de patrones en cola; reconciliá la persistencia',
+  patternChange_start: 'el inicio de la sesión de patrones',
+  patternChange_annotate: 'la anotación del patrón',
+  patternChange_cancel: 'la cancelación de la sesión de patrones',
+  patternChange_remove: 'la eliminación de la sesión de patrones',
   patternPersistence: 'Persistencia de patrones: {{phase}}',
   successful: '{{name}} · {{mode}} · {{success}}/{{total}} exitosos',
   statusFilter: 'Estado: {{value}}',
@@ -1074,6 +1128,24 @@ export const toolScreensUiPt: ToolScreensUiMessages = {
   patternsQueued_other: '{{count}} alterações de padrões na fila',
   updatingPatterns: 'Atualizando {{name}}…',
   patterns: 'padrões',
+  patternPhase_confirmed: 'salvo',
+  patternPhase_queued: 'na fila',
+  patternPhase_updating: 'atualizando',
+  patternPhase_success: 'salvo',
+  'patternPhase_error-reverted': 'rejeitado e revertido',
+  patternPhase_uncertain: 'incerto',
+  patternPhase_conflict: 'conflito',
+  sampleMode_raw: 'bruto',
+  sampleMode_delta: 'diferença',
+  'sampleMode_rate-per-sec': 'taxa por segundo',
+  patternNotConfirmed: 'O estado confirmado dos padrões não reflete {{change}}',
+  patternRecoverFirst: 'Recupere a persistência dos padrões antes de enviar outra alteração',
+  patternDiscardedRecover: 'As alterações de padrões na fila foram descartadas; recupere a persistência',
+  patternDiscardedReconcile: 'As alterações de padrões na fila foram descartadas; reconcilie a persistência',
+  patternChange_start: 'o início da sessão de padrões',
+  patternChange_annotate: 'a anotação do padrão',
+  patternChange_cancel: 'o cancelamento da sessão de padrões',
+  patternChange_remove: 'a remoção da sessão de padrões',
   patternPersistence: 'Persistência de padrões: {{phase}}',
   successful: '{{name}} · {{mode}} · {{success}}/{{total}} com sucesso',
   statusFilter: 'Situação: {{value}}',
@@ -1374,6 +1446,24 @@ export const toolScreensUiFr: ToolScreensUiMessages = {
   patternsQueued_other: '{{count}} modifications de motifs en attente',
   updatingPatterns: 'Mise à jour de {{name}}…',
   patterns: 'motifs',
+  patternPhase_confirmed: 'enregistré',
+  patternPhase_queued: 'en file d’attente',
+  patternPhase_updating: 'mise à jour',
+  patternPhase_success: 'enregistré',
+  'patternPhase_error-reverted': 'rejeté et annulé',
+  patternPhase_uncertain: 'incertain',
+  patternPhase_conflict: 'conflit',
+  sampleMode_raw: 'brut',
+  sampleMode_delta: 'écart',
+  'sampleMode_rate-per-sec': 'débit par seconde',
+  patternNotConfirmed: 'L’état confirmé des motifs ne reflète pas {{change}}',
+  patternRecoverFirst: 'Rétablissez l’enregistrement des motifs avant d’envoyer une autre modification',
+  patternDiscardedRecover: 'Les modifications de motifs en attente ont été abandonnées ; rétablissez l’enregistrement',
+  patternDiscardedReconcile: 'Les modifications de motifs en attente ont été abandonnées ; réconciliez l’enregistrement',
+  patternChange_start: 'le démarrage de la session de motifs',
+  patternChange_annotate: 'l’annotation du motif',
+  patternChange_cancel: 'l’annulation de la session de motifs',
+  patternChange_remove: 'la suppression de la session de motifs',
   patternPersistence: 'Persistance des motifs : {{phase}}',
   successful: '{{name}} · {{mode}} · {{success}}/{{total}} réussis',
   statusFilter: 'État : {{value}}',
@@ -1678,6 +1768,24 @@ export const toolScreensUiAr: ToolScreensUiMessages = {
   patternsQueued_other: '{{count}} تغيير نمط في الانتظار',
   updatingPatterns: 'جارٍ تحديث {{name}}…',
   patterns: 'الأنماط',
+  patternPhase_confirmed: 'محفوظ',
+  patternPhase_queued: 'في الانتظار',
+  patternPhase_updating: 'جارٍ التحديث',
+  patternPhase_success: 'تم الحفظ',
+  'patternPhase_error-reverted': 'مرفوض وأُعيد',
+  patternPhase_uncertain: 'غير مؤكد',
+  patternPhase_conflict: 'تعارض',
+  sampleMode_raw: 'خام',
+  sampleMode_delta: 'الفرق',
+  'sampleMode_rate-per-sec': 'المعدل في الثانية',
+  patternNotConfirmed: 'حالة الأنماط المؤكدة لا تعكس {{change}}',
+  patternRecoverFirst: 'استعد حفظ الأنماط قبل إرسال تغيير آخر',
+  patternDiscardedRecover: 'تم تجاهل تغييرات الأنماط المنتظرة؛ استعد الحفظ',
+  patternDiscardedReconcile: 'تم تجاهل تغييرات الأنماط المنتظرة؛ قم بمطابقة الحفظ',
+  patternChange_start: 'بدء جلسة الأنماط',
+  patternChange_annotate: 'تعليق النمط',
+  patternChange_cancel: 'إلغاء جلسة الأنماط',
+  patternChange_remove: 'إزالة جلسة الأنماط',
   patternPersistence: 'حفظ الأنماط: {{phase}}',
   successful: '{{name}} · {{mode}} · {{success}}/{{total}} ناجحة',
   statusFilter: 'الحالة: {{value}}',

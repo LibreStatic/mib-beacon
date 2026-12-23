@@ -11,41 +11,36 @@ type LogEntry = { level: 'error'; message: string };
 type LogsAPI = { query(filter: { level: 'error' }): Promise<LogEntry[]> };
 
 describe('engine logs domain', () => {
-  it('captures startup failures in memory and redacts credential-like values', async () => {
+  it('reports a startup failure with credential-like values redacted', () => {
     const base = createNodeTransport({ host: 'cli-local', dataDir: tmpdir() });
-    let attempts = 0;
-    const engine = createEngine({
-      ...base,
-      storage: {
-        open(path) {
-          attempts += 1;
-          if (attempts === 1) {
+    let message = '';
+    try {
+      createEngine({
+        ...base,
+        storage: {
+          open() {
             throw new Error(
               'connect failed community=private authKey="auth-secret" password=hunter2 ' +
                 '{"privKey":"privacy-secret","token":"token-secret"}',
             );
-          }
-          return nodeStorageFactory.open(path);
+          },
         },
-      },
-    });
-    const logs = engine.logs as unknown as LogsAPI;
+      });
+    } catch (error) {
+      message = (error as Error).message;
+    }
 
-    const entries: LogEntry[] = await logs.query({ level: 'error' });
-
-    expect(entries).toHaveLength(1);
-    expect(entries[0]).toMatchObject({ level: 'error' });
-    expect(entries[0]?.message).toContain('DB init failed');
-    expect(entries[0]?.message).toContain('community=***');
-    expect(entries[0]?.message).toContain('authKey=***');
-    expect(entries[0]?.message).toContain('password=***');
-    expect(entries[0]?.message).toContain('"privKey":***');
-    expect(entries[0]?.message).toContain('"token":***');
-    expect(entries[0]?.message).not.toContain('private');
-    expect(entries[0]?.message).not.toContain('auth-secret');
-    expect(entries[0]?.message).not.toContain('hunter2');
-    expect(entries[0]?.message).not.toContain('privacy-secret');
-    expect(entries[0]?.message).not.toContain('token-secret');
+    expect(message).toContain('could not be opened');
+    expect(message).toContain('community=***');
+    expect(message).toContain('authKey=***');
+    expect(message).toContain('password=***');
+    expect(message).toContain('"privKey":***');
+    expect(message).toContain('"token":***');
+    expect(message).not.toContain('private');
+    expect(message).not.toContain('auth-secret');
+    expect(message).not.toContain('hunter2');
+    expect(message).not.toContain('privacy-secret');
+    expect(message).not.toContain('token-secret');
   });
 
   it('applies runtime log levels before storing or emitting entries', async () => {
@@ -113,14 +108,17 @@ describe('engine logs domain', () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-logs-'));
     const output = join(directory, 'support', 'engine.jsonl');
     const base = createNodeTransport({ host: 'cli-local', dataDir: directory });
-    let attempts = 0;
     const engine = createEngine({
       ...base,
       storage: {
         open(path) {
-          attempts += 1;
-          if (attempts === 1) throw new Error('community=topsecret');
-          return nodeStorageFactory.open(path);
+          const db = nodeStorageFactory.open(path);
+          const all = db.all.bind(db);
+          db.all = ((sql, params) => {
+            if (sql.includes('FROM mib_modules')) throw new Error('community=topsecret');
+            return all(sql, params);
+          }) as typeof db.all;
+          return db;
         },
       },
     });
@@ -132,6 +130,7 @@ describe('engine logs domain', () => {
     const lines = (await readFile(output, 'utf8')).trim().split('\n');
     expect(lines).toHaveLength(1);
     expect(JSON.parse(lines[0]!)).toMatchObject({ level: 'error' });
+    expect(lines[0]).toContain('MIB reload failed');
     expect(lines[0]).toContain('community=***');
     expect(lines[0]).not.toContain('topsecret');
   });

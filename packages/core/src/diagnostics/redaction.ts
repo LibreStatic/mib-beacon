@@ -305,7 +305,7 @@ function redactString(input: string, context: Compiled, counts: Counts): string 
     },
   );
   value = value.replace(
-    /\beyJ[\w-]+\.[\w-]+\.[\w-]*|\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{20,}|xox[abprs]-[A-Za-z0-9-]{8,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9_-]{16,})/g,
+    /\beyJ[\w-]+\.[\w-]+\.[\w-]*|\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_\w{20,}|xox[abprs]-[A-Za-z0-9-]{8,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9_-]{16,}|glpat-[\w-]{16,}|AGE-SECRET-KEY-1[0-9A-Za-z]{16,}|mib_sa_[\w-]{16,})/g,
     () => {
       hit('secret');
       return marker('secret');
@@ -335,6 +335,16 @@ function redactString(input: string, context: Compiled, counts: Counts): string 
     .map((line) => redactSnmpCommand(line, context, hit))
     .join('\n');
   for (const pattern of SECRET_SYNTAX) assigned(pattern, 'secret');
+  // A passphrase may contain spaces and has no end marker, so the rest of the line goes.
+  assigned(
+    /(?<![\w.])((?:\\*["'])?[\w.-]*?passphrase(?:\\*["'])?[ \t]*[=:][ \t]*)(?!null\b|true\b|false\b)([^\s"'\\[{][^\r\n]*)/gi,
+    'secret',
+  );
+  // "community rejected: x", "wrong community (x)"
+  assigned(
+    /(\bcommunity(?:[ -]string)?(?:[ \t]+(?:rejected|refused|denied|mismatch|invalid|incorrect|unknown|failed))?[ \t]*[:(][ \t]*["']?)([^\s"'(),;:]+)/gi,
+    'secret',
+  );
   value = value.replace(
     CREATE_USER,
     (_match, head: string, auth: string, middle: string | undefined, priv: string | undefined) => {
@@ -350,7 +360,7 @@ function redactString(input: string, context: Compiled, counts: Counts): string 
   });
   // Prose such as "community 'x'" or "password Hunter2": quoted, or visibly not an ordinary word.
   value = value.replace(
-    /\b((?:community(?:[ \t]+string)?|password|passphrase|token|secret)[ \t]+(?:(?:is|was)[ \t]+)?)("[^"\r\n]+"|'[^'\r\n]+'|[^\s,;:"']+)/gi,
+    /\b((?:community(?:[ \t]+string)?|password|passphrase|token|secret|(?:auth|priv)[ _-]?(?:key|pass(?:word|phrase)?))[ \t]+(?:(?:is|was)[ \t]+)?)("[^"\r\n]+"|'[^'\r\n]+'|[^\s,;:"']+)/gi,
     (match, prefix: string, secret: string) => {
       const quoted = /^["']/.test(secret);
       const bare = secret.replace(/[.)\]]+$/, '');

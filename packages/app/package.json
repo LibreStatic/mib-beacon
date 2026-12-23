@@ -5,7 +5,8 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./startup-messages": "./src/i18n/locales/startup.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"

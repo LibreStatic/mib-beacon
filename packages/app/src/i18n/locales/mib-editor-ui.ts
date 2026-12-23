@@ -59,6 +59,23 @@ export interface MibEditorUiMessages {
   openTree: string;
   importRunning: string;
   running: string;
+  wireOid: string;
+  wireWhole: string;
+  wireInt32: string;
+  wireUnsigned: string;
+  wireUnsignedRange: string;
+  wireCounter64: string;
+  wireCounter64Range: string;
+  wireObjectId: string;
+  wireIpv4: string;
+  wireHexEven: string;
+  wireHexChars: string;
+  mibRangeError: string;
+  mibSizeError: string;
+  mibSizeBytes: string;
+  mibRangeOr: string;
+  previewState_success: string;
+  previewState_error: string;
   lastState: string;
   lastLoaded: string;
   lastFailed: string;
@@ -395,6 +412,23 @@ export const mibEditorUiEn: MibEditorUiMessages = {
   openTree: 'Open {{name}} tree',
   importRunning: 'Import {{state}}…',
   running: 'running',
+  wireOid: 'OID must be a valid numeric OID, including any required instance suffix.',
+  wireWhole: 'Value must be a whole number.',
+  wireInt32: 'Integer is outside the signed 32-bit range.',
+  wireUnsigned: 'Value must be a whole number between 0 and 4294967295.',
+  wireUnsignedRange: '{{type}} is outside the unsigned 32-bit range.',
+  wireCounter64: 'Counter64 must be an unsigned whole number.',
+  wireCounter64Range: 'Counter64 is outside the unsigned 64-bit range.',
+  wireObjectId: 'Object identifier value must be a complete numeric OID.',
+  wireIpv4: 'Value must be a valid IPv4 address.',
+  wireHexEven: 'Hex input must contain an even number of digits.',
+  wireHexChars: 'Hex input contains a non-hexadecimal character.',
+  mibRangeError: 'Value must satisfy the MIB range {{ranges}}.',
+  mibSizeError: 'Value must satisfy the MIB size {{ranges}}.',
+  mibSizeBytes: '{{range}} bytes',
+  mibRangeOr: 'or',
+  previewState_success: 'success',
+  previewState_error: 'error',
   lastState: 'Last import: {{state}}',
   lastLoaded: 'Last import: {{loaded}} loaded',
   lastFailed: '{{failed}} failed',
@@ -742,6 +776,23 @@ export const mibEditorUiEs: MibEditorUiMessages = {
   openTree: 'Abrir el árbol de {{name}}',
   importRunning: 'Importación: {{state}}…',
   running: 'en curso',
+  wireOid: 'El OID debe ser un OID numérico válido, incluido el sufijo de instancia que corresponda.',
+  wireWhole: 'El valor debe ser un número entero.',
+  wireInt32: 'El entero está fuera del rango de 32 bits con signo.',
+  wireUnsigned: 'El valor debe ser un número entero entre 0 y 4294967295.',
+  wireUnsignedRange: '{{type}} está fuera del rango de 32 bits sin signo.',
+  wireCounter64: 'Counter64 debe ser un número entero sin signo.',
+  wireCounter64Range: 'Counter64 está fuera del rango de 64 bits sin signo.',
+  wireObjectId: 'El valor de tipo Object Identifier debe ser un OID numérico completo.',
+  wireIpv4: 'El valor debe ser una dirección IPv4 válida.',
+  wireHexEven: 'La entrada hexadecimal debe tener una cantidad par de dígitos.',
+  wireHexChars: 'La entrada hexadecimal contiene un carácter que no es hexadecimal.',
+  mibRangeError: 'El valor debe cumplir el rango del MIB {{ranges}}.',
+  mibSizeError: 'El valor debe cumplir el tamaño del MIB {{ranges}}.',
+  mibSizeBytes: '{{range}} bytes',
+  mibRangeOr: 'o',
+  previewState_success: 'correcto',
+  previewState_error: 'error',
   lastState: 'Última importación: {{state}}',
   lastLoaded: 'Última importación: {{loaded}} cargadas',
   lastFailed: '{{failed}} con error',
@@ -1094,6 +1145,23 @@ export const mibEditorUiPt: MibEditorUiMessages = {
   openTree: 'Abrir a árvore de {{name}}',
   importRunning: 'Importação: {{state}}…',
   running: 'em execução',
+  wireOid: 'O OID deve ser um OID numérico válido, incluindo o sufixo de instância necessário.',
+  wireWhole: 'O valor deve ser um número inteiro.',
+  wireInt32: 'O inteiro está fora do intervalo de 32 bits com sinal.',
+  wireUnsigned: 'O valor deve ser um número inteiro entre 0 e 4294967295.',
+  wireUnsignedRange: '{{type}} está fora do intervalo de 32 bits sem sinal.',
+  wireCounter64: 'Counter64 deve ser um número inteiro sem sinal.',
+  wireCounter64Range: 'Counter64 está fora do intervalo de 64 bits sem sinal.',
+  wireObjectId: 'O valor Object Identifier deve ser um OID numérico completo.',
+  wireIpv4: 'O valor deve ser um endereço IPv4 válido.',
+  wireHexEven: 'A entrada hexadecimal deve ter um número par de dígitos.',
+  wireHexChars: 'A entrada hexadecimal contém um caractere não hexadecimal.',
+  mibRangeError: 'O valor deve respeitar o intervalo do MIB {{ranges}}.',
+  mibSizeError: 'O valor deve respeitar o tamanho do MIB {{ranges}}.',
+  mibSizeBytes: '{{range}} bytes',
+  mibRangeOr: 'ou',
+  previewState_success: 'êxito',
+  previewState_error: 'erro',
   lastState: 'Última importação: {{state}}',
   lastLoaded: 'Última importação: {{loaded}} carregadas',
   lastFailed: '{{failed}} com falha',
@@ -1445,6 +1513,23 @@ export const mibEditorUiFr: MibEditorUiMessages = {
   openTree: 'Ouvrir l’arbre de {{name}}',
   importRunning: 'Import : {{state}}…',
   running: 'en cours',
+  wireOid: 'L’OID doit être un OID numérique valide, suffixe d’instance requis compris.',
+  wireWhole: 'La valeur doit être un nombre entier.',
+  wireInt32: 'L’entier sort de la plage signée sur 32 bits.',
+  wireUnsigned: 'La valeur doit être un entier entre 0 et 4294967295.',
+  wireUnsignedRange: '{{type}} sort de la plage non signée sur 32 bits.',
+  wireCounter64: 'Counter64 doit être un entier non signé.',
+  wireCounter64Range: 'Counter64 sort de la plage non signée sur 64 bits.',
+  wireObjectId: 'La valeur Object Identifier doit être un OID numérique complet.',
+  wireIpv4: 'La valeur doit être une adresse IPv4 valide.',
+  wireHexEven: 'La saisie hexadécimale doit comporter un nombre pair de chiffres.',
+  wireHexChars: 'La saisie hexadécimale contient un caractère non hexadécimal.',
+  mibRangeError: 'La valeur doit respecter la plage du MIB {{ranges}}.',
+  mibSizeError: 'La valeur doit respecter la taille du MIB {{ranges}}.',
+  mibSizeBytes: '{{range}} octets',
+  mibRangeOr: 'ou',
+  previewState_success: 'réussi',
+  previewState_error: 'erreur',
   lastState: 'Dernier import : {{state}}',
   lastLoaded: 'Dernier import : {{loaded}} chargées',
   lastFailed: '{{failed}} en échec',
@@ -1801,6 +1886,23 @@ export const mibEditorUiAr: MibEditorUiMessages = {
   openTree: 'فتح شجرة {{name}}',
   importRunning: 'الاستيراد: {{state}}…',
   running: 'قيد التشغيل',
+  wireOid: 'يجب أن يكون OID رقميًا صالحًا، مع أي لاحقة مثيل مطلوبة.',
+  wireWhole: 'يجب أن تكون القيمة عددًا صحيحًا.',
+  wireInt32: 'العدد الصحيح خارج نطاق 32 بت ذي الإشارة.',
+  wireUnsigned: 'يجب أن تكون القيمة عددًا صحيحًا بين 0 و4294967295.',
+  wireUnsignedRange: '{{type}} خارج نطاق 32 بت بدون إشارة.',
+  wireCounter64: 'يجب أن يكون Counter64 عددًا صحيحًا بدون إشارة.',
+  wireCounter64Range: 'Counter64 خارج نطاق 64 بت بدون إشارة.',
+  wireObjectId: 'يجب أن تكون قيمة Object Identifier معرّف OID رقميًا كاملًا.',
+  wireIpv4: 'يجب أن تكون القيمة عنوان IPv4 صالحًا.',
+  wireHexEven: 'يجب أن يحتوي الإدخال السداسي العشري على عدد زوجي من الأرقام.',
+  wireHexChars: 'يحتوي الإدخال السداسي العشري على محرف غير سداسي عشري.',
+  mibRangeError: 'يجب أن تقع القيمة ضمن نطاق MIB {{ranges}}.',
+  mibSizeError: 'يجب أن يوافق حجم القيمة حجم MIB {{ranges}}.',
+  mibSizeBytes: '{{range}} بايت',
+  mibRangeOr: 'أو',
+  previewState_success: 'ناجح',
+  previewState_error: 'خطأ',
   lastState: 'آخر استيراد: {{state}}',
   lastLoaded: 'آخر استيراد: تم تحميل {{loaded}}',
   lastFailed: '{{failed}} فاشلة',

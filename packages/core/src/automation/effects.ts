@@ -141,6 +141,8 @@ export function createCommandEffect(dependencies: {
         error instanceof Error ? error.message : String(error),
       );
     }
+    // Not a definite failure: the command may have done its work before it was stopped.
+    if (result.timedOut) throw new Error('Command exceeded its time limit; its outcome is unknown.');
     if (result.signal) throw new Error(`Command was terminated by ${result.signal}.`);
     if (result.exitCode !== 0) {
       throw new AutomationActionError('COMMAND_FAILED', `Command exited with ${result.exitCode}.`);

@@ -7,6 +7,7 @@ import {
   safeStorage,
   screen,
   shell,
+  dialog,
 } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import crypto from 'node:crypto';
@@ -14,6 +15,7 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createNodeTransport, createPersistentSecretStore } from '@mibbeacon/transport/node';
 import { createEngine, type AgentSpec } from '@mibbeacon/core';
+import { startupMessages } from '@mibbeacon/app/startup-messages';
 import { registerEngineBridge } from './bridge';
 import {
   MAX_ASSOCIATED_FILE_BYTES,
@@ -355,6 +357,35 @@ function configureApplication(engine: ReturnType<typeof createEngine>): void {
   );
 }
 
+/**
+ * A database that cannot be opened is shown to the user and left alone. Returns null when
+ * the user gives up.
+ */
+function startEngine(): ReturnType<typeof createEngine> | null {
+  for (;;) {
+    try {
+      return createSharedEngine();
+    } catch (error) {
+      console.error('ENGINE_FAILED', error);
+      // Automated smoke runs have nobody to answer a dialog.
+      if (isSmokeTest) return null;
+      const messages = startupMessages(app.getLocale());
+      const choice = dialog.showMessageBoxSync({
+        type: 'error',
+        title: messages.databaseTitle,
+        message: messages.databaseTitle,
+        detail: `${messages.databaseHint}\n\n${messages.details}: ${error instanceof Error ? error.message : String(error)}`,
+        buttons: [messages.retry, messages.showFile, messages.quit],
+        defaultId: 0,
+        cancelId: 2,
+        noLink: true,
+      });
+      if (choice === 2) return null;
+      if (choice === 1) shell.showItemInFolder(join(app.getPath('userData'), 'mibbeacon.db'));
+    }
+  }
+}
+
 function createSharedEngine(): ReturnType<typeof createEngine> {
   const userData = app.getPath('userData');
   const secrets = createPersistentSecretStore({
@@ -467,7 +498,11 @@ if (isProbe) {
         }
       }
       savedBounds = loadSavedBounds();
-      const engine = createSharedEngine();
+      const engine = startEngine();
+      if (!engine) {
+        app.exit(1);
+        return;
+      }
       sharedEngine = engine;
       console.log('ENGINE_READY', { platform: process.platform, version: app.getVersion() });
       configureUpdates();

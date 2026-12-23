@@ -34,6 +34,8 @@ export interface AutomationSchedulerOptions {
 
 type AutomationSchedulerLifecycle = 'stopped' | 'running' | 'stopping';
 
+const DEFAULT_MAX_EXECUTION_MS = 5 * 60_000;
+
 /** One scheduler instance owns a bounded set of leases for one engine/tenant. */
 export class AutomationScheduler {
   private lifecycle: AutomationSchedulerLifecycle = 'stopped';
@@ -105,14 +107,16 @@ export class AutomationScheduler {
     // Keep the lease while the executor is working, up to a hard limit.
     const heartbeat = setInterval(
       () => {
-        if (Date.now() - started > (this.options.maxExecutionMs ?? 5 * 60_000)) return;
+        if (Date.now() - started > (this.options.maxExecutionMs ?? DEFAULT_MAX_EXECUTION_MS))
+          return;
         this.store.renewLease(run.id, this.options.owner, now() + leaseMs);
       },
       Math.max(10, Math.floor(leaseMs / 3)),
     );
+    (heartbeat as unknown as { unref?: () => void }).unref?.();
     try {
       this.options.onRun?.(run);
-      const result = await this.executor.execute(run);
+      const result = await this.executeWithinLimit(run);
       const patch = {
         errorCode: result.errorCode,
         errorMessage: result.errorMessage,
@@ -153,6 +157,27 @@ export class AutomationScheduler {
         for (const resolve of this.drainWaiters) resolve();
         this.drainWaiters.clear();
       }
+    }
+  }
+
+  /** An executor that never settles must not hold its slot for ever. */
+  private async executeWithinLimit(run: AutomationRun): Promise<AutomationExecutionResult> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<AutomationExecutionResult>((resolve) => {
+      timer = setTimeout(
+        () =>
+          resolve({
+            state: 'uncertain',
+            errorCode: 'EXECUTION_TIMEOUT',
+            errorMessage: 'The action did not finish in time; its outcome is unknown.',
+          }),
+        this.options.maxExecutionMs ?? DEFAULT_MAX_EXECUTION_MS,
+      );
+    });
+    try {
+      return await Promise.race([this.executor.execute(run), limit]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 

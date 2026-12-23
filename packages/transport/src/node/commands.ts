@@ -55,7 +55,11 @@ export const nodeCommandRunner: CommandRunner = {
       child.stdout.on('data', (chunk: Buffer) => consume('stdout', chunk));
       child.stderr.on('data', (chunk: Buffer) => consume('stderr', chunk));
       child.once('error', reject);
-      child.once('close', (exitCode, signal) => {
+      let settled = false;
+      let timedOut = false;
+      const settle = (exitCode: number | null, signal: NodeJS.Signals | null) => {
+        if (settled) return;
+        settled = true;
         for (const stream of ['stdout', 'stderr'] as const) {
           if (partial[stream]) options.onLine?.(partial[stream], stream);
         }
@@ -65,8 +69,10 @@ export const nodeCommandRunner: CommandRunner = {
           stdout: output.stdout,
           stderr: output.stderr,
           ...(truncated ? { truncated: true } : {}),
+          ...(timedOut ? { timedOut: true } : {}),
         });
-      });
+      };
+      child.once('close', settle);
       const signalTree = (name: NodeJS.Signals) => {
         try {
           if (detached && child.pid) process.kill(-child.pid, name);
@@ -76,19 +82,34 @@ export const nodeCommandRunner: CommandRunner = {
         }
       };
       let killTimer: ReturnType<typeof setTimeout> | undefined;
+      let abandonTimer: ReturnType<typeof setTimeout> | undefined;
+      // A grandchild that left the process group can hold the pipes open for ever.
+      const abandon = () => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+        child.unref();
+        settle(child.exitCode, child.signalCode);
+      };
       const abort = () => {
         signalTree('SIGTERM');
-        killTimer ??= setTimeout(() => signalTree('SIGKILL'), 2_000);
+        killTimer ??= setTimeout(() => {
+          signalTree('SIGKILL');
+          abandonTimer = setTimeout(abandon, 500);
+        }, 2_000);
       };
       child.once('close', () => {
         if (killTimer) clearTimeout(killTimer);
+        if (abandonTimer) clearTimeout(abandonTimer);
       });
       options.signal?.addEventListener('abort', abort, { once: true });
       child.once('close', () => options.signal?.removeEventListener('abort', abort));
       const timeout =
         options.timeoutMs == null
           ? undefined
-          : setTimeout(abort, Math.max(1, options.timeoutMs));
+          : setTimeout(() => {
+              timedOut = true;
+              abort();
+            }, Math.max(1, options.timeoutMs));
       child.once('close', () => {
         if (timeout) clearTimeout(timeout);
       });
