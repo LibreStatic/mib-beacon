@@ -1,10 +1,11 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { createEngine } from '@mibbeacon/core';
+import { createEngine, holdStoredRuns, prepareStoredDatabase } from '@mibbeacon/core';
 import { dispatchEngineCall, ENGINE_EVENT_CHANNELS } from '@mibbeacon/core/bridge';
 import {
   createNodeTransport,
   createPersistentSecretStore,
+  nodeStorageFactory,
   type SecretCodec,
 } from '@mibbeacon/transport/node';
 
@@ -227,9 +228,15 @@ export function createTenantEngine(dataDir: string, tenantKey: Uint8Array): Tena
         await commitTenantRestore(dataDir, input.files);
         restoring = false;
         return {};
+      case 'hold-queue':
+        return { held: holdStoredRuns(nodeStorageFactory, `${dataDir}/mibbeacon.db`) };
       case 'verify':
-        // Migrates, then proves that this key still opens every stored credential.
-        await engine().system.info();
+        // Migrates, then proves that this key still opens every stored credential. Never
+        // with an engine: its scheduler would carry out the queued actions of this copy.
+        assertSupportedEngineSchema(`${dataDir}/mibbeacon.db`);
+        prepareStoredDatabase(nodeStorageFactory, `${dataDir}/mibbeacon.db`, {
+          holdQueuedRuns: input.holdQueuedRuns === true,
+        });
         return {
           engineSchema: readEngineSchema(`${dataDir}/mibbeacon.db`),
           secrets: await verifyTenantSecrets(`${dataDir}/credentials.json`, codec),

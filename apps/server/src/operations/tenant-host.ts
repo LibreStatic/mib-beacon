@@ -15,6 +15,7 @@ export interface TenantDataHost {
   open(tenantId: string, volumeRevision: number): Promise<TenantDataSession>;
   /** Removes a volume that is not the active one; a missing volume is not an error. */
   removeVolume(tenantId: string, volumeRevision: number): Promise<void>;
+  volumeExists(tenantId: string, volumeRevision: number): Promise<boolean>;
   /** Releases what this host owns. */
   close(): Promise<void>;
 }
@@ -23,6 +24,7 @@ export interface TenantDataHostOptions {
   readonly workers: TenantWorkerIntegration;
   readonly specFor: (tenantId: string, volumeRevision: number) => unknown;
   readonly removeVolume: (tenantId: string, volumeRevision: number) => Promise<void>;
+  readonly volumeExists: (tenantId: string, volumeRevision: number) => Promise<boolean>;
   /** True for offline commands, which own the worker integration. */
   readonly owned?: boolean;
   /** Runs once before the first worker starts; a failure is retried on the next session. */
@@ -46,7 +48,9 @@ export function createTenantDataHost(options: TenantDataHostOptions): TenantData
       if (!ready()) {
         try {
           started = supervisor.getWorker(tenantId)?.state !== 'starting';
-          await options.workers.start(options.specFor(tenantId, volumeRevision));
+          await options.workers.start(options.specFor(tenantId, volumeRevision), {
+            maintenance: true,
+          });
           for (let waited = 0; !ready() && waited < 30_000; waited += 100) {
             if (supervisor.getWorker(tenantId)?.state !== 'starting') break;
             await new Promise((resolve) => setTimeout(resolve, 100));
@@ -85,12 +89,15 @@ export function createTenantDataHost(options: TenantDataHostOptions): TenantData
         close: async () => {
           const worker = supervisor.getWorker(tenantId);
           if (!worker || worker.generation !== generation) return;
-          if (options.owned || (started && !worker.subscriberCount && !worker.concurrentRequests))
+          const unused = !worker.subscriberCount && !worker.concurrentRequests;
+          // The reserved slot is returned even if a request arrived in the meantime.
+          if (options.owned || (started && (unused || supervisor.overQuota)))
             await supervisor.stop(tenantId, 'maintenance complete');
         },
       };
     },
     removeVolume: options.removeVolume,
+    volumeExists: options.volumeExists,
     close: async () => {
       if (options.owned) await options.workers.shutdown();
     },

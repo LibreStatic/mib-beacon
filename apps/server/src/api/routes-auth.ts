@@ -2,6 +2,7 @@
 import {
   ControlConflictError,
   OidcSecurityError,
+  rateAddress,
   type AuthService,
   type ControlPlaneStore,
   type ControlSession,
@@ -100,7 +101,7 @@ export function authRoutes(deps: AuthRouteDependencies): ApiRoute[] {
       query: { providerId: text(64) },
       status: 302,
       handler: async (context) => {
-        limitStarts(context.ip);
+        limitStarts(rateAddress(context.ip));
         try {
           const flow = await deps.oidc.start(context.query.get('providerId') ?? '');
           return { location: flow.url, cookies: [deps.oidcStateCookie(flow.state)] };
@@ -137,6 +138,7 @@ export function authRoutes(deps: AuthRouteDependencies): ApiRoute[] {
             cookies: [...deps.sessionCookies(result.session.id, result.token), cleared],
           };
         } catch (error) {
+          deps.auth.auditAnonymous('auth.oidc', 'failure', context.requestId, context.ip);
           return { location: signInError(error), cookies: [cleared] };
         }
       },

@@ -2,7 +2,7 @@
  * Controlled upgrade, run by the new release while the server is stopped:
  * verified backup of the untouched data, rehearsal of the migration on copies, then the
  * same steps for real with an atomic switch. The previous database and volumes stay
- * untouched, so rolling back is one rename followed by starting the previous image.
+ * untouched, so rolling back is one switch followed by starting the previous image.
  */
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -21,6 +21,7 @@ import {
   type InstallationState,
 } from './installation';
 import { restoreBackup, type RestoreOptions, type RestorePhase } from './restore';
+import { recoverSwitch } from './switch';
 import type { TenantDataHost } from './tenant-host';
 
 export interface UpgradeOptions {
@@ -47,6 +48,7 @@ export interface UpgradeResult {
 
 export async function upgradeInstallation(options: UpgradeOptions): Promise<UpgradeResult> {
   const { dataDir } = options;
+  await recoverSwitch(dataDir);
   const state = inspectInstallation(dataDir);
   if (state === 'newer')
     throw new MaintenanceError(
@@ -98,6 +100,7 @@ export async function upgradeInstallation(options: UpgradeOptions): Promise<Upgr
     hostFor: options.hostFor,
     rehearse,
     keepSessions: true,
+    continuesLiveData: true,
     reason: 'upgrade',
     onPhase: (phase) => options.onPhase?.(rehearse ? 'rehearsal' : 'apply', phase),
   });

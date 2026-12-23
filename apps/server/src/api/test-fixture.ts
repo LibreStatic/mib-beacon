@@ -155,6 +155,7 @@ export async function createApiFixture(
     tenantKeyMasterKey: key,
     csrfKey: key,
     allowedOrigins: [ORIGIN],
+    metricsEnabled: true,
     engineGateway: engine.gateway,
     eventHub: hub,
   });

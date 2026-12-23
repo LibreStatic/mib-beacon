@@ -1,7 +1,7 @@
 /**
  * Offline restore. The archive is verified completely before anything is written; data is
  * then built beside the live installation (new control database, new tenant volumes),
- * checked by starting a worker on every volume, and activated by one atomic rename.
+ * checked by starting a worker on every volume, and activated by the journaled switch.
  * A rehearsal runs the same steps and discards the result.
  */
 import { createHash } from 'node:crypto';
@@ -53,6 +53,8 @@ import {
   revokeRestoredSessions,
   sealDatabase,
   tenantRevisions,
+  recoverSwitch,
+  type SwitchStep,
 } from './switch';
 import type { TenantDataHost, TenantDataSession } from './tenant-host';
 
@@ -60,13 +62,7 @@ const MAX_BUFFERED_FILE_BYTES = 64 * 1024 * 1024;
 const WRITE_CHUNK_BYTES = 512 * 1024;
 
 export type RestorePhase =
-  | 'verified'
-  | 'control-staged'
-  | 'tenant-restored'
-  | 'checked'
-  | 'linked'
-  | 'recorded'
-  | 'switched';
+  'verified' | 'control-staged' | 'tenant-restored' | 'checked' | SwitchStep | 'switched';
 
 export interface RestoreOptions {
   readonly dataDir: string;
@@ -86,6 +82,11 @@ export interface RestoreOptions {
   readonly slug?: string;
   /** Only an in-place upgrade keeps existing sign-ins. */
   readonly keepSessions?: boolean;
+  /**
+   * The archive was just taken from the data being replaced, so its queued work has not run
+   * since. Anywhere else queued work is held as uncertain rather than carried out again.
+   */
+  readonly continuesLiveData?: boolean;
   readonly reason?: string;
   readonly signal?: AbortSignal;
   readonly onPhase?: (phase: RestorePhase) => void | Promise<void>;
@@ -115,6 +116,7 @@ interface Verified {
 
 export async function restoreBackup(options: RestoreOptions): Promise<RestoreReport> {
   const { dataDir } = options;
+  await recoverSwitch(dataDir);
   const verified = await verifyBackup(options.archivePath, options.identity, options.signal);
   const { manifest } = verified;
   const full = manifest.mode === 'full';
@@ -150,7 +152,7 @@ export async function restoreBackup(options: RestoreOptions): Promise<RestoreRep
     let singleTenant: { id: string; key: Buffer } | undefined;
     let prepared = false;
     const restored: RestoredTenant[] = [];
-    const nextRevision = await revisionAllocator(dataDir, manifest);
+    const firstRevision = await revisionAllocator(dataDir, manifest);
 
     const prepareControl = async () => {
       if (prepared) return;
@@ -198,12 +200,20 @@ export async function restoreBackup(options: RestoreOptions): Promise<RestoreRep
     const begin = async (source: ArchiveTenant) => {
       await prepareControl();
       const id = singleTenant?.id ?? source.id;
-      const revision = nextRevision(id);
+      // A volume of that name may survive from before a lost control database.
+      let revision = firstRevision(id);
+      while (await host!.volumeExists(id, revision)) revision += 1;
       writeVolumeRevision(stagedControl, id, revision);
+      // Recorded unless the volume turns out to hold somebody's data.
       volumes.push({ tenantId: id, revision });
       const session = await host!.open(id, revision);
       current = { source, id, revision, session, files: [] };
-      await session.call('restore-begin');
+      try {
+        await session.call('restore-begin');
+      } catch (error) {
+        if (/already holds data/.test(String(error))) volumes.pop();
+        throw error;
+      }
     };
     const writeFileToTenant = async (file: string, chunks: AsyncIterable<Buffer>) => {
       let offset = 0;
@@ -239,8 +249,18 @@ export async function restoreBackup(options: RestoreOptions): Promise<RestoreRep
       await current.session.close();
       // A fresh worker proves that the volume opens, migrates, and decrypts.
       current.session = await host!.open(id, revision);
-      const check = await current.session.call<{ engineSchema: number; secrets: number }>('verify');
+      const check = await current.session.call<{ engineSchema: number; secrets: number }>(
+        'verify',
+        {
+          holdQueuedRuns: !options.continuesLiveData,
+        },
+      );
       await current.session.close();
+      if (check.engineSchema !== TENANT_ENGINE_SCHEMA_VERSION)
+        throw new MaintenanceError(
+          'FAILED',
+          `Tenant ${id}: the database is at schema ${check.engineSchema}, not ${TENANT_ENGINE_SCHEMA_VERSION}. Nothing was changed.`,
+        );
       current = undefined;
       restored.push({ id, sourceId: source.id, ...check });
       await options.onPhase?.('tenant-restored');
@@ -335,8 +355,9 @@ export async function restoreBackup(options: RestoreOptions): Promise<RestoreRep
         credentials: credentials ? stagedCredentials : null,
         stamp: CURRENT_STAMP,
         onStep: (step) => options.onPhase?.(step),
+        // From here on the new volumes and the key file belong to the live data.
+        onCommit: () => (activated = true),
       });
-      activated = true;
       switchId = record.id;
       await options.onPhase?.('switched');
     }

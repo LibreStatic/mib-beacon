@@ -9,6 +9,7 @@ import {
   verifyTotpCode,
 } from './totp';
 import { hashPassword, verifyPassword } from './passwords';
+import { isLoopbackAddress, rateAddress } from './address';
 import type { ControlPlaneStore, ControlIdentity, ControlSession } from './store';
 
 export const DEFAULT_IDLE_SESSION_MS = 12 * 60 * 60 * 1_000;
@@ -37,6 +38,12 @@ export interface LoginInput {
   requestId?: string | null;
 }
 
+/**
+ * Argon2 verifications are bounded per pool, so an anonymous flood cannot take the slots
+ * of signed-in people or of an administrator working on the appliance host itself.
+ */
+type Pool = 'anonymous' | 'session' | 'host';
+
 export type LoginResult =
   | { ok: true; identity: ControlIdentity; session: ControlSession; sessionToken: string }
   | { ok: false; reason: 'invalid_credentials' | 'rate_limited' }
@@ -53,10 +60,22 @@ interface RateBucket {
   readonly limit: number;
   /** Delay after every failure, not only once the limit is reached. */
   readonly eager: boolean;
+  /**
+   * At the limit, refuse until the window ends. Without it one attempt is admitted per
+   * maximum delay, which is kept for buckets that would otherwise be a lockout tool.
+   */
+  readonly hard: boolean;
 }
 
 export const MAX_RATE_ENTRIES = 10_000;
 const DEFAULT_MAX_CONCURRENT_VERIFICATIONS = 8;
+const RESERVED_VERIFICATIONS: Readonly<Record<Exclude<Pool, 'anonymous'>, number>> = {
+  session: 4,
+  host: 2,
+};
+/** Audit rows for refused attempts, per address and window; the rest are counted. */
+const AUDIT_WINDOW_MS = 15 * 60 * 1_000;
+const MAX_ANONYMOUS_AUDITS_PER_MINUTE = 120;
 
 const dummyPasswordHash = hashPassword('mib-beacon-dummy-password-value');
 
@@ -71,7 +90,9 @@ export class AuthService {
   private readonly maxDelayMs: number;
   private readonly rates = new Map<string, RateState>();
   private readonly inFlight = new Map<string, number>();
-  private verifications = 0;
+  private readonly verifications: Record<Pool, number> = { anonymous: 0, session: 0, host: 0 };
+  private readonly refused = new Map<string, { since: number; suppressed: number }>();
+  private anonymousAudits = { since: 0, count: 0, suppressed: 0 };
 
   constructor(private readonly store: ControlPlaneStore, private readonly options: AuthServiceOptions) {
     if (options.encryptionKey.byteLength !== 32) throw new Error('Auth encryption key must be exactly 32 bytes.');
@@ -185,22 +206,26 @@ export class AuthService {
   async reauthenticate(identityId: string, password: string, ipAddress: string): Promise<'ok' | 'invalid_credentials' | 'rate_limited'> {
     const identity = this.requireLocalIdentity(identityId);
     const input = { username: identity.usernameNormalized, password, ipAddress };
+    const address = rateAddress(ipAddress);
     const buckets: readonly RateBucket[] = [
-      { key: `r\u0000${identityId}`, limit: this.maxFailures, eager: true },
-      { key: `i\u0000${ipAddress}`, limit: this.maxFailures * 6, eager: false },
+      { key: `r\u0000${identityId}`, limit: this.maxFailures, eager: true, hard: true },
+      { key: `i\u0000${address}`, limit: this.maxFailures * 6, eager: false, hard: true },
     ];
-    if (this.reserve(buckets) !== null) return 'rate_limited';
+    const pool: Pool = isLoopbackAddress(ipAddress) ? 'host' : 'session';
+    if (this.reserve(buckets, pool) !== null) return 'rate_limited';
+    let delay: number;
     try {
       const credential = this.store.getPasswordCredential(identityId);
       if (credential && (await verifyPassword(password, credential.passwordHash))) {
         this.rates.delete(buckets[0]!.key);
         return 'ok';
       }
-      await this.recordFailure(buckets, input);
-      return 'invalid_credentials';
+      delay = this.recordFailure(buckets);
     } finally {
-      this.release(buckets);
+      this.release(buckets, pool);
     }
+    await this.refuse(delay, input);
+    return 'invalid_credentials';
   }
 
   /** Self-service password change: every other session of the account ends. */
@@ -227,25 +252,47 @@ export class AuthService {
   }): Promise<'ok' | 'invalid_credentials' | 'rate_limited'> {
     const identity = this.requireLocalIdentity(input.identityId);
     const buckets: readonly RateBucket[] = [
-      { key: `f\u0000${input.identityId}`, limit: this.maxFailures, eager: true },
-      { key: `i\u0000${input.ipAddress}`, limit: this.maxFailures * 6, eager: false },
+      this.factorBucket(input.identityId, input.ipAddress),
+      {
+        key: `i\u0000${rateAddress(input.ipAddress)}`,
+        limit: this.maxFailures * 6,
+        eager: false,
+        hard: true,
+      },
     ];
-    if (this.reserve(buckets) !== null) return 'rate_limited';
+    const pool: Pool = isLoopbackAddress(input.ipAddress) ? 'host' : 'session';
+    if (this.reserve(buckets, pool) !== null) return 'rate_limited';
+    let delay: number;
     try {
       if (this.acceptFactor(identity.id, input)) {
         this.rates.delete(buckets[0]!.key);
         return 'ok';
       }
-      await this.recordFailure(buckets, {
-        username: identity.usernameNormalized,
-        password: '',
-        ipAddress: input.ipAddress,
-        requestId: input.requestId,
-      });
-      return 'invalid_credentials';
+      delay = this.recordFailure(buckets);
     } finally {
-      this.release(buckets);
+      this.release(buckets, pool);
     }
+    await this.refuse(delay, {
+      username: identity.usernameNormalized,
+      password: '',
+      ipAddress: input.ipAddress,
+      requestId: input.requestId,
+    });
+    return 'invalid_credentials';
+  }
+
+  /**
+   * Wrong codes of one account, from any address. Only someone who already proved the
+   * password can raise it; the appliance host keeps its own count.
+   */
+  private factorBucket(identityId: string, ipAddress: string): RateBucket {
+    const origin = isLoopbackAddress(ipAddress) ? 'host' : 'network';
+    return {
+      key: `f\u0000${identityId}\u0000${origin}`,
+      limit: this.maxFailures * 2,
+      eager: false,
+      hard: true,
+    };
   }
 
   /** Consumes a TOTP step or a recovery code of an enabled factor. */
@@ -277,33 +324,48 @@ export class AuthService {
 
   async login(input: LoginInput): Promise<LoginResult> {
     const account = input.username.trim().normalize('NFKC').toLocaleLowerCase('en-US');
+    const address = rateAddress(input.ipAddress);
+    const host = isLoopbackAddress(input.ipAddress);
     const buckets: readonly RateBucket[] = [
-      { key: `p\u0000${account}\u0000${input.ipAddress}`, limit: this.maxFailures, eager: true },
-      { key: `i\u0000${input.ipAddress}`, limit: this.maxFailures * 6, eager: false },
-      { key: `a\u0000${account}`, limit: this.maxFailures * 10, eager: false },
+      {
+        key: `p\u0000${account}\u0000${address}`,
+        limit: this.maxFailures,
+        eager: true,
+        hard: true,
+      },
+      { key: `i\u0000${address}`, limit: this.maxFailures * 6, eager: false, hard: true },
+      // Break-glass access from the host must survive an attack on the account name.
+      ...(host
+        ? []
+        : [{ key: `a\u0000${account}`, limit: this.maxFailures * 10, eager: false, hard: false }]),
     ];
+    const pool: Pool = host ? 'host' : 'anonymous';
     // Admission is synchronous: concurrent attempts see each other's reservations.
-    const blockedUntil = this.reserve(buckets);
+    const blockedUntil = this.reserve(buckets, pool);
     if (blockedUntil !== null) {
       await this.sleep(Math.max(0, Math.min(blockedUntil - this.now(), this.maxDelayMs)));
-      this.audit(null, 'auth.login', 'rate-limited', input.requestId ?? null, 'identity', null, input.ipAddress);
+      this.auditRefused(address, input);
       return { ok: false, reason: 'rate_limited' };
     }
+    let verified: { result: LoginResult; delay: number | null };
     try {
-      return await this.verifyLogin(input, buckets);
+      verified = await this.verifyLogin(input, buckets);
     } finally {
-      this.release(buckets);
+      this.release(buckets, pool);
     }
+    // The penalty is served after the slot is free, so it cannot starve other sign-ins.
+    if (verified.delay !== null) await this.refuse(verified.delay, input);
+    return verified.result;
   }
 
   /** Returns null when the attempt was reserved, otherwise the time it may be retried. */
-  private reserve(buckets: readonly RateBucket[]): number | null {
+  private reserve(buckets: readonly RateBucket[], pool: Pool): number | null {
     const now = this.now();
-    if (
-      this.verifications >=
-      (this.options.maxConcurrentVerifications ?? DEFAULT_MAX_CONCURRENT_VERIFICATIONS)
-    )
-      return now;
+    const slots =
+      pool === 'anonymous'
+        ? (this.options.maxConcurrentVerifications ?? DEFAULT_MAX_CONCURRENT_VERIFICATIONS)
+        : RESERVED_VERIFICATIONS[pool];
+    if (this.verifications[pool] >= slots) return now;
     for (const bucket of buckets) {
       const state = this.freshState(bucket.key, now);
       if (state && state.nextAllowedAt > now) return state.nextAllowedAt;
@@ -312,17 +374,17 @@ export class AuthService {
     }
     for (const bucket of buckets)
       this.inFlight.set(bucket.key, (this.inFlight.get(bucket.key) ?? 0) + 1);
-    this.verifications += 1;
+    this.verifications[pool] += 1;
     return null;
   }
 
-  private release(buckets: readonly RateBucket[]): void {
+  private release(buckets: readonly RateBucket[], pool: Pool): void {
     for (const bucket of buckets) {
       const remaining = (this.inFlight.get(bucket.key) ?? 1) - 1;
       if (remaining > 0) this.inFlight.set(bucket.key, remaining);
       else this.inFlight.delete(bucket.key);
     }
-    this.verifications -= 1;
+    this.verifications[pool] -= 1;
   }
 
   private freshState(key: string, now: number): RateState | undefined {
@@ -344,26 +406,35 @@ export class AuthService {
     }
   }
 
-  private async verifyLogin(input: LoginInput, buckets: readonly RateBucket[]): Promise<LoginResult> {
+  private async verifyLogin(
+    input: LoginInput,
+    buckets: readonly RateBucket[],
+  ): Promise<{ result: LoginResult; delay: number | null }> {
+    const rejected = (failed: readonly RateBucket[] = buckets) => ({
+      result: { ok: false, reason: 'invalid_credentials' } as const,
+      delay: this.recordFailure(failed),
+    });
     const now = this.now();
     const identity = this.store.findIdentityByUsername(input.username);
     const credential = identity ? this.store.getPasswordCredential(identity.id) : null;
     const passwordMatches = await verifyPassword(input.password, credential?.passwordHash ?? await dummyPasswordHash.then((record) => record.hash));
-    if (!identity || !identity.enabled || identity.kind !== 'local' || !credential || !passwordMatches) {
-      await this.recordFailure(buckets, input);
-      return { ok: false, reason: 'invalid_credentials' };
-    }
+    if (!identity || !identity.enabled || identity.kind !== 'local' || !credential || !passwordMatches)
+      return rejected();
 
     const factor = this.store.getTotpFactor(identity.id);
     if (factor?.enabled) {
       if (!input.totpCode && !input.recoveryCode) {
         this.audit(identity.id, 'auth.login.factor-required', 'challenge', input.requestId ?? null, 'identity', identity.id, input.ipAddress);
-        return { ok: false, reason: 'factor_required', identityId: identity.id };
+        return { result: { ok: false, reason: 'factor_required', identityId: identity.id }, delay: null };
       }
-      if (!this.acceptFactor(identity.id, input)) {
-        await this.recordFailure(buckets, input);
-        return { ok: false, reason: 'invalid_credentials' };
+      const codes = this.factorBucket(identity.id, input.ipAddress);
+      const state = this.freshState(codes.key, this.now());
+      if (state && state.nextAllowedAt > this.now()) {
+        this.auditRefused(rateAddress(input.ipAddress), input);
+        return { result: { ok: false, reason: 'rate_limited' }, delay: null };
       }
+      if (!this.acceptFactor(identity.id, input)) return rejected([...buckets, codes]);
+      this.rates.delete(codes.key);
     }
 
     // Only the account/address pair is cleared: a valid account must not reset the address limit.
@@ -371,15 +442,12 @@ export class AuthService {
     if (input.tenantId) {
       const membership = this.store.getMembership(input.tenantId, identity.id);
       const tenant = this.store.getTenant(input.tenantId);
-      if (!membership?.enabled || !tenant?.enabled) {
-        await this.recordFailure(buckets, input);
-        return { ok: false, reason: 'invalid_credentials' };
-      }
+      if (!membership?.enabled || !tenant?.enabled) return rejected();
     }
     const sessionToken = randomBytes(32).toString('base64url');
     const session = this.store.createSession({ identityId: identity.id, token: sessionToken, tenantId: input.tenantId ?? null, idleExpiresAt: now + this.idleSessionMs, absoluteExpiresAt: now + this.absoluteSessionMs });
     this.audit(identity.id, 'auth.login', 'success', input.requestId ?? null, 'session', session.id, input.ipAddress);
-    return { ok: true, identity, session, sessionToken };
+    return { result: { ok: true, identity, session, sessionToken }, delay: null };
   }
 
   validateSession(token: string): ControlSession | null {
@@ -404,7 +472,8 @@ export class AuthService {
     return revoked;
   }
 
-  private async recordFailure(buckets: readonly RateBucket[], input: LoginInput): Promise<void> {
+  /** Counts a failure and returns how long the answer to it must be delayed. */
+  private recordFailure(buckets: readonly RateBucket[]): number {
     const now = this.now();
     let responseDelay = 0;
     for (const bucket of buckets) {
@@ -417,11 +486,77 @@ export class AuthService {
         responseDelay = delay;
         state.nextAllowedAt = now + delay;
       }
-      if (state.failures >= bucket.limit) state.nextAllowedAt = now + this.maxDelayMs;
+      if (state.failures >= bucket.limit)
+        state.nextAllowedAt = bucket.hard
+          ? state.firstFailureAt + this.rateWindowMs
+          : now + this.maxDelayMs;
       this.rates.set(bucket.key, state);
     }
-    await this.sleep(responseDelay);
-    this.audit(null, 'auth.login', 'failure', input.requestId ?? null, 'identity', null, input.ipAddress);
+    return responseDelay;
+  }
+
+  private async refuse(delay: number, input: LoginInput): Promise<void> {
+    await this.sleep(delay);
+    this.auditAnonymous('auth.login', 'failure', input.requestId ?? null, input.ipAddress);
+  }
+
+  /** One row per address and window, however many attempts it makes. */
+  private auditRefused(address: string, input: LoginInput): void {
+    const now = this.now();
+    const seen = this.refused.get(address);
+    if (seen && now - seen.since < AUDIT_WINDOW_MS) {
+      seen.suppressed += 1;
+      return;
+    }
+    this.refused.delete(address);
+    this.refused.set(address, { since: now, suppressed: 0 });
+    if (this.refused.size > MAX_RATE_ENTRIES)
+      this.refused.delete(this.refused.keys().next().value!);
+    this.auditAnonymous(
+      'auth.login',
+      'rate-limited',
+      input.requestId ?? null,
+      input.ipAddress,
+      seen?.suppressed,
+    );
+  }
+
+  /**
+   * Audit rows cannot be deleted, so callers without a credential share a budget per
+   * minute; what exceeds it is reported as a number on the next row.
+   */
+  auditAnonymous(
+    action: string,
+    outcome: string,
+    requestId: string | null,
+    ipAddress: string | null,
+    repeats = 0,
+  ): void {
+    const now = this.now();
+    const window = this.anonymousAudits;
+    if (now - window.since >= 60_000) {
+      window.since = now;
+      window.count = 0;
+    }
+    if (window.count >= MAX_ANONYMOUS_AUDITS_PER_MINUTE) {
+      window.suppressed += 1;
+      return;
+    }
+    window.count += 1;
+    const suppressed = window.suppressed + repeats;
+    window.suppressed = 0;
+    this.store.appendAudit({
+      actorIdentityId: null,
+      authKind: 'anonymous',
+      tenantId: null,
+      action,
+      targetType: 'identity',
+      targetId: null,
+      outcome,
+      ipAddress,
+      requestId,
+      metadata: suppressed ? { suppressed } : {},
+    });
   }
 
   private requireLocalIdentity(identityId: string): ControlIdentity {

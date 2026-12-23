@@ -60,6 +60,10 @@ export interface AdminRouteDependencies {
 
 export const OIDC_STATE_COOKIE = 'mib_oidc';
 
+/** Unknown usernames one administrator may try to add before being slowed down. */
+const MAX_UNKNOWN_MEMBERS = 20;
+const UNKNOWN_MEMBER_WINDOW_MS = 15 * 60 * 1_000;
+
 const paging = {
   limit: { type: 'integer', minimum: 1, maximum: 200 } as Schema,
   cursor: text(512),
@@ -98,6 +102,7 @@ function publicAccount({ tokenHash: _tokenHash, ...account }: ControlServiceAcco
 
 export function adminRoutes(deps: AdminRouteDependencies): ApiRoute[] {
   const { store, auth } = deps;
+  const unknownMembers = new Map<string, { count: number; since: number }>();
 
   const identityOf = (context: ApiContext) => context.actor!.identity!;
   const sessionOf = (context: ApiContext) => context.actor!.session!;
@@ -157,14 +162,12 @@ export function adminRoutes(deps: AdminRouteDependencies): ApiRoute[] {
     };
   };
 
-  /** A tenant administrator may not leave the tenant without one. */
+  /** Nobody may leave a tenant that has an administrator without one. */
   const protectTenantAdmin = (
-    context: ApiContext,
     membership: ControlMembership,
     role: ControlRole,
     enabled: boolean,
   ) => {
-    if (identityOf(context).applianceAdmin) return;
     if (!membership.enabled || membership.role !== 'tenant-admin') return;
     if (enabled && role === 'tenant-admin') return;
     const others = store
@@ -194,17 +197,26 @@ export function adminRoutes(deps: AdminRouteDependencies): ApiRoute[] {
       checkRevision(current.revision, context.ifMatch, member(current));
       const role = patch.role ?? current.role;
       const enabled = patch.enabled ?? current.enabled;
-      protectTenantAdmin(context, current, role, enabled);
+      protectTenantAdmin(current, role, enabled);
+      const target = { type: 'identity', id: userId };
+      if (role === current.role && enabled === current.enabled)
+        return { body: member(current), revision: current.revision, target };
       const next = store.upsertMembership({ tenantId, identityId: userId, role, enabled });
-      // A privilege change never outlives the sessions that were opened before it.
-      store.revokeOtherSessions(userId);
+      // Permissions are read again on every request, so the change applies at once. Only
+      // sessions bound to this tenant end: a tenant's administrator has no say elsewhere.
+      store.revokeTenantSessions(userId, tenantId);
       return {
         body: member(next),
         revision: next.revision,
-        target: { type: 'identity', id: userId },
+        target,
       };
     });
   };
+
+  const linkedAccounts = (identityId: string) =>
+    store
+      .listExternalIdentities(identityId)
+      .map(({ id, providerId, issuer, subject }) => ({ id, providerId, issuer, subject }));
 
   const auditPage = (context: ApiContext, tenantId?: string) => {
     const limit = Number(context.query.get('limit') ?? DEFAULT_PAGE_LIMIT);
@@ -304,9 +316,7 @@ export function adminRoutes(deps: AdminRouteDependencies): ApiRoute[] {
           body: {
             totpEnabled: status.enabled,
             recoveryCodesRemaining: status.recoveryCodesRemaining,
-            externalIdentities: store
-              .listExternalIdentities(identity.id)
-              .map(({ id, providerId, issuer, subject }) => ({ id, providerId, issuer, subject })),
+            externalIdentities: linkedAccounts(identity.id),
           },
         };
       },
@@ -462,9 +472,11 @@ export function adminRoutes(deps: AdminRouteDependencies): ApiRoute[] {
       summary: 'Start linking an identity-provider account to the signed-in local account.',
       tag: 'account',
       access: 'session',
-      body: object({ providerId: text(64) }),
+      body: object({ providerId: text(64), password }),
       response: object({ url: text(4_096) }),
       handler: async (context) => {
+        // A linked account signs in on its own, so an open browser is not enough.
+        await reauthenticate(context, context.body.password);
         const identity = requireLocal(identityOf(context));
         const flow = await deps.oidc.start(context.body.providerId as string, identity.id);
         return { body: { url: flow.url }, cookies: [deps.oidcStateCookie(flow.state)] };
@@ -575,7 +587,7 @@ export function adminRoutes(deps: AdminRouteDependencies): ApiRoute[] {
       summary: "Set another account's password; all its sessions end.",
       tag: 'users',
       access: PERMISSIONS.manageApplianceSettings,
-      body: object({ password }),
+      body: object({ password, 'removeExternalIdentities?': flag }),
       status: 204,
       handler: async (context) => {
         const identity = requireLocal(requireIdentity(context.params.userId!));
@@ -585,6 +597,44 @@ export function adminRoutes(deps: AdminRouteDependencies): ApiRoute[] {
           identity.id,
           checkPassword(context.body.password),
           context.requestId,
+        );
+        if (context.body.removeExternalIdentities)
+          for (const link of store.listExternalIdentities(identity.id))
+            store.unlinkExternalIdentity(identity.id, link.id);
+        return { target: { type: 'identity', id: identity.id } };
+      },
+    },
+    {
+      method: 'GET',
+      path: '/api/v1/users/{userId}/external-identities',
+      operationId: 'listUserExternalIdentities',
+      summary: 'Identity-provider accounts that can sign in as this account.',
+      tag: 'users',
+      access: PERMISSIONS.manageApplianceSettings,
+      response: object({
+        items: list(object({ id: text(), providerId: text(), issuer: text(), subject: text() })),
+      }),
+      handler: (context) => ({
+        body: { items: linkedAccounts(requireIdentity(context.params.userId!).id) },
+      }),
+    },
+    {
+      method: 'DELETE',
+      path: '/api/v1/users/{userId}/external-identities/{linkId}',
+      operationId: 'unlinkUserExternalIdentity',
+      summary: "Remove another account's linked identity; all its sessions end.",
+      tag: 'users',
+      access: PERMISSIONS.manageApplianceSettings,
+      status: 204,
+      handler: (context) => {
+        // An account that only signs in through its provider would be left unusable.
+        const identity = requireLocal(requireIdentity(context.params.userId!));
+        if (!store.unlinkExternalIdentity(identity.id, context.params.linkId!))
+          throw new ApiError(404, 'not_found', 'The linked account does not exist.');
+        // Its own link is removed from the account screen, which keeps this session.
+        store.revokeOtherSessions(
+          identity.id,
+          identity.id === identityOf(context).id ? sessionOf(context).id : undefined,
         );
         return { target: { type: 'identity', id: identity.id } };
       },
@@ -756,8 +806,22 @@ export function adminRoutes(deps: AdminRouteDependencies): ApiRoute[] {
       handler: (context) => {
         const tenantId = context.params.tenantId!;
         const { username, role } = context.body as { username: string; role: ControlRole };
+        const actorId = identityOf(context).id;
+        const now = Date.now();
+        const previous = unknownMembers.get(actorId);
+        const misses =
+          previous && now - previous.since < UNKNOWN_MEMBER_WINDOW_MS
+            ? previous
+            : { count: 0, since: now };
+        // Adding by name tells whether an account exists, so guessing is slowed down.
+        if (!identityOf(context).applianceAdmin && misses.count >= MAX_UNKNOWN_MEMBERS)
+          throw new ApiError(429, 'rate_limited', 'Too many attempts. Wait and try again.');
         const identity = store.findIdentityByUsername(username);
-        if (!identity) throw new ApiError(404, 'not_found', 'No account has this username.');
+        if (!identity) {
+          misses.count += 1;
+          unknownMembers.set(actorId, misses);
+          throw new ApiError(404, 'not_found', 'No account has this username.');
+        }
         if (store.getMembership(tenantId, identity.id)?.enabled)
           throw new ApiError(409, 'duplicate', 'This account is already a member.');
         const next = store.upsertMembership({ tenantId, identityId: identity.id, role });

@@ -8,7 +8,12 @@
  * It then drills the operations guide: hardening, encrypted backup of the running
  * appliance, failure cases, rehearsal, an interrupted and a real restore, rollback,
  * a single-tenant restore, key rotation, and disaster recovery onto an empty install.
- * With --upgrade-from it first deploys that revision and upgrades it to this one.
+ * With --upgrade-from it first deploys that revision and upgrades it to this one. The
+ * oldest release whose images build is 825c0bb; a revision with the current schema
+ * exercises the in-place adoption of its volumes instead.
+ *
+ * The drill runs three tenants and a second appliance on the same daemon, which restores
+ * a backup of the first and must not touch any of its containers or volumes.
  *
  * The container CLI follows DOCKER_HOST. Pass --keep to leave the deployment running.
  */
@@ -28,13 +33,18 @@ const mode = process.argv[2] ?? 'rootless';
 const keep = process.argv.includes('--keep');
 const upgradeFrom = process.argv.find((value) => value.startsWith('--upgrade-from='))?.slice(15);
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const project = process.env.APPLIANCE_PROJECT ?? 'mibbeacon-smoke';
-const port = process.env.MIB_BEACON_SERVER_PORT ?? '8899';
+// Reassigned while a second appliance is driven on the same daemon.
+let project = process.env.APPLIANCE_PROJECT ?? 'mibbeacon-smoke';
+let port = process.env.MIB_BEACON_SERVER_PORT ?? '8899';
 const trapPort = Number(process.env.APPLIANCE_TRAP_PORT ?? 11620);
 const work = mkdtempSync(path.join(process.env.APPLIANCE_WORK_PARENT ?? os.homedir(), '.smoke-'));
 const origin =
   process.env.MIB_BEACON_ALLOWED_ORIGINS?.split(',')[0] ?? 'https://beacon.example.lan';
-const base = `http://127.0.0.1:${port}`;
+let base = `http://127.0.0.1:${port}`;
+/** The ID of the appliance being driven; empty while an older release, which has none, is. */
+let applianceId = '';
+/** Set while the second appliance exists, so that a failure still removes it. */
+let secondAppliance = '';
 const password = randomBytes(18).toString('base64url');
 
 const env = { ...process.env };
@@ -196,8 +206,29 @@ async function connect(tenantId) {
 const connectWhenAvailable = (tenantId) =>
   until(() => connect(tenantId), 'tenant worker available', 120_000);
 
-const workerOf = (tenantId) =>
-  docker('ps', '-q', '--filter', `label=io.mibbeacon.tenant-id=${tenantId}`);
+const labelled = (command, tenantId, appliance) =>
+  docker(
+    ...command,
+    '--filter',
+    `label=io.mibbeacon.tenant-id=${tenantId}`,
+    ...(appliance ? ['--filter', `label=io.mibbeacon.appliance=${appliance}`] : []),
+  )
+    .split('\n')
+    .filter(Boolean);
+const workerOf = (tenantId) => labelled(['ps', '-q'], tenantId, applianceId).join('\n');
+/** Every tenant volume on the daemon that belongs to a tenant of this run. */
+const tenantVolumes = () =>
+  [...tenantIds].flatMap((id) => labelled(['volume', 'ls', '-q'], id)).sort();
+const readApplianceId = () =>
+  JSON.parse(compose('exec', '-T', 'mibbeacon-server', 'cat', '/data/appliance.json')).id;
+const addTenant = async (slug) => {
+  const response = await request('POST', '/api/v1/tenants', { slug, name: slug });
+  check(response.status === 201, `tenant "${slug}" created`);
+  const id = (await response.json()).tenant.id;
+  tenantIds.add(id);
+  await addAgent(id, 'Lab agent');
+  return id;
+};
 
 // --- operations drill ---------------------------------------------------------------
 
@@ -359,11 +390,8 @@ async function drill(admin) {
   await createIdentity();
   docker('image', 'inspect', `${project}-snmpd`);
   await signIn(admin);
-  let response = await request('POST', '/api/v1/tenants', { slug: 'other', name: 'Other' });
-  check(response.status === 201, 'second tenant created');
-  const otherId = (await response.json()).tenant.id;
-  tenantIds.add(otherId);
-  await addAgent(otherId, 'Lab agent');
+  const otherId = await addTenant('other');
+  await addTenant('third');
   await connectWhenAvailable(tenantId).then((engine) => engine.socket.close());
   hardening(tenantId);
 
@@ -388,7 +416,12 @@ async function drill(admin) {
     'production refuses a generated master key',
   );
 
-  // Backup while the appliance keeps writing.
+  // Backup while the appliance keeps writing, with a worker quota that two tenants fill,
+  // so the third can only be backed up through the reserved maintenance slot.
+  env.MIB_BEACON_MAX_ACTIVE_WORKERS = '2';
+  compose('up', '-d', '--no-build', '--wait');
+  await signIn(admin);
+  const holder = await connectWhenAvailable(otherId);
   const writer = await connectWhenAvailable(tenantId);
   let writing = true;
   let written = 0;
@@ -430,7 +463,12 @@ async function drill(admin) {
   writing = false;
   await writes;
   writer.socket.close();
-  check(backup.tenants === 2 && written > 1, `backup of the running appliance (${written} writes)`);
+  holder.socket.close();
+  check(
+    backup.tenants === 3 && written > 1,
+    `backup of three tenants of the running appliance with a full worker quota (${written} writes)`,
+  );
+  delete env.MIB_BEACON_MAX_ACTIVE_WORKERS;
   const archive = path.basename(backup.path);
   compose(
     'exec',
@@ -511,8 +549,8 @@ async function drill(admin) {
     ...masterKey,
   ]);
   check(
-    rehearsal.tenants.length === 2 && rehearsal.tenants.every((tenant) => tenant.secrets > 0),
-    'rehearsal starts both tenants and decrypts their secrets',
+    rehearsal.tenants.length === 3 && rehearsal.tenants.every((tenant) => tenant.secrets > 0),
+    'rehearsal starts every tenant and decrypts their secrets',
   );
 
   // Kill the restore once it has started to build the new data.
@@ -544,7 +582,7 @@ async function drill(admin) {
 
   stopServer();
   const restored = succeed(restore(archive, ...masterKey));
-  check(restored.tenants.length === 2 && restored.sessionsRevoked > 0, 'full restore switched');
+  check(restored.tenants.length === 3 && restored.sessionsRevoked > 0, 'full restore switched');
   startServer();
   check((await request('GET', '/api/v1/me')).status === 401, 'earlier sessions are invalid');
   await signIn(admin);
@@ -569,6 +607,8 @@ async function drill(admin) {
   await signIn(admin);
   await readsDevice(copy.id, 'SNMP GET works for the restored tenant copy');
 
+  await secondApplianceDrill(admin, archive);
+
   // Disaster recovery: every volume and the old master key are gone.
   const saved = path.join(work, 'offsite');
   mkdirSync(saved);
@@ -579,6 +619,33 @@ async function drill(admin) {
   if (mode === 'rootful') sh('sudo', ['chown', '1000:1000', newKey]);
   env.MIB_BEACON_SERVER_SECRET_KEY_FILE = newKey;
   env.MIB_BEACON_BOOTSTRAP = '0';
+  applianceId = '';
+  deliverArchive(saved, archive);
+  const recovered = succeed(restore(archive, ...masterKey));
+  check(recovered.tenants.length === 3, 'restore into an empty installation with a new master key');
+  startServer();
+  applianceId = readApplianceId();
+  await signIn(admin);
+  await readsDevice(tenantId, 'SNMP GET works after disaster recovery');
+
+  // Master key rotation.
+  stopServer();
+  const rotated = newKey + '2';
+  writeFileSync(rotated, `${randomBytes(32).toString('base64')}\n`, { mode: 0o600 });
+  if (mode === 'rootful') sh('sudo', ['chown', '1000:1000', rotated]);
+  succeed(
+    ['rotate-master-key', '--new-master-key-file', '/run/rotated-key'],
+    ['-v', `${rotated}:/run/rotated-key:ro`],
+  );
+  env.MIB_BEACON_SERVER_SECRET_KEY_FILE = rotated;
+  // Compose keeps the old secret mount unless the container is recreated.
+  compose('up', '-d', '--no-build', '--force-recreate', '--wait');
+  await signIn(admin);
+  await readsDevice(tenantId, 'SNMP GET works after rotating the master key');
+}
+
+/** Puts a copied archive into the backup volume of an appliance that has never run. */
+function deliverArchive(saved, archive) {
   compose('create', '--no-build', 'mibbeacon-server');
   docker(
     'cp',
@@ -598,26 +665,92 @@ async function drill(admin) {
     mode === 'rootful' ? '1000:1000' : '0:0',
     `/backups/${archive}`,
   );
-  const recovered = succeed(restore(archive, ...masterKey));
-  check(recovered.tenants.length === 2, 'restore into an empty installation with a new master key');
-  startServer();
-  await signIn(admin);
-  await readsDevice(tenantId, 'SNMP GET works after disaster recovery');
+}
 
-  // Master key rotation.
-  stopServer();
-  const rotated = newKey + '2';
-  writeFileSync(rotated, `${randomBytes(32).toString('base64')}\n`, { mode: 0o600 });
-  if (mode === 'rootful') sh('sudo', ['chown', '1000:1000', rotated]);
-  succeed(
-    ['rotate-master-key', '--new-master-key-file', '/run/rotated-key'],
-    ['-v', `${rotated}:/run/rotated-key:ro`],
-  );
-  env.MIB_BEACON_SERVER_SECRET_KEY_FILE = rotated;
-  // Compose keeps the old secret mount unless the container is recreated.
-  compose('up', '-d', '--no-build', '--force-recreate', '--wait');
+/**
+ * A second appliance on the same daemon restores a backup of the first, which keeps
+ * running. Both hold tenants with the same IDs; neither may touch the other's resources.
+ */
+async function secondApplianceDrill(admin, archive) {
+  const first = {
+    project,
+    port,
+    base,
+    id: applianceId,
+    env: { ...env },
+  };
+  const saved = path.join(work, 'second');
+  mkdirSync(saved);
+  docker('cp', `${compose('ps', '-q', 'mibbeacon-server')}:/backups/${archive}`, saved);
   await signIn(admin);
-  await readsDevice(tenantId, 'SNMP GET works after rotating the master key');
+  const running = await connectWhenAvailable(tenantId);
+  const before = await running.call('agents.list');
+  const firstWorker = workerOf(tenantId);
+  const firstVolumes = tenantVolumes();
+
+  project = `${first.project}-b`;
+  port = String(Number(first.port) + 1);
+  base = `http://127.0.0.1:${port}`;
+  secondAppliance = project;
+  const ipcRoot = path.join(work, 'worker-ipc-b');
+  if (mode === 'rootful')
+    sh('sudo', ['install', '-d', '-o', '1000', '-g', '10001', '-m', '750', ipcRoot]);
+  else mkdirSync(ipcRoot, { mode: 0o700 });
+  Object.assign(env, {
+    MIB_BEACON_SERVER_PORT: port,
+    MIB_BEACON_WORKER_IPC_ROOT: ipcRoot,
+    MIB_BEACON_WORKER_NETWORK: `${project}-workers`,
+    MIB_BEACON_WORKER_TRAP_PORTS: '',
+    MIB_BEACON_BOOTSTRAP: '0',
+  });
+  docker('tag', `${first.project}-mibbeacon-server`, `${project}-mibbeacon-server`);
+  deliverArchive(saved, archive);
+  const options = [
+    '--archive',
+    archive,
+    '--identity-file',
+    '/run/backup-identity',
+    '--new-master-key-file',
+    '/run/secrets/mibbeacon-server-key',
+  ];
+  succeed(['rehearse', ...options]);
+  succeed(['restore', ...options]);
+  startServer();
+  applianceId = readApplianceId();
+  check(applianceId !== first.id, 'the second appliance has an identity of its own');
+  await signIn(admin);
+  await addAgent(tenantId, 'only-on-second');
+  check(workerOf(tenantId) !== '', 'the second appliance runs a worker for the same tenant');
+  check(
+    labelled(['ps', '-q'], tenantId, first.id).join('\n') === firstWorker,
+    'the worker of the first appliance was not replaced or removed',
+  );
+  const secondVolumes = [...tenantIds].flatMap((id) =>
+    labelled(['volume', 'ls', '-q'], id, applianceId),
+  );
+  check(
+    secondVolumes.length === 3 && !secondVolumes.some((name) => firstVolumes.includes(name)),
+    'the second appliance uses volumes of its own',
+  );
+  removeDeployment(applianceId);
+  secondAppliance = '';
+
+  project = first.project;
+  port = first.port;
+  base = first.base;
+  applianceId = first.id;
+  Object.assign(env, first.env);
+  check(
+    !running.state.closeCode &&
+      (await running.call('agents.list')).map((agent) => agent.name).join() ===
+        before.map((agent) => agent.name).join(),
+    'the first appliance kept serving unchanged data',
+  );
+  running.socket.close();
+  check(
+    tenantVolumes().join() === firstVolumes.join(),
+    'every volume of the first appliance survived, and none of the second remains',
+  );
 }
 
 /** Deploys an earlier revision, upgrades its data to this one, and rolls back. */
@@ -661,7 +794,9 @@ async function upgradeDrill() {
   tenantId = id;
   tenantIds.add(id);
   await addAgent(id, 'Lab agent');
-  check(true, 'old release: tenant and agent created');
+  const others = [await addTenant('other'), await addTenant('third')];
+  check(true, 'old release: three tenants with agents created');
+  const oldVolumes = tenantVolumes();
   oldCompose('stop', 'mibbeacon-server');
 
   env.MIB_BEACON_WORKER_IMAGE = current;
@@ -669,26 +804,48 @@ async function upgradeDrill() {
   compose('build', 'mibbeacon-server');
   await createIdentity();
   compose('up', '-d', '--no-build', '--force-recreate');
-  await until(
-    () => /needs an upgrade/.test(compose('logs', 'mibbeacon-server')),
-    'refusal to start on old data',
+  const needsUpgrade = await until(
+    async () => {
+      if (/needs an upgrade/.test(compose('logs', 'mibbeacon-server'))) return 'yes';
+      return (await fetch(`${base}/api/v1/health`)).ok ? 'no' : undefined;
+    },
+    'the new release starts or refuses the old data',
     60_000,
   );
-  check(true, 'new release refuses to migrate without a verified backup');
   stopServer();
-  const upgraded = succeed(['upgrade', '--identity-file', '/run/backup-identity']);
-  check(upgraded.upgraded && upgraded.tenants === 1, 'upgrade backed up, rehearsed, and switched');
+  if (needsUpgrade === 'yes') {
+    console.log('ok: new release refuses to migrate without a verified backup');
+    const upgraded = succeed(['upgrade', '--identity-file', '/run/backup-identity']);
+    check(
+      upgraded.upgraded && upgraded.tenants === 3,
+      'upgrade backed up, rehearsed, and switched',
+    );
+  }
   startServer();
+  applianceId = readApplianceId();
   await signIn(admin);
-  check((await agentNames(id)).includes('Lab agent'), 'data is present after the upgrade');
+  for (const tenant of [id, ...others])
+    check((await agentNames(tenant)).includes('Lab agent'), 'data is present on the new release');
+  check(
+    oldVolumes.every((name) => tenantVolumes().includes(name)),
+    'every volume of the old release was kept',
+  );
+  const added = tenantVolumes().filter((name) => !oldVolumes.includes(name));
+  if (needsUpgrade === 'yes')
+    check(
+      added.length === 3 && added.every((name) => name.includes(`-a${applianceId}-`)),
+      'the upgrade wrote new volumes named after the appliance',
+    );
+  else check(added.length === 0, 'the existing volumes were adopted under their old names');
 
   stopServer();
-  succeed(['rollback']);
+  if (needsUpgrade === 'yes') succeed(['rollback']);
+  applianceId = '';
   env.MIB_BEACON_WORKER_IMAGE = previous;
   docker('tag', `${project}-old-control`, controlImage);
   oldCompose('up', '-d', '--no-build', '--force-recreate', '--wait');
   await signIn(admin);
-  check((await agentNames(id)).includes('Lab agent'), 'previous release runs after rollback');
+  check((await agentNames(id)).includes('Lab agent'), 'previous release runs after going back');
   removeDeployment();
   env.MIB_BEACON_WORKER_IMAGE = current;
   env.MIB_BEACON_BOOTSTRAP = '1';
@@ -704,6 +861,7 @@ async function run() {
   await until(async () => (await fetch(`${base}/api/v1/health`)).ok, 'server reachable');
   check((await fetch(`${base}/%`)).status === 400, 'malformed percent escape answers 400');
   check((await fetch(`${base}/api/v1/health`)).status === 200, 'server survives it');
+  applianceId = readApplianceId();
 
   const { token } = JSON.parse(
     compose('exec', '-T', 'mibbeacon-server', 'cat', '/data/bootstrap.token'),
@@ -813,13 +971,13 @@ async function run() {
   if (keep) console.log(`deployment left running; details in ${work}/session.json`);
 }
 
-/** Removes the containers, volumes, and networks of this deployment only. */
-function removeDeployment() {
+/**
+ * Removes the containers, volumes, and networks of this deployment only. With `appliance`,
+ * only the tenant resources carrying that ID, because another one holds the same tenants.
+ */
+function removeDeployment(appliance = '') {
   // Only this deployment's tenants; other appliances may share the daemon.
-  const owned = (args, id) =>
-    docker(...args, '--filter', `label=io.mibbeacon.tenant-id=${id}`)
-      .split('\n')
-      .filter(Boolean);
+  const owned = (args, id) => labelled(args, id, appliance);
   spawnSync('docker', ['rm', '-f', `${project}-snmpd`], { env });
   // A running server would start the removed workers again.
   compose('stop');
@@ -841,7 +999,13 @@ function cleanup() {
     }
   };
   quietly(() => docker('rm', '-f', `${project}-registry`));
-  quietly(removeDeployment);
+  // A failure in the middle of the second appliance leaves it as the current one.
+  if (secondAppliance) {
+    quietly(() => removeDeployment());
+    project = secondAppliance.slice(0, -2);
+    applianceId = '';
+  }
+  quietly(() => removeDeployment());
   quietly(() =>
     mode === 'rootful' ? sh('sudo', ['rm', '-rf', work]) : rmSync(work, { recursive: true }),
   );

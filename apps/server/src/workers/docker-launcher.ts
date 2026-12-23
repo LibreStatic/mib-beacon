@@ -34,6 +34,8 @@ export interface DockerLauncherOptions {
   readonly networkPerTenant?: boolean;
   /** Labels that identify the containers this appliance owns. */
   readonly applianceScope?: string;
+  /** Scopes the container and network names when appliances share a daemon. */
+  readonly applianceId?: string;
   /** Host UDP port forwarded to a tenant's trap receiver. */
   readonly trapPorts?: ReadonlyMap<string, number>;
 }
@@ -42,8 +44,8 @@ export function tenantNetworkName(prefix: string, tenantId: string): string {
   return `${prefix}-${tenantId}`;
 }
 
-export function workerContainerName(tenantId: string): string {
-  return `mibbeacon-worker-${tenantId}`;
+export function workerContainerName(tenantId: string, applianceId?: string): string {
+  return `mibbeacon-worker-${applianceId ? `${applianceId}-` : ''}${tenantId}`;
 }
 
 export interface DockerLaunchPlan {
@@ -142,7 +144,7 @@ export function buildDockerLaunchPlan(
       '--rm',
       '--detach',
       '--name',
-      workerContainerName(spec.tenantId),
+      workerContainerName(spec.tenantId, options.applianceId),
       ...(options.applianceScope
         ? [
             '--label',

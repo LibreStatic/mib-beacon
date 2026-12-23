@@ -2,6 +2,7 @@
  * Authenticated, tenant-bound WebSocket between the web UI and that tenant's engine
  * worker. The tenant is fixed at the handshake; changing tenant means reconnecting.
  */
+import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, WebSocket } from 'ws';
@@ -19,6 +20,8 @@ import { TenantEngineClientError } from '../workers/tenant-engine-client';
 import type { TenantWorkerIntegration } from '../workers/integration';
 import { isReadOnlyMethod, requiredPermissions } from './engine-methods';
 import { waitForWorker } from '../api/engine-gateway';
+import { parseMessage } from './message';
+import { maskResult, maskSecrets, readerArguments } from './redaction';
 
 export const ENGINE_SOCKET_PROTOCOL = 'mibbeacon.v1';
 export const ENGINE_SOCKET_CSRF_PREFIX = 'mibbeacon.csrf.';
@@ -29,6 +32,13 @@ export const SOCKET_UNAUTHENTICATED = 4401;
 export const SOCKET_WORKER_UNAVAILABLE = 4503;
 
 const MAX_PAYLOAD_BYTES = 64 * 1024 * 1024;
+// Only roles that may change tenant settings import MIB files; nobody else needs more.
+const MAX_READER_PAYLOAD_BYTES = 4 * 1024 * 1024;
+// Bytes of calls waiting for the worker or for its answer: one full import per socket.
+const MAX_QUEUED_BYTES_PER_SOCKET = 70 * 1024 * 1024;
+const MAX_QUEUED_BYTES_PER_TENANT = 128 * 1024 * 1024;
+const MAX_QUEUED_BYTES = 256 * 1024 * 1024;
+const MAX_SOCKETS_PER_TENANT = 64;
 const MAX_BUFFERED_BYTES = 32 * 1024 * 1024;
 const MAX_QUEUED_CALLS = 200;
 // Stays below the supervisor's per-tenant concurrency quota.
@@ -43,6 +53,8 @@ export interface EngineSocketOptions {
   readonly workers: TenantWorkerIntegration;
   readonly startWorker: (tenantId: string) => Promise<unknown>;
   readonly checkIntervalMs?: number;
+  /** The address to record, which behind a trusted proxy is not the peer's. */
+  readonly clientAddress?: (request: IncomingMessage) => string;
 }
 
 export interface EngineSocketServer {
@@ -54,15 +66,29 @@ export interface EngineSocketServer {
 interface Principal {
   readonly identityId: string;
   readonly applianceAdmin: boolean;
+  readonly authKind: 'local' | 'oidc';
+}
+
+/** What the audit trail records about the connection that made a call. */
+interface Origin {
+  readonly address: string | null;
+  readonly connectionId: string;
 }
 
 export function createEngineSocketServer(options: EngineSocketOptions): EngineSocketServer {
-  const wss = new WebSocketServer({
-    noServer: true,
-    maxPayload: MAX_PAYLOAD_BYTES,
-    handleProtocols: (protocols) =>
-      protocols.has(ENGINE_SOCKET_PROTOCOL) ? ENGINE_SOCKET_PROTOCOL : false,
-  });
+  const server = (maxPayload: number) =>
+    new WebSocketServer({
+      noServer: true,
+      maxPayload,
+      handleProtocols: (protocols) =>
+        protocols.has(ENGINE_SOCKET_PROTOCOL) ? ENGINE_SOCKET_PROTOCOL : false,
+    });
+  // The frame limit is fixed per server, and ws buffers a frame before anyone can refuse it.
+  const writers = server(MAX_PAYLOAD_BYTES);
+  const readers = server(MAX_READER_PAYLOAD_BYTES);
+  const queuedBytes = new Map<string, number>();
+  let queuedBytesTotal = 0;
+  const sockets = new Map<string, number>();
   const limiters = new Map<string, Limiter>();
 
   const authenticate = (token: string, tenantId: string, touch: boolean): Principal | null => {
@@ -71,8 +97,14 @@ export function createEngineSocketServer(options: EngineSocketOptions): EngineSo
     const identity = options.store.getIdentity(session.identityId);
     if (!identity?.enabled || !allowed(identity.id, tenantId, [PERMISSIONS.readTenantData]))
       return null;
-    return { identityId: identity.id, applianceAdmin: identity.applianceAdmin };
+    return {
+      identityId: identity.id,
+      applianceAdmin: identity.applianceAdmin,
+      authKind: identity.kind === 'oidc' ? 'oidc' : 'local',
+    };
   };
+  const seesSecrets = (principal: Principal, tenantId: string) =>
+    allowed(principal.identityId, tenantId, [PERMISSIONS.manageAgents]);
   const allowed = (identityId: string, tenantId: string, permissions: readonly Permission[]) =>
     permissions.every(
       (permission) =>
@@ -109,13 +141,27 @@ export function createEngineSocketServer(options: EngineSocketOptions): EngineSo
       reject('403 Forbidden');
       return true;
     }
-    if (!authenticate(token, tenantId, false)) {
+    const principal = authenticate(token, tenantId, false);
+    if (!principal) {
       // The same answer for unknown and forbidden tenants prevents enumeration.
       reject('404 Not Found');
       return true;
     }
+    if ((sockets.get(tenantId) ?? 0) >= MAX_SOCKETS_PER_TENANT) {
+      reject('429 Too Many Requests');
+      return true;
+    }
+    const caller: Origin = {
+      address: options.clientAddress?.(request) ?? request.socket.remoteAddress ?? null,
+      connectionId: randomUUID(),
+    };
+    const wss = allowed(principal.identityId, tenantId, [PERMISSIONS.manageTenantSettings])
+      ? writers
+      : readers;
     wss.handleUpgrade(request, socket, head, (ws) => {
-      void serve(ws, token, tenantId).catch((error: unknown) => {
+      sockets.set(tenantId, (sockets.get(tenantId) ?? 0) + 1);
+      ws.once('close', () => sockets.set(tenantId, (sockets.get(tenantId) ?? 1) - 1));
+      void serve(ws, token, tenantId, caller).catch((error: unknown) => {
         // Operators need the cause; clients only learn that the worker is unavailable.
         console.error(
           `Tenant ${tenantId} engine is unavailable: ${error instanceof Error ? error.message : 'unknown error'}`,
@@ -126,7 +172,12 @@ export function createEngineSocketServer(options: EngineSocketOptions): EngineSo
     return true;
   }
 
-  async function serve(ws: WebSocket, token: string, tenantId: string): Promise<void> {
+  async function serve(
+    ws: WebSocket,
+    token: string,
+    tenantId: string,
+    origin: Origin,
+  ): Promise<void> {
     let alive = true;
     // Filled in once the worker is up; the socket may close before that.
     const session: {
@@ -134,6 +185,7 @@ export function createEngineSocketServer(options: EngineSocketOptions): EngineSo
       timer?: ReturnType<typeof setInterval>;
     } = {};
     let queued = 0;
+    let socketBytes = 0;
     ws.on('error', () => ws.terminate());
     ws.on('pong', () => {
       alive = true;
@@ -145,7 +197,19 @@ export function createEngineSocketServer(options: EngineSocketOptions): EngineSo
     const send = (message: unknown) => {
       if (ws.readyState !== WebSocket.OPEN) return;
       if (ws.bufferedAmount > MAX_BUFFERED_BYTES) return ws.terminate();
-      ws.send(JSON.stringify(message));
+      try {
+        ws.send(JSON.stringify(message));
+      } catch {
+        ws.terminate();
+      }
+    };
+    // Sockets fail closed: a check that throws (closed or busy database) is a refusal.
+    const check = (touch: boolean): Principal | null => {
+      try {
+        return authenticate(token, tenantId, touch);
+      } catch {
+        return null;
+      }
     };
     let limiter = limiters.get(tenantId);
     if (!limiter) limiters.set(tenantId, (limiter = new Limiter(CONCURRENT_CALLS_PER_TENANT)));
@@ -157,40 +221,69 @@ export function createEngineSocketServer(options: EngineSocketOptions): EngineSo
     });
 
     ws.on('message', (raw) => {
-      let message: { type?: unknown; id?: unknown; method?: unknown; args?: unknown };
-      try {
-        message = JSON.parse(raw.toString()) as typeof message;
-      } catch {
-        return;
-      }
+      const bytes = (raw as Buffer).length;
+      const message = parseMessage(raw.toString());
+      if (!message) return;
       const { id, method } = message;
       if (message.type !== 'call' || typeof id !== 'number' || typeof method !== 'string') return;
-      const args = Array.isArray(message.args) ? message.args : [];
+      const args: unknown[] = Array.isArray(message.args) ? message.args : [];
       const fail = (code: string, text: string) =>
         send({ type: 'result', id, result: { ok: false, error: { code, message: text } } });
-      if (queued >= MAX_QUEUED_CALLS) return fail('BUSY', 'Too many requests are in progress.');
+      const denied = () =>
+        fail('PERMISSION', 'Your role does not allow this action on this tenant.');
+      // Refused before anything is retained: a queued call keeps its arguments alive.
+      const caller = check(false);
+      if (!caller) return ws.close(SOCKET_UNAUTHENTICATED);
+      try {
+        const needed = requiredPermissions(method, args);
+        if (!needed || !allowed(caller.identityId, tenantId, needed)) return denied();
+      } catch {
+        return fail('INTERNAL', 'The request failed.');
+      }
+      const tenantBytes = queuedBytes.get(tenantId) ?? 0;
+      if (
+        queued >= MAX_QUEUED_CALLS ||
+        socketBytes + bytes > MAX_QUEUED_BYTES_PER_SOCKET ||
+        tenantBytes + bytes > MAX_QUEUED_BYTES_PER_TENANT ||
+        queuedBytesTotal + bytes > MAX_QUEUED_BYTES
+      )
+        return fail('BUSY', 'Too many requests are in progress.');
       queued += 1;
+      socketBytes += bytes;
+      queuedBytes.set(tenantId, tenantBytes + bytes);
+      queuedBytesTotal += bytes;
       void ready
         .then(() =>
           limiter.run(async () => {
             if (ws.readyState !== WebSocket.OPEN) return;
             // Re-checked per call so logout, disablement, and role changes apply at once.
-            const principal = authenticate(token, tenantId, true);
+            const principal = check(true);
             if (!principal) return ws.close(SOCKET_UNAUTHENTICATED);
             const permissions = requiredPermissions(method, args);
             if (!permissions || !allowed(principal.identityId, tenantId, permissions))
-              return fail('PERMISSION', 'Your role does not allow this action on this tenant.');
+              return denied();
+            const full = seesSecrets(principal, tenantId);
+            const callArgs = full ? args : readerArguments(method, args);
+            if (!callArgs) return denied();
             const mutating = !isReadOnlyMethod(method);
+            const requestId = `${origin.connectionId}:${id}`;
             try {
-              const result = await options.workers.client.call(
+              const result = (await options.workers.client.call(
                 { tenantIds: [tenantId] },
                 tenantId,
                 'engine.call',
-                [method, args],
+                [method, callArgs],
                 { sideEffectful: mutating },
-              );
-              if (mutating) audit(principal.identityId, tenantId, method, result);
-              send({ type: 'result', id, result });
+              )) as { ok?: boolean; value?: unknown };
+              if (mutating) audit(principal, tenantId, method, result, origin.address, requestId);
+              send({
+                type: 'result',
+                id,
+                result:
+                  full || !result?.ok
+                    ? result
+                    : { ...result, value: maskResult(method, result.value) },
+              });
             } catch (error) {
               fail(
                 error instanceof TenantEngineClientError && error.code === 'UNCERTAIN'
@@ -206,24 +299,37 @@ export function createEngineSocketServer(options: EngineSocketOptions): EngineSo
         .catch(() => fail('INTERNAL', 'The request failed.'))
         .finally(() => {
           queued -= 1;
+          socketBytes -= bytes;
+          queuedBytesTotal -= bytes;
+          const left = (queuedBytes.get(tenantId) ?? 0) - bytes;
+          if (left > 0) queuedBytes.set(tenantId, left);
+          else queuedBytes.delete(tenantId);
         });
     });
 
     await options.startWorker(tenantId);
     await waitForWorker(options.workers, tenantId);
     const generation = options.workers.supervisor.getWorker(tenantId)?.generation;
-    let verifiedAt = Date.now();
+    let verifiedAt = 0;
+    let principal: Principal | null = null;
+    let full = false;
     const subscription = await options.workers.client.subscribe(
       { tenantIds: [tenantId] },
       tenantId,
       'engine',
       (event) => {
-        // A revoked session must stop receiving events without waiting for the heartbeat.
-        if (Date.now() - verifiedAt > 1_000) {
-          if (!authenticate(token, tenantId, false)) return ws.close(SOCKET_UNAUTHENTICATED);
-          verifiedAt = Date.now();
+        try {
+          // A revoked session must stop receiving events without waiting for the heartbeat.
+          if (!principal || Date.now() - verifiedAt > 1_000) {
+            principal = check(false);
+            if (!principal) return ws.close(SOCKET_UNAUTHENTICATED);
+            full = seesSecrets(principal, tenantId);
+            verifiedAt = Date.now();
+          }
+          send({ type: 'event', event: full ? event : maskSecrets(event) });
+        } catch {
+          ws.terminate();
         }
-        send({ type: 'event', event });
       },
     );
     session.subscription = subscription;
@@ -236,7 +342,7 @@ export function createEngineSocketServer(options: EngineSocketOptions): EngineSo
     session.timer = setInterval(() => {
       // Shutdown closes the control plane before the close handshake completes.
       if (ws.readyState !== WebSocket.OPEN) return;
-      if (!authenticate(token, tenantId, false)) return ws.close(SOCKET_UNAUTHENTICATED);
+      if (!check(false)) return ws.close(SOCKET_UNAUTHENTICATED);
       const worker = options.workers.supervisor.getWorker(tenantId);
       // The client reconnects and reloads its state from the replacement worker.
       if (worker?.state !== 'ready' || worker.generation !== generation)
@@ -253,17 +359,24 @@ export function createEngineSocketServer(options: EngineSocketOptions): EngineSo
     markReady();
   }
 
-  function audit(identityId: string, tenantId: string, method: string, result: unknown): void {
+  function audit(
+    principal: Principal,
+    tenantId: string,
+    method: string,
+    result: unknown,
+    address: string | null,
+    requestId: string,
+  ): void {
     options.store.appendAudit({
-      actorIdentityId: identityId,
-      authKind: 'local',
+      actorIdentityId: principal.identityId,
+      authKind: principal.authKind,
       tenantId,
       action: `engine.${method}`,
       targetType: 'tenant',
       targetId: tenantId,
       outcome: (result as { ok?: boolean })?.ok === false ? 'failure' : 'success',
-      ipAddress: null,
-      requestId: null,
+      ipAddress: address,
+      requestId,
       metadata: {},
     });
   }
@@ -271,8 +384,10 @@ export function createEngineSocketServer(options: EngineSocketOptions): EngineSo
   return {
     handleUpgrade,
     close: () => {
-      for (const client of wss.clients) client.close(1001);
-      wss.close();
+      for (const wss of [writers, readers]) {
+        for (const client of wss.clients) client.close(1001);
+        wss.close();
+      }
     },
   };
 }

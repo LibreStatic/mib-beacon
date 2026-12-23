@@ -40,10 +40,13 @@ import {
 } from './operations/installation';
 import { startAdminSocket } from './operations/routes';
 import { createApplianceRuntime, positiveSetting } from './operations/runtime';
+import { recoverSwitch } from './operations/switch';
 import { createMaintenanceService } from './operations/service';
 import { createEngineSocketServer } from './events/socket';
 import { createPublicEventServer } from './events/public-events';
 import { TenantEventHub } from './events/tenant-events';
+import { parseMessage } from './events/message';
+import { attachUpgradeHandlers } from './events/upgrade';
 import { createTenantEngineGateway } from './api/engine-gateway';
 import { serveStatic } from './static';
 import {
@@ -89,6 +92,8 @@ async function main() {
   await mkdir(DATA_DIR, { recursive: true });
   // Excludes a second server and every offline maintenance command.
   const releaseInstallation = await acquireInstallationLock(DATA_DIR);
+  // A restore, upgrade or key rotation that was interrupted is finished before any read.
+  await recoverSwitch(DATA_DIR);
   assertStartableInstallation(
     DATA_DIR,
     !production || process.env.MIB_BEACON_SERVER_ALLOW_UNVERIFIED_MIGRATION === 'true',
@@ -148,6 +153,7 @@ async function main() {
   };
   const allowedOrigins = configuredOrigins(PORT);
   const engineSocket = createEngineSocketServer({
+    clientAddress: (request) => handleControlPlaneHttp.clientAddress(request),
     store: controlPlane,
     sessions,
     authorization,
@@ -259,29 +265,30 @@ async function main() {
   const wss = legacyEngine
     ? new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 })
     : undefined;
-  server.on('upgrade', (request, socket, head) => {
-    if (engineSocket.handleUpgrade(request, socket, head)) return;
-    if (publicEvents.handleUpgrade(request, socket, head)) return;
-    const origin = request.headers.origin;
-    // Browsers always send Origin; refusing foreign ones blocks cross-site WebSockets.
-    if (wss && request.url === '/ws' && (!origin || allowedOrigins.includes(origin))) {
+  attachUpgradeHandlers(server, [
+    engineSocket.handleUpgrade,
+    publicEvents.handleUpgrade,
+    (request, socket, head) => {
+      const origin = request.headers.origin;
+      // Browsers always send Origin; refusing foreign ones blocks cross-site WebSockets.
+      if (!wss || request.url !== '/ws' || (origin && !allowedOrigins.includes(origin)))
+        return false;
       wss.handleUpgrade(request, socket, head, (ws) => wss.emit('connection', ws, request));
-      return;
-    }
-    socket.destroy();
-  });
+      return true;
+    },
+  ]);
   const clients = new Set<WebSocket>();
 
   wss?.on('connection', (ws) => {
     clients.add(ws);
     ws.on('message', async (raw) => {
-      let msg: { type?: string; id?: number; method?: string; args?: unknown[] };
-      try {
-        msg = JSON.parse(raw.toString());
-      } catch {
-        return;
-      }
-      if (msg.type === 'call' && msg.method) {
+      const msg = parseMessage(raw.toString()) as {
+        type?: string;
+        id?: number;
+        method?: string;
+        args?: unknown[];
+      } | null;
+      if (msg?.type === 'call' && typeof msg.method === 'string') {
         const result = await dispatchEngineCall(legacyEngine!, msg.method, msg.args ?? []);
         if (ws.readyState === ws.OPEN)
           ws.send(JSON.stringify({ type: 'result', id: msg.id, result }));

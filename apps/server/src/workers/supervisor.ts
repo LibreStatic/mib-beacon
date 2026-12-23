@@ -20,6 +20,8 @@ export const QUARANTINE_CRASH_LIMIT = 5;
 
 export interface SupervisorActor {
   applianceAdmin?: boolean;
+  /** Backup and upgrade may use one slot above the quota, or a full appliance could do neither. */
+  maintenance?: boolean;
 }
 
 export interface SupervisorOptions {
@@ -143,6 +145,10 @@ export class Supervisor {
 
   get activeWorkerCount(): number {
     return [...this.workers.values()].filter((worker) => isActive(worker.state)).length;
+  }
+
+  get overQuota(): boolean {
+    return this.activeWorkerCount > this.maxActiveWorkers;
   }
 
   get size(): number { return this.workers.size; }
@@ -327,9 +333,9 @@ export class Supervisor {
       existing.backoffMs = undefined;
       existing.backoffUntil = undefined;
       existing.lastError = undefined;
-      return this.launch(existing, spec);
+      return this.launch(existing, spec, _actor);
     }
-    if (this.activeWorkerCount >= this.maxActiveWorkers) {
+    if (this.activeWorkerCount >= this.workerLimit(_actor)) {
       throw new SupervisorError('ACTIVE_WORKER_QUOTA', `Maximum active workers (${this.maxActiveWorkers}) has been reached.`);
     }
     const worker: WorkerRecord = {
@@ -342,12 +348,20 @@ export class Supervisor {
       crashTimes: [],
     };
     this.workers.set(spec.tenantId, worker);
-    return this.launch(worker, spec);
+    return this.launch(worker, spec, _actor);
   }
 
-  private launch(worker: WorkerRecord, spec: NormalizedWorkerLaunchSpec): Promise<WorkerSnapshot> {
+  private workerLimit(actor: SupervisorActor): number {
+    return this.maxActiveWorkers + (actor.maintenance ? 1 : 0);
+  }
+
+  private launch(
+    worker: WorkerRecord,
+    spec: NormalizedWorkerLaunchSpec,
+    actor: SupervisorActor,
+  ): Promise<WorkerSnapshot> {
     if (isActive(worker.state)) throw new SupervisorError('WORKER_NOT_READY', `Worker ${spec.tenantId} is already active.`);
-    if (this.activeWorkerCount >= this.maxActiveWorkers) throw new SupervisorError('ACTIVE_WORKER_QUOTA', `Maximum active workers (${this.maxActiveWorkers}) has been reached.`);
+    if (this.activeWorkerCount >= this.workerLimit(actor)) throw new SupervisorError('ACTIVE_WORKER_QUOTA', `Maximum active workers (${this.maxActiveWorkers}) has been reached.`);
     worker.generation += 1;
     worker.subscriptions.clear();
     worker.state = 'starting';

@@ -9,6 +9,7 @@ export {
   type LoginResult,
 } from './auth-service';
 export { hashPassword, validatePasswordInput, type PasswordHashRecord } from './passwords';
+export { isLoopbackAddress, rateAddress } from './address';
 export {
   ControlPlaneStore,
   hashOpaqueToken,

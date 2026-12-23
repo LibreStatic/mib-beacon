@@ -68,7 +68,7 @@
     "/metrics": {
       "get": {
         "operationId": "getMetrics",
-        "description": "Optional aggregate metrics. Disabled unless explicitly configured.",
+        "description": "Optional aggregate metrics for an appliance administrator or a token with the appliance.metrics.read scope. Disabled unless explicitly configured.",
         "security": [
           {
             "sessionCookie": []
@@ -1363,7 +1363,8 @@
             "application/json": {
               "schema": {
                 "required": [
-                  "providerId"
+                  "providerId",
+                  "password"
                 ],
                 "additionalProperties": false,
                 "type": "object",
@@ -1371,6 +1372,12 @@
                   "providerId": {
                     "minLength": 1,
                     "maxLength": 64,
+                    "type": "string"
+                  },
+                  "password": {
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "writeOnly": true,
                     "type": "string"
                   }
                 }
@@ -1912,6 +1919,9 @@
                     "maxLength": 256,
                     "writeOnly": true,
                     "type": "string"
+                  },
+                  "removeExternalIdentities": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -1921,6 +1931,134 @@
         "responses": {
           "204": {
             "description": "Set another account's password; all its sessions end."
+          },
+          "default": {
+            "description": "Error envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{userId}/external-identities": {
+      "get": {
+        "operationId": "listUserExternalIdentities",
+        "summary": "Identity-provider accounts that can sign in as this account.",
+        "tags": [
+          "users"
+        ],
+        "x-permission": "appliance.settings.manage",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Identity-provider accounts that can sign in as this account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false,
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "maxItems": 1000,
+                      "minItems": 0,
+                      "type": "array",
+                      "items": {
+                        "required": [
+                          "id",
+                          "providerId",
+                          "issuer",
+                          "subject"
+                        ],
+                        "additionalProperties": false,
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "minLength": 1,
+                            "maxLength": 512,
+                            "type": "string"
+                          },
+                          "providerId": {
+                            "minLength": 1,
+                            "maxLength": 512,
+                            "type": "string"
+                          },
+                          "issuer": {
+                            "minLength": 1,
+                            "maxLength": 512,
+                            "type": "string"
+                          },
+                          "subject": {
+                            "minLength": 1,
+                            "maxLength": 512,
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{userId}/external-identities/{linkId}": {
+      "delete": {
+        "operationId": "unlinkUserExternalIdentity",
+        "summary": "Remove another account's linked identity; all its sessions end.",
+        "tags": [
+          "users"
+        ],
+        "x-permission": "appliance.settings.manage",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "linkId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Remove another account's linked identity; all its sessions end."
           },
           "default": {
             "description": "Error envelope.",
@@ -3049,7 +3187,8 @@
                         "tenant.agents.manage",
                         "tenant.rules.manage",
                         "tenant.settings.manage",
-                        "tenant.actions.run"
+                        "tenant.actions.run",
+                        "appliance.metrics.read"
                       ],
                       "type": "string"
                     }

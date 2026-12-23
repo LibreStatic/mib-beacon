@@ -23,6 +23,7 @@ import {
 import { MaintenanceError } from '../operations/errors';
 import {
   acquireInstallationLock,
+  assertMasterKeyOpensTenants,
   assertStartableInstallation,
   controlDatabasePath,
   credentialsPath,
@@ -37,7 +38,10 @@ import {
   cleanupRollbackTargets,
   readHistory,
   rekeyControlDatabase,
+  recoverSwitch,
   rollbackSwitch,
+  holdThroughWorkers,
+  type StaleVolume,
 } from '../operations/switch';
 import { upgradeInstallation } from '../operations/upgrade';
 
@@ -49,7 +53,7 @@ const USAGE = `Usage: node dist/cli.cjs <command> [options]
   rehearse          --archive <file> --identity-file <file> [key options]
   restore           --archive <file> --identity-file <file> [key options] [--slug <slug>]
   upgrade           --identity-file <file> [--recipient <age1...>]
-  rollback
+  rollback          [--previous-master-key-file <file>]
   rotate-master-key --new-master-key-file <file>
   history
   cleanup           [--keep <n>]
@@ -66,6 +70,7 @@ async function main(): Promise<void> {
       archive: { type: 'string' },
       'identity-file': { type: 'string' },
       'new-master-key-file': { type: 'string' },
+      'previous-master-key-file': { type: 'string' },
       'install-master-key': { type: 'string' },
       slug: { type: 'string' },
       help: { type: 'boolean' },
@@ -125,10 +130,32 @@ async function main(): Promise<void> {
   const locked = async <T>(operation: () => Promise<T>): Promise<T> => {
     const release = await acquireInstallationLock(dataDir);
     try {
+      // Finishes a switch that a crash or an I/O error interrupted, before anything reads.
+      await recoverSwitch(dataDir);
       return await operation();
     } finally {
       release();
     }
+  };
+  /** Holds the queued work of the older volumes that a rollback is about to make live. */
+  const holdQueuedRuns = async (database: string, volumes: readonly StaleVolume[]) => {
+    const runtime = await createApplianceRuntime(env, dataDir);
+    // A restore may have changed the key; the older data still needs the older one.
+    const masterKey =
+      (await keyFromFile(values['previous-master-key-file'])) ?? (await requiredKey());
+    await holdThroughWorkers((path) => {
+      const store = new ControlPlaneStore(path);
+      try {
+        assertMasterKeyOpensTenants(store, masterKey);
+      } catch (error) {
+        store.close();
+        throw new MaintenanceError(
+          'WRONG_KEY',
+          `${(error as Error).message} To roll back past a key change, pass --previous-master-key-file.`,
+        );
+      }
+      return { host: runtime.offlineHost(store, masterKey), close: () => store.close() };
+    })(database, volumes);
   };
   const restoreOptions = async (rehearse: boolean): Promise<RestoreOptions> => {
     const runtime = await createApplianceRuntime(env, dataDir);
@@ -237,7 +264,7 @@ async function main(): Promise<void> {
       });
     case 'rollback':
       return locked(async () => {
-        const record = await rollbackSwitch(dataDir);
+        const record = await rollbackSwitch(dataDir, { holdQueuedRuns });
         print({ rolledBack: true, switchId: record.id, previousRelease: readStamp(dataDir) });
       });
     case 'history':

@@ -73,7 +73,7 @@ export class TenantEventHub {
     private readonly gateway: TenantEngineGateway,
     private readonly options: { bufferSize?: number; checkIntervalMs?: number } = {},
   ) {
-    this.timer = setInterval(() => this.check(), options.checkIntervalMs ?? 2_000);
+    this.timer = setInterval(() => guarded(() => this.check()), options.checkIntervalMs ?? 2_000);
     this.timer.unref?.();
   }
 
@@ -145,7 +145,7 @@ export class TenantEventHub {
       current.unsubscribe = null;
       if (replaced) this.reset(current);
       const subscription = await this.gateway.subscribe(tenantId, (event) =>
-        this.publish(tenantId, current, event as RawEngineEvent),
+        guarded(() => this.publish(tenantId, current, event as RawEngineEvent)),
       );
       current.generation = subscription.generation;
       current.unsubscribe = subscription.unsubscribe;
@@ -161,7 +161,7 @@ export class TenantEventHub {
     stream.epoch = randomUUID().slice(0, 8);
     stream.sequence = 0;
     stream.buffer = [];
-    for (const listener of stream.raw) listener(null);
+    for (const listener of stream.raw) guarded(() => listener(null));
   }
 
   private check(): void {
@@ -172,7 +172,7 @@ export class TenantEventHub {
       void lost().catch(() => undefined);
       this.reset(stream);
       // Consumers reconnect and resynchronize against the replacement worker.
-      for (const listener of stream.listeners) listener(null);
+      for (const listener of stream.listeners) guarded(() => listener(null));
       stream.listeners.clear();
       stream.raw.clear();
       this.streams.delete(tenantId);
@@ -180,7 +180,7 @@ export class TenantEventHub {
   }
 
   private publish(tenantId: string, stream: TenantStream, event: RawEngineEvent): void {
-    for (const listener of stream.raw) listener(event);
+    for (const listener of stream.raw) guarded(() => listener(event));
     const topic = TOPIC_BY_CHANNEL[event.channel ?? ''];
     if (!topic) return;
     stream.sequence += 1;
@@ -196,7 +196,18 @@ export class TenantEventHub {
     };
     stream.buffer.push(envelope);
     if (stream.buffer.length > (this.options.bufferSize ?? 500)) stream.buffer.shift();
-    for (const listener of stream.listeners) listener(envelope);
+    for (const listener of stream.listeners) guarded(() => listener(envelope));
+  }
+}
+
+/** Runs from timers and worker messages, where a throw would end the process. */
+function guarded(operation: () => void): void {
+  try {
+    operation();
+  } catch (error) {
+    console.error(
+      `Tenant event delivery failed: ${error instanceof Error ? error.message : 'unknown error'}`,
+    );
   }
 }
 

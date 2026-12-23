@@ -172,10 +172,25 @@ export async function releaseTenantSnapshot(root: string): Promise<void> {
   await rm(path.join(root, SNAPSHOT_DIR), { recursive: true, force: true });
 }
 
-/** Empties a staging volume. The engine must be closed and stays closed. */
+/** True when any file below `target` has content. */
+async function holdsData(target: string): Promise<boolean> {
+  const info = await lstat(target);
+  if (!info.isDirectory()) return info.size > 0;
+  for (const name of await readdir(target))
+    if (await holdsData(path.join(target, name))) return true;
+  return false;
+}
+
+/**
+ * Prepares a staging volume. Only a new volume is accepted: one with content belongs to
+ * someone. The engine must be closed and stays closed.
+ */
 export async function beginTenantRestore(root: string): Promise<void> {
-  for (const name of await readdir(root))
-    if (name !== 'lost+found') await rm(path.join(root, name), { recursive: true, force: true });
+  const names = (await readdir(root)).filter((name) => name !== 'lost+found');
+  for (const name of names)
+    if (await holdsData(path.join(root, name)))
+      throw new Error('This tenant volume already holds data.');
+  for (const name of names) await rm(path.join(root, name), { recursive: true, force: true });
   await mkdir(path.join(root, RESTORE_DIR), { recursive: true, mode: 0o700 });
 }
 

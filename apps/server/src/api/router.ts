@@ -3,7 +3,7 @@
  * whether it is replay- or revision-protected; authentication, CSRF, RBAC, validation,
  * idempotency, audit, and error shaping happen here once, for every route.
  */
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   AuthorizationError,
@@ -23,6 +23,8 @@ import { validate, type Schema } from './schema';
 export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1_000;
 export const DEFAULT_PAGE_LIMIT = 50;
 export const MAX_PAGE_LIMIT = 200;
+/** Bodies above the normal limit that may be held at once, across every caller. */
+export const MAX_LARGE_BODY_BYTES = 96 * 1024 * 1024;
 
 const APPLIANCE_PERMISSIONS: ReadonlySet<Permission> = new Set([
   PERMISSIONS.manageApplianceSettings,
@@ -106,6 +108,8 @@ export interface RouterDependencies {
   readonly clientAddress: (req: IncomingMessage) => string;
   readonly cookies: (req: IncomingMessage) => Record<string, string>;
   readonly bodyLimitBytes: number;
+  /** Server key for request fingerprints; bodies may hold passwords. */
+  readonly idempotencyKey: Uint8Array;
   readonly now?: () => number;
 }
 
@@ -118,6 +122,13 @@ export function createApiRouter(routes: readonly ApiRoute[], deps: RouterDepende
   }));
   // Claims held by requests that are still running in this process.
   const running = new Set<string>();
+  let largeBodyBytes = 0;
+  const fingerprintKey = createHmac('sha256', deps.idempotencyKey)
+    .update('mib-idempotency\0')
+    .digest();
+  const keyed = (plain: string) =>
+    `h1:${createHmac('sha256', fingerprintKey).update(plain).digest('hex')}`;
+  deps.store.rekeyIdempotencyHashes(keyed);
 
   /** Returns false when no route has this path, so the caller can answer 404. */
   return async function route(req: IncomingMessage, res: ServerResponse, url: URL) {
@@ -139,6 +150,7 @@ export function createApiRouter(routes: readonly ApiRoute[], deps: RouterDepende
     let actor: ApiActor | null = null;
     let claim: { scope: string; key: string } | null = null;
     let owned: string | null = null;
+    let reserved = 0;
     const audit = (outcome: string, target?: ApiResult['target'], status?: number) => {
       if (!mutating || !actor) return;
       const tenantId = params.tenantId ?? actor.account?.tenantId ?? null;
@@ -195,7 +207,16 @@ export function createApiRouter(routes: readonly ApiRoute[], deps: RouterDepende
 
       let body: Record<string, unknown> = {};
       if (definition.body) {
-        body = await readBody(req, definition.bodyLimitBytes ?? deps.bodyLimitBytes);
+        const limit = definition.bodyLimitBytes ?? deps.bodyLimitBytes;
+        const declared = Number(req.headers['content-length'] ?? limit);
+        const expected = Math.min(limit, Number.isFinite(declared) ? declared : limit);
+        if (expected > deps.bodyLimitBytes) {
+          if (largeBodyBytes + expected > MAX_LARGE_BODY_BYTES)
+            throw new ApiError(503, 'busy', 'Too many large requests are in progress.');
+          reserved = expected;
+          largeBodyBytes += reserved;
+        }
+        body = await readBody(req, limit);
         const problem = validate(definition.body, body);
         if (problem) throw new ApiError(400, 'invalid_request', problem);
       }
@@ -219,9 +240,11 @@ export function createApiRouter(routes: readonly ApiRoute[], deps: RouterDepende
             actor?.account?.id ?? actor?.identity?.id ?? '-',
             `${definition.method} ${definition.path}`,
           ].join('|');
-          const requestHash = createHash('sha256')
-            .update(JSON.stringify([params, body]))
-            .digest('hex');
+          const requestHash = keyed(
+            createHash('sha256')
+              .update(JSON.stringify([params, body]))
+              .digest('hex'),
+          );
           const earlier = deps.store.claimIdempotencyKey({
             scope,
             key,
@@ -296,6 +319,7 @@ export function createApiRouter(routes: readonly ApiRoute[], deps: RouterDepende
       );
     } finally {
       if (owned) running.delete(owned);
+      largeBodyBytes -= reserved;
     }
     return true;
   };

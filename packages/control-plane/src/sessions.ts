@@ -40,6 +40,11 @@ export class SessionService {
   }
 
   create(input: CreateSessionInput): SessionCredentials {
+    return this.issue(input);
+  }
+
+  /** `notAfter` keeps the absolute limit of the session being replaced. */
+  private issue(input: CreateSessionInput, notAfter = Number.MAX_SAFE_INTEGER): SessionCredentials {
     const identity = this.store.getIdentity(input.identityId);
     if (!identity?.enabled) throw new Error(`Unknown or disabled identity: ${input.identityId}`);
     if (input.tenantId !== undefined && input.tenantId !== null) {
@@ -49,12 +54,13 @@ export class SessionService {
     }
     const now = this.now();
     const token = randomBytes(32).toString('base64url');
+    const absoluteExpiresAt = Math.min(now + this.absoluteSessionMs, notAfter);
     const session = this.store.createSession({
       identityId: input.identityId,
       tenantId: input.tenantId ?? null,
       token,
-      idleExpiresAt: Math.min(now + this.idleSessionMs, now + this.absoluteSessionMs),
-      absoluteExpiresAt: now + this.absoluteSessionMs,
+      idleExpiresAt: Math.min(now + this.idleSessionMs, absoluteExpiresAt),
+      absoluteExpiresAt,
     });
     return { token, session };
   }
@@ -94,7 +100,7 @@ export class SessionService {
         if (!tenant?.enabled || !membership?.enabled) return null;
       }
       this.store.revokeSession(current.id);
-      return this.create({ identityId: current.identityId, tenantId });
+      return this.issue({ identityId: current.identityId, tenantId }, current.absoluteExpiresAt);
     });
   }
 

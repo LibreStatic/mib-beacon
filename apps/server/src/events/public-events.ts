@@ -6,6 +6,7 @@ import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 
+import { parseMessage } from './message';
 import { EVENT_TOPICS, type EventTopic, type TenantEventHub } from './tenant-events';
 
 export const EVENTS_PATH = '/api/v1/events';
@@ -29,6 +30,15 @@ export interface PublicEventOptions {
   readonly maxConnectionsPerTenant?: number;
 }
 
+/** Request targets such as `//` are not URLs; a parse error must not leave the handler. */
+function parseTarget(target: string | undefined): URL | null {
+  try {
+    return new URL(target ?? '/', 'http://localhost');
+  } catch {
+    return null;
+  }
+}
+
 export function createPublicEventServer(options: PublicEventOptions) {
   const wss = new WebSocketServer({
     noServer: true,
@@ -38,8 +48,8 @@ export function createPublicEventServer(options: PublicEventOptions) {
   const connections = new Map<string, number>();
 
   function handleUpgrade(request: IncomingMessage, socket: Duplex, head: Buffer): boolean {
-    const url = new URL(request.url ?? '/', 'http://localhost');
-    if (url.pathname !== EVENTS_PATH) return false;
+    const url = parseTarget(request.url);
+    if (!url || url.pathname !== EVENTS_PATH) return false;
     socket.on('error', () => socket.destroy());
     const reject = (status: string) =>
       socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
@@ -57,7 +67,13 @@ export function createPublicEventServer(options: PublicEventOptions) {
           return void reject('429 Too Many Requests');
         wss.handleUpgrade(request, socket, head, (ws) => serve(ws, stillAllowed, tenantId));
       })
-      .catch(() => reject('500 Internal Server Error'));
+      .catch((error: unknown) =>
+        reject(
+          (error as { status?: number } | null)?.status === 429
+            ? '429 Too Many Requests'
+            : '500 Internal Server Error',
+        ),
+      );
     return true;
   }
 
@@ -76,8 +92,16 @@ export function createPublicEventServer(options: PublicEventOptions) {
     };
     let ticks = 0;
     const interval = options.checkIntervalMs ?? 5_000;
+    // A failing check (closed or busy database) refuses; it never ends the process.
+    const allowed = () => {
+      try {
+        return stillAllowed();
+      } catch {
+        return false;
+      }
+    };
     const timer = setInterval(() => {
-      if (!stillAllowed()) return ws.close(CLOSE_UNAUTHENTICATED);
+      if (!allowed()) return ws.close(CLOSE_UNAUTHENTICATED);
       ticks += interval;
       if (ticks < 30_000) return;
       ticks = 0;
@@ -99,12 +123,12 @@ export function createPublicEventServer(options: PublicEventOptions) {
       else connections.delete(tenantId);
     });
     ws.on('message', (raw) => {
-      let message: { type?: unknown; topics?: unknown; cursor?: unknown };
-      try {
-        message = JSON.parse(raw.toString()) as typeof message;
-      } catch {
-        return send({ type: 'error', code: 'invalid_message' });
-      }
+      const message = parseMessage(raw.toString()) as {
+        type?: unknown;
+        topics?: unknown;
+        cursor?: unknown;
+      } | null;
+      if (!message) return send({ type: 'error', code: 'invalid_message' });
       const requested = Array.isArray(message.topics) ? message.topics : [];
       if (
         message.type !== 'subscribe' ||
@@ -121,7 +145,7 @@ export function createPublicEventServer(options: PublicEventOptions) {
           tenantId,
           (event) => {
             // Revocation takes effect before the next event, not at the next interval.
-            if (!stillAllowed()) return ws.close(CLOSE_UNAUTHENTICATED);
+            if (!allowed()) return ws.close(CLOSE_UNAUTHENTICATED);
             if (!event) return ws.close(CLOSE_UNAVAILABLE);
             if (topics.has(event.topic)) send({ type: 'event', event });
           },

@@ -10,6 +10,7 @@ import {
   collectTenantDiagnostics,
 } from '../diagnostics/appliance-collector';
 import { requiredPermissions } from '../events/engine-methods';
+import { maskResult, maskSecrets, readerArguments } from '../events/redaction';
 import type { TenantEngineGateway } from './engine-gateway';
 import { MAX_OPERATION_RESULTS, type OperationRecord, type OperationRegistry } from './operations';
 import {
@@ -59,14 +60,29 @@ export function engineRoutes(deps: EngineRouteDependencies): ApiRoute[] {
     return required[0]!;
   };
 
+  /** Whether this caller receives credentials inside device data unmasked. */
+  const seesSecrets = (context: ApiContext) => {
+    try {
+      context.require(PERMISSIONS.manageAgents);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   /** Runs one named engine method after checking what its arguments additionally need. */
-  const run = (context: ApiContext, method: string, args: readonly unknown[]) => {
+  const run = async (context: ApiContext, method: string, args: readonly unknown[]) => {
     const required = requiredPermissions(method, args);
     if (!required) throw new ApiError(403, 'forbidden', 'This action is not available remotely.');
     for (const permission of required) context.require(permission);
-    return gateway.call(context.params.tenantId!, method, args, {
+    const full = seesSecrets(context);
+    const callArgs = full ? args : readerArguments(method, args);
+    // An export holding communities does not exist for a reader.
+    if (!callArgs) throw new ApiError(404, 'not_found', 'The resource does not exist.');
+    const value = await gateway.call(context.params.tenantId!, method, callArgs, {
       sideEffect: permissionOf(method) !== PERMISSIONS.readTenantData,
     });
+    return full ? value : maskResult(method, value);
   };
 
   const revisionOf = (item: unknown) =>
@@ -225,6 +241,14 @@ export function engineRoutes(deps: EngineRouteDependencies): ApiRoute[] {
     summary: string,
   ): Route => ({ tag, operationId, path, method, summary });
 
+  /** The position inside a cursor; anything else a client makes up is refused. */
+  const offsetOf = (context: ApiContext) => {
+    const offset = Number(decodeCursor(context.query.get('cursor')) ?? 0);
+    if (!Number.isSafeInteger(offset) || offset < 0)
+      throw new ApiError(400, 'invalid_cursor', 'The cursor is not valid.');
+    return offset;
+  };
+
   const byName = (item: Item) => String(item.name);
   const publicOperation = (record: OperationRecord, tenantId: string) => ({
     id: record.id,
@@ -241,8 +265,12 @@ export function engineRoutes(deps: EngineRouteDependencies): ApiRoute[] {
     statusUrl: `/api/v1/tenants/${tenantId}/operations/${record.id}`,
     eventsUrl: `/api/v1/events?tenantId=${tenantId}`,
   });
-  /** Trap communities are credentials and raw PDUs repeat them. */
-  const redactTrap = ({ community: _community, rawPduHex: _raw, ...trap }: Item) => trap;
+  /**
+   * Trap communities are credentials and raw PDUs repeat them, as does the security name
+   * of anything older than SNMPv3.
+   */
+  const redactTrap = ({ community: _community, rawPduHex: _raw, securityName, ...trap }: Item) =>
+    trap.version === 3 ? { ...trap, securityName } : trap;
 
   const operationBody = object({
     type: oneOf('get', 'getNext', 'getBulk', 'set', 'walk', 'table-fetch'),
@@ -453,14 +481,18 @@ export function engineRoutes(deps: EngineRouteDependencies): ApiRoute[] {
         const tenantId = context.params.tenantId!;
         const record = deps.operations.get(tenantId, context.params.id!);
         const limit = Number(context.query.get('limit') ?? DEFAULT_PAGE_LIMIT);
-        const offset = Number(decodeCursor(context.query.get('cursor')) ?? 0);
+        const offset = offsetOf(context);
         const results = record.results.slice(offset, offset + limit);
         const nextCursor =
           offset + results.length < record.results.length
             ? encodeCursor(String(offset + results.length))
             : null;
         return {
-          body: { ...publicOperation(record, tenantId), results, nextCursor },
+          body: {
+            ...publicOperation(record, tenantId),
+            results: seesSecrets(context) ? results : maskSecrets(results),
+            nextCursor,
+          },
           revision: record.revision,
         };
       },
@@ -491,7 +523,7 @@ export function engineRoutes(deps: EngineRouteDependencies): ApiRoute[] {
       spec('traps', 'listTraps', '/traps', 'traps.query', 'Received notifications, newest first.'),
       async (context) => {
         const limit = Number(context.query.get('limit') ?? DEFAULT_PAGE_LIMIT);
-        const offset = Number(decodeCursor(context.query.get('cursor')) ?? 0);
+        const offset = offsetOf(context);
         const filter = Object.fromEntries(
           ['source', 'trap', 'search', 'severity'].flatMap((name) =>
             context.query.has(name) ? [[name, context.query.get(name)]] : [],

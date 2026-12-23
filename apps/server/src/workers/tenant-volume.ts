@@ -10,6 +10,7 @@ export const TENANT_VOLUME_APP_LABEL_VALUE = 'tenant';
 export const TENANT_VOLUME_TENANT_LABEL = 'io.mibbeacon.tenant-id';
 
 const TENANT_VOLUME_PREFIX = 'mibbeacon-tenant-';
+const APPLIANCE_ID = /^[0-9a-f]{12}$/;
 const TENANT_VOLUME_DIRECTORY_MODE = 0o700;
 const TENANT_VOLUME_FILE_MODE = 0o600;
 const TENANT_VOLUME_DIRECTORIES = ['cache', 'exports', 'tmp'] as const;
@@ -65,23 +66,37 @@ export class TenantVolumeError extends Error {
 }
 
 /** The UUID is represented only by its one-way volume-name derivation. */
-export function deriveTenantVolumeName(tenantId: string, revision = 0): string {
+export function deriveTenantVolumeName(
+  tenantId: string,
+  revision = 0,
+  applianceId?: string,
+): string {
   const normalizedTenantId = normalizeTenantId(tenantId);
   if (!Number.isSafeInteger(revision) || revision < 0)
     throw new TenantVolumeError('INVALID_REVISION', 'Tenant volume revision is invalid.');
   const digest = createHash('sha256').update(`tenant-volume:${normalizedTenantId}`, 'utf8').digest('hex');
-  // A restore writes a new volume and keeps the previous one as the rollback target.
-  return `${TENANT_VOLUME_PREFIX}${digest.slice(0, 32)}${revision ? `-r${revision}` : ''}`;
+  if (applianceId !== undefined && !APPLIANCE_ID.test(applianceId))
+    throw new TenantVolumeError('INVALID_APPLIANCE', 'Appliance ID is invalid.');
+  // The appliance keeps apart installations that share a daemon; volumes created before
+  // it existed have no such part. A restore writes a new volume and keeps the previous one
+  // as the rollback target.
+  return `${TENANT_VOLUME_PREFIX}${digest.slice(0, 32)}${applianceId ? `-a${applianceId}` : ''}${
+    revision ? `-r${revision}` : ''
+  }`;
+}
+
+/** The appliance a volume name belongs to, or undefined for names from older releases. */
+export function volumeApplianceId(name: string): string | undefined {
+  return /-a([0-9a-f]{12})(?:-r[0-9]+)?$/.exec(name)?.[1];
 }
 
 /** True for the tenant's volume at any restore revision, and for no other name. */
 export function isTenantVolumeName(tenantId: string, name: unknown): name is string {
   const base = deriveTenantVolumeName(tenantId);
-  if (name === base) return true;
   return (
     typeof name === 'string' &&
-    name.startsWith(`${base}-r`) &&
-    /^[1-9][0-9]{0,8}$/.test(name.slice(base.length + 2))
+    name.startsWith(base) &&
+    /^(?:-a[0-9a-f]{12})?(?:-r[1-9][0-9]{0,8})?$/.test(name.slice(base.length))
   );
 }
 

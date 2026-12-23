@@ -113,6 +113,15 @@ function carriesArbitraryKind(value: unknown): boolean {
   return Object.values(value).some(carriesArbitraryKind);
 }
 
+/** Turning command or shell actions on is the appliance administrator's; off is not. */
+function enablesArbitraryActions(patch: unknown): boolean {
+  if (typeof patch !== 'object' || patch === null) return false;
+  const { commandActionsEnabled, shellActionsEnabled } = patch as Record<string, unknown>;
+  return [commandActionsEnabled, shellActionsEnabled].some(
+    (value) => value !== undefined && value !== false,
+  );
+}
+
 /** The permissions a call needs, or null when it is never allowed. */
 export function requiredPermissions(
   method: string,
@@ -122,6 +131,8 @@ export function requiredPermissions(
   if (!permission || DENIED_ENGINE_METHODS.has(method)) return null;
   // A path would let a remote user write files inside the worker.
   if (method === 'logs.export' && args[0] !== undefined && args[0] !== null) return null;
+  if (method === 'automation.settings.update' && enablesArbitraryActions(args[0]))
+    return [permission, PERMISSIONS.runArbitraryActions];
   if (CARRIES_ACTIONS.has(method) && args.some(carriesArbitraryKind))
     return [permission, PERMISSIONS.runArbitraryActions];
   return [permission];

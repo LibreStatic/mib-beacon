@@ -35,6 +35,17 @@ test runs against rootless Docker; rootless Podman is not covered by it.
 - DNS and NTP must work on the host. TOTP, OIDC, sessions, and TLS all depend on a
   correct clock.
 
+### Appliance identity and shared daemons
+
+The first start writes `appliance.json` into the data directory. Its ID is part of the name
+of every new worker container, tenant network, and tenant volume, so two appliances on one
+container daemon cannot touch each other's resources, even after restoring the same backup.
+Each one still needs its own port, IPC root, and trap ports.
+
+Volumes that existed before the ID keep their names; `appliance.json` lists them, so keep
+the file with the data directory. It is not part of a backup: an appliance restored from a
+backup keeps its own ID. A damaged file stops the server rather than being replaced.
+
 ## Secrets
 
 | Secret                | Where it lives                                                            | If you lose it                                              |
@@ -60,8 +71,9 @@ secrets, identity-provider secrets, and every tenant key.
   [compose.production.yml](../packaging/appliance/compose.production.yml) does, and keep
   them as long as your policy requires. The audit history lives in the control database.
 - Each tenant worker is limited to 512 MiB, one CPU, and 128 processes, and at most
-  `MIB_BEACON_MAX_ACTIVE_WORKERS` (20) run at once. Plan about 1 GiB of memory for the
-  control plane and 512 MiB per active tenant. A memory warning is logged; a worker is
+  `MIB_BEACON_MAX_ACTIVE_WORKERS` (20) run at once. A backup or upgrade may use one worker
+  above that limit, so that a full appliance can still be backed up. Plan about 1 GiB of
+  memory for the control plane and 512 MiB per active tenant. A memory warning is logged; a worker is
   never stopped just for a warning.
 - Disk: a restore or upgrade builds a second copy of every tenant before switching, and
   keeps the previous one until `cleanup`. Keep free space of at least twice the data size.
@@ -148,9 +160,25 @@ compose start mibbeacon-server
 
 Restore only runs while the server is stopped; it refuses to start otherwise. It verifies
 the whole archive, checks versions and schema, builds a new control database and new tenant
-volumes beside the current ones, starts a worker on each, and only then switches with one
-rename. Any failure or interruption leaves the current installation as it was. All sessions
+volumes beside the current ones, starts a worker on each, and only then switches. Any failure
+or interruption before the switch leaves the current installation as it was. All sessions
 and bootstrap tokens are revoked.
+
+The switch is committed by writing one journal file, `maintenance/switch.json`, and then
+moves the control database, the appliance credentials, and the release stamp into place. A
+crash or disk error before the journal leaves the old data; after it, the next maintenance
+command or server start finishes the switch before reading anything. The server does not
+start while that fails, so fix the reported cause (usually a full or failing disk) and start
+it again. If a restore with `--install-master-key` fails before the switch, remove the key
+file it may have left before running it again.
+
+Restoring never carries out actions. Automation runs that were queued or running in the
+backup may already have run after it was taken, so they are listed as **uncertain** with the
+code `RESTORED_COPY`. Review them in the run history and retry the ones that still need to
+happen. `rollback` does the same with the older data it returns to. An in-place `upgrade`
+keeps its queue, because nothing ran between its backup and the switch.
+
+A restore never writes into a volume that already exists.
 
 The configured master key decides what happens to stored secrets:
 
@@ -228,7 +256,13 @@ compose up -d --wait
 ```
 
 The same command undoes a restore or a key rotation. Changes made after the switch are not
-in the previous data. `cli history` lists the switches. When you are satisfied, free the space
+in the previous data. `cli history` lists the switches.
+
+`rollback` starts a worker on each older volume to hold its queued actions, so it needs the
+master key that protects that data. After undoing a restore that used another key, pass it
+with `--previous-master-key-file`. Always go back to an earlier release through `rollback`:
+starting an older image directly on newer data does not find the volumes named after the
+appliance. When you are satisfied, free the space
 with `cleanup --keep 0` (server stopped); this deletes the rollback databases and volumes.
 
 ## Master key rotation

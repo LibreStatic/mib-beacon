@@ -185,7 +185,7 @@ export interface Operations {
   linkMyExternalIdentity: {
     params: never;
     query: never;
-    body: { providerId: string };
+    body: { providerId: string; password: string };
     response: { url: string };
   };
   listUsers: {
@@ -215,7 +215,19 @@ export interface Operations {
   resetUserPassword: {
     params: { userId: string };
     query: never;
-    body: { password: string };
+    body: { password: string; removeExternalIdentities?: boolean };
+    response: undefined;
+  };
+  listUserExternalIdentities: {
+    params: { userId: string };
+    query: never;
+    body: never;
+    response: { items: Array<{ id: string; providerId: string; issuer: string; subject: string }> };
+  };
+  unlinkUserExternalIdentity: {
+    params: { userId: string; linkId: string };
+    query: never;
+    body: never;
     response: undefined;
   };
   resetUserTotp: {
@@ -275,7 +287,7 @@ export interface Operations {
   createServiceAccount: {
     params: { tenantId: string };
     query: never;
-    body: { name: string; scopes: Array<"tenant.data.read" | "tenant.agents.manage" | "tenant.rules.manage" | "tenant.settings.manage" | "tenant.actions.run">; expiresAt?: number | null };
+    body: { name: string; scopes: Array<"tenant.data.read" | "tenant.agents.manage" | "tenant.rules.manage" | "tenant.settings.manage" | "tenant.actions.run" | "appliance.metrics.read">; expiresAt?: number | null };
     response: { serviceAccount: { id: string; tenantId: string; name: string; tokenPrefix: string; scopes: Array<string>; createdAt: number; expiresAt: number | null; revokedAt: number | null }; token: string | null };
   };
   rotateServiceAccount: {
@@ -1067,6 +1079,8 @@ export const OPERATIONS = {
   getUser: { method: 'GET', path: '/api/v1/users/{userId}', idempotent: false, revisioned: false },
   updateUser: { method: 'PATCH', path: '/api/v1/users/{userId}', idempotent: false, revisioned: true },
   resetUserPassword: { method: 'POST', path: '/api/v1/users/{userId}/password', idempotent: false, revisioned: false },
+  listUserExternalIdentities: { method: 'GET', path: '/api/v1/users/{userId}/external-identities', idempotent: false, revisioned: false },
+  unlinkUserExternalIdentity: { method: 'DELETE', path: '/api/v1/users/{userId}/external-identities/{linkId}', idempotent: false, revisioned: false },
   resetUserTotp: { method: 'DELETE', path: '/api/v1/users/{userId}/totp', idempotent: false, revisioned: false },
   transferBreakGlass: { method: 'POST', path: '/api/v1/users/{userId}/break-glass-transfer', idempotent: false, revisioned: false },
   listAllTenants: { method: 'GET', path: '/api/v1/admin/tenants', idempotent: false, revisioned: false },

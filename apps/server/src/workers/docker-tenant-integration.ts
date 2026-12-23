@@ -45,6 +45,10 @@ export interface DockerTenantWorkerIntegrationOptions extends DockerCliRuntimeOp
   readonly rssWarningBytes?: number;
   readonly ipcGroupId?: number;
   readonly trapPorts?: ReadonlyMap<string, number>;
+  /** Identifies this appliance in container, network and volume names on a shared daemon. */
+  readonly applianceId?: string;
+  /** Set when the appliance ran before it had an ID, so its old containers are removed too. */
+  readonly adoptedInstallation?: boolean;
 }
 
 /** Group shared by the control image and the worker image (GID 10001 in both). */
@@ -83,8 +87,16 @@ export function createDockerTenantWorkerIntegration(
       'IPC_ROOT',
       `The worker IPC root may be at most ${107 - (Buffer.byteLength(longestSocket) - Buffer.byteLength(options.ipcRoot))} bytes long, or worker sockets cannot be opened.`,
     );
-  // Separates appliances that share a daemon.
-  const applianceScope = createHash('sha256').update(options.ipcRoot).digest('hex').slice(0, 16);
+  // Separates appliances that share a daemon. Older releases derived it from the IPC root.
+  const legacyScope = createHash('sha256').update(options.ipcRoot).digest('hex').slice(0, 16);
+  const applianceScope = options.applianceId ?? legacyScope;
+  const networkPrefix = options.applianceId
+    ? `${options.network}-${options.applianceId}`
+    : options.network;
+  const orphanScopes =
+    options.adoptedInstallation && applianceScope !== legacyScope
+      ? [applianceScope, legacyScope]
+      : [applianceScope];
   const run = createDockerCommandRunner(options);
   const removeContainer = async (name: string) => {
     // An exited `--rm` container keeps its name until Docker finishes removing it.
@@ -101,8 +113,8 @@ export function createDockerTenantWorkerIntegration(
     watchExit: true,
     prepareLaunch: async (context) => {
       // A previous container with the fixed tenant name would make `docker run` fail.
-      await removeContainer(workerContainerName(context.tenantId));
-      const network = tenantNetworkName(options.network, context.tenantId);
+      await removeContainer(workerContainerName(context.tenantId, options.applianceId));
+      const network = tenantNetworkName(networkPrefix, context.tenantId);
       if ((await run(['network', 'inspect', network])).code === 0) return;
       // `isolate` keeps Podman from routing between networks; Docker does so by default.
       const created = await run([
@@ -118,12 +130,13 @@ export function createDockerTenantWorkerIntegration(
         throw new Error(`Tenant network creation failed: ${created.stderr.trim().slice(0, 256)}`);
     },
     afterStop: async (context) => {
-      await run(['network', 'rm', tenantNetworkName(options.network, context.tenantId)]);
+      await run(['network', 'rm', tenantNetworkName(networkPrefix, context.tenantId)]);
     },
   });
   const launcher = new DockerWorkerLauncher({
     workerImage: options.workerImage,
-    network: options.network,
+    network: networkPrefix,
+    applianceId: options.applianceId,
     ipcRoot: options.ipcRoot,
     rootless: options.daemonTrust === 'rootless',
     runtimeMode: options.daemonTrust,
@@ -167,16 +180,18 @@ export function createDockerTenantWorkerIntegration(
     shutdownTimeoutMs: options.shutdownTimeoutMs,
   });
   const removeOrphans = async () => {
-    const listed = await run([
-      'ps',
-      '--all',
-      '--quiet',
-      '--filter',
-      `label=io.mibbeacon.appliance=${applianceScope}`,
-    ]);
-    if (listed.code !== 0)
-      throw new Error(`Could not list worker containers: ${listed.stderr.trim().slice(0, 256)}`);
-    for (const id of listed.stdout.split(/\s+/).filter(Boolean)) await removeContainer(id);
+    for (const scope of orphanScopes) {
+      const listed = await run([
+        'ps',
+        '--all',
+        '--quiet',
+        '--filter',
+        `label=io.mibbeacon.appliance=${scope}`,
+      ]);
+      if (listed.code !== 0)
+        throw new Error(`Could not list worker containers: ${listed.stderr.trim().slice(0, 256)}`);
+      for (const id of listed.stdout.split(/\s+/).filter(Boolean)) await removeContainer(id);
+    }
   };
   return {
     ...integration,
@@ -200,6 +215,8 @@ export function createDockerTenantWorkerSpec(
   tenantId: string,
   workerImage: string,
   volumeRevision = 0,
+  /** Undefined for a volume created before appliances had IDs. */
+  volumeApplianceId?: string,
 ): {
   tenantId: string;
   image: string;
@@ -218,7 +235,7 @@ export function createDockerTenantWorkerSpec(
     environment: 'production',
     mounts: [
       {
-        source: deriveTenantVolumeName(normalizedTenantId, volumeRevision),
+        source: deriveTenantVolumeName(normalizedTenantId, volumeRevision, volumeApplianceId),
         target: '/tenant',
         kind: 'tenant-volume',
       },

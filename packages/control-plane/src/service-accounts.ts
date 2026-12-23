@@ -29,6 +29,8 @@ export const SERVICE_ACCOUNT_SCOPES: readonly Permission[] = [
   PERMISSIONS.manageRules,
   PERMISSIONS.manageTenantSettings,
   PERMISSIONS.runActions,
+  // Appliance-wide, so only an appliance administrator holds it to pass on.
+  PERMISSIONS.readMetrics,
 ];
 
 /** Tenant-bound, one-time-display service credentials. */
@@ -87,7 +89,7 @@ export class ServiceAccountService {
     const current = this.store.getServiceAccount(input.accountId);
     if (!current) throw new Error('Unknown service account.');
     this.authorization.require({ identityId: input.issuerIdentityId, tenantId: current.tenantId }, 'tenant.service-accounts.manage');
-    const created = await this.create({ issuerIdentityId: input.issuerIdentityId, tenantId: current.tenantId, name: current.name, scopes: current.scopes as Permission[], expiresAt: input.expiresAt, requestId: input.requestId });
+    const created = await this.create({ issuerIdentityId: input.issuerIdentityId, tenantId: current.tenantId, name: current.name, scopes: current.scopes as Permission[], expiresAt: input.expiresAt === undefined ? current.expiresAt : input.expiresAt, requestId: input.requestId });
     this.store.revokeServiceAccount(current.id);
     this.store.appendAudit({ actorIdentityId: input.issuerIdentityId, authKind: 'local', tenantId: current.tenantId, action: 'service-account.rotate', targetType: 'service-account', targetId: current.id, outcome: 'success', ipAddress: null, requestId: input.requestId ?? null, metadata: { replacementId: created.account.id } });
     return created;
@@ -106,9 +108,12 @@ export class ServiceAccountService {
     // An appliance administrator holds the tenant permissions without any membership.
     if (this.store.getIdentity(identityId)?.applianceAdmin)
       return SERVICE_ACCOUNT_SCOPES;
+    // Memberships never carry appliance permissions.
     const membership = this.store.getMembership(tenantId, identityId);
     if (!membership?.enabled) return [];
     const held = this.authorization.permissionsForRole(membership.role);
-    return SERVICE_ACCOUNT_SCOPES.filter((scope) => held.includes(scope));
+    return SERVICE_ACCOUNT_SCOPES.filter(
+      (scope) => scope !== PERMISSIONS.readMetrics && held.includes(scope),
+    );
   }
 }

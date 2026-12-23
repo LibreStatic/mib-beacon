@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type {
   AuthService,
@@ -10,7 +10,7 @@ import type {
   ServiceAccountService,
   SessionService,
 } from '@mibbeacon/control-plane';
-import { OidcService, PERMISSIONS } from '@mibbeacon/control-plane';
+import { OidcService, PERMISSIONS, rateAddress } from '@mibbeacon/control-plane';
 import {
   buildApplianceReadiness,
   renderApplianceMetrics,
@@ -30,6 +30,10 @@ import { CSRF_COOKIE, SESSION_COOKIE, deriveCsrf, safeEqual } from './http/csrf'
 const MAX_BEARER_FAILURES = 20;
 const BEARER_FAILURE_WINDOW_MS = 15 * 60 * 1_000;
 const MAX_TRACKED_ADDRESSES = 10_000;
+/** Argon2 verifications one address may run at once; more wait their turn. */
+const BEARER_CONCURRENCY = 4;
+const MAX_BEARER_WAITING = 200;
+const MAX_VERIFIED_TOKENS = 1_000;
 const DEFAULT_BODY_LIMIT = 32 * 1024;
 const AUTH_SECURITY_HEADERS = {
   'cache-control': 'no-store',
@@ -85,6 +89,9 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
     throw new Error('Tenant key master key must be exactly 32 bytes.');
   const bodyLimit = options.bodyLimitBytes ?? DEFAULT_BODY_LIMIT;
   const bearerFailures = new Map<string, { count: number; since: number }>();
+  const bearerQueues = new Map<string, { active: number; waiting: (() => void)[] }>();
+  // Digests of tokens that already verified, so bad neighbours cannot lock them out.
+  const verifiedTokens = new Map<string, string>();
   const readiness = () => buildApplianceReadiness(options.store, options.readinessInputs?.());
   const cookieAttributes = `Path=${options.cookiePath ?? '/'}; SameSite=${options.sameSite ?? 'Lax'}${options.secureCookies === false ? '' : '; Secure'}`;
 
@@ -131,6 +138,7 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
     clientAddress,
     cookies,
     bodyLimitBytes: bodyLimit,
+    idempotencyKey: options.csrfKey,
   });
 
   /** Authenticates an event-stream handshake and returns a cheap revocation check. */
@@ -184,12 +192,22 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
     );
   }
 
-  return Object.assign(handleControlPlaneHttp, { authorizeEvents });
+  return Object.assign(handleControlPlaneHttp, { authorizeEvents, clientAddress });
 
   async function handleControlPlaneHttp(
     req: IncomingMessage,
     res: ServerResponse,
   ): Promise<boolean> {
+    try {
+      return await dispatch(req, res);
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      sendApiError(req, res, error.status, error.code, error.message);
+      return true;
+    }
+  }
+
+  async function dispatch(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
     let url: URL;
     try {
       url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
@@ -303,13 +321,19 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
     if (options.metricsEnabled !== true)
       return sendApiError(req, res, 404, 'not_found', 'Metrics are disabled.');
     const actor = await authenticate(req);
-    if (!actor?.identity?.applianceAdmin) {
+    // Prometheus signs in with a service-account token that holds only the metrics scope.
+    const allowed =
+      actor?.identity?.applianceAdmin ||
+      actor?.account?.scopes.includes(PERMISSIONS.readMetrics) === true;
+    if (!allowed) {
       return sendApiError(
         req,
         res,
         actor ? 403 : 401,
         actor ? 'forbidden' : 'unauthorized',
-        actor ? 'Appliance administrator access is required.' : 'Authentication is required.',
+        actor
+          ? 'Appliance administrator access or the metrics scope is required.'
+          : 'Authentication is required.',
       );
     }
     sendText(
@@ -460,6 +484,7 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
       recoveryCode: stringValue(body.recoveryCode),
       tenantId: stringValue(body.tenantId) ?? null,
       ipAddress: clientAddress(req),
+      requestId: requestId(req),
     });
     if (!result.ok)
       return sendApiError(
@@ -512,36 +537,80 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
     if (!session || !validateRequestIntegrity(req, session.id, token!, cookies(req)[CSRF_COOKIE]))
       return sendJson(res, 403, { error: 'forbidden' });
     options.sessions.revoke(token!);
+    const identity = options.store.getIdentity(session.identityId);
+    options.store.appendAudit({
+      actorIdentityId: session.identityId,
+      authKind: identity?.kind === 'oidc' ? 'oidc' : 'local',
+      tenantId: session.tenantId,
+      action: 'auth.logout',
+      targetType: 'session',
+      targetId: session.id,
+      outcome: 'success',
+      ipAddress: clientAddress(req),
+      requestId: requestId(req),
+      metadata: {},
+    });
     clearCookies(res, cookieAttributes);
   }
 
   async function bearerAccount(req: IncomingMessage) {
     const header = req.headers.authorization;
     if (!header?.startsWith('Bearer ')) return null;
+    const token = header.slice(7);
+    const digest = createHash('sha256').update(token).digest('base64url');
+    const cached = cachedAccount(digest);
+    if (cached) return cached;
     // Unauthenticated callers can force an Argon2 verification, so failures are bounded.
-    const address = clientAddress(req);
+    const address = rateAddress(clientAddress(req));
+    let queue = bearerQueues.get(address);
+    if (!queue) bearerQueues.set(address, (queue = { active: 0, waiting: [] }));
+    const limited = () =>
+      new ApiError(429, 'rate_limited', 'Too many rejected tokens. Wait and try again.');
+    if (queue.active < BEARER_CONCURRENCY) queue.active += 1;
+    else if (queue.waiting.length >= MAX_BEARER_WAITING) throw limited();
+    else await new Promise<void>((resolve) => queue.waiting.push(resolve));
+    try {
+      // Checked when the turn comes, so a parallel burst cannot pass the limit together.
+      if (recentFailures(address).count >= MAX_BEARER_FAILURES) throw limited();
+      const account =
+        cachedAccount(digest) ??
+        (await options.serviceAccounts.authenticate({ token, source: 'authorization-header' }));
+      if (account) {
+        verifiedTokens.set(digest, account.id);
+        if (verifiedTokens.size > MAX_VERIFIED_TOKENS)
+          verifiedTokens.delete(verifiedTokens.keys().next().value!);
+        return account;
+      }
+      const failures = recentFailures(address);
+      failures.count += 1;
+      bearerFailures.set(address, failures);
+      if (bearerFailures.size > MAX_TRACKED_ADDRESSES)
+        bearerFailures.delete(bearerFailures.keys().next().value!);
+      options.auth.auditAnonymous('auth.bearer', 'failure', requestId(req), clientAddress(req));
+      return null;
+    } finally {
+      const next = queue.waiting.shift();
+      if (next) next();
+      else if (--queue.active === 0) bearerQueues.delete(address);
+    }
+  }
+
+  function recentFailures(address: string): { count: number; since: number } {
     const now = Date.now();
     const previous = bearerFailures.get(address);
-    const failures =
-      previous && now - previous.since < BEARER_FAILURE_WINDOW_MS
-        ? previous
-        : { count: 0, since: now };
-    if (failures.count >= MAX_BEARER_FAILURES) return null;
-    // Reserved before the await so parallel requests cannot all pass the check.
-    failures.count += 1;
-    bearerFailures.set(address, failures);
-    if (bearerFailures.size > MAX_TRACKED_ADDRESSES)
-      bearerFailures.delete(bearerFailures.keys().next().value!);
-    try {
-      const account = await options.serviceAccounts.authenticate({
-        token: header.slice(7),
-        source: 'authorization-header',
-      });
-      if (account) failures.count -= 1;
-      return account;
-    } catch {
-      return null;
-    }
+    return previous && now - previous.since < BEARER_FAILURE_WINDOW_MS
+      ? previous
+      : { count: 0, since: now };
+  }
+
+  function cachedAccount(digest: string): ControlServiceAccount | null {
+    const id = verifiedTokens.get(digest);
+    const account = id ? options.store.getServiceAccount(id) : null;
+    return account &&
+      account.revokedAt === null &&
+      (account.expiresAt === null || account.expiresAt > Date.now())
+      ? account
+      : null;
   }
 
   function clientAddress(req: IncomingMessage): string {

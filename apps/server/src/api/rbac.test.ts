@@ -28,6 +28,7 @@ const EXPECTED: Record<string, Actor[]> = {
 };
 for (const id of [
   'listUsers createUser getUser updateUser resetUserPassword resetUserTotp transferBreakGlass',
+  'listUserExternalIdentities unlinkUserExternalIdentity',
   'listAllTenants createTenant updateTenant listSessions revokeSession listAudit getStatus',
   'listOidcProviders createOidcProvider updateOidcProvider testOidcProvider activateOidcProvider',
   'getApplianceDiagnostics listBackups createBackup verifyBackup',

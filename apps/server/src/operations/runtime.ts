@@ -2,6 +2,7 @@
  * Tenant worker runtime from the environment, shared by the server and the maintenance
  * command line so that both launch workers under the same policy.
  */
+import { existsSync } from 'node:fs';
 import { lstat, rm } from 'node:fs/promises';
 
 import type { ControlPlaneStore } from '@mibbeacon/control-plane';
@@ -19,6 +20,7 @@ import {
   localTenantDirectory,
 } from '../workers/local-tenant-integration';
 import { deriveTenantVolumeName } from '../workers/tenant-volume';
+import { loadApplianceIdentity, volumeScope } from './identity';
 import { createTenantDataHost, type TenantDataHost } from './tenant-host';
 
 // Only used to derive the in-process worker spec, which never pulls an image.
@@ -57,8 +59,10 @@ export async function createApplianceRuntime(
       });
     const removeVolume = (tenantId: string, revision: number) =>
       rm(localTenantDirectory(dataDir, tenantId, revision), { recursive: true, force: true });
+    const volumeExists = async (tenantId: string, revision: number) =>
+      existsSync(localTenantDirectory(dataDir, tenantId, revision));
     const host = (workers: TenantWorkerIntegration, owned: boolean) =>
-      createTenantDataHost({ workers, specFor, removeVolume, owned });
+      createTenantDataHost({ workers, specFor, removeVolume, volumeExists, owned });
     return {
       kind,
       specFor,
@@ -87,11 +91,23 @@ export async function createApplianceRuntime(
     );
   for (const warning of warnings) console.warn(warning);
 
+  const identity = await loadApplianceIdentity(dataDir);
+  const scopeFor = (tenantId: string, revision: number) =>
+    volumeScope(identity, tenantId, revision);
+  const volumeName = (tenantId: string, revision: number) =>
+    deriveTenantVolumeName(tenantId, revision, scopeFor(tenantId, revision));
   const specFor = (tenantId: string, revision: number) =>
-    createDockerTenantWorkerSpec(tenantId, workerImage, revision);
+    createDockerTenantWorkerSpec(tenantId, workerImage, revision, scopeFor(tenantId, revision));
   const run = createDockerCommandRunner({ daemonTrust: trust, dockerBinary });
+  const volumeExists = async (tenantId: string, revision: number) => {
+    const name = volumeName(tenantId, revision);
+    const result = await run(['volume', 'inspect', name]);
+    if (result.code === 0) return true;
+    if (/no such volume/i.test(result.stderr)) return false;
+    throw new Error(`Tenant volume ${name} could not be inspected.`);
+  };
   const removeVolume = async (tenantId: string, revision: number) => {
-    const name = deriveTenantVolumeName(tenantId, revision);
+    const name = volumeName(tenantId, revision);
     for (let attempt = 0; ; attempt += 1) {
       const result = await run(['volume', 'rm', name]);
       if (result.code === 0 || /no such volume/i.test(result.stderr)) return;
@@ -117,12 +133,14 @@ export async function createApplianceRuntime(
       ipcGroupId: configuredIpcGroup(env),
       maxActiveWorkers,
       rssWarningBytes: positiveSetting(env, 'MIB_BEACON_WORKER_RSS_WARNING_BYTES'),
+      applianceId: identity.id,
+      adoptedInstallation: identity.legacyVolumes.size > 0,
       ...(offline
         ? { healthCheckIntervalMs: 0 }
         : { trapPorts: parseTrapPorts(env.MIB_BEACON_WORKER_TRAP_PORTS) }),
     });
   const host = (workers: TenantWorkerIntegration, owned: boolean, prepare?: () => Promise<void>) =>
-    createTenantDataHost({ workers, specFor, removeVolume, owned, prepare });
+    createTenantDataHost({ workers, specFor, removeVolume, volumeExists, owned, prepare });
   return {
     kind,
     specFor,

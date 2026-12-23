@@ -598,6 +598,16 @@ export class ControlPlaneStore {
     return Number(result.changes);
   }
 
+  /** Ends the sessions bound to one tenant; the account stays signed in elsewhere. */
+  revokeTenantSessions(identityId: string, tenantId: string): number {
+    const result = this.db
+      .prepare(
+        'UPDATE sessions SET revoked_at = ? WHERE identity_id = ? AND tenant_id = ? AND revoked_at IS NULL',
+      )
+      .run(this.now(), identityId, tenantId);
+    return Number(result.changes);
+  }
+
   listAuditEvents(): ControlAuditEvent[] {
     return (
       this.db
@@ -1225,6 +1235,25 @@ export class ControlPlaneStore {
         status: row.status,
         body: row.response_json === null ? null : (JSON.parse(row.response_json) as unknown),
       };
+    });
+  }
+
+  /**
+   * Rewrites request hashes stored by an earlier release, so no unkeyed hash of a request
+   * body (which may hold a password) stays in the database. Replays keep working.
+   */
+  rekeyIdempotencyHashes(keyed: (plain: string) => string): void {
+    this.transaction(() => {
+      this.db.prepare('DELETE FROM idempotency_keys WHERE expires_at <= ?').run(this.now());
+      const rows = this.db
+        .prepare(
+          "SELECT DISTINCT request_hash AS hash FROM idempotency_keys WHERE request_hash NOT LIKE 'h1:%'",
+        )
+        .all() as unknown as { hash: string }[];
+      const update = this.db.prepare(
+        'UPDATE idempotency_keys SET request_hash = ? WHERE request_hash = ?',
+      );
+      for (const { hash } of rows) update.run(keyed(hash), hash);
     });
   }
 

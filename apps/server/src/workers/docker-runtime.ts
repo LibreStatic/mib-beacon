@@ -4,7 +4,7 @@ import { basename, isAbsolute } from 'node:path';
 
 import type { DockerLaunchPlan } from './docker-launcher';
 import type { WorkerHandle } from './worker-launcher';
-import { isTenantVolumeName } from './tenant-volume';
+import { isTenantVolumeName, volumeApplianceId } from './tenant-volume';
 
 /**
  * This is an operator-supplied trust declaration, not a daemon probe.
@@ -119,7 +119,8 @@ const CONTAINER_ID = /^[a-f0-9]{12,64}$/i;
 const TENANT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const IMAGE_WITH_DIGEST = /^[A-Za-z0-9][A-Za-z0-9./:_@-]*@sha256:[a-f0-9]{64}$/i;
 const MANAGED_NAME =
-  /^mibbeacon-worker-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  /^mibbeacon-worker-(?:[0-9a-f]{12}-)?[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const TENANT_ID_LENGTH = 36;
 const MANAGED_NETWORK = /^[a-z0-9][a-z0-9_.-]*$/i;
 const MANAGED_VOLUME = /^[a-z0-9][a-z0-9_.-]*:\/tenant:rw$/i;
 const MANAGED_IPC_MOUNT = /^type=bind,src=(\/[^,]+),dst=\/run\/mibbeacon$/;
@@ -309,7 +310,7 @@ export function validateDockerLaunchPlan(plan: DockerLaunchPlan): void {
     workerEnvironments.length !== 3 ||
     !workerEnvironments.includes('MIB_BEACON_WORKER_RUN=true') ||
     !workerTenantId ||
-    workerTenantId.toLowerCase() !== name.slice('mibbeacon-worker-'.length).toLowerCase()
+    workerTenantId.toLowerCase() !== name.slice(-TENANT_ID_LENGTH).toLowerCase()
   ) {
     throw new DockerRuntimeError(
       'INVALID_PLAN',
@@ -432,6 +433,7 @@ async function ensureDockerTenantVolume(
       'Docker worker volume does not match the authenticated tenant context.',
     );
   }
+  const applianceId = volumeApplianceId(volumeName);
   let inspected = await inspectDockerTenantVolume(volumeName, options);
   if (!inspected) {
     const created = await runDockerCommand(
@@ -443,6 +445,7 @@ async function ensureDockerTenantVolume(
         'io.mibbeacon.volume=tenant',
         '--label',
         `io.mibbeacon.tenant-id=${context.tenantId}`,
+        ...(applianceId ? ['--label', `io.mibbeacon.appliance=${applianceId}`] : []),
         volumeName,
       ],
       options.runTimeoutMs,
@@ -467,7 +470,8 @@ async function ensureDockerTenantVolume(
     inspected.Name !== volumeName ||
     !isRecord(labels) ||
     labels['io.mibbeacon.volume'] !== 'tenant' ||
-    labels['io.mibbeacon.tenant-id'] !== context.tenantId
+    labels['io.mibbeacon.tenant-id'] !== context.tenantId ||
+    (applianceId !== undefined && labels['io.mibbeacon.appliance'] !== applianceId)
   ) {
     throw new DockerRuntimeError(
       'INVALID_PLAN',
@@ -594,7 +598,7 @@ function validateWorkerContext(context: DockerWorkerContext, plan: DockerLaunchP
     );
   }
   const name = expectValueOption([...plan.argv], '--name');
-  if (name !== `mibbeacon-worker-${context.tenantId}`) {
+  if (!MANAGED_NAME.test(name) || !name.endsWith(`-${context.tenantId}`)) {
     throw new DockerRuntimeError(
       'WORKER_CONTEXT_REQUIRED',
       'Docker worker context does not match the tenant-scoped container name.',

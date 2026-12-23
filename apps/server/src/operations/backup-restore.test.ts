@@ -44,7 +44,8 @@ import { restoreBackup, verifyBackup, type RestoreOptions } from './restore';
 import { createControlPlaneHttpHandler } from '../control-plane-http';
 import { createApplianceRuntime, assertRuntimeSocketOwner } from './runtime';
 import { createMaintenanceService } from './service';
-import { cleanupRollbackTargets, readHistory, rollbackSwitch } from './switch';
+import { cleanupRollbackTargets, readHistory, rollbackSwitch, holdThroughWorkers } from './switch';
+import type { TenantDataHost } from './tenant-host';
 import { upgradeInstallation } from './upgrade';
 
 // Real engines, workers, and archives: generous on a loaded host.
@@ -178,6 +179,25 @@ const restoreInto = (
       ...extra,
     }),
   );
+
+/** What the command line passes to a rollback. */
+const holding = (dataDir: string, masterKey: Buffer) => ({
+  holdQueuedRuns: holdThroughWorkers((database) => {
+    const store = new ControlPlaneStore(database);
+    const host: Promise<TenantDataHost> = createApplianceRuntime({}, dataDir).then((runtime) =>
+      runtime.offlineHost(store, masterKey),
+    );
+    return {
+      host: {
+        open: async (...args) => (await host).open(...args),
+        removeVolume: async (...args) => (await host).removeVolume(...args),
+        volumeExists: async (...args) => (await host).volumeExists(...args),
+        close: async () => (await host).close(),
+      },
+      close: () => store.close(),
+    };
+  }),
+});
 
 const names = async (directory: string) => (await readdir(directory).catch(() => [])).sort();
 
@@ -338,7 +358,7 @@ describe('restore and disaster recovery', () => {
     expect(await agentNames(current, alpha)).toEqual(['alpha-agent']);
     await current.close();
 
-    await rollbackSwitch(dataDir);
+    await rollbackSwitch(dataDir, holding(dataDir, masterKey));
     expect(volumeRevision(dataDir, alpha)).toBe(0);
     current = await open(dataDir, masterKey);
     expect(await agentNames(current, alpha)).toEqual(['after-backup', 'alpha-agent']);
@@ -566,6 +586,11 @@ describe('tenant volume boundaries', () => {
     expect(snapshot.files.map((file) => file.path)).toEqual(['kept']);
     expect(snapshot.skipped).toBe(2);
 
+    // A volume with content belongs to somebody and is never emptied.
+    await expect(beginTenantRestore(root)).rejects.toThrow('already holds data');
+    expect(await readFile(path.join(root, 'kept'), 'utf8')).toBe('tenant data');
+    await rm(root, { recursive: true, force: true });
+    await mkdir(root);
     await beginTenantRestore(root);
     for (const name of ['../escape', '/etc/x', 'a/../../x'])
       await expect(writeTenantRestoreChunk(root, name, 0, '')).rejects.toThrow('Invalid');
@@ -626,7 +651,7 @@ describe('upgrade', () => {
     expect(inspectInstallation(dataDir)).toBe('current');
     await expect(run()).resolves.toMatchObject({ upgraded: false });
 
-    await rollbackSwitch(dataDir);
+    await rollbackSwitch(dataDir, holding(dataDir, masterKey));
     expect(readStamp(dataDir)).toEqual(older);
     expect(volumeRevision(dataDir, alpha)).toBe(0);
   });

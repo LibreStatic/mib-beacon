@@ -74,7 +74,7 @@ describe('accounts and memberships', () => {
     ).toBe(400);
   });
 
-  it('guards member changes with revisions, ends sessions, and keeps a tenant admin', async () => {
+  it('guards member changes with revisions and keeps a tenant admin', async () => {
     const f = await fixture();
     const admin = f.browser(f.users.admin.id);
     const viewer = f.browser(f.users.viewer.id);
@@ -87,7 +87,8 @@ describe('accounts and memberships', () => {
     expect(stale.body.error.details.current.role).toBe('viewer');
     const changed = await patch(match(admin.headers, stale.body.error.details.current.revision));
     expect(changed.body.role).toBe('operator');
-    expect(f.sessions.validate(viewer.token)).toBeNull();
+    // Permissions are read per request: the session stays and the new role applies at once.
+    expect(f.sessions.validate(viewer.token)).not.toBeNull();
 
     const self = `/api/v1/tenants/${f.acme.id}/members/${f.users.admin.id}`;
     const removed = await f.request('DELETE', self, { headers: match(admin.headers, 1) });

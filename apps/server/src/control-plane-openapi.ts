@@ -45,7 +45,8 @@ export const CONTROL_PLANE_OPENAPI_DOCUMENT = {
     '/metrics': {
       get: {
         operationId: 'getMetrics',
-        description: 'Optional aggregate metrics. Disabled unless explicitly configured.',
+        description:
+          'Optional aggregate metrics for an appliance administrator or a token with the appliance.metrics.read scope. Disabled unless explicitly configured.',
         security: [{ sessionCookie: [] }, { bearerToken: [] }],
         responses: {
           '200': { description: 'Prometheus/OpenMetrics aggregate output.' },

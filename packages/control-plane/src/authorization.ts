@@ -12,6 +12,7 @@ export const PERMISSIONS = {
   runActions: 'tenant.actions.run',
   runArbitraryActions: 'tenant.actions.arbitrary',
   readTenantData: 'tenant.data.read',
+  readMetrics: 'appliance.metrics.read',
 } as const;
 
 export type Permission = typeof PERMISSIONS[keyof typeof PERMISSIONS];

@@ -1,11 +1,21 @@
 /**
- * The atomic switch. Everything is prepared beside the live data; activating it is one
- * rename of the control database, which carries the tenant volume revisions. The replaced
- * database stays as a rollback target together with the volumes it references.
+ * The switch between two states of an appliance. Everything is prepared beside the live
+ * data. A state has up to three files (control database, which carries the tenant volume
+ * revisions, appliance credentials, release stamp), so one rename cannot replace it:
+ *
+ *   stable     no journal. A failure or crash leaves the OLD state.
+ *   committed  maintenance/switch.json exists. Its single atomic write is the point of no
+ *              return: the files are moved into place from maintenance/switch-<id>/, and
+ *              every move can be repeated. recoverSwitch() finishes it after a crash or an
+ *              I/O error, always reaching the NEW state.
+ *   stable     the history lists the switch and the journal is removed.
+ *
+ * Nothing reads the data directory before recoverSwitch() has run. The replaced database
+ * stays as a rollback target together with the volumes it references.
  */
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { link, readFile, rename, rm } from 'node:fs/promises';
+import { copyFile, link, mkdir, open, readdir, readFile, rename, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -64,7 +74,9 @@ export function sealDatabase(databasePath: string): void {
   }
 }
 
-export type SwitchStep = 'linked' | 'recorded';
+/** In order; 'committed' and later happen after the point of no return. */
+export type SwitchStep =
+  'linked' | 'recorded' | 'committed' | 'credentials' | 'control' | 'stamp' | 'history';
 
 export interface SwitchInput {
   readonly dataDir: string;
@@ -75,11 +87,95 @@ export interface SwitchInput {
   /** Release state to record for the activated data; null removes the stamp. */
   readonly stamp: InstallationStamp | null;
   readonly onStep?: (step: SwitchStep) => void | Promise<void>;
+  /** Called once the switch can no longer be abandoned, even if this function then fails. */
+  readonly onCommit?: () => void;
+}
+
+interface SwitchJournal {
+  readonly record: SwitchRecord;
+  readonly stamp: InstallationStamp | null;
+}
+
+const journalPath = (dataDir: string) => path.join(maintenanceDirectory(dataDir), 'switch.json');
+const stagingDirectory = (dataDir: string, id: string) =>
+  path.join(maintenanceDirectory(dataDir), `switch-${id}`);
+
+async function syncFile(filePath: string): Promise<void> {
+  const handle = await open(filePath, 'r');
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
+}
+
+async function readJson<T>(filePath: string): Promise<T | null> {
+  try {
+    return JSON.parse(await readFile(filePath, 'utf8')) as T;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw new MaintenanceError('CORRUPT', `The maintenance file ${filePath} cannot be read.`);
+  }
+}
+
+/** Every step can be repeated, so a crash in the middle is repaired by running it again. */
+async function apply(
+  dataDir: string,
+  journal: SwitchJournal,
+  onStep?: SwitchInput['onStep'],
+): Promise<void> {
+  const { record, stamp } = journal;
+  const staging = stagingDirectory(dataDir, record.id);
+  // The journal must be durable before any live file changes.
+  await syncDirectory(maintenanceDirectory(dataDir));
+  const move = async (name: string, destination: string) => {
+    const source = path.join(staging, name);
+    if (existsSync(source)) await rename(source, destination);
+  };
+  await move('credentials.json', credentialsPath(dataDir));
+  await onStep?.('credentials');
+  await move('control.db', controlDatabasePath(dataDir));
+  await onStep?.('control');
+  if (stamp) await writeStamp(dataDir, stamp);
+  else await rm(path.join(dataDir, 'installation.json'), { force: true });
+  await onStep?.('stamp');
+  const history = await readHistory(dataDir);
+  if (!history.some((item) => item.id === record.id))
+    await writeHistory(dataDir, [...history, record]);
+  await onStep?.('history');
+  await syncDirectory(dataDir);
+  await rm(journalPath(dataDir), { force: true });
+  await syncDirectory(maintenanceDirectory(dataDir));
+  await rm(staging, { recursive: true, force: true });
+}
+
+/**
+ * Brings the data directory to a consistent state: finishes a committed switch, discards
+ * one that never committed, and completes the history part of a cleanup. Must run while
+ * holding the installation lock, before anything reads the data.
+ */
+export async function recoverSwitch(dataDir: string): Promise<void> {
+  const journal = await readJson<SwitchJournal>(journalPath(dataDir));
+  if (journal) await apply(dataDir, journal);
+  const names = await readdir(maintenanceDirectory(dataDir)).catch(() => []);
+  const abandoned = names.filter((name) => name.startsWith('switch-') && name !== 'switch.json');
+  if (abandoned.length) {
+    const known = new Set((await readHistory(dataDir)).map((record) => record.id));
+    for (const name of abandoned) {
+      const id = name.slice('switch-'.length);
+      if (!known.has(id))
+        for (const base of ['control.db', 'credentials.json'])
+          await rm(path.join(dataDir, `${base}.rollback-${id}`), { force: true });
+      await rm(path.join(maintenanceDirectory(dataDir), name), { recursive: true, force: true });
+    }
+  }
+  await forgetCleanedRecords(dataDir);
 }
 
 /** Must run while holding the installation lock. */
 export async function activate(input: SwitchInput): Promise<SwitchRecord> {
   const { dataDir } = input;
+  await recoverSwitch(dataDir);
   const createdAt = Date.now();
   const id = `${new Date(createdAt).toISOString().replace(/[-:.]/g, '')}-${randomBytes(3).toString('hex')}`;
   const keep = async (live: string, apply: boolean) => {
@@ -88,6 +184,8 @@ export async function activate(input: SwitchInput): Promise<SwitchRecord> {
     await link(live, path.join(dataDir, name));
     return name;
   };
+  const staging = stagingDirectory(dataDir, id);
+  await mkdir(staging, { recursive: true, mode: 0o700 });
   const control = controlDatabasePath(dataDir);
   if (existsSync(control)) sealDatabase(control);
   const record: SwitchRecord = {
@@ -99,28 +197,92 @@ export async function activate(input: SwitchInput): Promise<SwitchRecord> {
     stamp: readStamp(dataDir),
   };
   await input.onStep?.('linked');
-  // Recorded first: a crash before the rename leaves a record equal to the live data.
-  await writeHistory(dataDir, [...(await readHistory(dataDir)), record]);
-  await input.onStep?.('recorded');
-  if (input.credentials) await rename(input.credentials, credentialsPath(dataDir));
-  await rename(input.control, control);
-  if (input.stamp) await writeStamp(dataDir, input.stamp);
-  else await rm(path.join(dataDir, 'installation.json'), { force: true });
+  const stage = async (source: string, name: string) => {
+    const destination = path.join(staging, name);
+    await rename(source, destination);
+    await syncFile(destination);
+  };
+  if (input.credentials) await stage(input.credentials, 'credentials.json');
+  await stage(input.control, 'control.db');
+  await syncDirectory(staging);
   await syncDirectory(dataDir);
+  await input.onStep?.('recorded');
+  const journal: SwitchJournal = { record, stamp: input.stamp };
+  try {
+    await writeFileAtomic(journalPath(dataDir), `${JSON.stringify(journal)}\n`);
+  } catch (error) {
+    // Failing after the rename, the journal is there and the switch is committed.
+    if (!existsSync(journalPath(dataDir))) throw error;
+  }
+  input.onCommit?.();
+  try {
+    await input.onStep?.('committed');
+    await apply(dataDir, journal, input.onStep);
+  } catch (error) {
+    throw new MaintenanceError(
+      'FAILED',
+      `The switch is committed but not finished: ${error instanceof Error ? error.message : 'unknown error'}. Fix the cause; the next maintenance command or server start completes it.`,
+    );
+  }
   return record;
 }
 
+export interface StaleVolume {
+  readonly tenantId: string;
+  readonly revision: number;
+}
+
+export interface RollbackOptions {
+  /**
+   * The volumes that a rollback makes live again are copies from the past. Their queued
+   * work must be held before they are used; `database` is the control database that
+   * references them.
+   */
+  readonly holdQueuedRuns: (database: string, volumes: readonly StaleVolume[]) => Promise<void>;
+  readonly onStep?: SwitchInput['onStep'];
+}
+
+/** Holds queued runs through one worker per volume, started for the older database. */
+export function holdThroughWorkers(
+  open: (database: string) => { host: TenantDataHost; close: () => void },
+): RollbackOptions['holdQueuedRuns'] {
+  return async (database, volumes) => {
+    const { host, close } = open(database);
+    try {
+      for (const { tenantId, revision } of volumes) {
+        const session = await host.open(tenantId, revision);
+        await session.call('hold-queue');
+        await session.close();
+      }
+    } finally {
+      await host.close();
+      close();
+    }
+  };
+}
+
 /** Returns to the data that the most recent switch replaced. */
-export async function rollbackSwitch(dataDir: string): Promise<SwitchRecord> {
+export async function rollbackSwitch(
+  dataDir: string,
+  options: RollbackOptions,
+): Promise<SwitchRecord> {
+  await recoverSwitch(dataDir);
   const last = (await readHistory(dataDir)).at(-1);
   if (!last?.control || !existsSync(path.join(dataDir, last.control)))
     throw new MaintenanceError('NOT_FOUND', 'There is no previous state to roll back to.');
   const staged = async (name: string) => {
     const copy = path.join(maintenanceDirectory(dataDir), `${name}.staged`);
     await rm(copy, { force: true });
-    await link(path.join(dataDir, name), copy);
+    // A copy: the server will write to the live database, not to the rollback target.
+    await copyFile(path.join(dataDir, name), copy);
     return copy;
   };
+  const current = tenantRevisions(controlDatabasePath(dataDir));
+  const target = path.join(dataDir, last.control);
+  const stale = [...tenantRevisions(target)]
+    .filter(([tenantId, revision]) => current.get(tenantId) !== revision)
+    .map(([tenantId, revision]) => ({ tenantId, revision }));
+  if (stale.length) await options.holdQueuedRuns(await staged(last.control), stale);
   // Rolling back is itself a switch, so it can be undone the same way.
   return activate({
     dataDir,
@@ -128,12 +290,35 @@ export async function rollbackSwitch(dataDir: string): Promise<SwitchRecord> {
     control: await staged(last.control),
     credentials: last.credentials ? await staged(last.credentials) : null,
     stamp: last.stamp,
+    onStep: options.onStep,
   });
+}
+
+interface CleanupJournal {
+  readonly forget: readonly string[];
+  readonly volumes: readonly StaleVolume[];
+  readonly files: readonly string[];
+}
+
+const cleanupPath = (dataDir: string) => path.join(maintenanceDirectory(dataDir), 'cleanup.json');
+
+async function forgetCleanedRecords(dataDir: string): Promise<void> {
+  const journal = await readJson<CleanupJournal>(cleanupPath(dataDir));
+  if (!journal) return;
+  const forget = new Set(journal.forget);
+  const history = await readHistory(dataDir);
+  if (history.some((record) => forget.has(record.id)))
+    await writeHistory(
+      dataDir,
+      history.filter((record) => !forget.has(record.id)),
+    );
 }
 
 /**
  * Deletes rollback targets beyond the newest `keep`, and every tenant volume that no
- * remaining database references.
+ * remaining database references. The plan is journaled and the history is shortened before
+ * anything is deleted, so it never offers a rollback to missing data; an interrupted run
+ * is completed by the next one.
  */
 export async function cleanupRollbackTargets(
   dataDir: string,
@@ -145,6 +330,8 @@ export async function cleanupRollbackTargets(
       'INVALID_INPUT',
       'The number of rollback targets to keep is invalid.',
     );
+  await recoverSwitch(dataDir);
+  const pending = await readJson<CleanupJournal>(cleanupPath(dataDir));
   const records = await readHistory(dataDir);
   const kept = keep ? records.slice(-keep) : [];
   const removed = records.slice(0, records.length - kept.length);
@@ -158,18 +345,30 @@ export async function cleanupRollbackTargets(
   for (const database of [controlDatabasePath(dataDir), ...databases(records)])
     for (const [tenantId, revision] of tenantRevisions(database))
       highest.set(tenantId, Math.max(revision, highest.get(tenantId) ?? 0));
-  let removedVolumes = 0;
+  const volumes = new Map<string, StaleVolume>();
+  for (const volume of pending?.volumes ?? [])
+    volumes.set(`${volume.tenantId}:${volume.revision}`, volume);
   for (const [tenantId, top] of highest)
-    for (let revision = 0; revision <= top; revision += 1) {
-      if (referenced.has(`${tenantId}:${revision}`)) continue;
-      await host.removeVolume(tenantId, revision);
-      removedVolumes += 1;
-    }
-  await writeHistory(dataDir, kept);
-  for (const record of removed)
-    for (const name of [record.control, record.credentials])
-      if (name) await rm(path.join(dataDir, name), { force: true });
-  return { removedRecords: removed.length, removedVolumes };
+    for (let revision = 0; revision <= top; revision += 1)
+      volumes.set(`${tenantId}:${revision}`, { tenantId, revision });
+  for (const key of referenced) volumes.delete(key);
+  const journal: CleanupJournal = {
+    forget: removed.map((record) => record.id),
+    volumes: [...volumes.values()],
+    files: [
+      ...(pending?.files ?? []),
+      ...removed.flatMap((record) =>
+        [record.control, record.credentials].filter((name): name is string => Boolean(name)),
+      ),
+    ],
+  };
+  await mkdir(maintenanceDirectory(dataDir), { recursive: true, mode: 0o700 });
+  await writeFileAtomic(cleanupPath(dataDir), `${JSON.stringify(journal)}\n`);
+  await forgetCleanedRecords(dataDir);
+  for (const { tenantId, revision } of journal.volumes) await host.removeVolume(tenantId, revision);
+  for (const name of journal.files) await rm(path.join(dataDir, name), { force: true });
+  await rm(cleanupPath(dataDir), { force: true });
+  return { removedRecords: removed.length, removedVolumes: journal.volumes.length };
 }
 
 /** Every tenant in a control database with the volume revision it uses. */
