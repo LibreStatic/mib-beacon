@@ -49,6 +49,10 @@ on:
         description: Build the unsigned iOS IPA
         type: boolean
         default: true
+      server_images:
+        description: Publish the multi-user server OCI images with SBOM and attestation
+        type: boolean
+        default: true
 
 # Only the publish job may write releases.
 permissions:
@@ -998,8 +1002,85 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # The two images of the multi-user server, pushed by version tag and addressed by digest.
+  server-images:
+    needs: verify
+    if: ${{ github.event_name == 'push' || inputs.server_images }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      RELEASE_VERSION: ${{ needs.verify.outputs.version }}
+    outputs:
+      server: ${{ steps.build.outputs.server }}
+      worker: ${{ steps.build.outputs.worker }}
+      image: ${{ steps.build.outputs.image }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Sign in to the container registry
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push the server images
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          mkdir server-release
+          docker buildx create --use
+          for name in server worker; do
+            dockerfile=apps/server/Dockerfile
+            [[ "$name" == worker ]] && dockerfile=apps/server/Dockerfile.worker
+            docker buildx build --push --platform linux/amd64 --sbom=true --provenance=mode=max \
+              --label "org.opencontainers.image.version=$RELEASE_VERSION" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --tag "$image/$name:$RELEASE_VERSION" \
+              --metadata-file "$name-metadata.json" \
+              --file "$dockerfile" .
+            digest="$(jq -r '."containerimage.digest"' "$name-metadata.json")"
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            echo "$name=$digest" >> "$GITHUB_OUTPUT"
+            echo "$image/$name:$RELEASE_VERSION@$digest" \
+              >> "server-release/MIB-Beacon-$RELEASE_VERSION-server-images.txt"
+            docker buildx imagetools inspect "$image/$name@$digest" \
+              --format '{{ json .SBOM.SPDX }}' \
+              > "server-release/MIB-Beacon-$RELEASE_VERSION-$name-sbom.spdx.json"
+            jq -e '.spdxVersion' "server-release/MIB-Beacon-$RELEASE_VERSION-$name-sbom.spdx.json"
+          done
+          cp packages/app/src/generated/third-party-licenses.json \
+            "server-release/MIB-Beacon-$RELEASE_VERSION-server-licenses.json"
+
+      - name: Attest the server image
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-name: ${{ steps.build.outputs.image }}/server
+          subject-digest: ${{ steps.build.outputs.server }}
+          push-to-registry: true
+
+      - name: Attest the worker image
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-name: ${{ steps.build.outputs.image }}/worker
+          subject-digest: ${{ steps.build.outputs.worker }}
+          push-to-registry: true
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-server-images
+          path: server-release/
+          if-no-files-found: error
+
   publish:
-    needs: [verify, desktop, flatpak, android, ios]
+    needs: [verify, desktop, flatpak, android, ios, server-images]
     if: >-
       ${{
         always() &&
@@ -1007,7 +1088,8 @@ jobs:
         (needs.desktop.result == 'success' || needs.desktop.result == 'skipped') &&
         (needs.flatpak.result == 'success' || needs.flatpak.result == 'skipped') &&
         (needs.android.result == 'success' || needs.android.result == 'skipped') &&
-        (needs.ios.result == 'success' || needs.ios.result == 'skipped')
+        (needs.ios.result == 'success' || needs.ios.result == 'skipped') &&
+        (needs.server-images.result == 'success' || needs.server-images.result == 'skipped')
       }}
     runs-on: ubuntu-latest
     permissions:
@@ -1027,6 +1109,7 @@ jobs:
       BUILD_APK: ${{ needs.verify.outputs.apk }}
       BUILD_AAB: ${{ needs.verify.outputs.aab }}
       BUILD_IPA: ${{ needs.verify.outputs.ipa }}
+      BUILD_SERVER_IMAGES: ${{ needs.server-images.result == 'success' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -1064,6 +1147,8 @@ jobs:
           [[ "$BUILD_APK" == true ]] && required_patterns+=('*.apk')
           [[ "$BUILD_AAB" == true ]] && required_patterns+=('*.aab')
           [[ "$BUILD_IPA" == true ]] && required_patterns+=('*.ipa')
+          [[ "$BUILD_SERVER_IMAGES" == true ]] &&
+            required_patterns+=('*-server-images.txt' '*-server-sbom.spdx.json' '*-worker-sbom.spdx.json' '*-server-licenses.json')
           # macOS self-update downloads the zip, never the disk image.
           [[ "$BUILD_DMG_SIGNED" == true ]] && required_patterns+=('*.zip')
           for pattern in "${required_patterns[@]}"; do

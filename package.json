@@ -41,6 +41,7 @@
     "audit:live-resolver": "tsx dev/audit/live-resolver-sources.ts --output docs/audits/live-resolver-sources.json",
     "audit:parser-responsiveness": "tsx dev/audit/parser-responsiveness.ts",
     "audit:ui-browser": "python3 dev/audit/ui-browser-audit.py",
+    "audit:appliance-isolation": "python3 dev/audit/appliance-isolation-e2e.py",
     "verify:release-metadata": "vitest run tests/release-identity.test.ts",
     "spike:engine": "pnpm --filter @mibbeacon/core spike",
     "corpus:fetch": "tsx dev/corpus/fetch-corpus.ts",

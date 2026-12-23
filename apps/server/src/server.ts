@@ -38,7 +38,7 @@ import {
   volumeRevision,
   writeStamp,
 } from './operations/installation';
-import { createMaintenanceHttpHandler, startAdminSocket } from './operations/routes';
+import { startAdminSocket } from './operations/routes';
 import { createApplianceRuntime, positiveSetting } from './operations/runtime';
 import { createMaintenanceService } from './operations/service';
 import { createEngineSocketServer } from './events/socket';
@@ -167,6 +167,16 @@ async function main() {
       bootstrapEnabled = false;
     },
   );
+  const gate = new MaintenanceGate();
+  const maintenance = createMaintenanceService({
+    dataDir: DATA_DIR,
+    backupDirectory: process.env.MIB_BEACON_BACKUP_DIR?.trim() || path.join(DATA_DIR, 'backups'),
+    masterKey: controlPlaneKey,
+    store: controlPlane,
+    host: runtime.maintenanceHost(tenantWorkers),
+    gate,
+    keep: positiveSetting(process.env, 'MIB_BEACON_BACKUP_KEEP') ?? DEFAULT_BACKUP_KEEP,
+  });
   const handleControlPlaneHttp = createControlPlaneHttpHandler({
     store: controlPlane,
     auth,
@@ -188,6 +198,7 @@ async function main() {
     engineGateway,
     eventHub,
     stopTenantWorker: (tenantId) => tenantWorkers.stop(tenantId, 'tenant disabled'),
+    maintenance,
   });
   const publicEvents = createPublicEventServer({
     hub: eventHub,
@@ -207,28 +218,11 @@ async function main() {
   await sampleDisk();
   setInterval(() => void sampleDisk(), 30_000).unref();
 
-  const gate = new MaintenanceGate();
-  const maintenance = createMaintenanceService({
-    dataDir: DATA_DIR,
-    backupDirectory: process.env.MIB_BEACON_BACKUP_DIR?.trim() || path.join(DATA_DIR, 'backups'),
-    masterKey: controlPlaneKey,
-    store: controlPlane,
-    host: runtime.maintenanceHost(tenantWorkers),
-    gate,
-    keep: positiveSetting(process.env, 'MIB_BEACON_BACKUP_KEEP') ?? DEFAULT_BACKUP_KEEP,
-  });
   const closeAdminSocket = await startAdminSocket(DATA_DIR, maintenance).catch((error: unknown) => {
     console.warn(
       `Maintenance socket unavailable: ${error instanceof Error ? error.message : 'unknown error'}`,
     );
     return async () => undefined;
-  });
-  const handleMaintenance = createMaintenanceHttpHandler({
-    service: maintenance,
-    store: controlPlane,
-    sessions,
-    csrfKey: controlPlaneKey,
-    allowedOrigins,
   });
   // Opening these now surfaces failures early; other tenants start on first use.
   for (const tenantId of (process.env.MIB_BEACON_PREWARM_TENANTS ?? '').split(',')) {
@@ -248,7 +242,6 @@ async function main() {
       );
       return;
     }
-    if (await handleMaintenance(req, res)) return;
     if (await handleControlPlaneHttp(req, res)) return;
     if (await handleBootstrap(req, res)) return;
     await serveStatic(WEB_DIR, req, res);

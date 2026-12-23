@@ -73,6 +73,9 @@ export {
   type OidcProviderView,
   type OidcServiceOptions,
   type OidcTenantRole,
+  type OidcFactorChallenge,
+  type OidcLocalSecondFactor,
+  type OidcSignIn,
 } from './oidc-service';
 export {
   SessionService,

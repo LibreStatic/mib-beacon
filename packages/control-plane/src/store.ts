@@ -1240,6 +1240,32 @@ export class ControlPlaneStore {
     this.db.prepare('DELETE FROM idempotency_keys WHERE scope = ? AND key = ?').run(scope, key);
   }
 
+  /** Remembers an asynchronous API operation, so a restart can still report it. */
+  saveApiOperation(id: string, tenantId: string, record: object): void {
+    this.db
+      .prepare(
+        `INSERT INTO api_operations (id, tenant_id, record_json, updated_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET record_json = excluded.record_json,
+           updated_at = excluded.updated_at`,
+      )
+      .run(id, tenantId, JSON.stringify(record), this.now());
+  }
+
+  listApiOperations(): { id: string; tenantId: string; record: unknown }[] {
+    const rows = this.db
+      .prepare('SELECT id, tenant_id, record_json FROM api_operations ORDER BY updated_at, rowid')
+      .all() as unknown as { id: string; tenant_id: string; record_json: string }[];
+    return rows.map((row) => ({
+      id: row.id,
+      tenantId: row.tenant_id,
+      record: JSON.parse(row.record_json) as unknown,
+    }));
+  }
+
+  deleteApiOperation(id: string): void {
+    this.db.prepare('DELETE FROM api_operations WHERE id = ?').run(id);
+  }
+
   count(table: string): number {
     if (!/^[a-z_]+$/.test(table)) throw new Error('Invalid control-plane table name.');
     const row = this.db.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get() as {

@@ -53,7 +53,9 @@ secrets, identity-provider secrets, and every tenant key.
 - `GET /api/v1/health/ready` (appliance administrator) reports the control database,
   migrations, free disk, supervisor, worker counts, and queues. It contains no tenant names.
 - `GET /metrics` is off unless `MIB_BEACON_SERVER_METRICS=true`, and then requires an
-  appliance administrator. It exports counts only.
+  appliance administrator. It exports counts only. There is no loopback or address
+  exemption, so a scraper must send an administrator's session cookie.
+- The image health check uses `/health/live`.
 - Logs go to standard output and hold no credentials. Bound them in the runtime, as
   [compose.production.yml](../packaging/appliance/compose.production.yml) does, and keep
   them as long as your policy requires. The audit history lives in the control database.
@@ -85,8 +87,19 @@ The server keeps running. API writes are answered with `503` and engine operatio
 the few moments it takes to snapshot the control database and every tenant; streaming the
 archive happens afterwards. If a tenant worker does not reach a consistent point in time,
 the backup fails and no partial archive remains. A quarantined tenant must be retried or
-removed first. Appliance administrators can also use `POST /api/v1/admin/backups` with
-`{"recipient":"age1..."}` and `GET /api/v1/admin/backups`.
+removed first.
+
+Appliance administrators can do the same in **Administration > Backups**: create a backup
+of the whole appliance or of one tenant, see whether one is running, list the archives, and
+compare each archive with its checksum. The Command Palette has `Create a backup`,
+`Verify the newest backup`, and `Refresh the backup list`. The API equivalents are
+`GET` and `POST /api/v1/admin/backups` (body `{"recipient":"age1..."}`) and
+`POST /api/v1/admin/backups/{name}/verify`. Comparing a checksum does not prove that an
+archive decrypts; that needs the private identity and the offline `verify` command.
+Restore, upgrade, and rollback stay offline commands, and the screen shows them.
+
+There is deliberately no download endpoint: a stolen administrator session must not be able
+to take an archive off the host. Copy archives with the commands below.
 
 Archives are written to `/backups` (volume `mibbeacon-server-backups`; set
 `MIB_BEACON_BACKUP_VOLUME` to a directory on another disk) as
@@ -189,6 +202,17 @@ images again. Releases older than this feature have no `cli backup`; the backup 
 
 Record the digests of the images you run (`docker image inspect --format
 '{{index .RepoDigests 0}}'`). Rolling back needs them.
+
+A release built by the release workflow also publishes
+`ghcr.io/<owner>/<repository>/server` and `/worker`. Its
+`MIB-Beacon-<version>-server-images.txt` asset lists both digests, next to one SPDX
+SBOM per image and the third-party license inventory. Use those digests instead of
+building, and verify where an image came from before running it:
+
+```bash
+gh attestation verify oci://ghcr.io/<owner>/<repository>/server@sha256:<digest> \
+  --repo <owner>/<repository>
+```
 
 ## Rollback
 

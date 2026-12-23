@@ -39,6 +39,12 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # The committed OpenAPI document and generated client must match the route table.
+      - name: Appliance client drift
+        run: |
+          pnpm generate:appliance-client
+          git diff --exit-code -- packages/appliance-client
+
       - name: Build desktop
         run: pnpm build:desktop
 

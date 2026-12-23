@@ -21,7 +21,7 @@ import {
   type ApiContext,
   type ApiRoute,
 } from './router';
-import { count, flag, freeform, list, object, oneOf, text, type Schema } from './schema';
+import { count, flag, freeform, list, object, oneOf, secret, text, type Schema } from './schema';
 import { page } from './responses';
 
 export interface EngineRouteDependencies {
@@ -40,6 +40,12 @@ const chunk: Record<string, Schema> = { offset: count(0), limit: count(1, MAX_CH
 const ids = object({ ids: list(text(128), 1_000, 1) });
 const resource: Schema = freeform;
 const none = object({});
+const varbind = object({
+  oid: text(512),
+  type: text(32),
+  value: text(65_535, 0),
+  'encoding?': oneOf('text', 'hex'),
+});
 
 type Item = Record<string, unknown>;
 
@@ -230,6 +236,7 @@ export function engineRoutes(deps: EngineRouteDependencies): ApiRoute[] {
     updatedAt: record.updatedAt,
     resultCount: record.resultCount,
     truncated: record.truncated,
+    resultsAvailable: record.resultsAvailable,
     error: record.error,
     statusUrl: `/api/v1/tenants/${tenantId}/operations/${record.id}`,
     eventsUrl: `/api/v1/events?tenantId=${tenantId}`,
@@ -246,16 +253,7 @@ export function engineRoutes(deps: EngineRouteDependencies): ApiRoute[] {
     'nonRepeaters?': count(0, 100),
     'maxRepetitions?': count(1, 1_000),
     'maxVarbinds?': count(1, MAX_OPERATION_RESULTS),
-    'varbinds?': list(
-      object({
-        oid: text(512),
-        type: text(32),
-        value: text(65_535, 0),
-        'encoding?': oneOf('text', 'hex'),
-      }),
-      200,
-      1,
-    ),
+    'varbinds?': list(varbind, 200, 1),
   });
 
   return [
@@ -426,7 +424,7 @@ export function engineRoutes(deps: EngineRouteDependencies): ApiRoute[] {
       method: 'GET',
       path: '/api/v1/tenants/{tenantId}/operations',
       operationId: 'listOperations',
-      summary: 'Operations started through the API since the server started.',
+      summary: 'Recent operations, including those interrupted by a restart.',
       tag: 'operations',
       access: PERMISSIONS.readTenantData,
       query: paging,
@@ -845,6 +843,411 @@ export function engineRoutes(deps: EngineRouteDependencies): ApiRoute[] {
         'packets.export.dispose',
         'Discard a packet export.',
       ),
+    ),
+
+    // ---- Sending notifications and trap receiver settings -----------------------------
+    action(
+      spec('traps', 'sendNotification', '/traps/send', 'traps.send', 'Send a trap or inform.'),
+      // Saved agents only: a request can never carry a device credential.
+      object({
+        agentId: text(128),
+        kind: oneOf('trap', 'inform'),
+        trapOid: text(512),
+        varbinds: list(varbind, 200),
+        'port?': count(1, 65_535),
+        'upTime?': count(0, 4_294_967_295),
+        'agentAddress?': text(64),
+        'v1Enterprise?': text(512),
+        'v1Generic?': count(0, 6),
+        'v1Specific?': count(0),
+      }),
+      (context) => [context.body],
+    ),
+    collection(
+      spec('traps', 'listTrapPresets', '/trap-presets', 'traps.presets.list', 'Send presets.'),
+    ),
+    action(
+      spec('traps', 'saveTrapPreset', '/trap-presets', 'traps.presets.save', 'Save a preset.'),
+      object({ name: text(160), agentId: text(128), payload: freeform }),
+      (context) => [context.body.name, context.body.agentId, context.body.payload],
+      { status: 201 },
+    ),
+    guarded(
+      'DELETE',
+      spec(
+        'traps',
+        'deleteTrapPreset',
+        '/trap-presets/{id}',
+        'traps.presets.remove',
+        'Delete a preset.',
+      ),
+      'traps.presets.list',
+      (context) => [context.params.id],
+    ),
+    collection(
+      spec(
+        'traps',
+        'listTrapFilters',
+        '/trap-filters',
+        'traps.savedFilters.list',
+        'Saved notification filters.',
+      ),
+    ),
+    action(
+      spec('traps', 'saveTrapFilter', '/trap-filters', 'traps.savedFilters.save', 'Save a filter.'),
+      object({ name: text(160), query: freeform }),
+      (context) => [context.body.name, context.body.query],
+      { status: 201 },
+    ),
+    guarded(
+      'DELETE',
+      spec(
+        'traps',
+        'deleteTrapFilter',
+        '/trap-filters/{id}',
+        'traps.savedFilters.remove',
+        'Delete a filter.',
+      ),
+      'traps.savedFilters.list',
+      (context) => [context.params.id],
+    ),
+    collection(
+      spec('traps', 'listTrapUsers', '/trap-users', 'traps.v3Users.list', 'SNMPv3 trap users.'),
+      byName,
+    ),
+    action(
+      spec('traps', 'saveTrapUser', '/trap-users', 'traps.v3Users.upsert', 'Save a trap user.'),
+      object({
+        name: text(32),
+        level: text(32),
+        'authProtocol?': text(16),
+        'authKey?': secret(256),
+        'privProtocol?': text(16),
+        'privKey?': secret(256),
+        'clearAuthKey?': flag,
+        'clearPrivKey?': flag,
+      }),
+      (context) => [context.body],
+    ),
+    guarded(
+      'DELETE',
+      spec(
+        'traps',
+        'deleteTrapUser',
+        '/trap-users/{id}',
+        'traps.v3Users.remove',
+        'Delete a trap user by name.',
+      ),
+      'traps.v3Users.list',
+      (context) => [context.params.id],
+      undefined,
+      byName,
+    ),
+
+    // ---- MIB modules, workspaces, and packs -------------------------------------------
+    read(
+      spec('mibs', 'getMibModule', '/mib-modules/{id}', 'mibs.module', 'One loaded module.'),
+      (context) => [context.params.id],
+    ),
+    read(
+      spec('mibs', 'getMibTree', '/mibs/tree', 'mibs.tree', 'Children of an OID.'),
+      (context) => [context.query.get('oid') ?? undefined],
+      { oid: text(512) },
+    ),
+    read(
+      spec('mibs', 'getMibNode', '/mibs/node', 'mibs.node', 'Object detail.'),
+      (context) => [required(context, 'name')],
+      { name: text(512) },
+    ),
+    action(
+      spec(
+        'mibs',
+        'unloadMibModule',
+        '/mib-modules/{id}/unload',
+        'mibs.unload',
+        'Unload a module.',
+      ),
+      object({ 'withDependents?': flag }),
+      (context) => [context.params.id, context.body],
+    ),
+    action(
+      spec(
+        'mibs',
+        'createMibWorkspace',
+        '/mib-workspaces',
+        'mibs.workspace.create',
+        'Create a workspace document.',
+      ),
+      freeform,
+      (context) => [context.body],
+      { status: 201, bodyLimitBytes: IMPORT_BODY_LIMIT },
+    ),
+    read(
+      spec(
+        'mibs',
+        'getMibWorkspace',
+        '/mib-workspaces/{id}',
+        'mibs.workspace.get',
+        'A document and its draft.',
+      ),
+      (context) => [context.params.id],
+    ),
+    action(
+      spec(
+        'mibs',
+        'saveMibWorkspaceDraft',
+        '/mib-workspaces/{id}/draft',
+        'mibs.workspace.saveDraft',
+        'Save the draft.',
+      ),
+      freeform,
+      (context) => [context.params.id, context.body],
+      { bodyLimitBytes: IMPORT_BODY_LIMIT },
+    ),
+    action(
+      spec(
+        'mibs',
+        'previewMibWorkspace',
+        '/mib-workspaces/{id}/preview',
+        'mibs.workspace.preview',
+        'Validate the draft and issue a confirmation token.',
+      ),
+      object({ 'beforeText?': text(8 * 1024 * 1024, 0) }),
+      (context) => [context.params.id, context.body.beforeText],
+      { idempotency: 'optional', bodyLimitBytes: IMPORT_BODY_LIMIT },
+    ),
+    action(
+      spec(
+        'mibs',
+        'activateMibWorkspace',
+        '/mib-workspaces/{id}/activate',
+        'mibs.workspace.activate',
+        'Load the previewed draft.',
+      ),
+      object({ expectedDraftRevision: count(), confirmationToken: text(512) }),
+      (context) => [
+        context.params.id,
+        context.body.expectedDraftRevision,
+        context.body.confirmationToken,
+      ],
+    ),
+    guarded(
+      'DELETE',
+      spec(
+        'mibs',
+        'deleteMibWorkspace',
+        '/mib-workspaces/{id}',
+        'mibs.workspace.remove',
+        'Delete a workspace.',
+      ),
+      'mibs.workspace.list',
+      (context) => [context.params.id],
+    ),
+    collection(
+      spec(
+        'mibs',
+        'listMibSources',
+        '/mib-sources',
+        'resolver.sources.list',
+        'Configured resolver sources.',
+      ),
+    ),
+    action(
+      spec(
+        'mibs',
+        'previewMibPackConsent',
+        '/mib-packs/consent',
+        'resolver.packs.previewConsent',
+        'What installing a pack would download.',
+      ),
+      object({ id: text(256) }),
+      (context) => [context.body.id],
+      { idempotency: 'optional' },
+    ),
+    action(
+      spec(
+        'mibs',
+        'installMibPack',
+        '/mib-packs/install',
+        'resolver.packs.install',
+        'Install a pack with explicit consent.',
+      ),
+      object({ id: text(256), consent: freeform }),
+      (context) => [context.body.id, context.body.consent],
+      { status: 202 },
+    ),
+    action(
+      spec('mibs', 'removeMibPack', '/mib-packs/remove', 'resolver.packs.remove', 'Remove a pack.'),
+      object({ id: text(256) }),
+      (context) => [context.body.id],
+      { status: 202 },
+    ),
+    read(
+      spec(
+        'mibs',
+        'getMibPackOperation',
+        '/mib-packs/operations/{id}',
+        'resolver.packs.status',
+        'State of a pack operation.',
+      ),
+      (context) => [context.params.id],
+    ),
+
+    // ---- Automation settings, bookmarks, charts, and inventory collectors -------------
+    read(
+      spec(
+        'automation',
+        'getAutomationSettings',
+        '/automation/settings',
+        'automation.settings.get',
+        'Automation settings.',
+      ),
+      () => [],
+    ),
+    route(
+      'PATCH',
+      spec(
+        'automation',
+        'updateAutomationSettings',
+        '/automation/settings',
+        'automation.settings.update',
+        'Change automation settings.',
+      ),
+      async (context) => ({
+        body: await run(context, 'automation.settings.update', [context.body]),
+      }),
+      { body: freeform, response: resource },
+    ),
+    collection(
+      spec('operations', 'listBookmarks', '/bookmarks', 'ops.bookmarks.list', 'Saved operations.'),
+    ),
+    action(
+      spec('operations', 'createBookmark', '/bookmarks', 'ops.bookmarks.create', 'Save one.'),
+      object({
+        name: text(160),
+        agentId: text(128),
+        oid: text(512),
+        operation: oneOf('get', 'getNext', 'getBulk', 'set', 'walk'),
+      }),
+      (context) => [context.body],
+      { status: 201 },
+    ),
+    guarded(
+      'DELETE',
+      spec(
+        'operations',
+        'deleteBookmark',
+        '/bookmarks/{id}',
+        'ops.bookmarks.delete',
+        'Delete one.',
+      ),
+      'ops.bookmarks.list',
+      (context) => [context.params.id],
+    ),
+    collection(spec('tools', 'listCharts', '/tools/charts', 'tools.charts.list', 'Saved charts.')),
+    action(
+      spec('tools', 'saveChart', '/tools/charts', 'tools.charts.save', 'Create or replace a chart.'),
+      freeform,
+      (context) => [context.body],
+    ),
+    guarded(
+      'DELETE',
+      spec('tools', 'deleteChart', '/tools/charts/{id}', 'tools.charts.remove', 'Delete a chart.'),
+      'tools.charts.list',
+      (context) => [context.params.id],
+    ),
+    action(
+      spec(
+        'tools',
+        'compareAgents',
+        '/tools/compare',
+        'tools.compare.live',
+        'Walk two saved agents and compare.',
+      ),
+      object({ agentAId: text(128), agentBId: text(128), baseOid: text(512) }),
+      (context) => [context.body],
+      { idempotency: 'optional' },
+    ),
+    action(
+      spec('tools', 'inspectPorts', '/tools/ports', 'tools.ports.inspect', 'Read a port view.'),
+      object({ agentId: text(128) }),
+      (context) => [context.body.agentId],
+      { idempotency: 'optional' },
+    ),
+    ...(['switchMap', 'cisco'] as const).flatMap((tool) => {
+      const Name = tool === 'cisco' ? 'CiscoSnapshot' : 'SwitchMap';
+      const base = tool === 'cisco' ? '/tools/cisco-snapshots' : '/tools/switch-maps';
+      return [
+        action(
+          spec('tools', `start${Name}`, base, `tools.${tool}.start`, `Collect a ${Name}.`),
+          freeform,
+          (context) => [context.body],
+          { status: 202 },
+        ),
+        collection(
+          spec(
+            'tools',
+            `list${Name}s`,
+            base,
+            `tools.${tool}.snapshots.list`,
+            `Saved ${Name} results.`,
+          ),
+        ),
+        read(
+          spec(
+            'tools',
+            `get${Name}`,
+            `${base}/{id}`,
+            `tools.${tool}.snapshots.get`,
+            `One saved ${Name}.`,
+          ),
+          (context) => [context.params.id],
+        ),
+        read(
+          spec(
+            'tools',
+            `get${Name}Operation`,
+            `${base}/operations/{id}`,
+            `tools.${tool}.status`,
+            `State of a ${Name} collection.`,
+          ),
+          (context) => [context.params.id],
+        ),
+        action(
+          spec(
+            'tools',
+            `cancel${Name}`,
+            `${base}/operations/{id}/cancel`,
+            `tools.${tool}.cancel`,
+            `Cancel a ${Name} collection.`,
+          ),
+          none,
+          (context) => [context.params.id],
+        ),
+      ];
+    }),
+    action(
+      spec(
+        'exports',
+        'saveMonitoringExport',
+        '/exports/monitoring',
+        'exports.monitoring.save',
+        'Create or replace an export definition.',
+      ),
+      freeform,
+      (context) => [context.body],
+    ),
+    guarded(
+      'DELETE',
+      spec(
+        'exports',
+        'deleteMonitoringExport',
+        '/exports/monitoring/{id}',
+        'exports.monitoring.remove',
+        'Delete an export definition.',
+      ),
+      'exports.monitoring.list',
+      (context) => [context.params.id],
     ),
 
     // ---- Diagnostics ----------------------------------------------------------------

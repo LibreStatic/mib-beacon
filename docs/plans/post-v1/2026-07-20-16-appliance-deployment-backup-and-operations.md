@@ -60,6 +60,12 @@
 3. Test cardinality, redaction, disabled default, and degraded/failed readiness.
 4. Commit `feat(server): expose appliance operational health`.
 
+Implementation notes: liveness is `/health/live`, readiness is
+`/api/v1/health/ready`, and both metrics and readiness live in
+`apps/server/src/operations/health.ts` (no separate `metrics.ts`). `/metrics` uses
+administrator authentication only; the loopback/CIDR alternative was not added,
+because behind a reverse proxy every request arrives from a local address.
+
 ### Task 3: Implement consistent encrypted backup
 
 **Files:**

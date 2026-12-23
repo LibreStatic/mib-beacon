@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,6 +12,9 @@ import {
   decryptTotpSecret,
   encryptTotpSecret,
   SessionService,
+  AuthService,
+  AuthorizationService,
+  ServiceAccountService,
 } from '@mibbeacon/control-plane';
 import { Encrypter, generateX25519Identity, identityToRecipient } from 'age-encryption';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -38,7 +41,7 @@ import {
   assertMasterKeyOpensTenants,
 } from './installation';
 import { restoreBackup, verifyBackup, type RestoreOptions } from './restore';
-import { createMaintenanceHttpHandler, BACKUPS_ROUTE } from './routes';
+import { createControlPlaneHttpHandler } from '../control-plane-http';
 import { createApplianceRuntime, assertRuntimeSocketOwner } from './runtime';
 import { createMaintenanceService } from './service';
 import { cleanupRollbackTargets, readHistory, rollbackSwitch } from './switch';
@@ -654,17 +657,21 @@ describe('administration surface', () => {
       backupDirectory: backups,
       gate: new MaintenanceGate(),
     });
-    const handler = createMaintenanceHttpHandler({
-      service,
+    const handler = createControlPlaneHttpHandler({
       store: app.store,
+      auth: new AuthService(app.store, { encryptionKey: masterKey }),
+      authorization: new AuthorizationService(app.store),
+      serviceAccounts: new ServiceAccountService(app.store, new AuthorizationService(app.store)),
       sessions,
+      tenantKeyMasterKey: masterKey,
       csrfKey: masterKey,
       allowedOrigins: [origin],
+      maintenance: service,
     });
     const server = http.createServer((req, res) => void handler(req, res));
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     closers.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
-    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}${BACKUPS_ROUTE}`;
+    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/v1/admin/backups`;
 
     expect((await fetch(url)).status).toBe(401);
     const session = sessions.create({ identityId: admin.id });
@@ -674,7 +681,7 @@ describe('administration surface', () => {
     const post = (headers: Record<string, string>) =>
       fetch(url, {
         method: 'POST',
-        headers: { cookie, ...headers },
+        headers: { cookie, 'content-type': 'application/json', ...headers },
         body: JSON.stringify({ recipient }),
       });
     expect((await post({})).status).toBe(403);
@@ -682,6 +689,18 @@ describe('administration surface', () => {
     expect(created.status).toBe(201);
     const body = (await created.json()) as { backup: { path: string } };
     expect(body.backup.path).not.toContain('/');
+    const verify = async (name: string) => {
+      const response = await fetch(`${url}/${name}/verify`, {
+        method: 'POST',
+        headers: { cookie, origin, 'x-csrf-token': csrf, 'content-type': 'application/json' },
+        body: '{}',
+      });
+      return { status: response.status, body: (await response.json()) as { intact?: boolean } };
+    };
+    expect(await verify(body.backup.path)).toMatchObject({ status: 200, body: { intact: true } });
+    await appendFile(path.join(backups, body.backup.path), 'tampered');
+    expect((await verify(body.backup.path)).body.intact).toBe(false);
+    expect((await verify('control.db')).status).toBe(404);
     const listed = (await (await fetch(url, { headers: { cookie } })).json()) as {
       backups: unknown[];
     };

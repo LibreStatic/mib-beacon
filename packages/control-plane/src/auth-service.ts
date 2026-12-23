@@ -214,6 +214,67 @@ export class AuthService {
     });
   }
 
+  /**
+   * Checks the local second factor of an account that already proved its identity another
+   * way (a linked identity provider), with the same limits as a password sign-in.
+   */
+  async verifySecondFactor(input: {
+    identityId: string;
+    totpCode?: string;
+    recoveryCode?: string;
+    ipAddress: string;
+    requestId?: string | null;
+  }): Promise<'ok' | 'invalid_credentials' | 'rate_limited'> {
+    const identity = this.requireLocalIdentity(input.identityId);
+    const buckets: readonly RateBucket[] = [
+      { key: `f\u0000${input.identityId}`, limit: this.maxFailures, eager: true },
+      { key: `i\u0000${input.ipAddress}`, limit: this.maxFailures * 6, eager: false },
+    ];
+    if (this.reserve(buckets) !== null) return 'rate_limited';
+    try {
+      if (this.acceptFactor(identity.id, input)) {
+        this.rates.delete(buckets[0]!.key);
+        return 'ok';
+      }
+      await this.recordFailure(buckets, {
+        username: identity.usernameNormalized,
+        password: '',
+        ipAddress: input.ipAddress,
+        requestId: input.requestId,
+      });
+      return 'invalid_credentials';
+    } finally {
+      this.release(buckets);
+    }
+  }
+
+  /** Consumes a TOTP step or a recovery code of an enabled factor. */
+  private acceptFactor(
+    identityId: string,
+    input: { totpCode?: string; recoveryCode?: string },
+  ): boolean {
+    const factor = this.store.getTotpFactor(identityId);
+    if (!factor?.enabled) return false;
+    if (input.totpCode) {
+      const secret = decryptTotpSecret(factor.encryptedSecret, this.options.encryptionKey);
+      const result = verifyTotpCode(secret, input.totpCode, this.now(), factor.lastAcceptedStep);
+      return (
+        result.accepted &&
+        result.acceptedStep !== undefined &&
+        this.store.tryUpdateTotpLastAcceptedStep(identityId, result.acceptedStep)
+      );
+    }
+    if (!input.recoveryCode) return false;
+    for (const encoded of this.store.listRecoveryCodeHashes(identityId)) {
+      if (
+        verifyRecoveryCode(input.recoveryCode, decodeRecoveryHash(encoded)) &&
+        this.store.consumeRecoveryCode(identityId, encoded)
+      )
+        return true;
+    }
+    return false;
+  }
+
   async login(input: LoginInput): Promise<LoginResult> {
     const account = input.username.trim().normalize('NFKC').toLocaleLowerCase('en-US');
     const buckets: readonly RateBucket[] = [
@@ -299,24 +360,7 @@ export class AuthService {
         this.audit(identity.id, 'auth.login.factor-required', 'challenge', input.requestId ?? null, 'identity', identity.id, input.ipAddress);
         return { ok: false, reason: 'factor_required', identityId: identity.id };
       }
-      let accepted = false;
-      if (input.totpCode) {
-        const secret = decryptTotpSecret(factor.encryptedSecret, this.options.encryptionKey);
-        const result = verifyTotpCode(secret, input.totpCode, now, factor.lastAcceptedStep);
-        if (result.accepted && result.acceptedStep !== undefined) {
-          accepted = this.store.tryUpdateTotpLastAcceptedStep(identity.id, result.acceptedStep);
-        }
-      } else if (input.recoveryCode) {
-        const codes = this.store.listRecoveryCodeHashes(identity.id);
-        for (const encoded of codes) {
-          const record = decodeRecoveryHash(encoded);
-          if (verifyRecoveryCode(input.recoveryCode, record) && this.store.consumeRecoveryCode(identity.id, encoded)) {
-            accepted = true;
-            break;
-          }
-        }
-      }
-      if (!accepted) {
+      if (!this.acceptFactor(identity.id, input)) {
         await this.recordFailure(buckets, input);
         return { ok: false, reason: 'invalid_credentials' };
       }

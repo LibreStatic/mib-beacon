@@ -2,6 +2,7 @@
 import {
   ControlConflictError,
   OidcSecurityError,
+  type AuthService,
   type ControlPlaneStore,
   type ControlSession,
   type OidcService,
@@ -10,6 +11,9 @@ import {
 import { ApiError, type ApiRoute } from './router';
 import { count, list, object, text } from './schema';
 import { OIDC_STATE_COOKIE } from './routes-admin';
+
+/** Holds a sign-in that still needs the local second factor. */
+export const OIDC_FACTOR_COOKIE = 'mib_oidc_factor';
 
 export const API_VERSION = 'v1';
 /** Client protocol versions this server accepts; a major mismatch must fail. */
@@ -35,6 +39,8 @@ const MAX_OIDC_STARTS_PER_MINUTE = 30;
 export interface AuthRouteDependencies {
   readonly store: ControlPlaneStore;
   readonly oidc: OidcService;
+  readonly auth: AuthService;
+  readonly oidcFactorCookie: (challenge: string | null) => string;
   readonly sessionCookies: (sessionId: string, token: string) => string[];
   readonly rotateSession: (token: string) => { token: string; session: ControlSession } | null;
   readonly oidcStateCookie: (state: string | null) => string;
@@ -121,6 +127,11 @@ export function authRoutes(deps: AuthRouteDependencies): ApiRoute[] {
             ipAddress: context.ip,
             requestId: context.requestId,
           });
+          if ('challenge' in result)
+            return {
+              location: '/?second_factor=1',
+              cookies: [deps.oidcFactorCookie(result.challenge), cleared],
+            };
           return {
             location: result.linked ? '/?linked=1' : '/',
             cookies: [...deps.sessionCookies(result.session.id, result.token), cleared],
@@ -128,6 +139,42 @@ export function authRoutes(deps: AuthRouteDependencies): ApiRoute[] {
         } catch (error) {
           return { location: signInError(error), cookies: [cleared] };
         }
+      },
+    },
+    {
+      method: 'POST',
+      path: '/api/v1/auth/oidc/second-factor',
+      operationId: 'completeOidcSecondFactor',
+      summary: 'Finish a provider sign-in with the local authenticator or a recovery code.',
+      tag: 'auth',
+      access: 'public',
+      status: 204,
+      body: object({ 'totpCode?': text(16), 'recoveryCode?': text(128) }),
+      handler: async (context) => {
+        const token = context.cookies[OIDC_FACTOR_COOKIE] ?? '';
+        const pending = deps.oidc.factorChallenge(token);
+        if (!pending)
+          throw new ApiError(401, 'sign_in_expired', 'The sign-in expired; start it again.');
+        const outcome = await deps.auth.verifySecondFactor({
+          identityId: pending.identityId,
+          totpCode: context.body.totpCode as string | undefined,
+          recoveryCode: context.body.recoveryCode as string | undefined,
+          ipAddress: context.ip,
+          requestId: context.requestId,
+        });
+        if (outcome === 'rate_limited')
+          throw new ApiError(429, 'rate_limited', 'Too many attempts. Wait and try again.');
+        if (outcome !== 'ok') throw new ApiError(401, 'invalid_code', 'The code is not valid.');
+        const result = deps.oidc.completeFactor(token, {
+          ipAddress: context.ip,
+          requestId: context.requestId,
+        });
+        return {
+          cookies: [
+            ...deps.sessionCookies(result.session.id, result.token),
+            deps.oidcFactorCookie(null),
+          ],
+        };
       },
     },
     {

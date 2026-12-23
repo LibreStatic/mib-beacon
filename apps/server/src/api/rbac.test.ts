@@ -30,7 +30,7 @@ for (const id of [
   'listUsers createUser getUser updateUser resetUserPassword resetUserTotp transferBreakGlass',
   'listAllTenants createTenant updateTenant listSessions revokeSession listAudit getStatus',
   'listOidcProviders createOidcProvider updateOidcProvider testOidcProvider activateOidcProvider',
-  'getApplianceDiagnostics',
+  'getApplianceDiagnostics listBackups createBackup verifyBackup',
 ].flatMap((line) => line.split(' ')))
   EXPECTED[id] = APPLIANCE;
 for (const id of [
@@ -45,6 +45,11 @@ for (const id of [
   'deleteAutomationProfile retryAutomationRun cancelAutomationRun createPoll updatePoll deletePoll',
   'saveWatch deleteWatch startDiscovery cancelDiscovery startReachability cancelReachability',
   'createSnapshot deleteSnapshot',
+  'sendNotification saveTrapUser deleteTrapUser saveTrapPreset deleteTrapPreset saveTrapFilter',
+  'deleteTrapFilter unloadMibModule createMibWorkspace saveMibWorkspaceDraft activateMibWorkspace',
+  'deleteMibWorkspace previewMibPackConsent installMibPack removeMibPack updateAutomationSettings',
+  'createBookmark deleteBookmark saveChart deleteChart compareAgents inspectPorts startSwitchMap',
+  'cancelSwitchMap startCiscoSnapshot cancelCiscoSnapshot saveMonitoringExport deleteMonitoringExport',
 ].flatMap((line) => line.split(' ')))
   EXPECTED[id] = OPERATOR;
 for (const id of [
@@ -55,6 +60,10 @@ for (const id of [
   'createPacketExport readPacketExport disposePacketExport getTenantDiagnostics',
   // View, query, and export are one capability in the matrix.
   'renderMonitoringExport',
+  'listTrapPresets listTrapFilters listTrapUsers getMibModule getMibTree getMibNode getMibWorkspace',
+  'previewMibWorkspace listMibSources getMibPackOperation getAutomationSettings listBookmarks',
+  'listCharts listSwitchMaps getSwitchMap getSwitchMapOperation listCiscoSnapshots getCiscoSnapshot',
+  'getCiscoSnapshotOperation',
 ].flatMap((line) => line.split(' ')))
   EXPECTED[id] = VIEWER;
 

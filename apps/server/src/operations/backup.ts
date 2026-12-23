@@ -376,7 +376,7 @@ export function asMaintenanceError(error: unknown): MaintenanceError {
   return new MaintenanceError('FAILED', message);
 }
 
-const ARCHIVE_NAME = /^mibbeacon-(full|tenant-[0-9a-f-]{36})-(\d{8}T\d{9}Z)\.mbbak$/;
+export const ARCHIVE_NAME = /^mibbeacon-(full|tenant-[0-9a-f-]{36})-(\d{8}T\d{9}Z)\.mbbak$/;
 
 export async function listBackupFiles(
   directory: string,

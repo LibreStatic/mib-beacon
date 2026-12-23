@@ -52,9 +52,11 @@ keeps an enabled appliance administrator and a local break-glass account.
   that an administrator added by hand.
 - Accounts are never linked by name or email. A signed-in person links a
   provider account to their own account explicitly.
-- Signing in through a linked provider account does not ask for the local second
-  factor. The provider is trusted to authenticate the person. Require a second
-  factor at the provider.
+- **Require local second factor** is a setting of each provider. It applies to people
+  who have set up a local authenticator and sign in through that provider:
+  appliance administrators only (the default), everyone, or nobody. With nobody, the
+  provider alone is trusted, so require a second factor there. A person without a
+  local authenticator is not asked for a code.
 
 ## Service accounts
 

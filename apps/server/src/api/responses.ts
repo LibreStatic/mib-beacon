@@ -78,6 +78,7 @@ export const oidcSettingsSchema = object({
   scopes: list(text(64), 20),
   groupsClaim: text(64, 0),
   grants: list(oidcGrantSchema, 100),
+  'localSecondFactor?': oneOf('admins', 'everyone', 'off'),
 });
 export const oidcProviderSchema = object({
   id: text(),

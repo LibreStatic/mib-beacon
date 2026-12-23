@@ -3,6 +3,7 @@
  * authorization code flow with PKCE, state and nonce, and account linking. Tokens are
  * verified by openid-client, including the ID token signature against the issuer JWKS.
  */
+import { randomBytes } from 'node:crypto';
 import * as client from 'openid-client';
 import {
   OidcSecurityError,
@@ -41,6 +42,26 @@ export interface OidcProviderSettings {
   scopes: string[];
   groupsClaim: string;
   grants: OidcGrant[];
+  /**
+   * Who must also enter the local authenticator code after signing in through this provider
+   * with a linked local account. Omitted means appliance administrators.
+   */
+  localSecondFactor?: OidcLocalSecondFactor;
+}
+
+export type OidcLocalSecondFactor = 'admins' | 'everyone' | 'off';
+
+/** A sign-in that the provider accepted and the local second factor still has to confirm. */
+export interface OidcFactorChallenge {
+  challenge: string;
+}
+
+const FACTOR_CHALLENGE_TTL_MS = 5 * 60 * 1_000;
+
+interface PendingFactor {
+  identityId: string;
+  providerId: string;
+  expiresAt: number;
 }
 
 export interface OidcProviderView {
@@ -78,13 +99,16 @@ export interface OidcServiceOptions {
   fetch?: client.CustomFetch;
 }
 
-export interface OidcCompletion extends SessionCredentials {
+export interface OidcSignIn extends SessionCredentials {
   identity: ControlIdentity;
   linked: boolean;
 }
 
+export type OidcCompletion = OidcSignIn | OidcFactorChallenge;
+
 export class OidcService {
   private readonly pending = new Map<string, PendingFlow>();
+  private readonly factors = new Map<string, PendingFactor>();
   private readonly now: () => number;
 
   constructor(
@@ -357,6 +381,9 @@ export class OidcService {
           identityId: identity.id,
         });
       this.applyGrants(identity, flow, claims);
+      // Linking starts from a session that already passed the local factor.
+      if (!linked && this.needsLocalFactor(identity, flow.settings))
+        return { challenge: this.challenge(identity.id, flow.providerId) };
       const credentials = this.options.sessions.create({ identityId: identity.id });
       this.store.appendAudit({
         actorIdentityId: identity.id,
@@ -372,6 +399,60 @@ export class OidcService {
       });
       return { ...credentials, identity, linked };
     });
+  }
+
+  private needsLocalFactor(identity: ControlIdentity, settings: OidcProviderSettings): boolean {
+    const mode = settings.localSecondFactor ?? 'admins';
+    if (mode === 'off' || (mode === 'admins' && !identity.applianceAdmin)) return false;
+    return this.store.getTotpFactor(identity.id)?.enabled === true;
+  }
+
+  private challenge(identityId: string, providerId: string): string {
+    this.prune();
+    const token = randomBytes(32).toString('base64url');
+    this.factors.set(token, {
+      identityId,
+      providerId,
+      expiresAt: this.now() + FACTOR_CHALLENGE_TTL_MS,
+    });
+    return token;
+  }
+
+  /** Whose second factor a challenge waits for, or null when it is unknown or expired. */
+  factorChallenge(token: string): { identityId: string } | null {
+    const pending = this.factors.get(token);
+    return pending && pending.expiresAt > this.now() ? { identityId: pending.identityId } : null;
+  }
+
+  /** Signs in once the caller has verified the challenged account's local factor. */
+  completeFactor(
+    token: string,
+    context: { ipAddress: string | null; requestId: string | null },
+  ): OidcSignIn {
+    const pending = this.factors.get(token);
+    this.factors.delete(token);
+    const identity = pending && this.store.getIdentity(pending.identityId);
+    if (
+      !pending ||
+      pending.expiresAt <= this.now() ||
+      !identity?.enabled ||
+      !this.store.getOidcProvider(pending.providerId)?.enabled
+    )
+      throw new OidcSecurityError('invalid_state', 'The sign-in expired; start it again.');
+    const credentials = this.options.sessions.create({ identityId: identity.id });
+    this.store.appendAudit({
+      actorIdentityId: identity.id,
+      authKind: 'oidc',
+      tenantId: null,
+      action: 'auth.login',
+      targetType: 'session',
+      targetId: credentials.session.id,
+      outcome: 'success',
+      ipAddress: context.ipAddress,
+      requestId: context.requestId,
+      metadata: { providerId: pending.providerId, localSecondFactor: true },
+    });
+    return { ...credentials, identity, linked: false };
   }
 
   /** Memberships owned by the mapping follow the claims; manual ones are never touched. */
@@ -449,6 +530,7 @@ export class OidcService {
       scopes: settings.scopes.map((scope) => scope.trim()).filter(Boolean),
       groupsClaim: settings.groupsClaim.trim() || 'groups',
       grants: settings.grants.map((grant) => ({ ...grant, group: grant.group.trim() })),
+      localSecondFactor: settings.localSecondFactor ?? 'admins',
     };
   }
 
@@ -520,6 +602,10 @@ export class OidcService {
       if (flow.expiresAt <= this.now()) this.pending.delete(state);
     while (this.pending.size >= MAX_PENDING_FLOWS)
       this.pending.delete(this.pending.keys().next().value!);
+    for (const [token, factor] of this.factors)
+      if (factor.expiresAt <= this.now()) this.factors.delete(token);
+    while (this.factors.size >= MAX_PENDING_FLOWS)
+      this.factors.delete(this.factors.keys().next().value!);
   }
 }
 

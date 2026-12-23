@@ -19,6 +19,8 @@ import {
 import type { TenantEngineGateway } from './api/engine-gateway';
 import { buildOpenApiDocument } from './api/openapi';
 import { OperationRegistry } from './api/operations';
+import type { MaintenanceService } from './operations/service';
+import { OIDC_FACTOR_COOKIE } from './api/routes-auth';
 import { ApiError, createApiRouter } from './api/router';
 import { apiRoutes } from './api/routes';
 import { OIDC_STATE_COOKIE, publicIdentity, publicTenant } from './api/routes-admin';
@@ -63,6 +65,8 @@ export interface ControlPlaneHttpOptions {
   eventHub?: TenantEventHub;
   oidc?: OidcService;
   stopTenantWorker?: (tenantId: string) => Promise<unknown>;
+  /** Backup service; without it the backup routes answer 503. */
+  maintenance?: MaintenanceService;
 }
 
 export interface TenantEngineHttpAdapter {
@@ -102,15 +106,19 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
     serviceAccounts: options.serviceAccounts,
     oidc,
     gateway,
-    operations: new OperationRegistry(gateway, eventHub),
+    operations: new OperationRegistry(gateway, eventHub, options.store),
     tenantKeyMasterKey: options.tenantKeyMasterKey,
     sessionCookies,
     rotateSession: (token) => options.sessions.rotate(token),
+    // Sent only by the sign-in page of this origin, so it can be Strict.
+    oidcFactorCookie: (challenge) =>
+      `${OIDC_FACTOR_COOKIE}=${challenge ?? ''}; HttpOnly; Path=/api/v1/auth/oidc; SameSite=Strict; Max-Age=${challenge ? 300 : 0}${options.secureCookies === false ? '' : '; Secure'}`,
     // Lax regardless of the session cookie: the callback is a cross-site navigation.
     oidcStateCookie: (state) =>
       `${OIDC_STATE_COOKIE}=${state ?? ''}; HttpOnly; Path=/api/v1/auth/oidc; SameSite=Lax; Max-Age=${state ? 600 : 0}${options.secureCookies === false ? '' : '; Secure'}`,
     stopTenantWorker: options.stopTenantWorker,
     readiness,
+    maintenance: options.maintenance,
   });
   const openApiDocument = buildOpenApiDocument(routes);
   const router = createApiRouter(routes, {

@@ -1,4 +1,4 @@
-export const CONTROL_PLANE_SCHEMA_VERSION = 5 as const;
+export const CONTROL_PLANE_SCHEMA_VERSION = 6 as const;
 
 export interface ControlPlaneMigration {
   readonly id: number;
@@ -201,6 +201,19 @@ export const CONTROL_PLANE_MIGRATIONS: readonly ControlPlaneMigration[] = [
       );
       CREATE TRIGGER IF NOT EXISTS audit_events_append_only BEFORE DELETE ON audit_events
         BEGIN SELECT RAISE(ABORT, 'audit events are append-only'); END;
+    `,
+  },
+  {
+    id: 6,
+    name: 'control-plane-api-operations',
+    // State of asynchronous API operations only; their results never leave server memory.
+    up: `
+      CREATE TABLE IF NOT EXISTS api_operations (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+        record_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
     `,
   },
 ];

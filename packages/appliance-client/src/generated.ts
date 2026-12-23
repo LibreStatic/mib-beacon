@@ -128,6 +128,12 @@ export interface Operations {
     body: never;
     response: unknown;
   };
+  completeOidcSecondFactor: {
+    params: never;
+    query: never;
+    body: { totpCode?: string; recoveryCode?: string };
+    response: undefined;
+  };
   switchTenant: {
     params: never;
     query: never;
@@ -318,31 +324,49 @@ export interface Operations {
     params: never;
     query: never;
     body: never;
-    response: { items: Array<{ id: string; enabled: boolean; revision: number; confirmed: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }> } | null; draft: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }> } | null; draftTested: boolean; hasClientSecret: boolean }> };
+    response: { items: Array<{ id: string; enabled: boolean; revision: number; confirmed: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }>; localSecondFactor?: "admins" | "everyone" | "off" } | null; draft: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }>; localSecondFactor?: "admins" | "everyone" | "off" } | null; draftTested: boolean; hasClientSecret: boolean }> };
   };
   createOidcProvider: {
     params: never;
     query: never;
-    body: { settings: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }> }; clientSecret?: string | null };
-    response: { id: string; enabled: boolean; revision: number; confirmed: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }> } | null; draft: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }> } | null; draftTested: boolean; hasClientSecret: boolean };
+    body: { settings: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }>; localSecondFactor?: "admins" | "everyone" | "off" }; clientSecret?: string | null };
+    response: { id: string; enabled: boolean; revision: number; confirmed: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }>; localSecondFactor?: "admins" | "everyone" | "off" } | null; draft: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }>; localSecondFactor?: "admins" | "everyone" | "off" } | null; draftTested: boolean; hasClientSecret: boolean };
   };
   updateOidcProvider: {
     params: { providerId: string };
     query: never;
-    body: { settings?: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }> }; clientSecret?: string | null; enabled?: boolean };
-    response: { id: string; enabled: boolean; revision: number; confirmed: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }> } | null; draft: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }> } | null; draftTested: boolean; hasClientSecret: boolean };
+    body: { settings?: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }>; localSecondFactor?: "admins" | "everyone" | "off" }; clientSecret?: string | null; enabled?: boolean };
+    response: { id: string; enabled: boolean; revision: number; confirmed: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }>; localSecondFactor?: "admins" | "everyone" | "off" } | null; draft: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }>; localSecondFactor?: "admins" | "everyone" | "off" } | null; draftTested: boolean; hasClientSecret: boolean };
   };
   testOidcProvider: {
     params: { providerId: string };
     query: never;
     body: Record<string, never>;
-    response: { id: string; enabled: boolean; revision: number; confirmed: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }> } | null; draft: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }> } | null; draftTested: boolean; hasClientSecret: boolean };
+    response: { id: string; enabled: boolean; revision: number; confirmed: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }>; localSecondFactor?: "admins" | "everyone" | "off" } | null; draft: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }>; localSecondFactor?: "admins" | "everyone" | "off" } | null; draftTested: boolean; hasClientSecret: boolean };
   };
   activateOidcProvider: {
     params: { providerId: string };
     query: never;
     body: Record<string, never>;
-    response: { id: string; enabled: boolean; revision: number; confirmed: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }> } | null; draft: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }> } | null; draftTested: boolean; hasClientSecret: boolean };
+    response: { id: string; enabled: boolean; revision: number; confirmed: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }>; localSecondFactor?: "admins" | "everyone" | "off" } | null; draft: { name: string; issuer: string; clientId: string; redirectUri: string; scopes: Array<string>; groupsClaim: string; grants: Array<{ group: string; tenantId: string; role: "tenant-admin" | "operator" | "viewer" }>; localSecondFactor?: "admins" | "everyone" | "off" } | null; draftTested: boolean; hasClientSecret: boolean };
+  };
+  listBackups: {
+    params: never;
+    query: never;
+    body: never;
+    response: { backups: Array<{ name: string; kind: string; createdAt: string; bytes: number }>; running: boolean; keep: number; directory: string };
+  };
+  createBackup: {
+    params: never;
+    query: never;
+    body: { recipient?: string; recipients?: Array<string>; tenantId?: string; keep?: number };
+    response: { backup: { path: string; mode: string; createdAt: number; bytes: number; sha256: string; tenants: number; skippedFiles: number; pruned: Array<string> } };
+  };
+  verifyBackup: {
+    params: { name: string };
+    query: never;
+    body: Record<string, never>;
+    response: { name: string; sha256: string; intact: boolean };
   };
   listAgents: {
     params: { tenantId: string };
@@ -433,6 +457,12 @@ export interface Operations {
     query: { limit?: number; cursor?: string };
     body: never;
     response: { items: Array<Record<string, unknown>>; nextCursor: string | null };
+  };
+  createMibWorkspace: {
+    params: { tenantId: string };
+    query: never;
+    body: Record<string, unknown>;
+    response: Record<string, unknown>;
   };
   listMibPacks: {
     params: { tenantId: string };
@@ -674,6 +704,12 @@ export interface Operations {
     body: never;
     response: { items: Array<Record<string, unknown>>; nextCursor: string | null };
   };
+  saveMonitoringExport: {
+    params: { tenantId: string };
+    query: never;
+    body: Record<string, unknown>;
+    response: Record<string, unknown>;
+  };
   renderMonitoringExport: {
     params: { tenantId: string; id: string };
     query: never;
@@ -705,6 +741,276 @@ export interface Operations {
     response: Record<string, unknown>;
   };
   disposePacketExport: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: never;
+    response: undefined;
+  };
+  sendNotification: {
+    params: { tenantId: string };
+    query: never;
+    body: { agentId: string; kind: "trap" | "inform"; trapOid: string; varbinds: Array<{ oid: string; type: string; value: string; encoding?: "text" | "hex" }>; port?: number; upTime?: number; agentAddress?: string; v1Enterprise?: string; v1Generic?: number; v1Specific?: number };
+    response: Record<string, unknown>;
+  };
+  listTrapPresets: {
+    params: { tenantId: string };
+    query: { limit?: number; cursor?: string };
+    body: never;
+    response: { items: Array<Record<string, unknown>>; nextCursor: string | null };
+  };
+  saveTrapPreset: {
+    params: { tenantId: string };
+    query: never;
+    body: { name: string; agentId: string; payload: Record<string, unknown> };
+    response: Record<string, unknown>;
+  };
+  deleteTrapPreset: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: never;
+    response: undefined;
+  };
+  listTrapFilters: {
+    params: { tenantId: string };
+    query: { limit?: number; cursor?: string };
+    body: never;
+    response: { items: Array<Record<string, unknown>>; nextCursor: string | null };
+  };
+  saveTrapFilter: {
+    params: { tenantId: string };
+    query: never;
+    body: { name: string; query: Record<string, unknown> };
+    response: Record<string, unknown>;
+  };
+  deleteTrapFilter: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: never;
+    response: undefined;
+  };
+  listTrapUsers: {
+    params: { tenantId: string };
+    query: { limit?: number; cursor?: string };
+    body: never;
+    response: { items: Array<Record<string, unknown>>; nextCursor: string | null };
+  };
+  saveTrapUser: {
+    params: { tenantId: string };
+    query: never;
+    body: { name: string; level: string; authProtocol?: string; authKey?: string; privProtocol?: string; privKey?: string; clearAuthKey?: boolean; clearPrivKey?: boolean };
+    response: Record<string, unknown>;
+  };
+  deleteTrapUser: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: never;
+    response: undefined;
+  };
+  getMibModule: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: never;
+    response: Record<string, unknown>;
+  };
+  getMibTree: {
+    params: { tenantId: string };
+    query: { oid?: string };
+    body: never;
+    response: Record<string, unknown>;
+  };
+  getMibNode: {
+    params: { tenantId: string };
+    query: { name?: string };
+    body: never;
+    response: Record<string, unknown>;
+  };
+  unloadMibModule: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: { withDependents?: boolean };
+    response: Record<string, unknown>;
+  };
+  getMibWorkspace: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: never;
+    response: Record<string, unknown>;
+  };
+  deleteMibWorkspace: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: never;
+    response: undefined;
+  };
+  saveMibWorkspaceDraft: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: Record<string, unknown>;
+    response: Record<string, unknown>;
+  };
+  previewMibWorkspace: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: { beforeText?: string };
+    response: Record<string, unknown>;
+  };
+  activateMibWorkspace: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: { expectedDraftRevision: number; confirmationToken: string };
+    response: Record<string, unknown>;
+  };
+  listMibSources: {
+    params: { tenantId: string };
+    query: { limit?: number; cursor?: string };
+    body: never;
+    response: { items: Array<Record<string, unknown>>; nextCursor: string | null };
+  };
+  previewMibPackConsent: {
+    params: { tenantId: string };
+    query: never;
+    body: { id: string };
+    response: Record<string, unknown>;
+  };
+  installMibPack: {
+    params: { tenantId: string };
+    query: never;
+    body: { id: string; consent: Record<string, unknown> };
+    response: Record<string, unknown>;
+  };
+  removeMibPack: {
+    params: { tenantId: string };
+    query: never;
+    body: { id: string };
+    response: Record<string, unknown>;
+  };
+  getMibPackOperation: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: never;
+    response: Record<string, unknown>;
+  };
+  getAutomationSettings: {
+    params: { tenantId: string };
+    query: never;
+    body: never;
+    response: Record<string, unknown>;
+  };
+  updateAutomationSettings: {
+    params: { tenantId: string };
+    query: never;
+    body: Record<string, unknown>;
+    response: Record<string, unknown>;
+  };
+  listBookmarks: {
+    params: { tenantId: string };
+    query: { limit?: number; cursor?: string };
+    body: never;
+    response: { items: Array<Record<string, unknown>>; nextCursor: string | null };
+  };
+  createBookmark: {
+    params: { tenantId: string };
+    query: never;
+    body: { name: string; agentId: string; oid: string; operation: "get" | "getNext" | "getBulk" | "set" | "walk" };
+    response: Record<string, unknown>;
+  };
+  deleteBookmark: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: never;
+    response: undefined;
+  };
+  listCharts: {
+    params: { tenantId: string };
+    query: { limit?: number; cursor?: string };
+    body: never;
+    response: { items: Array<Record<string, unknown>>; nextCursor: string | null };
+  };
+  saveChart: {
+    params: { tenantId: string };
+    query: never;
+    body: Record<string, unknown>;
+    response: Record<string, unknown>;
+  };
+  deleteChart: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: never;
+    response: undefined;
+  };
+  compareAgents: {
+    params: { tenantId: string };
+    query: never;
+    body: { agentAId: string; agentBId: string; baseOid: string };
+    response: Record<string, unknown>;
+  };
+  inspectPorts: {
+    params: { tenantId: string };
+    query: never;
+    body: { agentId: string };
+    response: Record<string, unknown>;
+  };
+  listSwitchMaps: {
+    params: { tenantId: string };
+    query: { limit?: number; cursor?: string };
+    body: never;
+    response: { items: Array<Record<string, unknown>>; nextCursor: string | null };
+  };
+  startSwitchMap: {
+    params: { tenantId: string };
+    query: never;
+    body: Record<string, unknown>;
+    response: Record<string, unknown>;
+  };
+  getSwitchMap: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: never;
+    response: Record<string, unknown>;
+  };
+  getSwitchMapOperation: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: never;
+    response: Record<string, unknown>;
+  };
+  cancelSwitchMap: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: Record<string, never>;
+    response: Record<string, unknown>;
+  };
+  listCiscoSnapshots: {
+    params: { tenantId: string };
+    query: { limit?: number; cursor?: string };
+    body: never;
+    response: { items: Array<Record<string, unknown>>; nextCursor: string | null };
+  };
+  startCiscoSnapshot: {
+    params: { tenantId: string };
+    query: never;
+    body: Record<string, unknown>;
+    response: Record<string, unknown>;
+  };
+  getCiscoSnapshot: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: never;
+    response: Record<string, unknown>;
+  };
+  getCiscoSnapshotOperation: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: never;
+    response: Record<string, unknown>;
+  };
+  cancelCiscoSnapshot: {
+    params: { tenantId: string; id: string };
+    query: never;
+    body: Record<string, never>;
+    response: Record<string, unknown>;
+  };
+  deleteMonitoringExport: {
     params: { tenantId: string; id: string };
     query: never;
     body: never;
@@ -746,6 +1052,7 @@ export const OPERATIONS = {
   listSignInProviders: { method: 'GET', path: '/api/v1/auth/oidc/providers', idempotent: false, revisioned: false },
   startOidcSignIn: { method: 'GET', path: '/api/v1/auth/oidc/start', idempotent: false, revisioned: false },
   completeOidcSignIn: { method: 'GET', path: '/api/v1/auth/oidc/callback', idempotent: false, revisioned: false },
+  completeOidcSecondFactor: { method: 'POST', path: '/api/v1/auth/oidc/second-factor', idempotent: false, revisioned: false },
   switchTenant: { method: 'POST', path: '/api/v1/auth/tenant', idempotent: false, revisioned: false },
   getMySecurity: { method: 'GET', path: '/api/v1/me/security', idempotent: false, revisioned: false },
   changeMyPassword: { method: 'POST', path: '/api/v1/me/password', idempotent: false, revisioned: false },
@@ -782,6 +1089,9 @@ export const OPERATIONS = {
   updateOidcProvider: { method: 'PATCH', path: '/api/v1/oidc-providers/{providerId}', idempotent: false, revisioned: true },
   testOidcProvider: { method: 'POST', path: '/api/v1/oidc-providers/{providerId}/test', idempotent: false, revisioned: false },
   activateOidcProvider: { method: 'POST', path: '/api/v1/oidc-providers/{providerId}/activate', idempotent: false, revisioned: true },
+  listBackups: { method: 'GET', path: '/api/v1/admin/backups', idempotent: false, revisioned: false },
+  createBackup: { method: 'POST', path: '/api/v1/admin/backups', idempotent: true, revisioned: false },
+  verifyBackup: { method: 'POST', path: '/api/v1/admin/backups/{name}/verify', idempotent: false, revisioned: false },
   listAgents: { method: 'GET', path: '/api/v1/tenants/{tenantId}/agents', idempotent: false, revisioned: false },
   createAgent: { method: 'POST', path: '/api/v1/tenants/{tenantId}/agents', idempotent: true, revisioned: false },
   getAgent: { method: 'GET', path: '/api/v1/tenants/{tenantId}/agents/{id}', idempotent: false, revisioned: false },
@@ -797,6 +1107,7 @@ export const OPERATIONS = {
   resolveOid: { method: 'GET', path: '/api/v1/tenants/{tenantId}/mibs/resolve', idempotent: false, revisioned: false },
   translateOid: { method: 'GET', path: '/api/v1/tenants/{tenantId}/mibs/translate', idempotent: false, revisioned: false },
   listMibWorkspaces: { method: 'GET', path: '/api/v1/tenants/{tenantId}/mib-workspaces', idempotent: false, revisioned: false },
+  createMibWorkspace: { method: 'POST', path: '/api/v1/tenants/{tenantId}/mib-workspaces', idempotent: true, revisioned: false },
   listMibPacks: { method: 'GET', path: '/api/v1/tenants/{tenantId}/mib-packs', idempotent: false, revisioned: false },
   importMibs: { method: 'POST', path: '/api/v1/tenants/{tenantId}/mibs/imports', idempotent: true, revisioned: false },
   resolveModules: { method: 'POST', path: '/api/v1/tenants/{tenantId}/mibs/resolutions', idempotent: true, revisioned: false },
@@ -837,12 +1148,58 @@ export const OPERATIONS = {
   getSnapshot: { method: 'GET', path: '/api/v1/tenants/{tenantId}/snapshots/{id}', idempotent: false, revisioned: false },
   deleteSnapshot: { method: 'DELETE', path: '/api/v1/tenants/{tenantId}/snapshots/{id}', idempotent: false, revisioned: true },
   listMonitoringExports: { method: 'GET', path: '/api/v1/tenants/{tenantId}/exports/monitoring', idempotent: false, revisioned: false },
+  saveMonitoringExport: { method: 'POST', path: '/api/v1/tenants/{tenantId}/exports/monitoring', idempotent: true, revisioned: false },
   renderMonitoringExport: { method: 'POST', path: '/api/v1/tenants/{tenantId}/exports/monitoring/{id}/render', idempotent: true, revisioned: false },
   readExportChunk: { method: 'GET', path: '/api/v1/tenants/{tenantId}/exports/artifacts/{id}', idempotent: false, revisioned: false },
   disposeExport: { method: 'DELETE', path: '/api/v1/tenants/{tenantId}/exports/artifacts/{id}', idempotent: false, revisioned: false },
   createPacketExport: { method: 'POST', path: '/api/v1/tenants/{tenantId}/exports/packets', idempotent: true, revisioned: false },
   readPacketExport: { method: 'GET', path: '/api/v1/tenants/{tenantId}/exports/packets/{id}', idempotent: false, revisioned: false },
   disposePacketExport: { method: 'DELETE', path: '/api/v1/tenants/{tenantId}/exports/packets/{id}', idempotent: false, revisioned: false },
+  sendNotification: { method: 'POST', path: '/api/v1/tenants/{tenantId}/traps/send', idempotent: true, revisioned: false },
+  listTrapPresets: { method: 'GET', path: '/api/v1/tenants/{tenantId}/trap-presets', idempotent: false, revisioned: false },
+  saveTrapPreset: { method: 'POST', path: '/api/v1/tenants/{tenantId}/trap-presets', idempotent: true, revisioned: false },
+  deleteTrapPreset: { method: 'DELETE', path: '/api/v1/tenants/{tenantId}/trap-presets/{id}', idempotent: false, revisioned: true },
+  listTrapFilters: { method: 'GET', path: '/api/v1/tenants/{tenantId}/trap-filters', idempotent: false, revisioned: false },
+  saveTrapFilter: { method: 'POST', path: '/api/v1/tenants/{tenantId}/trap-filters', idempotent: true, revisioned: false },
+  deleteTrapFilter: { method: 'DELETE', path: '/api/v1/tenants/{tenantId}/trap-filters/{id}', idempotent: false, revisioned: true },
+  listTrapUsers: { method: 'GET', path: '/api/v1/tenants/{tenantId}/trap-users', idempotent: false, revisioned: false },
+  saveTrapUser: { method: 'POST', path: '/api/v1/tenants/{tenantId}/trap-users', idempotent: true, revisioned: false },
+  deleteTrapUser: { method: 'DELETE', path: '/api/v1/tenants/{tenantId}/trap-users/{id}', idempotent: false, revisioned: true },
+  getMibModule: { method: 'GET', path: '/api/v1/tenants/{tenantId}/mib-modules/{id}', idempotent: false, revisioned: false },
+  getMibTree: { method: 'GET', path: '/api/v1/tenants/{tenantId}/mibs/tree', idempotent: false, revisioned: false },
+  getMibNode: { method: 'GET', path: '/api/v1/tenants/{tenantId}/mibs/node', idempotent: false, revisioned: false },
+  unloadMibModule: { method: 'POST', path: '/api/v1/tenants/{tenantId}/mib-modules/{id}/unload', idempotent: true, revisioned: false },
+  getMibWorkspace: { method: 'GET', path: '/api/v1/tenants/{tenantId}/mib-workspaces/{id}', idempotent: false, revisioned: false },
+  deleteMibWorkspace: { method: 'DELETE', path: '/api/v1/tenants/{tenantId}/mib-workspaces/{id}', idempotent: false, revisioned: true },
+  saveMibWorkspaceDraft: { method: 'POST', path: '/api/v1/tenants/{tenantId}/mib-workspaces/{id}/draft', idempotent: true, revisioned: false },
+  previewMibWorkspace: { method: 'POST', path: '/api/v1/tenants/{tenantId}/mib-workspaces/{id}/preview', idempotent: true, revisioned: false },
+  activateMibWorkspace: { method: 'POST', path: '/api/v1/tenants/{tenantId}/mib-workspaces/{id}/activate', idempotent: true, revisioned: false },
+  listMibSources: { method: 'GET', path: '/api/v1/tenants/{tenantId}/mib-sources', idempotent: false, revisioned: false },
+  previewMibPackConsent: { method: 'POST', path: '/api/v1/tenants/{tenantId}/mib-packs/consent', idempotent: true, revisioned: false },
+  installMibPack: { method: 'POST', path: '/api/v1/tenants/{tenantId}/mib-packs/install', idempotent: true, revisioned: false },
+  removeMibPack: { method: 'POST', path: '/api/v1/tenants/{tenantId}/mib-packs/remove', idempotent: true, revisioned: false },
+  getMibPackOperation: { method: 'GET', path: '/api/v1/tenants/{tenantId}/mib-packs/operations/{id}', idempotent: false, revisioned: false },
+  getAutomationSettings: { method: 'GET', path: '/api/v1/tenants/{tenantId}/automation/settings', idempotent: false, revisioned: false },
+  updateAutomationSettings: { method: 'PATCH', path: '/api/v1/tenants/{tenantId}/automation/settings', idempotent: false, revisioned: false },
+  listBookmarks: { method: 'GET', path: '/api/v1/tenants/{tenantId}/bookmarks', idempotent: false, revisioned: false },
+  createBookmark: { method: 'POST', path: '/api/v1/tenants/{tenantId}/bookmarks', idempotent: true, revisioned: false },
+  deleteBookmark: { method: 'DELETE', path: '/api/v1/tenants/{tenantId}/bookmarks/{id}', idempotent: false, revisioned: true },
+  listCharts: { method: 'GET', path: '/api/v1/tenants/{tenantId}/tools/charts', idempotent: false, revisioned: false },
+  saveChart: { method: 'POST', path: '/api/v1/tenants/{tenantId}/tools/charts', idempotent: true, revisioned: false },
+  deleteChart: { method: 'DELETE', path: '/api/v1/tenants/{tenantId}/tools/charts/{id}', idempotent: false, revisioned: true },
+  compareAgents: { method: 'POST', path: '/api/v1/tenants/{tenantId}/tools/compare', idempotent: true, revisioned: false },
+  inspectPorts: { method: 'POST', path: '/api/v1/tenants/{tenantId}/tools/ports', idempotent: true, revisioned: false },
+  listSwitchMaps: { method: 'GET', path: '/api/v1/tenants/{tenantId}/tools/switch-maps', idempotent: false, revisioned: false },
+  startSwitchMap: { method: 'POST', path: '/api/v1/tenants/{tenantId}/tools/switch-maps', idempotent: true, revisioned: false },
+  getSwitchMap: { method: 'GET', path: '/api/v1/tenants/{tenantId}/tools/switch-maps/{id}', idempotent: false, revisioned: false },
+  getSwitchMapOperation: { method: 'GET', path: '/api/v1/tenants/{tenantId}/tools/switch-maps/operations/{id}', idempotent: false, revisioned: false },
+  cancelSwitchMap: { method: 'POST', path: '/api/v1/tenants/{tenantId}/tools/switch-maps/operations/{id}/cancel', idempotent: true, revisioned: false },
+  listCiscoSnapshots: { method: 'GET', path: '/api/v1/tenants/{tenantId}/tools/cisco-snapshots', idempotent: false, revisioned: false },
+  startCiscoSnapshot: { method: 'POST', path: '/api/v1/tenants/{tenantId}/tools/cisco-snapshots', idempotent: true, revisioned: false },
+  getCiscoSnapshot: { method: 'GET', path: '/api/v1/tenants/{tenantId}/tools/cisco-snapshots/{id}', idempotent: false, revisioned: false },
+  getCiscoSnapshotOperation: { method: 'GET', path: '/api/v1/tenants/{tenantId}/tools/cisco-snapshots/operations/{id}', idempotent: false, revisioned: false },
+  cancelCiscoSnapshot: { method: 'POST', path: '/api/v1/tenants/{tenantId}/tools/cisco-snapshots/operations/{id}/cancel', idempotent: true, revisioned: false },
+  deleteMonitoringExport: { method: 'DELETE', path: '/api/v1/tenants/{tenantId}/exports/monitoring/{id}', idempotent: false, revisioned: true },
   getApplianceDiagnostics: { method: 'GET', path: '/api/v1/diagnostics', idempotent: false, revisioned: false },
   getTenantDiagnostics: { method: 'GET', path: '/api/v1/tenants/{tenantId}/diagnostics', idempotent: false, revisioned: false },
 } as const;
