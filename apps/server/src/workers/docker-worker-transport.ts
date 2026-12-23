@@ -12,6 +12,9 @@ export interface DockerWorkerTransportFactoryOptions {
   readonly handshakeTimeoutMs?: number;
 }
 
+/** A tenant's first start migrates and loads its database, which is slow on a busy host. */
+const DEFAULT_HANDSHAKE_TIMEOUT_MS = 60_000;
+
 export class DockerWorkerTransportError extends Error {
   constructor(
     readonly code: 'CONTEXT_MISMATCH' | 'BOOTSTRAP_FAILED',
@@ -42,12 +45,18 @@ export function createDockerWorkerTransportFactory(
           'Docker worker transport context does not match the launch generation.',
         );
       }
+      const timeoutMs = options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
       const transport = new SocketTenantEngineTransport({
         socketPath: options.socketPath(context, handle),
         maxBytes: options.maxBytes,
       });
+      let starting = true;
       try {
-        const hello = await transport.waitForHello(options.handshakeTimeoutMs);
+        // A worker that already exited will never answer; stop waiting for it at once.
+        void handle.exited?.then(() => {
+          if (starting) transport.close();
+        });
+        const hello = await transport.waitForHello(timeoutMs);
         if (hello.tenantId !== context.tenantId || hello.generation !== context.generation) {
           throw new DockerWorkerTransportError(
             'CONTEXT_MISMATCH',
@@ -56,18 +65,21 @@ export function createDockerWorkerTransportFactory(
         }
         const tenantKey = await options.tenantKey(context);
         try {
-          await transport.bootstrap(
-            createWorkerBootstrap(hello, tenantKey),
-            options.handshakeTimeoutMs,
-          );
+          await transport.bootstrap(createWorkerBootstrap(hello, tenantKey), timeoutMs);
         } finally {
           tenantKey.fill(0);
         }
+        starting = false;
         return transport as WorkerBoundTransport;
       } catch (error) {
         transport.close();
         if (error instanceof DockerWorkerTransportError) throw error;
-        throw new DockerWorkerTransportError('BOOTSTRAP_FAILED', 'Docker worker bootstrap failed.');
+        // Only the code: the message of an underlying error can hold paths or key details.
+        const code = (error as { code?: unknown }).code;
+        throw new DockerWorkerTransportError(
+          'BOOTSTRAP_FAILED',
+          `Docker worker bootstrap failed (${typeof code === 'string' && /^[A-Z_]{1,40}$/.test(code) ? code : 'UNKNOWN'}).`,
+        );
       }
     },
   };

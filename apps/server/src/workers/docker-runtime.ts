@@ -33,6 +33,13 @@ export interface DockerCliRuntimeOptions {
   readonly killGraceMs?: number;
   /** Prevents an unexpectedly chatty CLI from consuming unbounded memory. */
   readonly maxOutputBytes?: number;
+  /** Which volumes already hold data; such a volume is never created again. */
+  readonly tenantVolumes?: TenantVolumeRecords;
+}
+
+export interface TenantVolumeRecords {
+  expected(tenantId: string, volumeName: string): boolean;
+  record(tenantId: string, volumeName: string): void;
 }
 
 export interface DockerWorkerExecutorOptions extends DockerCliRuntimeOptions {
@@ -95,6 +102,7 @@ interface NormalizedRuntimeOptions {
   readonly cleanupTimeoutMs: number;
   readonly killGraceMs: number;
   readonly maxOutputBytes: number;
+  readonly tenantVolumes?: TenantVolumeRecords;
 }
 
 interface DockerCommandResult {
@@ -422,7 +430,7 @@ async function ensurePrivateIpcDirectory(source: string, groupId?: number): Prom
   }
 }
 
-async function ensureDockerTenantVolume(
+export async function ensureDockerTenantVolume(
   context: DockerWorkerContext,
   volumeName: string,
   options: NormalizedRuntimeOptions,
@@ -436,6 +444,12 @@ async function ensureDockerTenantVolume(
   const applianceId = volumeApplianceId(volumeName);
   let inspected = await inspectDockerTenantVolume(volumeName, options);
   if (!inspected) {
+    // An empty volume under this name would be backed up as if it were the tenant's data.
+    if (options.tenantVolumes?.expected(context.tenantId, volumeName))
+      throw new DockerRuntimeError(
+        'DOCKER_VOLUME_FAILED',
+        `Tenant volume ${volumeName} is missing. It holds the data of tenant ${context.tenantId}, so no empty volume is created in its place. Check that DOCKER_HOST is the daemon that has it, or restore the tenant from a backup.`,
+      );
     const created = await runDockerCommand(
       options,
       [
@@ -478,6 +492,7 @@ async function ensureDockerTenantVolume(
       'Docker tenant volume labels do not match the authenticated tenant context.',
     );
   }
+  options.tenantVolumes?.record(context.tenantId, volumeName);
 }
 
 async function inspectDockerTenantVolume(
@@ -554,6 +569,7 @@ function normalizeRuntimeOptions(options: DockerCliRuntimeOptions): NormalizedRu
     cleanupTimeoutMs,
     killGraceMs,
     maxOutputBytes,
+    tenantVolumes: options.tenantVolumes,
   };
 }
 

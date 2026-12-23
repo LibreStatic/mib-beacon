@@ -6,7 +6,7 @@ import { ControlPlaneStore } from '@mibbeacon/control-plane';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { deriveTenantVolumeName, isTenantVolumeName } from '../workers/tenant-volume';
-import { loadApplianceIdentity, volumeScope } from './identity';
+import { loadApplianceIdentity } from './identity';
 import { writeVolumeRevision } from './installation';
 
 const directories: string[] = [];
@@ -25,13 +25,12 @@ describe('the appliance identity', () => {
     const first = await loadApplianceIdentity(await temporary());
     const second = await loadApplianceIdentity(await temporary());
     const tenant = '123e4567-e89b-42d3-a456-426614174000';
-    const name = (identity: typeof first) =>
-      deriveTenantVolumeName(tenant, 1, volumeScope(identity, tenant, 1));
+    const name = (identity: typeof first) => deriveTenantVolumeName(tenant, 1, identity.id);
     expect(name(first)).not.toBe(name(second));
     expect(isTenantVolumeName(tenant, name(first))).toBe(true);
   });
 
-  it('keeps the names of the volumes an existing installation already has', async () => {
+  it('adopts only the volumes an existing installation references', async () => {
     const dataDir = await temporary();
     const database = path.join(dataDir, 'control.db');
     const store = new ControlPlaneStore(database);
@@ -39,16 +38,13 @@ describe('the appliance identity', () => {
     store.close();
     writeVolumeRevision(database, tenant, 2);
     const identity = await loadApplianceIdentity(dataDir);
-    for (const revision of [0, 1, 2])
-      expect(
-        deriveTenantVolumeName(tenant, revision, volumeScope(identity, tenant, revision)),
-      ).toBe(deriveTenantVolumeName(tenant, revision));
-    expect(volumeScope(identity, tenant, 3)).toBe(identity.id);
+    // Revisions 0 and 1 are not referenced: they may belong to another appliance.
+    expect([...identity.legacyVolumes]).toEqual([`${tenant}:2`]);
     // Adoption happens once: a later start reads the same answer.
     writeVolumeRevision(database, tenant, 7);
     const again = await loadApplianceIdentity(dataDir);
     expect(again.id).toBe(identity.id);
-    expect(volumeScope(again, tenant, 7)).toBe(identity.id);
+    expect([...again.legacyVolumes]).toEqual([`${tenant}:2`]);
   });
 
   it('refuses to invent a new identity over a damaged one', async () => {

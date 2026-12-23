@@ -19,9 +19,19 @@ import {
   createLocalTenantWorkerIntegration,
   localTenantDirectory,
 } from '../workers/local-tenant-integration';
-import { deriveTenantVolumeName } from '../workers/tenant-volume';
-import { loadApplianceIdentity, volumeScope } from './identity';
+import { deriveTenantVolumeName, volumeApplianceId } from '../workers/tenant-volume';
+import { loadApplianceIdentity } from './identity';
+import { controlDatabasePath } from './installation';
 import { createTenantDataHost, type TenantDataHost } from './tenant-host';
+import {
+  adoptTenantVolumes,
+  forgetTenantVolumes,
+  LOCAL_APPLIANCE,
+  recordedScope,
+  recordVolume,
+  volumesOfDatabase,
+  type VolumeOwner,
+} from './volumes';
 
 // Only used to derive the in-process worker spec, which never pulls an image.
 const LOCAL_WORKER_IMAGE = `local/worker@sha256:${'0'.repeat(64)}`;
@@ -35,8 +45,11 @@ export interface ApplianceRuntime {
   /** The long-running server's workers, after leftovers of an unclean stop are removed. */
   createWorkers(store: ControlPlaneStore, masterKey: Buffer): Promise<TenantWorkerIntegration>;
   maintenanceHost(workers: TenantWorkerIntegration): TenantDataHost;
-  /** A private set of workers for an offline command. */
-  offlineHost(store: ControlPlaneStore, masterKey: Buffer): TenantDataHost;
+  /**
+   * A private set of workers for an offline command. `databasePath` is the control database
+   * behind `store`, which records the volumes they may use; the live one by default.
+   */
+  offlineHost(store: ControlPlaneStore, masterKey: Buffer, databasePath?: string): TenantDataHost;
 }
 
 export async function createApplianceRuntime(
@@ -48,27 +61,57 @@ export async function createApplianceRuntime(
     throw new Error('MIB_BEACON_TENANT_WORKER_RUNTIME must be docker or in-process.');
   const maxActiveWorkers = positiveSetting(env, 'MIB_BEACON_MAX_ACTIVE_WORKERS');
 
+  // Only container volumes live in a namespace that other appliances share.
+  const identity = kind === 'docker' ? await loadApplianceIdentity(dataDir) : null;
+  const live = controlDatabasePath(dataDir);
+  const owner: VolumeOwner = {
+    applianceId: identity?.id ?? LOCAL_APPLIANCE,
+    ownScope: identity?.id ?? '',
+    legacyVolumes: identity?.legacyVolumes ?? new Set(),
+  };
+  // Before anything migrates the database, because that hides which release wrote it.
+  adoptTenantVolumes(live, owner);
+  const records = {
+    ownScope: owner.ownScope,
+    volumesOf: (database: string) => volumesOfDatabase(database, owner),
+    forgetVolumes: (database: string) => forgetTenantVolumes(database, owner.applianceId),
+  };
+
   if (kind === 'in-process') {
     const specFor = (tenantId: string, revision: number) =>
       createDockerTenantWorkerSpec(tenantId, LOCAL_WORKER_IMAGE, revision);
-    const create = (store: ControlPlaneStore, masterKey: Buffer) =>
-      createLocalTenantWorkerIntegration({
+    const create = (store: ControlPlaneStore, masterKey: Buffer, database: string) => {
+      adoptTenantVolumes(database, owner);
+      return createLocalTenantWorkerIntegration({
         controlPlane: store,
         tenantKeyMasterKey: masterKey,
         dataDir,
+        volumes: {
+          expected: (tenantId, revision) =>
+            recordedScope(database, tenantId, revision) !== undefined,
+          record: (tenantId, revision) => recordVolume(database, { tenantId, revision, scope: '' }),
+        },
       });
-    const removeVolume = (tenantId: string, revision: number) =>
-      rm(localTenantDirectory(dataDir, tenantId, revision), { recursive: true, force: true });
-    const volumeExists = async (tenantId: string, revision: number) =>
-      existsSync(localTenantDirectory(dataDir, tenantId, revision));
+    };
     const host = (workers: TenantWorkerIntegration, owned: boolean) =>
-      createTenantDataHost({ workers, specFor, removeVolume, volumeExists, owned });
+      createTenantDataHost({
+        ...records,
+        workers,
+        specFor,
+        owned,
+        volumeName: (tenantId, revision) => localTenantDirectory(dataDir, tenantId, revision),
+        removeVolume: (tenantId, revision) =>
+          rm(localTenantDirectory(dataDir, tenantId, revision), { recursive: true, force: true }),
+        volumeExists: async (tenantId, revision) =>
+          existsSync(localTenantDirectory(dataDir, tenantId, revision)),
+      });
     return {
       kind,
       specFor,
-      createWorkers: async (store, masterKey) => create(store, masterKey),
+      createWorkers: async (store, masterKey) => create(store, masterKey, live),
       maintenanceHost: (workers) => host(workers, false),
-      offlineHost: (store, masterKey) => host(create(store, masterKey), true),
+      offlineHost: (store, masterKey, database = live) =>
+        host(create(store, masterKey, database), true),
     };
   }
 
@@ -91,23 +134,23 @@ export async function createApplianceRuntime(
     );
   for (const warning of warnings) console.warn(warning);
 
-  const identity = await loadApplianceIdentity(dataDir);
-  const scopeFor = (tenantId: string, revision: number) =>
-    volumeScope(identity, tenantId, revision);
-  const volumeName = (tenantId: string, revision: number) =>
-    deriveTenantVolumeName(tenantId, revision, scopeFor(tenantId, revision));
-  const specFor = (tenantId: string, revision: number) =>
-    createDockerTenantWorkerSpec(tenantId, workerImage, revision, scopeFor(tenantId, revision));
+  const scopeFor = (database: string, tenantId: string, revision: number) =>
+    recordedScope(database, tenantId, revision) ?? owner.ownScope;
+  const specsOf = (database: string) => (tenantId: string, revision: number) =>
+    createDockerTenantWorkerSpec(
+      tenantId,
+      workerImage,
+      revision,
+      scopeFor(database, tenantId, revision) || undefined,
+    );
   const run = createDockerCommandRunner({ daemonTrust: trust, dockerBinary });
-  const volumeExists = async (tenantId: string, revision: number) => {
-    const name = volumeName(tenantId, revision);
+  const volumeExists = async (name: string) => {
     const result = await run(['volume', 'inspect', name]);
     if (result.code === 0) return true;
     if (/no such volume/i.test(result.stderr)) return false;
     throw new Error(`Tenant volume ${name} could not be inspected.`);
   };
-  const removeVolume = async (tenantId: string, revision: number) => {
-    const name = volumeName(tenantId, revision);
+  const removeVolume = async (name: string) => {
     for (let attempt = 0; ; attempt += 1) {
       const result = await run(['volume', 'rm', name]);
       if (result.code === 0 || /no such volume/i.test(result.stderr)) return;
@@ -120,9 +163,21 @@ export async function createApplianceRuntime(
     store: ControlPlaneStore,
     masterKey: Buffer,
     offline: boolean,
-  ): DockerTenantWorkerIntegration =>
-    createDockerTenantWorkerIntegration({
+    database: string,
+  ): DockerTenantWorkerIntegration => {
+    adoptTenantVolumes(database, owner);
+    return createDockerTenantWorkerIntegration({
       controlPlane: store,
+      tenantVolumes: {
+        expected: (tenantId, name) =>
+          recordedScope(database, tenantId, revisionOf(name)) !== undefined,
+        record: (tenantId, name) =>
+          recordVolume(database, {
+            tenantId,
+            revision: revisionOf(name),
+            scope: volumeApplianceId(name) ?? '',
+          }),
+      },
       tenantKeyMasterKey: masterKey,
       workerImage,
       network: env.MIB_BEACON_WORKER_NETWORK ?? 'mibbeacon-workers',
@@ -133,31 +188,55 @@ export async function createApplianceRuntime(
       ipcGroupId: configuredIpcGroup(env),
       maxActiveWorkers,
       rssWarningBytes: positiveSetting(env, 'MIB_BEACON_WORKER_RSS_WARNING_BYTES'),
-      applianceId: identity.id,
-      adoptedInstallation: identity.legacyVolumes.size > 0,
+      applianceId: owner.ownScope,
+      adoptedInstallation: owner.legacyVolumes.size > 0,
       ...(offline
         ? { healthCheckIntervalMs: 0 }
         : { trapPorts: parseTrapPorts(env.MIB_BEACON_WORKER_TRAP_PORTS) }),
     });
-  const host = (workers: TenantWorkerIntegration, owned: boolean, prepare?: () => Promise<void>) =>
-    createTenantDataHost({ workers, specFor, removeVolume, volumeExists, owned, prepare });
+  };
+  const host = (
+    workers: TenantWorkerIntegration,
+    database: string,
+    owned: boolean,
+    prepare?: () => Promise<void>,
+  ) => {
+    const nameOf = (tenantId: string, revision: number, scope?: string) =>
+      deriveTenantVolumeName(
+        tenantId,
+        revision,
+        (scope ?? scopeFor(database, tenantId, revision)) || undefined,
+      );
+    return createTenantDataHost({
+      ...records,
+      workers,
+      specFor: specsOf(database),
+      owned,
+      prepare,
+      volumeName: nameOf,
+      removeVolume: (tenantId, revision, scope) => removeVolume(nameOf(tenantId, revision, scope)),
+      volumeExists: (tenantId, revision, scope) => volumeExists(nameOf(tenantId, revision, scope)),
+    });
+  };
   return {
     kind,
-    specFor,
+    specFor: specsOf(live),
     createWorkers: async (store, masterKey) => {
-      const workers = create(store, masterKey, false);
+      const workers = create(store, masterKey, false, live);
       await workers.reconcile();
       return workers;
     },
-    maintenanceHost: (workers) => host(workers, false),
+    maintenanceHost: (workers) => host(workers, live, false),
     // The offline command holds the installation lock, so any worker still
     // present is a leftover whose name would collide with the new one.
-    offlineHost: (store, masterKey) => {
-      const workers = create(store, masterKey, true);
-      return host(workers, true, () => workers.removeOrphans());
+    offlineHost: (store, masterKey, database = live) => {
+      const workers = create(store, masterKey, true, database);
+      return host(workers, database, true, () => workers.removeOrphans());
     },
   };
 }
+
+const revisionOf = (volumeName: string) => Number(/-r([0-9]+)$/.exec(volumeName)?.[1] ?? 0);
 
 /**
  * A rootless runtime socket belongs to the user that runs this process. One owned by

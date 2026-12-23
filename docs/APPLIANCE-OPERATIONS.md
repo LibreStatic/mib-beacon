@@ -31,7 +31,7 @@ test runs against rootless Docker; rootless Podman is not covered by it.
 - Firewall: allow the proxy's HTTPS port from operator networks, and each configured trap
   port (UDP) from your devices. Nothing else needs to be reachable.
 - Egress: workers send SNMP (UDP 161), ping and traceroute, and, when you configure them,
-  resolver sources, SMTP, webhooks, and OIDC. Restrict egress to what you use.
+  resolver sources, SMTP, and OIDC. Restrict egress to what you use.
 - DNS and NTP must work on the host. TOTP, OIDC, sessions, and TLS all depend on a
   correct clock.
 
@@ -42,9 +42,16 @@ of every new worker container, tenant network, and tenant volume, so two applian
 container daemon cannot touch each other's resources, even after restoring the same backup.
 Each one still needs its own port, IPC root, and trap ports.
 
-Volumes that existed before the ID keep their names; `appliance.json` lists them, so keep
-the file with the data directory. It is not part of a backup: an appliance restored from a
-backup keeps its own ID. A damaged file stops the server rather than being replaced.
+The control database records which volume holds each tenant, including volumes that existed
+before the ID and keep their names, and keeps a second copy of the ID. Keep `appliance.json`
+with the data directory. It is not part of a backup: an appliance restored from a backup
+keeps its own ID. A damaged, missing, or mismatching file stops the server rather than being
+replaced; the message says what to put back.
+
+A volume that holds a tenant and is not on the daemon stops that tenant with a message that
+names it. No empty volume is created instead, and a full backup fails until the volume is back
+or the tenant is restored, so retention removes no earlier backup. Check first that
+`DOCKER_HOST` points at the daemon that has the volume.
 
 ## Secrets
 
@@ -169,8 +176,16 @@ moves the control database, the appliance credentials, and the release stamp int
 crash or disk error before the journal leaves the old data; after it, the next maintenance
 command or server start finishes the switch before reading anything. The server does not
 start while that fails, so fix the reported cause (usually a full or failing disk) and start
-it again. If a restore with `--install-master-key` fails before the switch, remove the key
-file it may have left before running it again.
+it again.
+
+A release without this journal that runs after an interrupted switch writes to the old files.
+The next command of this release then refuses to finish the switch and overwrites nothing;
+the message names the journal to delete if you keep the data as it is now. A switch that an
+earlier release left unfinished is detected too.
+
+A restore with `--install-master-key` can be run again with the same file name: a file that
+already holds the archived key is accepted. Do not delete that file unless you know the switch
+did not happen, because the restored data needs the key.
 
 Restoring never carries out actions. Automation runs that were queued or running in the
 backup may already have run after it was taken, so they are listed as **uncertain** with the
@@ -224,8 +239,10 @@ compose up -d --wait
 ```
 
 `upgrade` takes its own backup of the untouched data, rehearses the migration from that
-backup, and only then applies it. If any step fails, nothing has changed: start the previous
-images again. Releases older than this feature have no `cli backup`; the backup that
+backup, and only then applies it. If a step fails before the switch, nothing has changed:
+start the previous images again. If the message says that the switch is **committed but not
+finished**, do not start the previous images: fix the cause and run the new release again,
+which finishes the switch. Releases older than this feature have no `cli backup`; the backup that
 `upgrade` takes covers them.
 
 Record the digests of the images you run (`docker image inspect --format
@@ -260,10 +277,22 @@ in the previous data. `cli history` lists the switches.
 
 `rollback` starts a worker on each older volume to hold its queued actions, so it needs the
 master key that protects that data. After undoing a restore that used another key, pass it
-with `--previous-master-key-file`. Always go back to an earlier release through `rollback`:
-starting an older image directly on newer data does not find the volumes named after the
-appliance. When you are satisfied, free the space
-with `cleanup --keep 0` (server stopped); this deletes the rollback databases and volumes.
+with `--previous-master-key-file`. If the queue of one tenant cannot be held, for example
+because its older database is damaged, `rollback` stops and names the tenant. Pass
+`--skip-tenant <id>` (repeatable) to roll back anyway, then check or restore that tenant before
+using it: work queued in its older data may run again.
+
+Always go back to an earlier release through `rollback`. A release refuses to open data with a
+newer schema than its own, so starting an older image directly on upgraded data fails. You can
+upgrade again after a rollback: tenants that the previous release added or restored in the
+meantime keep their data.
+
+When you are satisfied, free the space with `cleanup --keep 0` (server stopped). This deletes
+the rollback databases and this appliance's volumes that nothing else references. A volume
+without an appliance ID is deleted only if a database of this data directory records it; others
+are listed as `unownedVolumes` and left alone. Two installations that both ran an earlier
+release on one daemon can share such a name and cannot be told apart, so check with
+`docker volume ls` before you run `cleanup` on a daemon shared in that way.
 
 ## Master key rotation
 

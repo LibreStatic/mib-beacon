@@ -22,7 +22,6 @@ import {
 } from './installation';
 import { restoreBackup, type RestoreOptions, type RestorePhase } from './restore';
 import { recoverSwitch } from './switch';
-import type { TenantDataHost } from './tenant-host';
 
 export interface UpgradeOptions {
   readonly dataDir: string;
@@ -31,7 +30,7 @@ export interface UpgradeOptions {
   readonly identity: string;
   readonly extraRecipients?: readonly string[];
   readonly backupDirectory: string;
-  readonly hostFor: (store: ControlPlaneStore, masterKey: Buffer) => TenantDataHost;
+  readonly hostFor: RestoreOptions['hostFor'];
   readonly onPhase?: (
     stage: 'backup' | 'rehearsal' | 'apply',
     phase?: RestorePhase,
@@ -73,7 +72,7 @@ export async function upgradeInstallation(options: UpgradeOptions): Promise<Upgr
     const copy = path.join(scratch, 'control.db');
     snapshotDatabase(controlDatabasePath(dataDir), copy);
     const store = new ControlPlaneStore(copy);
-    const host = options.hostFor(store, options.masterKey);
+    const host = options.hostFor(store, options.masterKey, copy);
     try {
       backup = (
         await createBackup({

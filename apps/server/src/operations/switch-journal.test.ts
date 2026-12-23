@@ -3,7 +3,7 @@
  * a restart must end in the old state or the new one, never in a mix.
  */
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -58,6 +58,72 @@ async function fixture() {
   };
   return { dataDir, input };
 }
+
+async function interrupted() {
+  const { dataDir, input } = await fixture();
+  await expect(
+    activate({
+      ...input,
+      onStep: (step) => {
+        if (step === 'committed') throw new Error('crash');
+      },
+    }),
+  ).rejects.toThrow('committed but not finished');
+  return dataDir;
+}
+
+/** What a release without the journal did before moving the files into place. */
+async function unjournaled(dataDir: string) {
+  const record = {
+    id: 'older',
+    createdAt: 0,
+    reason: 'restore of full backup',
+    control: 'control.db.rollback-older',
+    credentials: 'credentials.json.rollback-older',
+    stamp: OLD_STAMP,
+  };
+  await link(path.join(dataDir, 'control.db'), path.join(dataDir, record.control));
+  await link(path.join(dataDir, 'credentials.json'), path.join(dataDir, record.credentials));
+  await writeFile(path.join(dataDir, 'maintenance', 'history.json'), JSON.stringify([record]));
+}
+
+describe('a switch that another release left behind', () => {
+  it('does not overwrite what a previous release changed after the interruption', async () => {
+    const dataDir = await interrupted();
+    const database = path.join(dataDir, 'control.db');
+    const db = new DatabaseSync(database);
+    db.exec("UPDATE state SET label = 'changed'");
+    db.close();
+    await expect(recoverSwitch(dataDir)).rejects.toMatchObject({ code: 'CONFLICT' });
+    const after = new DatabaseSync(database);
+    expect(after.prepare('SELECT label FROM state').get()).toEqual({ label: 'changed' });
+    after.close();
+    expect(await readFile(path.join(dataDir, 'credentials.json'), 'utf8')).toBe('old');
+  });
+
+  it('does not finish over a write-ahead log', async () => {
+    const dataDir = await interrupted();
+    await writeFile(path.join(dataDir, 'control.db-wal'), 'left by a killed server');
+    await expect(recoverSwitch(dataDir)).rejects.toThrow('control.db changed');
+  });
+
+  it('discards a switch that stopped before it moved anything', async () => {
+    const { dataDir } = await fixture();
+    await unjournaled(dataDir);
+    await recoverSwitch(dataDir);
+    expect(await readHistory(dataDir)).toEqual([]);
+    expect(await readFile(path.join(dataDir, 'credentials.json'), 'utf8')).toBe('old');
+    expect((await readdir(dataDir)).filter((name) => name.includes('.rollback-'))).toEqual([]);
+  });
+
+  it('refuses a switch that replaced the credentials but not the database', async () => {
+    const { dataDir, input } = await fixture();
+    await unjournaled(dataDir);
+    await rename(input.credentials, path.join(dataDir, 'credentials.json'));
+    await expect(recoverSwitch(dataDir)).rejects.toThrow('credentials.json was replaced');
+    expect(await readHistory(dataDir)).toHaveLength(1);
+  });
+});
 
 /** Which state the data directory is in; a mix of the two fails. */
 async function stateOf(dataDir: string): Promise<'old' | 'new'> {
@@ -151,6 +217,9 @@ describe('the journaled switch', () => {
     const removed: number[] = [];
     let fail = true;
     const host = {
+      ownScope: '',
+      volumesOf: () => [],
+      volumeExists: async () => true,
       removeVolume: async (_tenantId: string, revision: number) => {
         // At the moment of deletion, no record may still point at the volume.
         expect(await readHistory(dataDir)).toEqual([]);
@@ -174,6 +243,8 @@ describe('the journaled switch', () => {
       const blocker = path.join(dataDir, `${file}.${process.pid}.tmp`);
       await mkdir(blocker);
       const host = {
+        ownScope: '',
+        volumesOf: () => [],
         removeVolume: async () => {
           throw new Error('must not be reached');
         },

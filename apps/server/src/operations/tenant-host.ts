@@ -4,6 +4,7 @@
  */
 import type { TenantWorkerIntegration } from '../workers/integration';
 import { MaintenanceError } from './errors';
+import type { VolumeRef } from './volumes';
 
 export interface TenantDataSession {
   call<T = unknown>(operation: string, input?: Record<string, unknown>): Promise<T>;
@@ -13,9 +14,19 @@ export interface TenantDataSession {
 
 export interface TenantDataHost {
   open(tenantId: string, volumeRevision: number): Promise<TenantDataSession>;
-  /** Removes a volume that is not the active one; a missing volume is not an error. */
-  removeVolume(tenantId: string, volumeRevision: number): Promise<void>;
-  volumeExists(tenantId: string, volumeRevision: number): Promise<boolean>;
+  /**
+   * Removes a volume that is not the active one; a missing volume is not an error. `scope`
+   * names a specific volume (see volumes.ts); without it, the one the database records.
+   */
+  removeVolume(tenantId: string, volumeRevision: number, scope?: string): Promise<void>;
+  volumeExists(tenantId: string, volumeRevision: number, scope?: string): Promise<boolean>;
+  volumeName(tenantId: string, volumeRevision: number, scope?: string): string;
+  /** The volumes that a control database records, or implies if an older release wrote it. */
+  volumesOf(databasePath: string): readonly VolumeRef[];
+  /** Drops the records that a restored control database brought with it. */
+  forgetVolumes(databasePath: string): void;
+  /** The scope of volumes this appliance creates; `''` where names carry no appliance. */
+  readonly ownScope: string;
   /** Releases what this host owns. */
   close(): Promise<void>;
 }
@@ -23,8 +34,12 @@ export interface TenantDataHost {
 export interface TenantDataHostOptions {
   readonly workers: TenantWorkerIntegration;
   readonly specFor: (tenantId: string, volumeRevision: number) => unknown;
-  readonly removeVolume: (tenantId: string, volumeRevision: number) => Promise<void>;
-  readonly volumeExists: (tenantId: string, volumeRevision: number) => Promise<boolean>;
+  readonly removeVolume: TenantDataHost['removeVolume'];
+  readonly volumeExists: TenantDataHost['volumeExists'];
+  readonly volumeName: TenantDataHost['volumeName'];
+  readonly volumesOf: TenantDataHost['volumesOf'];
+  readonly forgetVolumes: TenantDataHost['forgetVolumes'];
+  readonly ownScope: string;
   /** True for offline commands, which own the worker integration. */
   readonly owned?: boolean;
   /** Runs once before the first worker starts; a failure is retried on the next session. */
@@ -98,6 +113,10 @@ export function createTenantDataHost(options: TenantDataHostOptions): TenantData
     },
     removeVolume: options.removeVolume,
     volumeExists: options.volumeExists,
+    volumeName: options.volumeName,
+    volumesOf: options.volumesOf,
+    forgetVolumes: options.forgetVolumes,
+    ownScope: options.ownScope,
     close: async () => {
       if (options.owned) await options.workers.shutdown();
     },

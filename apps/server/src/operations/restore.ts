@@ -5,7 +5,7 @@
  * A rehearsal runs the same steps and discards the result.
  */
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, open, readdir, rm, statfs, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -43,6 +43,7 @@ import {
   CURRENT_STAMP,
   maintenanceDirectory,
   readControlSchema,
+  syncDirectory,
   writeVolumeRevision,
 } from './installation';
 import {
@@ -52,6 +53,7 @@ import {
   resetWorkerStates,
   revokeRestoredSessions,
   sealDatabase,
+  syncFile,
   tenantRevisions,
   recoverSwitch,
   type SwitchStep,
@@ -76,7 +78,11 @@ export interface RestoreOptions {
   /** Full restore: write the archived master key to this new mode-0600 file. */
   readonly installMasterKeyPath?: string | null;
   /** Workers for the staged control database; envelopes are opened with `masterKey`. */
-  readonly hostFor: (store: ControlPlaneStore, masterKey: Buffer) => TenantDataHost;
+  readonly hostFor: (
+    store: ControlPlaneStore,
+    masterKey: Buffer,
+    databasePath: string,
+  ) => TenantDataHost;
   readonly rehearse?: boolean;
   /** Single-tenant restore: slug of the new tenant. */
   readonly slug?: string;
@@ -185,7 +191,9 @@ export async function restoreBackup(options: RestoreOptions): Promise<RestoreRep
         requestId: null,
         metadata: { mode: manifest.mode, backupCreatedAt: manifest.createdAt },
       });
-      host = options.hostFor(store, target);
+      host = options.hostFor(store, target, stagedControl);
+      // Every tenant gets a new volume; what the archive records may be another appliance's.
+      if (full) host.forgetVolumes(stagedControl);
       await options.onPhase?.('control-staged');
     };
 
@@ -342,11 +350,17 @@ export async function restoreBackup(options: RestoreOptions): Promise<RestoreRep
     let switchId: string | null = null;
     if (!options.rehearse) {
       if (options.installMasterKeyPath) {
-        await writeFile(options.installMasterKeyPath, `${target.toString('base64')}\n`, {
-          flag: 'wx',
-          mode: 0o600,
-        });
-        installedKey = true;
+        // A file that already holds this key is left over from an interrupted attempt.
+        if (!holdsKey(options.installMasterKeyPath, target)) {
+          await writeFile(options.installMasterKeyPath, `${target.toString('base64')}\n`, {
+            flag: 'wx',
+            mode: 0o600,
+          });
+          installedKey = true;
+        }
+        // Durable before the commit, after which the data needs this key.
+        await syncFile(options.installMasterKeyPath);
+        await syncDirectory(path.dirname(options.installMasterKeyPath));
       }
       const record = await activate({
         dataDir,
@@ -371,14 +385,19 @@ export async function restoreBackup(options: RestoreOptions): Promise<RestoreRep
   } catch (error) {
     throw asMaintenanceError(error);
   } finally {
+    // First the workers: the daemon keeps a volume that one of them still has mounted.
+    await host?.close().catch(() => undefined);
     store?.close();
     if (!activated) {
       // The live control database and its volumes were never touched.
-      for (const volume of volumes)
-        await host?.removeVolume(volume.tenantId, volume.revision).catch(() => undefined);
+      for (const { tenantId, revision } of volumes)
+        await host?.removeVolume(tenantId, revision).catch((error: unknown) => {
+          console.warn(
+            `${host!.volumeName(tenantId, revision)} holds restored data and could not be removed; remove it by hand. ${error instanceof Error ? error.message : ''}`,
+          );
+        });
       if (installedKey) await rm(options.installMasterKeyPath!, { force: true });
     }
-    await host?.close().catch(() => undefined);
     await rm(staging, { recursive: true, force: true });
     if (target !== verified.key) verified.key.fill(0);
   }
@@ -435,6 +454,12 @@ function assertRestorable(manifest: BackupManifest): void {
     throw new MaintenanceError('MISSING_KEY', 'This tenant backup lacks its tenant key.');
 }
 
+function holdsKey(filePath: string, key: Buffer): boolean {
+  if (!existsSync(filePath)) return false;
+  const stats = lstatSync(filePath);
+  return stats.isFile() && readFileSync(filePath, 'utf8').trim() === key.toString('base64');
+}
+
 /** Which master key protects the data after the restore; fails before anything changes. */
 function chooseMasterKey(options: RestoreOptions, verified: Verified): Buffer {
   const configured = options.configuredMasterKey ?? null;
@@ -445,8 +470,14 @@ function chooseMasterKey(options: RestoreOptions, verified: Verified): Buffer {
     if (options.newMasterKey && options.installMasterKeyPath)
       return fail('Choose either a new master key or installing the archived one, not both.');
     if (options.installMasterKeyPath) {
-      if (existsSync(options.installMasterKeyPath))
-        throw new MaintenanceError('CONFLICT', 'The master key file to create already exists.');
+      if (
+        existsSync(options.installMasterKeyPath) &&
+        !holdsKey(options.installMasterKeyPath, verified.key)
+      )
+        throw new MaintenanceError(
+          'CONFLICT',
+          'The master key file to create already exists and holds something else.',
+        );
       return verified.key;
     }
     if (options.newMasterKey) return Buffer.from(options.newMasterKey);

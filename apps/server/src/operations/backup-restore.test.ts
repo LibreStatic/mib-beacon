@@ -340,9 +340,13 @@ describe('restore and disaster recovery', () => {
     const keyFile = path.join(await temporary(), 'master.key');
     await restoreInto(target, archive, { installMasterKeyPath: keyFile });
     expect((await readFile(keyFile, 'utf8')).trim()).toBe(source.masterKey.toString('base64'));
+    // Left over from an attempt that was interrupted: the same key is accepted and kept.
+    await restoreInto(target, archive, { installMasterKeyPath: keyFile });
+    await writeFile(keyFile, 'another key\n');
     await expect(
       restoreInto(target, archive, { installMasterKeyPath: keyFile }),
     ).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(await readFile(keyFile, 'utf8')).toBe('another key\n');
   });
 
   it('switches an existing installation atomically and rolls back', async () => {

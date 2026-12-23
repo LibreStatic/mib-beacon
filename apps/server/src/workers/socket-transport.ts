@@ -155,9 +155,11 @@ export class WorkerSocketServer {
         if (raw.startsWith(REQUEST_FRAME_PREFIX)) {
           void processing.then(() => process(raw)).catch(() => socket.destroy());
         } else {
-          processing = processing.then(() => process(raw)).catch(() => {
-            socket.destroy();
-          });
+          processing = processing
+            .then(() => process(raw))
+            .catch(() => {
+              socket.destroy();
+            });
         }
       }
     });
@@ -270,7 +272,9 @@ export class SocketTenantEngineTransport implements TenantEngineTransport {
         return;
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
-        if (this.closedByOwner || (code !== 'ENOENT' && code !== 'ECONNREFUSED')) throw error;
+        // EACCES: the worker has bound its socket but not yet opened it to the shared group.
+        if (this.closedByOwner || !['ENOENT', 'ECONNREFUSED', 'EACCES'].includes(code ?? ''))
+          throw error;
         if (deadline - Date.now() <= delay) throw error;
         await new Promise((resolve) => setTimeout(resolve, delay));
         delay = Math.min(delay * 2, CONNECT_RETRY_MAX_MS);

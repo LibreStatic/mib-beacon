@@ -732,6 +732,24 @@ async function secondApplianceDrill(admin, archive) {
     secondVolumes.length === 3 && !secondVolumes.some((name) => firstVolumes.includes(name)),
     'the second appliance uses volumes of its own',
   );
+
+  // Cleanup on the restored appliance, then the loss of one of its own volumes.
+  stopServer();
+  succeed(['cleanup', '--keep', '0']);
+  check(
+    firstVolumes.every((name) => tenantVolumes().includes(name)),
+    'cleanup on the second appliance removed nothing of the first',
+  );
+  const [lost] = labelled(['volume', 'ls', '-q'], tenantId, applianceId);
+  docker(...projectArgs(), 'rm', '-f', 'mibbeacon-server');
+  for (const worker of labelled(['ps', '-aq'], tenantId, applianceId)) docker('rm', '-f', worker);
+  docker('volume', 'rm', lost);
+  refused(
+    ['backup', '--recipient', recipient],
+    /is missing/,
+    'a backup fails loudly when a tenant volume is missing',
+  );
+  check(!tenantVolumes().includes(lost), 'no empty volume took its place');
   removeDeployment(applianceId);
   secondAppliance = '';
 
@@ -846,6 +864,37 @@ async function upgradeDrill() {
   oldCompose('up', '-d', '--no-build', '--force-recreate', '--wait');
   await signIn(admin);
   check((await agentNames(id)).includes('Lab agent'), 'previous release runs after going back');
+
+  // The previous release adds a tenant, and this release takes over a second time.
+  const late = await addTenant('late');
+  const everyTenant = [id, ...others, late];
+  const volumesBefore = tenantVolumes();
+  oldCompose('stop', 'mibbeacon-server');
+  env.MIB_BEACON_WORKER_IMAGE = current;
+  compose('build', 'mibbeacon-server');
+  compose('up', '-d', '--no-build', '--force-recreate');
+  if (needsUpgrade === 'yes') {
+    await until(
+      async () => /needs an upgrade/.test(compose('logs', 'mibbeacon-server')) || undefined,
+      'the new release refuses the old data again',
+      60_000,
+    );
+    stopServer();
+    const again = succeed(['upgrade', '--identity-file', '/run/backup-identity']);
+    check(again.upgraded && again.tenants === 4, 'second upgrade covers all four tenants');
+    startServer();
+  } else await until(async () => (await fetch(`${base}/api/v1/health`)).ok, 'the server is back');
+  applianceId = readApplianceId();
+  await signIn(admin);
+  for (const tenant of everyTenant)
+    check(
+      (await agentNames(tenant)).includes('Lab agent'),
+      'every tenant kept its data after upgrade, rollback, new tenant, upgrade',
+    );
+  check(
+    volumesBefore.every((name) => tenantVolumes().includes(name)),
+    'no volume was removed or replaced',
+  );
   removeDeployment();
   env.MIB_BEACON_WORKER_IMAGE = current;
   env.MIB_BEACON_BOOTSTRAP = '1';

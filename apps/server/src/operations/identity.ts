@@ -1,7 +1,8 @@
 /**
  * The identity of one appliance, kept in its data directory and never in a backup, so that
- * two appliances on one container daemon cannot name the same volume or container. Volumes
- * that existed before the identity keep their old names; they are recorded once, here.
+ * two appliances on one container daemon cannot name the same volume or container. The
+ * control database keeps a second copy, together with the names of the tenant volumes
+ * (volumes.ts); appliance.json lost or not matching it stops the appliance.
  */
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -10,6 +11,7 @@ import path from 'node:path';
 import { MaintenanceError } from './errors';
 import { controlDatabasePath, writeFileAtomic } from './installation';
 import { readHistory, tenantRevisions } from './switch';
+import { recordedAppliance } from './volumes';
 
 export interface ApplianceIdentity {
   readonly id: string;
@@ -25,20 +27,38 @@ export async function loadApplianceIdentity(dataDir: string): Promise<ApplianceI
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw error;
   });
-  if (text !== null) return parse(text);
   const databases = [
     controlDatabasePath(dataDir),
     ...(await readHistory(dataDir)).flatMap((record) =>
       record.control ? [path.join(dataDir, record.control)] : [],
     ),
   ];
-  const highest = new Map<string, number>();
-  for (const database of databases)
-    for (const [tenantId, revision] of tenantRevisions(database))
-      highest.set(tenantId, Math.max(revision, highest.get(tenantId) ?? 0));
-  const legacyVolumes = [...highest].flatMap(([tenantId, top]) =>
-    Array.from({ length: top + 1 }, (_, revision) => `${tenantId}:${revision}`),
-  );
+  if (text !== null) {
+    const identity = parse(text);
+    // Only the live database: an older copy may have been brought from elsewhere and replaced.
+    const recorded = recordedAppliance(controlDatabasePath(dataDir));
+    if (recorded !== null && recorded !== identity.id)
+      throw new MaintenanceError(
+        'CORRUPT',
+        `appliance.json says this is appliance ${identity.id}, but control.db belongs to appliance ${recorded}. Put back the appliance.json that belongs to this data directory.`,
+      );
+    return identity;
+  }
+  const recorded = databases.map(recordedAppliance).find((id) => id !== null);
+  // A new ID here would silently point every tenant at a new, empty volume.
+  if (recorded)
+    throw new MaintenanceError(
+      'CORRUPT',
+      `appliance.json is missing, but this data directory belongs to appliance ${recorded}. Put the file back, or recreate it with the content {"id":"${recorded}","legacyVolumes":[]}.`,
+    );
+  // Only the revisions that are referenced: any other volume may belong to somebody else.
+  const legacyVolumes = [
+    ...new Set(
+      databases.flatMap((database) =>
+        [...tenantRevisions(database)].map(([tenantId, revision]) => `${tenantId}:${revision}`),
+      ),
+    ),
+  ];
   const stored = { id: randomBytes(6).toString('hex'), legacyVolumes };
   await mkdir(dataDir, { recursive: true });
   await writeFileAtomic(identityPath(dataDir), `${JSON.stringify(stored)}\n`);
@@ -63,11 +83,3 @@ function parse(text: string): ApplianceIdentity {
     'The appliance identity file appliance.json cannot be read. Restore it from a copy of the data directory.',
   );
 }
-
-/** The ID to put in the name of one volume; undefined keeps the name it already has. */
-export const volumeScope = (
-  identity: ApplianceIdentity,
-  tenantId: string,
-  revision: number,
-): string | undefined =>
-  identity.legacyVolumes.has(`${tenantId}:${revision}`) ? undefined : identity.id;

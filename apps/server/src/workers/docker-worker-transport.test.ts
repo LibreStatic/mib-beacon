@@ -95,4 +95,24 @@ describe('Docker worker transport factory', () => {
     ).rejects.toMatchObject({ code: 'CONTEXT_MISMATCH' });
     expect(keyProvider).not.toHaveBeenCalled();
   });
+
+  it('stops waiting as soon as the worker exits, and names the cause', async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), 'mibbeacon-docker-transport-'));
+    const factory = createDockerWorkerTransportFactory({
+      socketPath: () => path.join(directory, 'never-created.sock'),
+      tenantKey: () => Buffer.alloc(32),
+    });
+    const startedAt = Date.now();
+    await expect(
+      factory.create(
+        spec,
+        { protocolVersion: 1, tenantId, generation: 1 },
+        { id: 'container', tenantId, generation: 1, exited: Promise.resolve('exit 1') },
+      ),
+    ).rejects.toMatchObject({
+      code: 'BOOTSTRAP_FAILED',
+      message: expect.stringMatching(/^Docker worker bootstrap failed \([A-Z_]+\)\.$/),
+    });
+    expect(Date.now() - startedAt).toBeLessThan(5_000);
+  });
 });

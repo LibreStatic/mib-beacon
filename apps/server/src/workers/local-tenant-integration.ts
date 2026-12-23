@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -20,6 +21,11 @@ export function createLocalTenantWorkerIntegration(options: {
   readonly controlPlane: ControlPlaneStore;
   readonly tenantKeyMasterKey: Uint8Array;
   readonly dataDir: string;
+  /** Which tenant directories already hold data; such a directory is never created again. */
+  readonly volumes?: {
+    expected(tenantId: string, revision: number): boolean;
+    record(tenantId: string, revision: number): void;
+  };
 }): TenantWorkerIntegration {
   return createTenantWorkerIntegration({
     initialGeneration: (tenantId) =>
@@ -37,12 +43,14 @@ export function createLocalTenantWorkerIntegration(options: {
       create: async (spec, context) => {
         const envelope = options.controlPlane.getTenantKeyEnvelope(context.tenantId);
         if (!envelope) throw new Error('Tenant worker key provisioning is incomplete.');
-        const dataDir = localTenantDirectory(
-          options.dataDir,
-          context.tenantId,
-          Number(spec.mounts[0]?.source?.match(/-r([0-9]+)$/)?.[1] ?? 0),
-        );
+        const revision = Number(spec.mounts[0]?.source?.match(/-r([0-9]+)$/)?.[1] ?? 0);
+        const dataDir = localTenantDirectory(options.dataDir, context.tenantId, revision);
+        if (!existsSync(dataDir) && options.volumes?.expected(context.tenantId, revision))
+          throw new Error(
+            `Tenant data directory ${dataDir} is missing. It holds the data of tenant ${context.tenantId}, so no empty one is created in its place. Put it back or restore the tenant from a backup.`,
+          );
         await mkdir(dataDir, { recursive: true, mode: 0o700 });
+        options.volumes?.record(context.tenantId, revision);
         const tenantKey = decryptTenantKeyEnvelope(
           context.tenantId,
           envelope.encryptedKey,

@@ -145,6 +145,15 @@ const IDENTITY_ASSIGNMENT = new RegExp(
 );
 
 const SAFE_VALUE = /^(?:true|false|null|undefined|none|\*+|\[\]|\{\})$/i;
+/** Words that ordinarily follow "password", "auth key" or "community" in a message. */
+const PROSE_WORD =
+  /^(?:is|was|are|were|be|been|being|not|no|nor|none|null|and|or|but|the|a|an|this|that|for|of|to|in|on|at|by|as|with|without|from|than|then|if|when|has|have|had|does|do|did|can|cannot|could|may|might|must|shall|should|will|would|isn't|wasn't|invalid|missing|wrong|incorrect|unknown|bad|empty|blank|required|optional|rejected|refused|denied|failed|failure|error|mismatch|expired|locked|disabled|enabled|set|unset|changed|updated|saved|stored|removed|deleted|reset|change|update|length|too|short|long|weak|strong|authentication|authorization|auth|priv|privacy|protocol|type|level|field|file|store|manager|policy|prompt|check|verification|validation|based|protected|provided|supplied|configured|entry|value|name|string|list|access|agent|requests?|attempts?|authenticate[sd]?|encryption|decryption)$/i;
+
+const PLAIN_PROSE_SECRETS = [
+  /(\b(?:(?:auth|priv)[ _-]?(?:key|pass(?:word|phrase)?)|password)[ \t]+(?:(?:is|was)[ \t]+)?)([a-z][a-z'_-]*[a-z])(?![\w:=-])/gi,
+  /(\bcommunity(?:[ \t]+string)?[ \t]+)([a-z][\w.-]*[a-z0-9])(?=[ \t]+(?:(?:is|was)[ \t]+)?(?:rejected|refused|denied|mismatch|not[ \t]+(?:accepted|recognized|allowed)))/gi,
+];
+
 const PROTOCOL_WORD = /^(?:v1|v2c|v3|snmpv[123]c?|md5|sha[-\d]*|aes[-\d]*|3?des|noauth|nopriv)$/i;
 
 /** Replaces a value while keeping its surrounding quotes, so structured text stays readable. */
@@ -370,6 +379,14 @@ function redactString(input: string, context: Compiled, counts: Counts): string 
       return prefix + masked(secret, 'secret');
     },
   );
+
+  // A plain word after a key or password, or before "rejected" after a community, is one too.
+  for (const pattern of PLAIN_PROSE_SECRETS)
+    value = value.replace(pattern, (match, prefix: string, secret: string) => {
+      if (isRedacted(secret) || PROTOCOL_WORD.test(secret) || PROSE_WORD.test(secret)) return match;
+      hit('secret');
+      return prefix + masked(secret, 'secret');
+    });
 
   // Identities.
   known(context.identityPattern, 'identity');

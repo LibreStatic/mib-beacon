@@ -53,7 +53,7 @@ const USAGE = `Usage: node dist/cli.cjs <command> [options]
   rehearse          --archive <file> --identity-file <file> [key options]
   restore           --archive <file> --identity-file <file> [key options] [--slug <slug>]
   upgrade           --identity-file <file> [--recipient <age1...>]
-  rollback          [--previous-master-key-file <file>]
+  rollback          [--previous-master-key-file <file>] [--skip-tenant <id>]
   rotate-master-key --new-master-key-file <file>
   history
   cleanup           [--keep <n>]
@@ -72,6 +72,7 @@ async function main(): Promise<void> {
       'new-master-key-file': { type: 'string' },
       'previous-master-key-file': { type: 'string' },
       'install-master-key': { type: 'string' },
+      'skip-tenant': { type: 'string', multiple: true },
       slug: { type: 'string' },
       help: { type: 'boolean' },
     },
@@ -154,8 +155,8 @@ async function main(): Promise<void> {
           `${(error as Error).message} To roll back past a key change, pass --previous-master-key-file.`,
         );
       }
-      return { host: runtime.offlineHost(store, masterKey), close: () => store.close() };
-    })(database, volumes);
+      return { host: runtime.offlineHost(store, masterKey, path), close: () => store.close() };
+    }, new Set(values['skip-tenant']))(database, volumes);
   };
   const restoreOptions = async (rehearse: boolean): Promise<RestoreOptions> => {
     const runtime = await createApplianceRuntime(env, dataDir);
@@ -208,7 +209,7 @@ async function main(): Promise<void> {
         await rm(scratch, { force: true });
         snapshotDatabase(controlDatabasePath(dataDir), scratch);
         const store = new ControlPlaneStore(scratch);
-        const host = runtime.offlineHost(store, masterKey);
+        const host = runtime.offlineHost(store, masterKey, scratch);
         try {
           print(
             await createBackup({

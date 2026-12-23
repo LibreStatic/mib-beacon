@@ -5,7 +5,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -19,7 +19,7 @@ import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 import { createServerSecretStore } from '../secrets';
 import { localTenantDirectory } from '../workers/local-tenant-integration';
-import { createBackup } from './backup';
+import { createBackup, listBackupFiles } from './backup';
 import { CURRENT_STAMP, inspectInstallation, volumeRevision, writeStamp } from './installation';
 import { restoreBackup, type RestoreOptions } from './restore';
 import { createApplianceRuntime } from './runtime';
@@ -258,7 +258,8 @@ it('keeps queued work across an upgrade and holds it in the data a rollback revi
   await rollbackSwitch(s.dataDir, {
     holdQueuedRuns: holdThroughWorkers((database) => {
       const store = new ControlPlaneStore(database);
-      return { host: runtime.offlineHost(store, s.masterKey), close: () => store.close() };
+      const host = runtime.offlineHost(store, s.masterKey, database);
+      return { host, close: () => store.close() };
     }),
   });
   expect(volumeRevision(s.dataDir, s.alpha)).toBe(0);
@@ -301,6 +302,102 @@ it('never takes over a volume that already exists', async () => {
   });
   const again = await open(s.dataDir, s.masterKey);
   expect(await agentNames(again, s.alpha)).toEqual(['alpha-agent', 'only-here']);
+});
+
+it('fails a backup loudly, and keeps the old ones, when a tenant volume is missing', async () => {
+  const s = await installation();
+  const good = await s.backup();
+  await s.app.close();
+  await rm(localTenantDirectory(s.dataDir, s.alpha, 0), { recursive: true });
+  const app = await open(s.dataDir, s.masterKey);
+  await expect(
+    createBackup({
+      dataDir: s.dataDir,
+      masterKey: s.masterKey,
+      host: app.host,
+      recipients: [recipient],
+      outputDirectory: s.backups,
+      keep: 1,
+    }),
+  ).rejects.toThrow('is missing');
+  expect((await listBackupFiles(s.backups)).map((file) => file.name)).toEqual([
+    path.basename(good.path),
+  ]);
+  expect(existsSync(localTenantDirectory(s.dataDir, s.alpha, 0))).toBe(false);
+  // Only that tenant stops; a brand new one starts.
+  const gamma = addTenant(app.store, 'gamma', s.masterKey);
+  await createAgent(app, gamma, 'gamma-agent');
+  expect(await agentNames(app, s.beta)).toEqual(['beta-agent']);
+});
+
+it('removes the volumes of a failed restore after releasing their workers', async () => {
+  const s = await installation();
+  const backup = await s.backup();
+  await s.app.close();
+  const runtime = await createApplianceRuntime({}, s.dataDir);
+  await expect(
+    restoreInto(s.dataDir, backup.path, {
+      configuredMasterKey: s.masterKey,
+      // As a container daemon does: a volume that a worker has mounted cannot be removed.
+      hostFor: (...args) => {
+        const host = runtime.offlineHost(...args);
+        let released = false;
+        return {
+          ...host,
+          close: async () => {
+            await host.close();
+            released = true;
+          },
+          removeVolume: async (...volume) => {
+            if (!released) throw new Error('volume is in use');
+            await host.removeVolume(...volume);
+          },
+          open: async (...tenant) => {
+            const session = await host.open(...tenant);
+            return {
+              close: session.close,
+              call: async <T>(operation: string, input?: Record<string, unknown>) => {
+                if (operation === 'restore-commit') throw new Error('injected failure');
+                return session.call<T>(operation, input);
+              },
+            };
+          },
+        };
+      },
+    }),
+  ).rejects.toThrow('injected failure');
+  for (const id of [s.alpha, s.beta])
+    expect(existsSync(localTenantDirectory(s.dataDir, id, 1))).toBe(false);
+});
+
+it('rolls back past a damaged older volume only for a tenant that is named', async () => {
+  const s = await installation();
+  await s.app.close();
+  await writeStamp(s.dataDir, { ...CURRENT_STAMP, engineSchema: CURRENT_STAMP.engineSchema - 1 });
+  const runtime = await createApplianceRuntime({}, s.dataDir);
+  await upgradeInstallation({
+    dataDir: s.dataDir,
+    masterKey: s.masterKey,
+    identity,
+    backupDirectory: s.backups,
+    hostFor: runtime.offlineHost,
+  });
+  const damaged = path.join(localTenantDirectory(s.dataDir, s.alpha, 0), 'mibbeacon.db');
+  await rm(`${damaged}-wal`, { force: true });
+  await writeFile(damaged, 'junk'.repeat(2048));
+  const rollback = (skip?: Set<string>) =>
+    rollbackSwitch(s.dataDir, {
+      holdQueuedRuns: holdThroughWorkers((database) => {
+        const store = new ControlPlaneStore(database);
+        const host = runtime.offlineHost(store, s.masterKey, database);
+        return { host, close: () => store.close() };
+      }, skip),
+    });
+  await expect(rollback()).rejects.toThrow(`--skip-tenant ${s.alpha}`);
+  expect(volumeRevision(s.dataDir, s.alpha)).toBe(1);
+  await rollback(new Set([s.alpha]));
+  expect(volumeRevision(s.dataDir, s.alpha)).toBe(0);
+  expect(volumeRevision(s.dataDir, s.beta)).toBe(0);
 });
 
 it('takes a full backup although the worker quota is full', async () => {

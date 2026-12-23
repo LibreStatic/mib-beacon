@@ -1,4 +1,4 @@
-import { lstat, mkdtemp, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdtemp, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -126,6 +126,25 @@ describe('private worker socket transport', () => {
     socket.destroy();
     await running.server.stop();
   });
+
+  it.skipIf(process.getuid?.() === 0)(
+    'waits for a socket that exists but is not open to this user yet',
+    async () => {
+      const directory = await mkdtemp(path.join(os.tmpdir(), 'mibbeacon-ipc-'));
+      const socketPath = path.join(directory, 'worker.sock');
+      const server = net.createServer();
+      await new Promise<void>((resolve) => server.listen(socketPath, resolve));
+      await chmod(socketPath, 0o400);
+      const client = new SocketTenantEngineTransport({ socketPath });
+      const connected = new Promise<void>((resolve) => server.once('connection', () => resolve()));
+      const hello = client.waitForHello(5_000).catch((error: WorkerSocketError) => error.code);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await chmod(socketPath, 0o660);
+      expect(await Promise.race([connected.then(() => 'connected'), hello])).toBe('connected');
+      client.close();
+      server.close();
+    },
+  );
 
   it('rejects relative and directory-like socket paths', async () => {
     const runtime = new TenantWorkerRuntime({

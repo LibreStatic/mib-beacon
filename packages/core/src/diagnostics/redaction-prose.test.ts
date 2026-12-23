@@ -5,6 +5,9 @@ import { redactDiagnostics } from './redaction';
 describe('secrets written as prose or with a known prefix', () => {
   it.each([
     ['community rejected: topsecretcomm', 'topsecretcomm'],
+    ['auth key hunterkey is bad', 'hunterkey'],
+    ['auth_password hunterkey', 'hunterkey'],
+    ['community tigerlily rejected by agent', 'tigerlily'],
     ['wrong community (topsecretcomm)', 'topsecretcomm'],
     ['auth key S3cretKey9 is bad', 'S3cretKey9'],
     ['priv key S3cretKey9 refused', 'S3cretKey9'],
