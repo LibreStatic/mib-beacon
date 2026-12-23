@@ -21,19 +21,21 @@ Changes made after commit `b20c6ec`:
   packages, it found a test-fixture private key inside `app.asar`; packaging now excludes workspace
   sources.
 
-The fixes made after commit `bc13156` were in the working tree when this audit was written.
-
 ## Current local evidence
 
 Observed on one Linux x86_64 host on 2026-12-23:
 
-- [Browser UI audit](../audits/ui-browser/bc13156a5c30/report.md) of a clean export of `bc13156`: 143 of
-  144 scenarios pass. The failure is a real defect (a trap receiver port above 65535 wrapped to another
-  port); its fix is in the working tree, and the affected scenarios pass with it.
-- [Validation matrix](../audits/validation-matrix/bc13156a5c30.json): 66 checks, no failures.
-- [Theme smoke](../audits/vscode-themes/bc13156a5c30/audit.json): 36 of 36 checks pass.
-- [Screenshot regression](../VISUAL-REGRESSION.md): 67 baselines compare equal on repeated runs in the
-  pinned container image.
+- [Browser UI audit](../audits/ui-browser/922ceb18aa24/report.md) of a clean export of `922ceb1`: all 144
+  scenarios pass.
+- [Validation matrix](../audits/validation-matrix/922ceb18aa24.json): 66 checks, no failures.
+- [Theme smoke](../audits/vscode-themes/922ceb18aa24/audit.json): 36 of 36 checks pass.
+- [Screenshot regression](../VISUAL-REGRESSION.md): all 67 baselines compare equal on the same export, in
+  the pinned container image.
+
+## Security reviews
+
+Two security reviews were done and their findings fixed. No third review has been done, so the fixes made
+after the second one have not been reviewed again.
 
 ## Not verified
 
@@ -422,7 +424,7 @@ implemented and verified work.
 ## Post-v1 plans
 
 Statuses come from `dev/audit/post-v1-traceability.mjs`, which also lists the source, tests, and next
-step of each plan. The map was reconciled at commit `bc13156` plus the working-tree fixes noted above. A
+step of each plan. The map was reconciled at commit `922ceb1`. A
 test file count states that tests exist, not that the plan is accepted.
 
 | Plan                                                                      | Status          | Local validation | External gate                                                       |

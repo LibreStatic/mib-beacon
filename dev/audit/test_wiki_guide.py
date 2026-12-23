@@ -229,6 +229,18 @@ class WikiGuideTests(unittest.TestCase):
             self.assertEqual(tree_bytes(wiki), before)
             self.assertEqual(readme.read_bytes(), readme_before)
 
+    def test_default_coverage_is_the_only_per_commit_report(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with self.assertRaises(wiki_guide.ValidationError):
+                wiki_guide.default_coverage(root)
+            first = wiki_guide.COVERAGE_ROOT / "aaaaaaaaaaaa" / "coverage.json"
+            _write_json(root / first, {})
+            self.assertEqual(wiki_guide.default_coverage(root), first)
+            _write_json(root / wiki_guide.COVERAGE_ROOT / "bbbbbbbbbbbb" / "coverage.json", {})
+            with self.assertRaises(wiki_guide.ValidationError):
+                wiki_guide.default_coverage(root)
+
     def test_broken_markdown_and_image_signature_are_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

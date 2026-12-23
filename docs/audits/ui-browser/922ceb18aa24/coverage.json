@@ -1,18 +1,18 @@
 {
   "schemaVersion": 3,
-  "startedAt": "2026-12-23T03:19:02.243092+00:00",
-  "testedCommit": "bc13156a5c306a88e87caf47d7f4a319bad21916",
+  "startedAt": "2026-12-23T05:10:55.446738+00:00",
+  "testedCommit": "922ceb18aa2446a1e68911e340e3bf3c495b881a",
   "runnerSha256": "daec34f096504c26aec829965fdd3d3474f0b45811e3b622da08569122fc53bd",
   "testedWorktree": {
     "state": "clean",
     "statusFingerprint": null,
     "changedPathCount": 0
   },
-  "baseUrl": "http://127.0.0.1:8899",
+  "baseUrl": "http://127.0.0.1:8911",
   "fixture": {
     "host": "127.0.0.1",
-    "port": "27161",
-    "trapPort": "11625",
+    "port": "27171",
+    "trapPort": "11631",
     "mode": "programmable",
     "communitySource": "MIB_BEACON_AUDIT_FIXTURE_COMMUNITY",
     "communityConfigured": true,
@@ -27,7 +27,7 @@
   },
   "executionPolicy": "continue-through-all-defects",
   "exitPolicy": "nonzero-until-every-required-feature-path-passes",
-  "status": "fail",
+  "status": "pass",
   "plannedScenarioCount": 144,
   "planFingerprint": "758d49e722abf8085f365fae1c8c2cef3221cc97fadaae7cfa3e05097938eb02",
   "scenarios": [
@@ -59,10 +59,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:03.332151+00:00",
-      "finishedAt": "2026-12-23T03:19:04.083490+00:00",
+      "startedAt": "2026-12-23T05:10:56.777707+00:00",
+      "finishedAt": "2026-12-23T05:10:57.513569+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/browse",
+        "url": "http://127.0.0.1:8911/#/browse",
         "layout": {
           "viewportWidth": 390,
           "viewportHeight": 844,
@@ -115,10 +115,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:04.137217+00:00",
-      "finishedAt": "2026-12-23T03:19:04.805881+00:00",
+      "startedAt": "2026-12-23T05:10:57.572606+00:00",
+      "finishedAt": "2026-12-23T05:10:58.306468+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/live-mibs",
+        "url": "http://127.0.0.1:8911/#/live-mibs",
         "layout": {
           "viewportWidth": 390,
           "viewportHeight": 844,
@@ -171,10 +171,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:04.859230+00:00",
-      "finishedAt": "2026-12-23T03:19:05.550632+00:00",
+      "startedAt": "2026-12-23T05:10:58.386773+00:00",
+      "finishedAt": "2026-12-23T05:10:59.199282+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/results",
+        "url": "http://127.0.0.1:8911/#/results",
         "layout": {
           "viewportWidth": 390,
           "viewportHeight": 844,
@@ -227,10 +227,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:05.609677+00:00",
-      "finishedAt": "2026-12-23T03:19:06.264694+00:00",
+      "startedAt": "2026-12-23T05:10:59.277261+00:00",
+      "finishedAt": "2026-12-23T05:11:00.012824+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/agents",
+        "url": "http://127.0.0.1:8911/#/agents",
         "layout": {
           "viewportWidth": 390,
           "viewportHeight": 844,
@@ -283,10 +283,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:06.320258+00:00",
-      "finishedAt": "2026-12-23T03:19:07.037630+00:00",
+      "startedAt": "2026-12-23T05:11:00.093991+00:00",
+      "finishedAt": "2026-12-23T05:11:00.894381+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/traps",
+        "url": "http://127.0.0.1:8911/#/traps",
         "layout": {
           "viewportWidth": 390,
           "viewportHeight": 844,
@@ -339,10 +339,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:07.091753+00:00",
-      "finishedAt": "2026-12-23T03:19:07.771648+00:00",
+      "startedAt": "2026-12-23T05:11:00.959051+00:00",
+      "finishedAt": "2026-12-23T05:11:01.690537+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/tools",
+        "url": "http://127.0.0.1:8911/#/tools",
         "layout": {
           "viewportWidth": 390,
           "viewportHeight": 844,
@@ -395,10 +395,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:07.833276+00:00",
-      "finishedAt": "2026-12-23T03:19:08.540647+00:00",
+      "startedAt": "2026-12-23T05:11:01.750776+00:00",
+      "finishedAt": "2026-12-23T05:11:02.473609+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/mibs",
+        "url": "http://127.0.0.1:8911/#/mibs",
         "layout": {
           "viewportWidth": 390,
           "viewportHeight": 844,
@@ -451,10 +451,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:08.613605+00:00",
-      "finishedAt": "2026-12-23T03:19:09.326394+00:00",
+      "startedAt": "2026-12-23T05:11:02.535606+00:00",
+      "finishedAt": "2026-12-23T05:11:03.279579+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/settings",
+        "url": "http://127.0.0.1:8911/#/settings",
         "layout": {
           "viewportWidth": 390,
           "viewportHeight": 844,
@@ -507,10 +507,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:09.382542+00:00",
-      "finishedAt": "2026-12-23T03:19:10.051606+00:00",
+      "startedAt": "2026-12-23T05:11:03.357689+00:00",
+      "finishedAt": "2026-12-23T05:11:04.052849+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/browse",
+        "url": "http://127.0.0.1:8911/#/browse",
         "layout": {
           "viewportWidth": 390,
           "viewportHeight": 844,
@@ -563,10 +563,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:10.124508+00:00",
-      "finishedAt": "2026-12-23T03:19:10.800059+00:00",
+      "startedAt": "2026-12-23T05:11:04.135665+00:00",
+      "finishedAt": "2026-12-23T05:11:04.859581+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/live-mibs",
+        "url": "http://127.0.0.1:8911/#/live-mibs",
         "layout": {
           "viewportWidth": 390,
           "viewportHeight": 844,
@@ -619,10 +619,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:10.855650+00:00",
-      "finishedAt": "2026-12-23T03:19:11.539737+00:00",
+      "startedAt": "2026-12-23T05:11:04.928449+00:00",
+      "finishedAt": "2026-12-23T05:11:05.656728+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/results",
+        "url": "http://127.0.0.1:8911/#/results",
         "layout": {
           "viewportWidth": 390,
           "viewportHeight": 844,
@@ -675,10 +675,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:11.594483+00:00",
-      "finishedAt": "2026-12-23T03:19:12.254939+00:00",
+      "startedAt": "2026-12-23T05:11:05.717413+00:00",
+      "finishedAt": "2026-12-23T05:11:06.425690+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/agents",
+        "url": "http://127.0.0.1:8911/#/agents",
         "layout": {
           "viewportWidth": 390,
           "viewportHeight": 844,
@@ -731,10 +731,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:12.310127+00:00",
-      "finishedAt": "2026-12-23T03:19:13.006761+00:00",
+      "startedAt": "2026-12-23T05:11:06.488202+00:00",
+      "finishedAt": "2026-12-23T05:11:07.246915+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/traps",
+        "url": "http://127.0.0.1:8911/#/traps",
         "layout": {
           "viewportWidth": 390,
           "viewportHeight": 844,
@@ -787,10 +787,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:13.061430+00:00",
-      "finishedAt": "2026-12-23T03:19:13.742433+00:00",
+      "startedAt": "2026-12-23T05:11:07.309586+00:00",
+      "finishedAt": "2026-12-23T05:11:08.099542+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/tools",
+        "url": "http://127.0.0.1:8911/#/tools",
         "layout": {
           "viewportWidth": 390,
           "viewportHeight": 844,
@@ -843,10 +843,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:13.797020+00:00",
-      "finishedAt": "2026-12-23T03:19:14.463451+00:00",
+      "startedAt": "2026-12-23T05:11:08.157929+00:00",
+      "finishedAt": "2026-12-23T05:11:08.859435+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/mibs",
+        "url": "http://127.0.0.1:8911/#/mibs",
         "layout": {
           "viewportWidth": 390,
           "viewportHeight": 844,
@@ -899,10 +899,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:14.533404+00:00",
-      "finishedAt": "2026-12-23T03:19:15.248537+00:00",
+      "startedAt": "2026-12-23T05:11:08.927099+00:00",
+      "finishedAt": "2026-12-23T05:11:09.676624+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/settings",
+        "url": "http://127.0.0.1:8911/#/settings",
         "layout": {
           "viewportWidth": 390,
           "viewportHeight": 844,
@@ -955,10 +955,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:15.315069+00:00",
-      "finishedAt": "2026-12-23T03:19:16.051773+00:00",
+      "startedAt": "2026-12-23T05:11:09.751714+00:00",
+      "finishedAt": "2026-12-23T05:11:10.558570+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/browse",
+        "url": "http://127.0.0.1:8911/#/browse",
         "layout": {
           "viewportWidth": 820,
           "viewportHeight": 900,
@@ -1011,10 +1011,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:16.112136+00:00",
-      "finishedAt": "2026-12-23T03:19:16.824930+00:00",
+      "startedAt": "2026-12-23T05:11:10.630143+00:00",
+      "finishedAt": "2026-12-23T05:11:11.436910+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/live-mibs",
+        "url": "http://127.0.0.1:8911/#/live-mibs",
         "layout": {
           "viewportWidth": 820,
           "viewportHeight": 900,
@@ -1067,10 +1067,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:16.879588+00:00",
-      "finishedAt": "2026-12-23T03:19:17.577429+00:00",
+      "startedAt": "2026-12-23T05:11:11.528557+00:00",
+      "finishedAt": "2026-12-23T05:11:12.332071+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/results",
+        "url": "http://127.0.0.1:8911/#/results",
         "layout": {
           "viewportWidth": 820,
           "viewportHeight": 900,
@@ -1123,10 +1123,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:17.632718+00:00",
-      "finishedAt": "2026-12-23T03:19:18.294618+00:00",
+      "startedAt": "2026-12-23T05:11:12.401746+00:00",
+      "finishedAt": "2026-12-23T05:11:13.160624+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/agents",
+        "url": "http://127.0.0.1:8911/#/agents",
         "layout": {
           "viewportWidth": 820,
           "viewportHeight": 900,
@@ -1179,10 +1179,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:18.354855+00:00",
-      "finishedAt": "2026-12-23T03:19:19.075025+00:00",
+      "startedAt": "2026-12-23T05:11:13.235882+00:00",
+      "finishedAt": "2026-12-23T05:11:13.998401+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/traps",
+        "url": "http://127.0.0.1:8911/#/traps",
         "layout": {
           "viewportWidth": 820,
           "viewportHeight": 900,
@@ -1235,10 +1235,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:19.130410+00:00",
-      "finishedAt": "2026-12-23T03:19:19.835636+00:00",
+      "startedAt": "2026-12-23T05:11:14.058932+00:00",
+      "finishedAt": "2026-12-23T05:11:14.812431+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/tools",
+        "url": "http://127.0.0.1:8911/#/tools",
         "layout": {
           "viewportWidth": 820,
           "viewportHeight": 900,
@@ -1291,10 +1291,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:19.899321+00:00",
-      "finishedAt": "2026-12-23T03:19:20.632884+00:00",
+      "startedAt": "2026-12-23T05:11:14.885101+00:00",
+      "finishedAt": "2026-12-23T05:11:15.696193+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/mibs",
+        "url": "http://127.0.0.1:8911/#/mibs",
         "layout": {
           "viewportWidth": 820,
           "viewportHeight": 900,
@@ -1347,10 +1347,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:20.687551+00:00",
-      "finishedAt": "2026-12-23T03:19:21.442990+00:00",
+      "startedAt": "2026-12-23T05:11:15.761794+00:00",
+      "finishedAt": "2026-12-23T05:11:16.593127+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/settings",
+        "url": "http://127.0.0.1:8911/#/settings",
         "layout": {
           "viewportWidth": 820,
           "viewportHeight": 900,
@@ -1403,10 +1403,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:21.500141+00:00",
-      "finishedAt": "2026-12-23T03:19:22.189733+00:00",
+      "startedAt": "2026-12-23T05:11:16.653095+00:00",
+      "finishedAt": "2026-12-23T05:11:17.365539+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/browse",
+        "url": "http://127.0.0.1:8911/#/browse",
         "layout": {
           "viewportWidth": 820,
           "viewportHeight": 900,
@@ -1459,10 +1459,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:22.245644+00:00",
-      "finishedAt": "2026-12-23T03:19:22.929566+00:00",
+      "startedAt": "2026-12-23T05:11:17.429848+00:00",
+      "finishedAt": "2026-12-23T05:11:18.168326+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/live-mibs",
+        "url": "http://127.0.0.1:8911/#/live-mibs",
         "layout": {
           "viewportWidth": 820,
           "viewportHeight": 900,
@@ -1515,10 +1515,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:22.985736+00:00",
-      "finishedAt": "2026-12-23T03:19:23.682738+00:00",
+      "startedAt": "2026-12-23T05:11:18.230874+00:00",
+      "finishedAt": "2026-12-23T05:11:18.999560+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/results",
+        "url": "http://127.0.0.1:8911/#/results",
         "layout": {
           "viewportWidth": 820,
           "viewportHeight": 900,
@@ -1571,10 +1571,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:23.739061+00:00",
-      "finishedAt": "2026-12-23T03:19:24.414511+00:00",
+      "startedAt": "2026-12-23T05:11:19.086140+00:00",
+      "finishedAt": "2026-12-23T05:11:19.833271+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/agents",
+        "url": "http://127.0.0.1:8911/#/agents",
         "layout": {
           "viewportWidth": 820,
           "viewportHeight": 900,
@@ -1627,10 +1627,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:24.470583+00:00",
-      "finishedAt": "2026-12-23T03:19:25.188120+00:00",
+      "startedAt": "2026-12-23T05:11:19.905534+00:00",
+      "finishedAt": "2026-12-23T05:11:20.752773+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/traps",
+        "url": "http://127.0.0.1:8911/#/traps",
         "layout": {
           "viewportWidth": 820,
           "viewportHeight": 900,
@@ -1683,10 +1683,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:25.243092+00:00",
-      "finishedAt": "2026-12-23T03:19:25.947899+00:00",
+      "startedAt": "2026-12-23T05:11:20.819338+00:00",
+      "finishedAt": "2026-12-23T05:11:21.567825+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/tools",
+        "url": "http://127.0.0.1:8911/#/tools",
         "layout": {
           "viewportWidth": 820,
           "viewportHeight": 900,
@@ -1739,10 +1739,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:26.003487+00:00",
-      "finishedAt": "2026-12-23T03:19:26.694410+00:00",
+      "startedAt": "2026-12-23T05:11:21.630852+00:00",
+      "finishedAt": "2026-12-23T05:11:22.358592+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/mibs",
+        "url": "http://127.0.0.1:8911/#/mibs",
         "layout": {
           "viewportWidth": 820,
           "viewportHeight": 900,
@@ -1795,10 +1795,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:26.755859+00:00",
-      "finishedAt": "2026-12-23T03:19:27.586746+00:00",
+      "startedAt": "2026-12-23T05:11:22.420645+00:00",
+      "finishedAt": "2026-12-23T05:11:23.275194+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/settings",
+        "url": "http://127.0.0.1:8911/#/settings",
         "layout": {
           "viewportWidth": 820,
           "viewportHeight": 900,
@@ -1851,10 +1851,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:27.653495+00:00",
-      "finishedAt": "2026-12-23T03:19:28.375113+00:00",
+      "startedAt": "2026-12-23T05:11:23.341160+00:00",
+      "finishedAt": "2026-12-23T05:11:24.103765+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/browse",
+        "url": "http://127.0.0.1:8911/#/browse",
         "layout": {
           "viewportWidth": 1280,
           "viewportHeight": 800,
@@ -1907,10 +1907,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:28.430017+00:00",
-      "finishedAt": "2026-12-23T03:19:29.114446+00:00",
+      "startedAt": "2026-12-23T05:11:24.170996+00:00",
+      "finishedAt": "2026-12-23T05:11:24.913319+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/live-mibs",
+        "url": "http://127.0.0.1:8911/#/live-mibs",
         "layout": {
           "viewportWidth": 1280,
           "viewportHeight": 800,
@@ -1963,10 +1963,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:29.171407+00:00",
-      "finishedAt": "2026-12-23T03:19:29.879430+00:00",
+      "startedAt": "2026-12-23T05:11:24.977011+00:00",
+      "finishedAt": "2026-12-23T05:11:25.731994+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/results",
+        "url": "http://127.0.0.1:8911/#/results",
         "layout": {
           "viewportWidth": 1280,
           "viewportHeight": 800,
@@ -2019,10 +2019,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:29.935078+00:00",
-      "finishedAt": "2026-12-23T03:19:30.603038+00:00",
+      "startedAt": "2026-12-23T05:11:25.818706+00:00",
+      "finishedAt": "2026-12-23T05:11:26.671198+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/agents",
+        "url": "http://127.0.0.1:8911/#/agents",
         "layout": {
           "viewportWidth": 1280,
           "viewportHeight": 800,
@@ -2075,10 +2075,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:30.665492+00:00",
-      "finishedAt": "2026-12-23T03:19:31.403908+00:00",
+      "startedAt": "2026-12-23T05:11:26.754506+00:00",
+      "finishedAt": "2026-12-23T05:11:27.653292+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/traps",
+        "url": "http://127.0.0.1:8911/#/traps",
         "layout": {
           "viewportWidth": 1280,
           "viewportHeight": 800,
@@ -2131,10 +2131,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:31.460683+00:00",
-      "finishedAt": "2026-12-23T03:19:32.169472+00:00",
+      "startedAt": "2026-12-23T05:11:27.736017+00:00",
+      "finishedAt": "2026-12-23T05:11:28.718753+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/tools",
+        "url": "http://127.0.0.1:8911/#/tools",
         "layout": {
           "viewportWidth": 1280,
           "viewportHeight": 800,
@@ -2187,10 +2187,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:32.227525+00:00",
-      "finishedAt": "2026-12-23T03:19:32.916986+00:00",
+      "startedAt": "2026-12-23T05:11:28.802720+00:00",
+      "finishedAt": "2026-12-23T05:11:29.610696+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/mibs",
+        "url": "http://127.0.0.1:8911/#/mibs",
         "layout": {
           "viewportWidth": 1280,
           "viewportHeight": 800,
@@ -2243,10 +2243,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:32.972806+00:00",
-      "finishedAt": "2026-12-23T03:19:33.744789+00:00",
+      "startedAt": "2026-12-23T05:11:29.676127+00:00",
+      "finishedAt": "2026-12-23T05:11:30.546908+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/settings",
+        "url": "http://127.0.0.1:8911/#/settings",
         "layout": {
           "viewportWidth": 1280,
           "viewportHeight": 800,
@@ -2299,10 +2299,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:33.802371+00:00",
-      "finishedAt": "2026-12-23T03:19:34.497006+00:00",
+      "startedAt": "2026-12-23T05:11:30.619318+00:00",
+      "finishedAt": "2026-12-23T05:11:31.498492+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/browse",
+        "url": "http://127.0.0.1:8911/#/browse",
         "layout": {
           "viewportWidth": 1280,
           "viewportHeight": 800,
@@ -2355,10 +2355,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:34.552573+00:00",
-      "finishedAt": "2026-12-23T03:19:35.248963+00:00",
+      "startedAt": "2026-12-23T05:11:31.562574+00:00",
+      "finishedAt": "2026-12-23T05:11:32.320822+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/live-mibs",
+        "url": "http://127.0.0.1:8911/#/live-mibs",
         "layout": {
           "viewportWidth": 1280,
           "viewportHeight": 800,
@@ -2411,10 +2411,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:35.304463+00:00",
-      "finishedAt": "2026-12-23T03:19:36.007746+00:00",
+      "startedAt": "2026-12-23T05:11:32.391668+00:00",
+      "finishedAt": "2026-12-23T05:11:33.186665+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/results",
+        "url": "http://127.0.0.1:8911/#/results",
         "layout": {
           "viewportWidth": 1280,
           "viewportHeight": 800,
@@ -2467,10 +2467,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:36.063521+00:00",
-      "finishedAt": "2026-12-23T03:19:36.733785+00:00",
+      "startedAt": "2026-12-23T05:11:33.254162+00:00",
+      "finishedAt": "2026-12-23T05:11:34.026741+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/agents",
+        "url": "http://127.0.0.1:8911/#/agents",
         "layout": {
           "viewportWidth": 1280,
           "viewportHeight": 800,
@@ -2523,10 +2523,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:36.790037+00:00",
-      "finishedAt": "2026-12-23T03:19:37.519567+00:00",
+      "startedAt": "2026-12-23T05:11:34.110540+00:00",
+      "finishedAt": "2026-12-23T05:11:35.044301+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/traps",
+        "url": "http://127.0.0.1:8911/#/traps",
         "layout": {
           "viewportWidth": 1280,
           "viewportHeight": 800,
@@ -2579,10 +2579,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:37.578594+00:00",
-      "finishedAt": "2026-12-23T03:19:38.289835+00:00",
+      "startedAt": "2026-12-23T05:11:35.113536+00:00",
+      "finishedAt": "2026-12-23T05:11:36.009936+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/tools",
+        "url": "http://127.0.0.1:8911/#/tools",
         "layout": {
           "viewportWidth": 1280,
           "viewportHeight": 800,
@@ -2635,10 +2635,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:38.349048+00:00",
-      "finishedAt": "2026-12-23T03:19:39.048996+00:00",
+      "startedAt": "2026-12-23T05:11:36.096374+00:00",
+      "finishedAt": "2026-12-23T05:11:36.885111+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/mibs",
+        "url": "http://127.0.0.1:8911/#/mibs",
         "layout": {
           "viewportWidth": 1280,
           "viewportHeight": 800,
@@ -2691,10 +2691,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:39.104434+00:00",
-      "finishedAt": "2026-12-23T03:19:39.888492+00:00",
+      "startedAt": "2026-12-23T05:11:36.958289+00:00",
+      "finishedAt": "2026-12-23T05:11:37.873827+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/settings",
+        "url": "http://127.0.0.1:8911/#/settings",
         "layout": {
           "viewportWidth": 1280,
           "viewportHeight": 800,
@@ -2741,8 +2741,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:39.952935+00:00",
-      "finishedAt": "2026-12-23T03:19:40.862514+00:00",
+      "startedAt": "2026-12-23T05:11:37.960547+00:00",
+      "finishedAt": "2026-12-23T05:11:39.056867+00:00",
       "observed": {
         "visited": [
           "live-mibs",
@@ -2781,10 +2781,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:40.967578+00:00",
-      "finishedAt": "2026-12-23T03:19:41.475108+00:00",
+      "startedAt": "2026-12-23T05:11:39.194298+00:00",
+      "finishedAt": "2026-12-23T05:11:39.750332+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/browse"
+        "url": "http://127.0.0.1:8911/#/browse"
       },
       "evidence": {
         "screenshot": "raw/passes/phone-more-cancel.png",
@@ -2816,10 +2816,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:41.579103+00:00",
-      "finishedAt": "2026-12-23T03:19:42.495408+00:00",
+      "startedAt": "2026-12-23T05:11:39.893590+00:00",
+      "finishedAt": "2026-12-23T05:11:40.973734+00:00",
       "observed": {
-        "fallbackRoute": "http://127.0.0.1:8899/#/tools",
+        "fallbackRoute": "http://127.0.0.1:8911/#/tools",
         "paletteStayedOpen": true
       },
       "evidence": {
@@ -2853,8 +2853,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:42.615188+00:00",
-      "finishedAt": "2026-12-23T03:19:43.294873+00:00",
+      "startedAt": "2026-12-23T05:11:41.152066+00:00",
+      "finishedAt": "2026-12-23T05:11:42.042862+00:00",
       "observed": {
         "shortcut": "Control+Shift+Space"
       },
@@ -2888,8 +2888,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:43.418241+00:00",
-      "finishedAt": "2026-12-23T03:19:44.066881+00:00",
+      "startedAt": "2026-12-23T05:11:42.182672+00:00",
+      "finishedAt": "2026-12-23T05:11:42.924437+00:00",
       "observed": {
         "closed": true
       },
@@ -2923,8 +2923,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:44.169745+00:00",
-      "finishedAt": "2026-12-23T03:19:44.646022+00:00",
+      "startedAt": "2026-12-23T05:11:43.070050+00:00",
+      "finishedAt": "2026-12-23T05:11:43.921100+00:00",
       "observed": {
         "openedBy": "button"
       },
@@ -2958,8 +2958,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:44.749202+00:00",
-      "finishedAt": "2026-12-23T03:19:45.277754+00:00",
+      "startedAt": "2026-12-23T05:11:44.356541+00:00",
+      "finishedAt": "2026-12-23T05:11:45.190340+00:00",
       "observed": {
         "openedBy": "keyboard"
       },
@@ -2993,8 +2993,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:45.405225+00:00",
-      "finishedAt": "2026-12-23T03:19:45.943988+00:00",
+      "startedAt": "2026-12-23T05:11:45.993871+00:00",
+      "finishedAt": "2026-12-23T05:11:46.645728+00:00",
       "observed": {
         "closedWithEscape": true
       },
@@ -3027,8 +3027,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:46.083379+00:00",
-      "finishedAt": "2026-12-23T03:19:47.639460+00:00",
+      "startedAt": "2026-12-23T05:11:46.795105+00:00",
+      "finishedAt": "2026-12-23T05:11:48.355084+00:00",
       "observed": {
         "changed": {
           "browse": [
@@ -3092,8 +3092,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:47.753204+00:00",
-      "finishedAt": "2026-12-23T03:19:49.142696+00:00",
+      "startedAt": "2026-12-23T05:11:48.495134+00:00",
+      "finishedAt": "2026-12-23T05:11:49.893264+00:00",
       "observed": {
         "changed": {
           "browse": [
@@ -3157,8 +3157,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:49.271232+00:00",
-      "finishedAt": "2026-12-23T03:19:50.164262+00:00",
+      "startedAt": "2026-12-23T05:11:50.035904+00:00",
+      "finishedAt": "2026-12-23T05:11:51.165392+00:00",
       "observed": {
         "packetRows": 1
       },
@@ -3191,8 +3191,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:50.287758+00:00",
-      "finishedAt": "2026-12-23T03:19:50.814165+00:00",
+      "startedAt": "2026-12-23T05:11:51.303391+00:00",
+      "finishedAt": "2026-12-23T05:11:51.882451+00:00",
       "observed": {
         "collapsed": true
       },
@@ -3226,13 +3226,13 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:50.911889+00:00",
-      "finishedAt": "2026-12-23T03:19:51.763455+00:00",
+      "startedAt": "2026-12-23T05:11:51.992496+00:00",
+      "finishedAt": "2026-12-23T05:11:52.891125+00:00",
       "observed": {
-        "filename": "mibbeacon-packets-2026-12-23T03-19-51-621Z.pcapng",
+        "filename": "mibbeacon-packets-2026-12-23T05-11-52-732Z.pcapng",
         "mime": "application/vnd.tcpdump.pcap",
         "size": 1044,
-        "sha256": "93f220df2a59f93aec0fb3c9cc4d13af09ababd39d98326ebbc71e9c2efbdd2a",
+        "sha256": "aea15111ae5c60ea59b8e44341650f4bcd6295f1e630437eee39db8d06634fd7",
         "signature": "0a0d0d0a1c000000",
         "zipEntries": null
       },
@@ -3270,8 +3270,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:51.887405+00:00",
-      "finishedAt": "2026-12-23T03:19:53.065560+00:00",
+      "startedAt": "2026-12-23T05:11:53.026658+00:00",
+      "finishedAt": "2026-12-23T05:11:54.229946+00:00",
       "observed": {
         "visibleRows": 6,
         "viewport": {
@@ -3313,8 +3313,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:53.191371+00:00",
-      "finishedAt": "2026-12-23T03:19:54.273544+00:00",
+      "startedAt": "2026-12-23T05:11:54.372592+00:00",
+      "finishedAt": "2026-12-23T05:11:55.617221+00:00",
       "observed": {
         "visibleRows": 8,
         "viewport": {
@@ -3353,8 +3353,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:54.400907+00:00",
-      "finishedAt": "2026-12-23T03:19:55.362080+00:00",
+      "startedAt": "2026-12-23T05:11:55.742037+00:00",
+      "finishedAt": "2026-12-23T05:11:56.734510+00:00",
       "observed": {
         "selected": "sysDescr"
       },
@@ -3388,8 +3388,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:55.498931+00:00",
-      "finishedAt": "2026-12-23T03:19:56.520210+00:00",
+      "startedAt": "2026-12-23T05:11:56.869697+00:00",
+      "finishedAt": "2026-12-23T05:11:57.918141+00:00",
       "observed": {
         "noMatch": true,
         "numericLookupGate": true
@@ -3424,8 +3424,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:56.612492+00:00",
-      "finishedAt": "2026-12-23T03:19:57.130007+00:00",
+      "startedAt": "2026-12-23T05:11:58.015325+00:00",
+      "finishedAt": "2026-12-23T05:11:58.552409+00:00",
       "observed": {
         "keyboard": true
       },
@@ -3459,8 +3459,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:57.259013+00:00",
-      "finishedAt": "2026-12-23T03:19:58.725783+00:00",
+      "startedAt": "2026-12-23T05:11:58.675414+00:00",
+      "finishedAt": "2026-12-23T05:12:00.214858+00:00",
       "observed": {
         "operationConsole": true
       },
@@ -3494,8 +3494,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:58.869760+00:00",
-      "finishedAt": "2026-12-23T03:19:59.699689+00:00",
+      "startedAt": "2026-12-23T05:12:00.353502+00:00",
+      "finishedAt": "2026-12-23T05:12:01.199596+00:00",
       "observed": {
         "contextMenuCancelled": true
       },
@@ -3529,8 +3529,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:19:59.794760+00:00",
-      "finishedAt": "2026-12-23T03:20:01.860287+00:00",
+      "startedAt": "2026-12-23T05:12:01.313393+00:00",
+      "finishedAt": "2026-12-23T05:12:03.624343+00:00",
       "observed": {
         "profile": "UI Audit Local Fixture",
         "scope": "sysDescr"
@@ -3564,8 +3564,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:01.980449+00:00",
-      "finishedAt": "2026-12-23T03:20:02.813734+00:00",
+      "startedAt": "2026-12-23T05:12:03.768710+00:00",
+      "finishedAt": "2026-12-23T05:12:04.596586+00:00",
       "observed": {
         "noMatches": true
       },
@@ -3599,8 +3599,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:02.916776+00:00",
-      "finishedAt": "2026-12-23T03:20:03.487097+00:00",
+      "startedAt": "2026-12-23T05:12:04.718691+00:00",
+      "finishedAt": "2026-12-23T05:12:05.391468+00:00",
       "observed": {
         "creationCancelled": true
       },
@@ -3636,29 +3636,29 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:03.579556+00:00",
-      "finishedAt": "2026-12-23T03:20:04.901187+00:00",
+      "startedAt": "2026-12-23T05:12:05.536734+00:00",
+      "finishedAt": "2026-12-23T05:12:07.371847+00:00",
       "observed": {
         "operations": [
           {
             "operation": "Get",
             "oid": "1.3.6.1.2.1.1.1.0",
-            "url": "http://127.0.0.1:8899/#/results"
+            "url": "http://127.0.0.1:8911/#/results"
           },
           {
             "operation": "Get Next",
             "oid": "1.3.6.1.2.1.1.1.0",
-            "url": "http://127.0.0.1:8899/#/results"
+            "url": "http://127.0.0.1:8911/#/results"
           },
           {
             "operation": "Get Bulk",
             "oid": "1.3.6.1.2.1.1",
-            "url": "http://127.0.0.1:8899/#/results"
+            "url": "http://127.0.0.1:8911/#/results"
           },
           {
             "operation": "Walk",
             "oid": "1.3.6.1.2.1.1",
-            "url": "http://127.0.0.1:8899/#/results"
+            "url": "http://127.0.0.1:8911/#/results"
           }
         ]
       },
@@ -3692,8 +3692,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:05.025900+00:00",
-      "finishedAt": "2026-12-23T03:20:15.999094+00:00",
+      "startedAt": "2026-12-23T05:12:07.529749+00:00",
+      "finishedAt": "2026-12-23T05:12:18.670061+00:00",
       "observed": {
         "unreachablePort": 1
       },
@@ -3727,8 +3727,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:16.110815+00:00",
-      "finishedAt": "2026-12-23T03:20:17.340507+00:00",
+      "startedAt": "2026-12-23T05:12:18.808828+00:00",
+      "finishedAt": "2026-12-23T05:12:20.508752+00:00",
       "observed": {
         "cancelled": true
       },
@@ -3762,8 +3762,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:17.479803+00:00",
-      "finishedAt": "2026-12-23T03:20:19.894661+00:00",
+      "startedAt": "2026-12-23T05:12:20.693801+00:00",
+      "finishedAt": "2026-12-23T05:12:23.345370+00:00",
       "observed": {
         "writableFixtureValue": 7
       },
@@ -3797,8 +3797,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:20.025643+00:00",
-      "finishedAt": "2026-12-23T03:20:20.721761+00:00",
+      "startedAt": "2026-12-23T05:12:23.496882+00:00",
+      "finishedAt": "2026-12-23T05:12:24.310477+00:00",
       "observed": {
         "reviewDisabled": true
       },
@@ -3832,8 +3832,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:20.834761+00:00",
-      "finishedAt": "2026-12-23T03:20:22.821353+00:00",
+      "startedAt": "2026-12-23T05:12:24.436278+00:00",
+      "finishedAt": "2026-12-23T05:12:26.521856+00:00",
       "observed": {
         "cancelledBeforeWrite": true
       },
@@ -3867,10 +3867,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:22.962190+00:00",
-      "finishedAt": "2026-12-23T03:20:24.111979+00:00",
+      "startedAt": "2026-12-23T05:12:26.706351+00:00",
+      "finishedAt": "2026-12-23T05:12:28.351914+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/#/results",
+        "url": "http://127.0.0.1:8911/#/results",
         "renderedInQuery": true
       },
       "evidence": {
@@ -3903,11 +3903,11 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:24.270908+00:00",
-      "finishedAt": "2026-12-23T03:20:25.269703+00:00",
+      "startedAt": "2026-12-23T05:12:28.539475+00:00",
+      "finishedAt": "2026-12-23T05:12:29.800564+00:00",
       "observed": {
         "profile": "UI Audit Local Fixture",
-        "snapshot": "audit-snapshot-032024952069"
+        "snapshot": "audit-snapshot-051229426815"
       },
       "evidence": {
         "screenshot": "raw/passes/query-saved-work.png",
@@ -3939,8 +3939,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:25.403972+00:00",
-      "finishedAt": "2026-12-23T03:20:26.020736+00:00",
+      "startedAt": "2026-12-23T05:12:29.958553+00:00",
+      "finishedAt": "2026-12-23T05:12:30.583917+00:00",
       "observed": {
         "inlineProfileCancelled": true
       },
@@ -3974,8 +3974,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:26.134374+00:00",
-      "finishedAt": "2026-12-23T03:20:26.965384+00:00",
+      "startedAt": "2026-12-23T05:12:30.684955+00:00",
+      "finishedAt": "2026-12-23T05:12:31.783210+00:00",
       "observed": {
         "csv": {
           "filename": "mibbeacon-results.csv",
@@ -4024,8 +4024,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:27.104974+00:00",
-      "finishedAt": "2026-12-23T03:20:27.693787+00:00",
+      "startedAt": "2026-12-23T05:12:31.972292+00:00",
+      "finishedAt": "2026-12-23T05:12:32.824556+00:00",
       "observed": {
         "profile": "UI Audit Local Fixture",
         "tested": true,
@@ -4061,8 +4061,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:27.833125+00:00",
-      "finishedAt": "2026-12-23T03:20:28.519579+00:00",
+      "startedAt": "2026-12-23T05:12:32.952266+00:00",
+      "finishedAt": "2026-12-23T05:12:33.594216+00:00",
       "observed": {
         "rejectedInvalidDraft": true
       },
@@ -4096,8 +4096,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:28.621597+00:00",
-      "finishedAt": "2026-12-23T03:20:29.219789+00:00",
+      "startedAt": "2026-12-23T05:12:33.723969+00:00",
+      "finishedAt": "2026-12-23T05:12:34.348744+00:00",
       "observed": {
         "cancelled": true
       },
@@ -4131,10 +4131,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:29.310866+00:00",
-      "finishedAt": "2026-12-23T03:20:30.031179+00:00",
+      "startedAt": "2026-12-23T05:12:34.444546+00:00",
+      "finishedAt": "2026-12-23T05:12:35.176076+00:00",
       "observed": {
-        "group": "audit-group-032029726049"
+        "group": "audit-group-051234905844"
       },
       "evidence": {
         "screenshot": "raw/passes/agent-group-success.png",
@@ -4166,8 +4166,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:30.154022+00:00",
-      "finishedAt": "2026-12-23T03:20:30.694722+00:00",
+      "startedAt": "2026-12-23T05:12:35.301419+00:00",
+      "finishedAt": "2026-12-23T05:12:35.859240+00:00",
       "observed": {
         "emptyDraftNotSubmitted": true
       },
@@ -4201,10 +4201,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:30.803977+00:00",
-      "finishedAt": "2026-12-23T03:20:31.610941+00:00",
+      "startedAt": "2026-12-23T05:12:35.967290+00:00",
+      "finishedAt": "2026-12-23T05:12:36.837981+00:00",
       "observed": {
-        "port": "11625",
+        "port": "11631",
         "startedAndStopped": true
       },
       "evidence": {
@@ -4236,16 +4236,16 @@
       "allow_network": [],
       "allow_websocket_failure": false,
       "signed_out": false,
-      "status": "fail",
-      "startedAt": "2026-12-23T03:20:31.743166+00:00",
-      "finishedAt": "2026-12-23T03:20:42.326167+00:00",
-      "error": "Locator.wait_for: Timeout 10000ms exceeded.\nCall log:\n  - waiting for get_by_text(\"Enter a listen port from 1 to 65535.\").first to be visible\n",
+      "status": "pass",
+      "startedAt": "2026-12-23T05:12:36.987088+00:00",
+      "finishedAt": "2026-12-23T05:12:37.764983+00:00",
+      "observed": {
+        "invalidPort": 70000
+      },
       "evidence": {
-        "screenshot": "raw/trap-receiver-failure.png",
-        "html": "raw/trap-receiver-failure.html",
-        "accessibility": "raw/trap-receiver-failure-aria.txt",
-        "events": "raw/trap-receiver-failure-events.json",
-        "reproduction": "raw/trap-receiver-failure-reproduction.md"
+        "screenshot": "raw/passes/trap-receiver-failure.png",
+        "accessibility": "raw/passes/trap-receiver-failure-aria.txt",
+        "events": "raw/passes/trap-receiver-failure-events.json"
       },
       "evidenceErrors": {}
     },
@@ -4271,8 +4271,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:42.482426+00:00",
-      "finishedAt": "2026-12-23T03:20:43.830497+00:00",
+      "startedAt": "2026-12-23T05:12:37.902908+00:00",
+      "finishedAt": "2026-12-23T05:12:39.286707+00:00",
       "observed": {
         "dismissedStopKeptReceiver": true
       },
@@ -4308,10 +4308,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:43.935470+00:00",
-      "finishedAt": "2026-12-23T03:20:45.034331+00:00",
+      "startedAt": "2026-12-23T05:12:39.405199+00:00",
+      "finishedAt": "2026-12-23T05:12:40.449709+00:00",
       "observed": {
-        "sentTo": "127.0.0.1:11625",
+        "sentTo": "127.0.0.1:11631",
         "captured": true
       },
       "evidence": {
@@ -4344,8 +4344,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:45.154592+00:00",
-      "finishedAt": "2026-12-23T03:20:45.876179+00:00",
+      "startedAt": "2026-12-23T05:12:40.574180+00:00",
+      "finishedAt": "2026-12-23T05:12:41.310736+00:00",
       "observed": {
         "invalidOidRejected": true
       },
@@ -4379,8 +4379,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:45.995955+00:00",
-      "finishedAt": "2026-12-23T03:20:46.697740+00:00",
+      "startedAt": "2026-12-23T05:12:41.420221+00:00",
+      "finishedAt": "2026-12-23T05:12:42.127862+00:00",
       "observed": {
         "cancelled": true
       },
@@ -4414,10 +4414,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:46.794387+00:00",
-      "finishedAt": "2026-12-23T03:20:47.618558+00:00",
+      "startedAt": "2026-12-23T05:12:42.230196+00:00",
+      "finishedAt": "2026-12-23T05:12:43.066826+00:00",
       "observed": {
-        "filter": "audit-filter-032047317452"
+        "filter": "audit-filter-051242787044"
       },
       "evidence": {
         "screenshot": "raw/passes/trap-persistence.png",
@@ -4449,8 +4449,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:47.743117+00:00",
-      "finishedAt": "2026-12-23T03:20:48.393705+00:00",
+      "startedAt": "2026-12-23T05:12:43.188581+00:00",
+      "finishedAt": "2026-12-23T05:12:43.887711+00:00",
       "observed": {
         "emptyFilterNotSaved": true
       },
@@ -4484,22 +4484,22 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:48.520722+00:00",
-      "finishedAt": "2026-12-23T03:20:49.320726+00:00",
+      "startedAt": "2026-12-23T05:12:44.020742+00:00",
+      "finishedAt": "2026-12-23T05:12:44.843956+00:00",
       "observed": {
         "csv": {
           "filename": "mibbeacon-traps.csv",
           "mime": "text/csv;charset=utf-8",
           "size": 217,
-          "sha256": "f4af208c02720c7a4942d9dca6a55c2841b1b5cab1e862fc22bf6743ee6b3d36",
+          "sha256": "1e614d27b735c264c203df13e38eec104d2a10b3fba318f22ca0e7fb14555b08",
           "signature": "2272656365697665",
           "zipEntries": null
         },
         "json": {
           "filename": "mibbeacon-traps.json",
           "mime": "application/json;charset=utf-8",
-          "size": 1141,
-          "sha256": "61c6039f91955ffd952bebe8c7b09468bf4c7fdeec9d20a37cd6263cf95d23d9",
+          "size": 1144,
+          "sha256": "ebfb199660cf3bbf5ce56063de541f2a1355de2d2270b40ac38d9cb4facb17fa",
           "signature": "5b0a20207b0a2020",
           "zipEntries": null
         }
@@ -4533,8 +4533,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:49.438458+00:00",
-      "finishedAt": "2026-12-23T03:20:50.688416+00:00",
+      "startedAt": "2026-12-23T05:12:44.971631+00:00",
+      "finishedAt": "2026-12-23T05:12:46.108199+00:00",
       "observed": {
         "sections": [
           "Graphs",
@@ -4578,10 +4578,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:50.819233+00:00",
-      "finishedAt": "2026-12-23T03:20:52.471867+00:00",
+      "startedAt": "2026-12-23T05:12:46.216887+00:00",
+      "finishedAt": "2026-12-23T05:12:47.900429+00:00",
       "observed": {
-        "series": "audit-series-032050822985"
+        "series": "audit-series-051246220004"
       },
       "evidence": {
         "screenshot": "raw/passes/tools-graph-success.png",
@@ -4613,8 +4613,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:52.578413+00:00",
-      "finishedAt": "2026-12-23T03:20:53.397047+00:00",
+      "startedAt": "2026-12-23T05:12:48.036364+00:00",
+      "finishedAt": "2026-12-23T05:12:48.894265+00:00",
       "observed": {
         "invalidSeriesRejected": true
       },
@@ -4648,8 +4648,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:53.587333+00:00",
-      "finishedAt": "2026-12-23T03:20:54.293292+00:00",
+      "startedAt": "2026-12-23T05:12:49.028098+00:00",
+      "finishedAt": "2026-12-23T05:12:49.791362+00:00",
       "observed": {
         "targetCreationCancelled": true
       },
@@ -4683,13 +4683,13 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:54.387589+00:00",
-      "finishedAt": "2026-12-23T03:20:56.004209+00:00",
+      "startedAt": "2026-12-23T05:12:49.905569+00:00",
+      "finishedAt": "2026-12-23T05:12:51.602721+00:00",
       "observed": {
-        "filename": "audit-export-032054390887.csv",
+        "filename": "audit-export-051249908911.csv",
         "mime": "text/csv;charset=utf-8",
         "size": 274,
-        "sha256": "e7afb41b0449191b6c6c89b36a5bdf6fd7be770ba441b2789f4c06b88cbc0631",
+        "sha256": "db8f11299ee633a33a488ae23fbed07dbc2a34cb16b1a586544e64fe51f79ae0",
         "signature": "74696d657374616d",
         "zipEntries": null
       },
@@ -4723,10 +4723,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:56.112559+00:00",
-      "finishedAt": "2026-12-23T03:20:57.194210+00:00",
+      "startedAt": "2026-12-23T05:12:51.715189+00:00",
+      "finishedAt": "2026-12-23T05:12:52.823277+00:00",
       "observed": {
-        "watch": "audit-watch-032056954168"
+        "watch": "audit-watch-051252584983"
       },
       "evidence": {
         "screenshot": "raw/passes/tools-watch-success.png",
@@ -4758,8 +4758,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:57.319193+00:00",
-      "finishedAt": "2026-12-23T03:20:57.929429+00:00",
+      "startedAt": "2026-12-23T05:12:52.951058+00:00",
+      "finishedAt": "2026-12-23T05:12:53.577683+00:00",
       "observed": {
         "missingSeriesGated": true
       },
@@ -4793,8 +4793,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:58.033152+00:00",
-      "finishedAt": "2026-12-23T03:20:58.863672+00:00",
+      "startedAt": "2026-12-23T05:12:53.686471+00:00",
+      "finishedAt": "2026-12-23T05:12:54.529493+00:00",
       "observed": {
         "target": "127.0.0.1/32"
       },
@@ -4828,8 +4828,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:58.998758+00:00",
-      "finishedAt": "2026-12-23T03:20:59.642416+00:00",
+      "startedAt": "2026-12-23T05:12:54.647333+00:00",
+      "finishedAt": "2026-12-23T05:12:55.298423+00:00",
       "observed": {
         "credentialGate": true
       },
@@ -4863,8 +4863,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:20:59.760698+00:00",
-      "finishedAt": "2026-12-23T03:21:00.892841+00:00",
+      "startedAt": "2026-12-23T05:12:55.411474+00:00",
+      "finishedAt": "2026-12-23T05:12:56.411651+00:00",
       "observed": {
         "cancelled": true
       },
@@ -4898,8 +4898,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:01.045471+00:00",
-      "finishedAt": "2026-12-23T03:21:01.829479+00:00",
+      "startedAt": "2026-12-23T05:12:56.543570+00:00",
+      "finishedAt": "2026-12-23T05:12:57.350131+00:00",
       "observed": {
         "rows": 1
       },
@@ -4933,8 +4933,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:01.948960+00:00",
-      "finishedAt": "2026-12-23T03:21:02.654144+00:00",
+      "startedAt": "2026-12-23T05:12:57.467388+00:00",
+      "finishedAt": "2026-12-23T05:12:58.141477+00:00",
       "observed": {
         "invalidTextRejected": true
       },
@@ -4968,8 +4968,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:02.779090+00:00",
-      "finishedAt": "2026-12-23T03:21:03.564423+00:00",
+      "startedAt": "2026-12-23T05:12:58.251676+00:00",
+      "finishedAt": "2026-12-23T05:12:59.040387+00:00",
       "observed": {
         "filename": "walk-diff.csv",
         "mime": "text/csv;charset=utf-8",
@@ -5008,8 +5008,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:03.681682+00:00",
-      "finishedAt": "2026-12-23T03:21:04.503133+00:00",
+      "startedAt": "2026-12-23T05:12:59.175424+00:00",
+      "finishedAt": "2026-12-23T05:13:00.010809+00:00",
       "observed": {
         "profile": "UI Audit Local Fixture"
       },
@@ -5043,8 +5043,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:04.652785+00:00",
-      "finishedAt": "2026-12-23T03:21:05.805961+00:00",
+      "startedAt": "2026-12-23T05:13:00.130224+00:00",
+      "finishedAt": "2026-12-23T05:13:01.403658+00:00",
       "observed": {
         "cancelled": true
       },
@@ -5078,8 +5078,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:05.930699+00:00",
-      "finishedAt": "2026-12-23T03:21:06.872173+00:00",
+      "startedAt": "2026-12-23T05:13:01.537398+00:00",
+      "finishedAt": "2026-12-23T05:13:02.507503+00:00",
       "observed": {
         "profile": "UI Audit Local Fixture"
       },
@@ -5113,8 +5113,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:07.019165+00:00",
-      "finishedAt": "2026-12-23T03:21:07.790755+00:00",
+      "startedAt": "2026-12-23T05:13:02.656054+00:00",
+      "finishedAt": "2026-12-23T05:13:03.438674+00:00",
       "observed": {
         "section": "Switch map",
         "cancelled": true
@@ -5149,8 +5149,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:07.899461+00:00",
-      "finishedAt": "2026-12-23T03:21:09.711804+00:00",
+      "startedAt": "2026-12-23T05:13:03.557430+00:00",
+      "finishedAt": "2026-12-23T05:13:05.305354+00:00",
       "observed": {
         "profile": "UI Audit Local Fixture"
       },
@@ -5184,8 +5184,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:09.853164+00:00",
-      "finishedAt": "2026-12-23T03:21:10.629010+00:00",
+      "startedAt": "2026-12-23T05:13:05.445670+00:00",
+      "finishedAt": "2026-12-23T05:13:06.237949+00:00",
       "observed": {
         "section": "Cisco snapshot",
         "cancelled": true
@@ -5220,8 +5220,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:10.733989+00:00",
-      "finishedAt": "2026-12-23T03:21:11.612466+00:00",
+      "startedAt": "2026-12-23T05:13:06.365304+00:00",
+      "finishedAt": "2026-12-23T05:13:07.155579+00:00",
       "observed": {
         "host": "127.0.0.1"
       },
@@ -5255,8 +5255,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:11.749630+00:00",
-      "finishedAt": "2026-12-23T03:21:12.571579+00:00",
+      "startedAt": "2026-12-23T05:13:07.285405+00:00",
+      "finishedAt": "2026-12-23T05:13:08.064101+00:00",
       "observed": {
         "invalidHostRejected": true
       },
@@ -5290,8 +5290,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:12.699226+00:00",
-      "finishedAt": "2026-12-23T03:21:13.622715+00:00",
+      "startedAt": "2026-12-23T05:13:08.187098+00:00",
+      "finishedAt": "2026-12-23T05:13:09.085747+00:00",
       "observed": {
         "cancelled": true
       },
@@ -5325,8 +5325,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:13.749405+00:00",
-      "finishedAt": "2026-12-23T03:21:14.721886+00:00",
+      "startedAt": "2026-12-23T05:13:09.217709+00:00",
+      "finishedAt": "2026-12-23T05:13:10.154484+00:00",
       "observed": {
         "saved": true
       },
@@ -5360,8 +5360,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:14.858196+00:00",
-      "finishedAt": "2026-12-23T03:21:15.764660+00:00",
+      "startedAt": "2026-12-23T05:13:10.287718+00:00",
+      "finishedAt": "2026-12-23T05:13:11.139215+00:00",
       "observed": {
         "invalidIntervalRejected": true
       },
@@ -5395,17 +5395,17 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:15.874894+00:00",
-      "finishedAt": "2026-12-23T03:21:17.046901+00:00",
+      "startedAt": "2026-12-23T05:13:11.255549+00:00",
+      "finishedAt": "2026-12-23T05:13:12.320716+00:00",
       "observed": {
-        "filename": "mib-beacon-monitoring-export-artifact-fd773b607c82bb22606e8f2c.zip",
+        "filename": "mib-beacon-monitoring-export-artifact-6e4d94a161d36db80c5b9530.zip",
         "mime": "application/zip",
         "size": 982,
-        "sha256": "e0afa9a4885e6966a3c20768348f95d5a500d2e5f07cd09a0da5ee787a022124",
+        "sha256": "af10e9dfdf4326b2e536e94017ab63c64ecc1003bbd2fa83b04594089772019d",
         "signature": "504b030414000000",
         "zipEntries": [
-          "mib-beacon-monitoring-export-artifact-fd773b607c82bb22606e8f2c/generator.yml",
-          "mib-beacon-monitoring-export-artifact-fd773b607c82bb22606e8f2c/README.md"
+          "mib-beacon-monitoring-export-artifact-6e4d94a161d36db80c5b9530/generator.yml",
+          "mib-beacon-monitoring-export-artifact-6e4d94a161d36db80c5b9530/README.md"
         ]
       },
       "evidence": {
@@ -5438,8 +5438,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:17.209109+00:00",
-      "finishedAt": "2026-12-23T03:21:18.265702+00:00",
+      "startedAt": "2026-12-23T05:13:12.457197+00:00",
+      "finishedAt": "2026-12-23T05:13:13.388928+00:00",
       "observed": {
         "module": "MIB-BEACON-AUDIT-MIB"
       },
@@ -5473,8 +5473,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:18.422506+00:00",
-      "finishedAt": "2026-12-23T03:21:19.170909+00:00",
+      "startedAt": "2026-12-23T05:13:13.544694+00:00",
+      "finishedAt": "2026-12-23T05:13:14.246713+00:00",
       "observed": {
         "invalidSourceRejected": true
       },
@@ -5508,8 +5508,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:19.288697+00:00",
-      "finishedAt": "2026-12-23T03:21:19.864781+00:00",
+      "startedAt": "2026-12-23T05:13:14.352430+00:00",
+      "finishedAt": "2026-12-23T05:13:14.930664+00:00",
       "observed": {
         "cancelled": true
       },
@@ -5543,8 +5543,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:19.988396+00:00",
-      "finishedAt": "2026-12-23T03:21:20.972780+00:00",
+      "startedAt": "2026-12-23T05:13:15.053765+00:00",
+      "finishedAt": "2026-12-23T05:13:16.109035+00:00",
       "observed": {
         "validated": true
       },
@@ -5578,8 +5578,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:21.123050+00:00",
-      "finishedAt": "2026-12-23T03:21:23.648282+00:00",
+      "startedAt": "2026-12-23T05:13:16.280536+00:00",
+      "finishedAt": "2026-12-23T05:13:19.388749+00:00",
       "observed": {
         "invalidDraftIsolated": true
       },
@@ -5613,8 +5613,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:23.773777+00:00",
-      "finishedAt": "2026-12-23T03:21:25.251214+00:00",
+      "startedAt": "2026-12-23T05:13:19.572626+00:00",
+      "finishedAt": "2026-12-23T05:13:21.380394+00:00",
       "observed": {
         "destructiveActionCancelled": true
       },
@@ -5648,8 +5648,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:25.364517+00:00",
-      "finishedAt": "2026-12-23T03:21:27.826782+00:00",
+      "startedAt": "2026-12-23T05:13:21.984763+00:00",
+      "finishedAt": "2026-12-23T05:13:26.215354+00:00",
       "observed": {
         "filename": "Untitled-MIB.mib",
         "mime": "text/plain;charset=utf-8",
@@ -5700,8 +5700,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:27.963122+00:00",
-      "finishedAt": "2026-12-23T03:21:30.090721+00:00",
+      "startedAt": "2026-12-23T05:13:26.517133+00:00",
+      "finishedAt": "2026-12-23T05:13:29.673652+00:00",
       "observed": {
         "sections": [
           "Appearance",
@@ -5750,8 +5750,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:30.215985+00:00",
-      "finishedAt": "2026-12-23T03:21:30.903904+00:00",
+      "startedAt": "2026-12-23T05:13:29.841166+00:00",
+      "finishedAt": "2026-12-23T05:13:30.652796+00:00",
       "observed": {
         "invalidColorRestored": true,
         "theme": "dark"
@@ -5786,8 +5786,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:31.036034+00:00",
-      "finishedAt": "2026-12-23T03:21:32.088570+00:00",
+      "startedAt": "2026-12-23T05:13:30.843295+00:00",
+      "finishedAt": "2026-12-23T05:13:32.170862+00:00",
       "observed": {
         "changedAndReverted": true
       },
@@ -5821,8 +5821,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:32.226780+00:00",
-      "finishedAt": "2026-12-23T03:21:33.040802+00:00",
+      "startedAt": "2026-12-23T05:13:32.337167+00:00",
+      "finishedAt": "2026-12-23T05:13:33.337081+00:00",
       "observed": {
         "remoteDraftCancelled": true
       },
@@ -5856,8 +5856,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:33.187714+00:00",
-      "finishedAt": "2026-12-23T03:21:33.895956+00:00",
+      "startedAt": "2026-12-23T05:13:33.491878+00:00",
+      "finishedAt": "2026-12-23T05:13:34.334041+00:00",
       "observed": {
         "invalidLimitClamped": true
       },
@@ -5891,8 +5891,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:34.029441+00:00",
-      "finishedAt": "2026-12-23T03:21:34.709919+00:00",
+      "startedAt": "2026-12-23T05:13:34.483797+00:00",
+      "finishedAt": "2026-12-23T05:13:35.190649+00:00",
       "observed": {
         "permissionGateExposed": true
       },
@@ -5926,8 +5926,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:34.833931+00:00",
-      "finishedAt": "2026-12-23T03:21:35.608858+00:00",
+      "startedAt": "2026-12-23T05:13:35.338811+00:00",
+      "finishedAt": "2026-12-23T05:13:36.273739+00:00",
       "observed": {
         "packetDockOpenedAndClosed": true
       },
@@ -5961,8 +5961,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:35.730093+00:00",
-      "finishedAt": "2026-12-23T03:21:36.630989+00:00",
+      "startedAt": "2026-12-23T05:13:36.407550+00:00",
+      "finishedAt": "2026-12-23T05:13:43.048586+00:00",
       "observed": {
         "privacyDraftReverted": true
       },
@@ -5996,8 +5996,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:36.753723+00:00",
-      "finishedAt": "2026-12-23T03:21:37.498080+00:00",
+      "startedAt": "2026-12-23T05:13:43.475155+00:00",
+      "finishedAt": "2026-12-23T05:13:45.032543+00:00",
       "observed": {
         "emptyCacheGate": true
       },
@@ -6031,10 +6031,10 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:37.699909+00:00",
-      "finishedAt": "2026-12-23T03:21:38.853936+00:00",
+      "startedAt": "2026-12-23T05:13:45.346741+00:00",
+      "finishedAt": "2026-12-23T05:13:47.592599+00:00",
       "observed": {
-        "sourceId": "audit-032138559084"
+        "sourceId": "audit-051347054785"
       },
       "evidence": {
         "screenshot": "raw/passes/settings-source-success.png",
@@ -6066,8 +6066,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:38.998690+00:00",
-      "finishedAt": "2026-12-23T03:21:39.915221+00:00",
+      "startedAt": "2026-12-23T05:13:47.858000+00:00",
+      "finishedAt": "2026-12-23T05:13:49.557131+00:00",
       "observed": {
         "invalidSourceRejected": true
       },
@@ -6101,8 +6101,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:40.043687+00:00",
-      "finishedAt": "2026-12-23T03:21:40.892481+00:00",
+      "startedAt": "2026-12-23T05:13:49.771552+00:00",
+      "finishedAt": "2026-12-23T05:13:51.006772+00:00",
       "observed": {
         "editorClosed": true
       },
@@ -6136,8 +6136,8 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:41.023341+00:00",
-      "finishedAt": "2026-12-23T03:21:41.828473+00:00",
+      "startedAt": "2026-12-23T05:13:51.261196+00:00",
+      "finishedAt": "2026-12-23T05:13:52.468672+00:00",
       "observed": {
         "invalidImportRejected": true
       },
@@ -6171,23 +6171,23 @@
       "allow_websocket_failure": false,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:41.969002+00:00",
-      "finishedAt": "2026-12-23T03:21:42.888178+00:00",
+      "startedAt": "2026-12-23T05:13:52.667335+00:00",
+      "finishedAt": "2026-12-23T05:13:54.091267+00:00",
       "observed": {
-        "filename": "mib-beacon-diagnostics-1797996102684.zip",
+        "filename": "mib-beacon-diagnostics-1798002833849.zip",
         "mime": "application/zip",
-        "size": 3353,
-        "sha256": "6eaf236dd4deeb5aeb2f1d5cc6aae9c3026c5769492e5adbc8448d7efc84e374",
+        "size": 3350,
+        "sha256": "4200e1cb1c94551dd5c24ee3b2409e1bf2093ae2f0c47bfd04515e89fd041b78",
         "signature": "504b030414000000",
         "zipEntries": [
-          "mib-beacon-diagnostics-1797996102684/capabilities.json",
-          "mib-beacon-diagnostics-1797996102684/database-summary.json",
-          "mib-beacon-diagnostics-1797996102684/logs-redacted.ndjson",
-          "mib-beacon-diagnostics-1797996102684/manifest.json",
-          "mib-beacon-diagnostics-1797996102684/runtime-history.json",
-          "mib-beacon-diagnostics-1797996102684/settings-redacted.json",
-          "mib-beacon-diagnostics-1797996102684/summary.md",
-          "mib-beacon-diagnostics-1797996102684/system.json"
+          "mib-beacon-diagnostics-1798002833849/capabilities.json",
+          "mib-beacon-diagnostics-1798002833849/database-summary.json",
+          "mib-beacon-diagnostics-1798002833849/logs-redacted.ndjson",
+          "mib-beacon-diagnostics-1798002833849/manifest.json",
+          "mib-beacon-diagnostics-1798002833849/runtime-history.json",
+          "mib-beacon-diagnostics-1798002833849/settings-redacted.json",
+          "mib-beacon-diagnostics-1798002833849/summary.md",
+          "mib-beacon-diagnostics-1798002833849/system.json"
         ]
       },
       "evidence": {
@@ -6222,8 +6222,8 @@
       "allow_websocket_failure": true,
       "signed_out": false,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:43.026478+00:00",
-      "finishedAt": "2026-12-23T03:21:43.791479+00:00",
+      "startedAt": "2026-12-23T05:13:54.327784+00:00",
+      "finishedAt": "2026-12-23T05:13:55.475616+00:00",
       "observed": {
         "injected": true,
         "recoveryMessage": "server connection lost"
@@ -6260,10 +6260,10 @@
       "allow_websocket_failure": false,
       "signed_out": true,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:43.966719+00:00",
-      "finishedAt": "2026-12-23T03:21:44.770062+00:00",
+      "startedAt": "2026-12-23T05:13:55.695163+00:00",
+      "finishedAt": "2026-12-23T05:13:56.519566+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/"
+        "url": "http://127.0.0.1:8911/"
       },
       "evidence": {
         "screenshot": "raw/passes/login-success.png",
@@ -6299,10 +6299,10 @@
       "allow_websocket_failure": false,
       "signed_out": true,
       "status": "pass",
-      "startedAt": "2026-12-23T03:21:44.896493+00:00",
-      "finishedAt": "2026-12-23T03:21:45.517577+00:00",
+      "startedAt": "2026-12-23T05:13:56.703712+00:00",
+      "finishedAt": "2026-12-23T05:13:57.436635+00:00",
       "observed": {
-        "url": "http://127.0.0.1:8899/",
+        "url": "http://127.0.0.1:8911/",
         "message": "The username or password is not correct."
       },
       "evidence": {
@@ -6313,79 +6313,9 @@
       "evidenceErrors": {}
     }
   ],
-  "defects": [
-    {
-      "id": "trap-receiver-failure",
-      "title": "Trap receiver invalid port",
-      "route": "traps",
-      "viewport": "desktop",
-      "theme": "dark",
-      "expected": "An out-of-range listen port is rejected.",
-      "features": [
-        "traps-receiver"
-      ],
-      "path": "failure",
-      "steps": [
-        "Open #/traps.",
-        "Try to start on port 70000.",
-        "Inspect the error."
-      ],
-      "fixture": "browser",
-      "capture_pass": true,
-      "allow_console": [],
-      "allow_network": [],
-      "allow_websocket_failure": false,
-      "signed_out": false,
-      "status": "fail",
-      "startedAt": "2026-12-23T03:20:31.743166+00:00",
-      "finishedAt": "2026-12-23T03:20:42.326167+00:00",
-      "error": "Locator.wait_for: Timeout 10000ms exceeded.\nCall log:\n  - waiting for get_by_text(\"Enter a listen port from 1 to 65535.\").first to be visible\n",
-      "evidence": {
-        "screenshot": "raw/trap-receiver-failure.png",
-        "html": "raw/trap-receiver-failure.html",
-        "accessibility": "raw/trap-receiver-failure-aria.txt",
-        "events": "raw/trap-receiver-failure-events.json",
-        "reproduction": "raw/trap-receiver-failure-reproduction.md"
-      },
-      "evidenceErrors": {}
-    }
-  ],
+  "defects": [],
   "fixtureBlocks": [],
-  "firstDefect": {
-    "id": "trap-receiver-failure",
-    "title": "Trap receiver invalid port",
-    "route": "traps",
-    "viewport": "desktop",
-    "theme": "dark",
-    "expected": "An out-of-range listen port is rejected.",
-    "features": [
-      "traps-receiver"
-    ],
-    "path": "failure",
-    "steps": [
-      "Open #/traps.",
-      "Try to start on port 70000.",
-      "Inspect the error."
-    ],
-    "fixture": "browser",
-    "capture_pass": true,
-    "allow_console": [],
-    "allow_network": [],
-    "allow_websocket_failure": false,
-    "signed_out": false,
-    "status": "fail",
-    "startedAt": "2026-12-23T03:20:31.743166+00:00",
-    "finishedAt": "2026-12-23T03:20:42.326167+00:00",
-    "error": "Locator.wait_for: Timeout 10000ms exceeded.\nCall log:\n  - waiting for get_by_text(\"Enter a listen port from 1 to 65535.\").first to be visible\n",
-    "evidence": {
-      "screenshot": "raw/trap-receiver-failure.png",
-      "html": "raw/trap-receiver-failure.html",
-      "accessibility": "raw/trap-receiver-failure-aria.txt",
-      "events": "raw/trap-receiver-failure-events.json",
-      "reproduction": "raw/trap-receiver-failure-reproduction.md"
-    },
-    "evidenceErrors": {}
-  },
+  "firstDefect": null,
   "featureCoverage": {
     "route-browse": {
       "paths": {
@@ -7451,12 +7381,12 @@
           ]
         },
         "failure": {
-          "status": "fail",
+          "status": "pass",
           "plannedScenarios": [
             "trap-receiver-failure"
           ],
           "scenarioStatuses": [
-            "fail"
+            "pass"
           ]
         },
         "cancel": {
@@ -8270,12 +8200,6 @@
       "desktop/dark": "pass"
     }
   },
-  "coverageGaps": [
-    {
-      "feature": "traps-receiver",
-      "path": "failure",
-      "status": "fail"
-    }
-  ],
-  "finishedAt": "2026-12-23T03:21:45.636108+00:00"
+  "coverageGaps": [],
+  "finishedAt": "2026-12-23T05:13:57.614141+00:00"
 }

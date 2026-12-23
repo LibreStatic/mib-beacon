@@ -37,7 +37,8 @@ except ImportError as error:  # pragma: no cover - exercised only on misconfigur
 
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_COVERAGE = Path("docs/audits/ui-browser/coverage.json")
+# The browser audit stores one report per tested commit: <COVERAGE_ROOT>/<commit>/coverage.json.
+COVERAGE_ROOT = Path("docs/audits/ui-browser")
 DEFAULT_WIKI = Path("docs/wiki")
 DEFAULT_README = Path("README.md")
 
@@ -133,6 +134,7 @@ REQUIRED_FEATURE_MANIFEST: Mapping[str, tuple[str, ...]] = {
     "settings-activity-about": ("success",),
     "settings-diagnostics": ("download",),
     "websocket-failure": ("failure",),
+    "login": ("success", "failure"),
 }
 
 
@@ -1294,8 +1296,10 @@ def _common_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--coverage",
         type=Path,
-        default=DEFAULT_COVERAGE,
-        help=f"coverage JSON, relative to root by default ({DEFAULT_COVERAGE})",
+        help=(
+            "coverage JSON, relative to root (default: the only report under "
+            f"{COVERAGE_ROOT}/<commit>/)"
+        ),
     )
     parser.add_argument(
         "--wiki",
@@ -1365,11 +1369,24 @@ def _summary(mode: str, result: BuildResult, *, final: bool) -> str:
     )
 
 
+def default_coverage(root: Path) -> Path:
+    """Return the stored report, refusing to guess between several commits."""
+    reports = sorted((root / COVERAGE_ROOT).glob("*/coverage.json"))
+    if len(reports) != 1:
+        raise ValidationError(
+            f"expected one report under {COVERAGE_ROOT}/<commit>/, "
+            f"found {len(reports)}; pass --coverage"
+        )
+    return reports[0].relative_to(root)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     try:
         root = args.root.resolve()
-        coverage = _resolved_under(root, args.coverage, "coverage")
+        coverage = _resolved_under(
+            root, args.coverage or default_coverage(root), "coverage"
+        )
         wiki = _resolved_under(root, args.wiki, "wiki")
         readme = _resolved_under(root, args.readme, "README")
         if args.mode == "dry-run":

@@ -3,18 +3,19 @@
 **Original audit date:** 2026-07-20
 **Latest revalidation:** 2026-12-23
 **Scope:** Repository-wide validation against the root `AGENTS.md` rules  
-**Status:** Partly revalidated. Browser, matrix, and theme evidence exists for commit `bc13156` with one failing browser scenario, whose fix is not committed yet. No Android or hosted CI evidence exists for this revalidation. The 2026-08-13 sections below are a historical record of commit `c85ddc6` and do not describe the current code.
+**Status:** Partly revalidated. All browser, matrix, theme, and screenshot checks pass for commit `922ceb1`. No Android or hosted CI evidence exists for this revalidation. The 2026-08-13 sections below are a historical record of commit `c85ddc6` and do not describe the current code.
 
 ## Current-state revalidation — 2026-12-23
 
-Runs used a clean export of commit `bc13156a5c306a88e87caf47d7f4a319bad21916` on one Linux x86_64 host. Reports are now stored per commit.
+Runs used a clean export of commit `922ceb18aa2446a1e68911e340e3bf3c495b881a` on one Linux x86_64 host. Reports are stored per commit.
 
-- Browser audit, [report](audits/ui-browser/bc13156a5c30/report.md): 143 of 144 scenarios pass, sign-in success and failure included. `trap-receiver-failure` fails because of a product defect: listen port 70000 wrapped to 4464 while the screen reported port 70000. The fix and its tests are in the working tree. With the fix built into the export, the trap receiver, trap sender, portrait layout, and settings scenarios rerun for it pass (5 of 5); that rerun is not stored.
-- [Validation matrix](audits/validation-matrix/bc13156a5c30.json): 66 checks, no failures.
-- [Theme smoke](audits/vscode-themes/bc13156a5c30/audit.json): 36 of 36 checks, no console errors.
+- Browser audit, [report](audits/ui-browser/922ceb18aa24/report.md): all 144 scenarios pass, sign-in success and failure included.
+- [Validation matrix](audits/validation-matrix/922ceb18aa24.json): 66 checks, no failures.
+- [Theme smoke](audits/vscode-themes/922ceb18aa24/audit.json): 36 of 36 checks, no console errors.
+- An earlier run on `bc13156` found one product defect: trap listen port 70000 wrapped to 4464 while the screen reported port 70000. It is fixed in the audited commit.
 - The browser audit, matrix, and theme smoke selectors were updated for the redesigned Query, Traps, Graphs, Settings, and sign-in screens. Two intended design changes changed expectations: Settings no longer has a resizable divider, and tall windows stack the Query panes, so pane resizing is checked in a short window.
-- [Screenshot regression](VISUAL-REGRESSION.md) is new: 67 baselines.
-- The wiki generator's default coverage path no longer exists. Pass `--coverage docs/audits/ui-browser/<commit>/coverage.json`; publication still requires every scenario to pass.
+- [Screenshot regression](VISUAL-REGRESSION.md) is new: 67 baselines, all equal on the same export.
+- The wiki generator now uses the only report under `docs/audits/ui-browser/<commit>/` by default; publication still requires every scenario to pass.
 
 Not verified: Android emulator or physical devices, iOS, a macOS signed update, hosted CI, a rootful Docker daemon or rootless Podman, and native-speaker review of translations.
 

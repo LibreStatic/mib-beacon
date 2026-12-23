@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "testedCommit": "bc13156a5c306a88e87caf47d7f4a319bad21916",
-  "baseUrl": "http://127.0.0.1:8898",
+  "testedCommit": "922ceb18aa2446a1e68911e340e3bf3c495b881a",
+  "baseUrl": "http://127.0.0.1:8912",
   "checks": [
     "phone:browse",
     "phone:live-mibs",

@@ -1,12 +1,12 @@
 # Browser UI audit
 
-Status: **fail**
-Tested commit: `bc13156a5c306a88e87caf47d7f4a319bad21916`
+Status: **pass**
+Tested commit: `922ceb18aa2446a1e68911e340e3bf3c495b881a`
 Tested worktree: **clean** (0 changed paths)
-Base URL: `http://127.0.0.1:8899`
+Base URL: `http://127.0.0.1:8911`
 Execution policy: **continue-through-all-defects**
 Fixture mode: **programmable**
-Defects: **1** · fixture blocks: **0**
+Defects: **0** · fixture blocks: **0**
 
 | Scenario                         | Viewport      | Theme | Status |
 | -------------------------------- | ------------- | ----- | ------ |
@@ -97,7 +97,7 @@ Defects: **1** · fixture blocks: **0**
 | agent-group-success              | desktop       | dark  | pass   |
 | agent-group-cancel               | phone         | light | pass   |
 | trap-receiver-success            | desktop       | light | pass   |
-| trap-receiver-failure            | desktop       | dark  | fail   |
+| trap-receiver-failure            | desktop       | dark  | pass   |
 | trap-receiver-cancel             | phone         | light | pass   |
 | trap-sender-capture              | desktop       | light | pass   |
 | trap-sender-validation           | phone         | dark  | pass   |
@@ -212,7 +212,7 @@ Defects: **1** · fixture blocks: **0**
 | agent-groups            | success    | pass   |
 | agent-groups            | cancel     | pass   |
 | traps-receiver          | success    | pass   |
-| traps-receiver          | failure    | fail   |
+| traps-receiver          | failure    | pass   |
 | traps-receiver          | cancel     | pass   |
 | traps-sender            | success    | pass   |
 | traps-sender            | validation | pass   |
@@ -281,13 +281,3 @@ Defects: **1** · fixture blocks: **0**
 | websocket-failure       | failure    | pass   |
 | login                   | success    | pass   |
 | login                   | failure    | pass   |
-
-## First defect
-
-- **Scenario:** `trap-receiver-failure`
-- **Observed:** Locator.wait_for: Timeout 10000ms exceeded.
-  Call log:
-  - waiting for get_by_text("Enter a listen port from 1 to 65535.").first to be visible
-
-- **Evidence:** [raw/trap-receiver-failure-reproduction.md](raw/trap-receiver-failure-reproduction.md)
-- Later scenarios continued in isolated browser contexts.

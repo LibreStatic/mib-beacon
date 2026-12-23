@@ -6,13 +6,13 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PLANS_DIR = join(ROOT, 'docs/plans/post-v1');
 
 /** Commit whose tree the evidence map was last reconciled against. */
-const EVIDENCE_COMMIT = 'bc13156';
+const EVIDENCE_COMMIT = '922ceb1';
 
 /** Retained platform observations; an empty list means none has been recorded. */
 const PLATFORM_EVIDENCE = {
   '09': ['docs/audits/post-v1-parser-baseline.md'],
-  10: ['docs/audits/ui-browser/bc13156a5c30/report.md'],
-  11: ['docs/audits/ui-browser/bc13156a5c30/report.md'],
+  10: ['docs/audits/ui-browser/922ceb18aa24/report.md'],
+  11: ['docs/audits/ui-browser/922ceb18aa24/report.md'],
 };
 
 /** Gates that need an account, credentials, moderation, a store, or a hosted run. */
@@ -224,7 +224,7 @@ export const POST_V1_EVIDENCE = {
       'packages/app/src/switch-map-settings.test.ts',
       'packages/app/src/switch-port-mapper.test.ts',
       'packages/app/src/keyboard-action-catalog.ts',
-      'docs/audits/ui-browser/bc13156a5c30/report.md',
+      'docs/audits/ui-browser/922ceb18aa24/report.md',
     ],
     next: 'Retain full native/browser/RTL/theme acceptance evidence and exercise stale-operation reconciliation on a real host.',
   },
@@ -251,7 +251,7 @@ export const POST_V1_EVIDENCE = {
       'packages/app/src/screens/SettingsScreen.tsx',
       'packages/app/src/store.ts',
       'packages/app/src/keyboard-action-catalog.ts',
-      'docs/audits/ui-browser/bc13156a5c30/report.md',
+      'docs/audits/ui-browser/922ceb18aa24/report.md',
     ],
     next: 'Retain browser/native/RTL/theme acceptance and stale-operation reconciliation evidence; real Cisco hardware remains optional.',
   },
@@ -309,7 +309,7 @@ export const POST_V1_EVIDENCE = {
       'apps/server/vitest.config.ts',
       'docs/APPLIANCE-BOOTSTRAP.md',
     ],
-    next: 'OIDC, sessions and the authenticated API are wired. TOTP enrolment does not ask for re-authentication yet, and deployment proxy and direct-TLS wiring still need acceptance evidence.',
+    next: 'OIDC, sessions and the authenticated API are wired. Deployment proxy and direct-TLS wiring still need acceptance evidence.',
   },
   14: {
     status: 'partial',
