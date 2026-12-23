@@ -205,6 +205,11 @@ export const Field = forwardRef<TextInput, { label?: string } & TextInputProps>(
         </Text>
       ) : null}
       <TextInput
+        // Browsers lay out an empty automatic-direction input left to right, which
+        // scrambles a right-to-left placeholder.
+        {...(Platform.OS === 'web' && isRtlLayout() && !(props.value ?? props.defaultValue)
+          ? { dir: 'rtl' }
+          : {})}
         {...props}
         ref={ref}
         placeholderTextColor={t.workbench.inputForeground}

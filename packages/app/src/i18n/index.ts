@@ -66,10 +66,29 @@ function resolveLocale(
   return 'en';
 }
 
+/**
+ * Text direction follows the first strong character, so an Arabic sentence that starts
+ * with a Latin term or a value would be laid out left to right. A leading right-to-left
+ * mark keeps its word order; text without Arabic letters is left alone.
+ */
+export function anchorRtlText(text: string): string {
+  return /^[^\u0600-\u06ff]*[a-z][^]*[\u0600-\u06ff]/i.test(text) ? `\u200f${text}` : text;
+}
+
+function anchorCatalog<T>(node: T): T {
+  if (typeof node === 'string') return anchorRtlText(node) as T;
+  return Object.fromEntries(
+    Object.entries(node as Record<string, unknown>).map(([key, value]) => [
+      key,
+      anchorCatalog(value),
+    ]),
+  ) as T;
+}
+
 function resources(includePseudoLocales: boolean) {
   const result: Record<string, { translation: MessageCatalog }> = {};
   for (const [locale, catalog] of Object.entries(LOCALE_CATALOGS)) {
-    result[locale] = { translation: catalog };
+    result[locale] = { translation: isRtlLocale(locale) ? anchorCatalog(catalog) : catalog };
   }
   if (includePseudoLocales) {
     result['en-XA'] = { translation: pseudoCatalog('en-XA', ENGLISH_CATALOG) };

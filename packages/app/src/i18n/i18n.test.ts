@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createI18n, createTypedTranslator, isRtlLocale, pseudoCatalog } from './index';
+import {
+  anchorRtlText,
+  createI18n,
+  createTypedTranslator,
+  isRtlLocale,
+  pseudoCatalog,
+} from './index';
 import { ENGLISH_CATALOG } from './types';
 import { expandPseudoLocale } from './pseudo';
 
@@ -19,8 +25,8 @@ describe('typed i18n core', () => {
       systemLocales: ['en-US'],
     });
     expect(isRtlLocale(arabic.language)).toBe(true);
-    expect(arabic.t('common.item', { count: 1 })).toBe('1 عنصر');
-    expect(arabic.t('common.item', { count: 3 })).toBe('3 عناصر');
+    expect(arabic.t('common.item', { count: 1 })).toBe('\u200f1 عنصر');
+    expect(arabic.t('common.item', { count: 3 })).toBe('\u200f3 عناصر');
   });
 
   it('translates the bounded Settings language section and keeps Arabic RTL', async () => {
@@ -65,5 +71,14 @@ describe('typed i18n core', () => {
       systemLocales: [],
     });
     expect(() => english.t('missing.key')).toThrow('Missing translation key: missing.key');
+  });
+});
+
+describe('right-to-left word order', () => {
+  it('anchors only Arabic text that starts with a Latin term or a value', () => {
+    expect(anchorRtlText('MIB المباشرة')).toBe('\u200fMIB المباشرة');
+    expect(anchorRtlText('{{count}} نتيجة')).toBe('\u200f{{count}} نتيجة');
+    expect(anchorRtlText('استيراد MIB')).toBe('استيراد MIB');
+    expect(anchorRtlText('SNMP')).toBe('SNMP');
   });
 });
