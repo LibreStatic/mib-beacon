@@ -14,13 +14,17 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 ROOT = Path(__file__).resolve().parents[2]
 MATRIX_PATH = ROOT / "dev/audit/validation-matrix.v1.json"
-REPORT_PATH = ROOT / "docs/audits/validation-matrix-v1.json"
+REPORT_PATH = Path(
+    os.environ.get("MIB_BEACON_MATRIX_REPORT") or ROOT / "docs/audits/validation-matrix-v1.json"
+)
+# The tree whose build is under test, when a newer runner audits a clean export of a commit.
+SOURCE = Path(os.environ.get("MIB_BEACON_AUDIT_SOURCE") or ROOT).resolve()
 BASE = os.environ.get("MIB_BEACON_AUDIT_BASE", "http://127.0.0.1:8899")
 
 
 def git_commit() -> str:
     return subprocess.check_output(
-        ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
+        ["git", "rev-parse", "HEAD"], cwd=SOURCE, text=True
     ).strip()
 
 
@@ -32,7 +36,7 @@ def assert_commit_freshness(commit: str) -> None:
         raise AssertionError(f"tested commit {commit} does not match expected {expected}")
     status = subprocess.check_output(
         ["git", "status", "--porcelain=v1", "--untracked-files=all"],
-        cwd=ROOT,
+        cwd=SOURCE,
         text=True,
     )
     if status:
@@ -153,6 +157,11 @@ def audit_route(
     page.goto(f"{BASE}/#/{route['id']}", wait_until="networkidle")
     # The engine connects over a WebSocket after the document settles.
     try:
+        if route.get("heading"):
+            # The word also labels a navigation entry, so require the screen heading.
+            page.get_by_role("heading", name=route["identity"], exact=True).filter(
+                visible=True
+            ).first.wait_for(timeout=20_000)
         page.wait_for_function(
             "identity => { const text = document.body.innerText.toLowerCase();"
             " return text.includes(identity) && !text.includes('connecting to the tenant engine')"
@@ -204,7 +213,9 @@ def main() -> None:
     }
     executed: set[str] = {"tested-commit-freshness"}
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=True)
+        browser = playwright.chromium.launch(
+            headless=True, channel=os.environ.get("MIB_BEACON_AUDIT_BROWSER_CHANNEL") or None
+        )
         for viewport in matrix["viewports"]:
             context = browser.new_context(
                 viewport={"width": viewport["width"], "height": viewport["height"]},

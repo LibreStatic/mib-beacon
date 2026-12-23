@@ -6,13 +6,13 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PLANS_DIR = join(ROOT, 'docs/plans/post-v1');
 
 /** Commit whose tree the evidence map was last reconciled against. */
-const EVIDENCE_COMMIT = 'b20c6ec';
+const EVIDENCE_COMMIT = 'bc13156';
 
 /** Retained platform observations; an empty list means none has been recorded. */
 const PLATFORM_EVIDENCE = {
   '09': ['docs/audits/post-v1-parser-baseline.md'],
-  10: ['docs/audits/ui-browser/report.md'],
-  11: ['docs/audits/ui-browser/report.md'],
+  10: ['docs/audits/ui-browser/bc13156a5c30/report.md'],
+  11: ['docs/audits/ui-browser/bc13156a5c30/report.md'],
 };
 
 /** Gates that need an account, credentials, moderation, a store, or a hosted run. */
@@ -60,11 +60,15 @@ export const POST_V1_EVIDENCE = {
       'packages/app/src/AppRoot.tsx',
       'packages/app/src/screens/SettingsScreen.tsx',
     ],
-    next: 'Migrate remaining screen copy, verify catalog parity, and run Arabic/RTL browser and native sweeps.',
+    next: 'Interface copy is translated in five locales and laid out right to left; some MIB-set and Live MIB validation messages stay English. Get native-speaker review and native RTL evidence.',
   },
   '03': {
     status: 'partial',
     evidence: [
+      'packages/core/src/automation/executors.test.ts',
+      'packages/core/src/automation/effects.test.ts',
+      'apps/desktop/src/main/host-effects.test.ts',
+      'apps/mobile/src/host-effects.test.ts',
       'packages/core/src/automation',
       'packages/core/src/engine.ts',
       'packages/core/src/automation/scheduler.ts',
@@ -77,15 +81,19 @@ export const POST_V1_EVIDENCE = {
       'apps/desktop/src/main/index.ts',
       'apps/server/src/server.ts',
     ],
-    next: 'Complete supported executor/profile wiring and Settings/operational controls, then prove restart/reconciliation with a real runtime integration test.',
+    next: 'Executors, run history, settings rows and palette commands are wired. Delivery of notify, sound and forwarding on desktop and mobile is only unit-tested with fakes; run it on real hosts.',
   },
   '04': {
     status: 'partial',
     evidence: [
+      'packages/app/src/automation/action-draft.test.ts',
+      'packages/app/src/components/AutomationActionEditor.tsx',
+      'packages/app/src/components/AutomationRunHistory.tsx',
+      'packages/app/src/automation/watch-conflict.test.ts',
       'packages/app/src/automation/action-draft.ts',
       'packages/app/src/command-palette.ts',
     ],
-    next: 'Connect action drafts to the rule editors with confirmed/draft/uncertain state and responsive command surfaces.',
+    next: 'Rule and watch editors are connected to action drafts. Record responsive and native acceptance of the editors and run history, including conflict and uncertain states.',
   },
   '05': {
     status: 'partial',
@@ -151,6 +159,7 @@ export const POST_V1_EVIDENCE = {
   '08': {
     status: 'partial',
     evidence: [
+      'packages/app/src/components/MibPackManager.tsx',
       'packages/resolver/src/packs/manifest.ts',
       'packages/resolver/src/packs/manifest.test.ts',
       'packages/resolver/src/packs/trusted-publishers.ts',
@@ -166,7 +175,7 @@ export const POST_V1_EVIDENCE = {
       'packages/core/src/proxy.ts',
       'packages/core/src/events.ts',
     ],
-    next: 'Connect the verified service and manifest registry to refresh/install/update/remove with real stale reconciliation, then add the consent-gated pack manager UI without bundling payloads.',
+    next: 'The pack manager is wired to trust, consent, install, update and remove. The signature verifier is proven in Node only, not on Hermes; key rotation with an overlap manifest is not implemented.',
   },
   '09': {
     status: 'partial',
@@ -187,7 +196,7 @@ export const POST_V1_EVIDENCE = {
       'packages/app/src/components/ImportProgressPanel.tsx',
       'packages/app/src/parser-progress.test.ts',
     ],
-    next: 'Integrate worker progress/cancellation into app imports, add the React Native measured fallback, and run Android/browser/Electron evidence without claiming untested hosts.',
+    next: 'Imports use the parser worker with progress and cancellation. React Native still parses and persists one file in blocking steps with no device measurement, and large imports can stall the renderer for more than 200 ms.',
   },
   10: {
     status: 'partial',
@@ -215,7 +224,7 @@ export const POST_V1_EVIDENCE = {
       'packages/app/src/switch-map-settings.test.ts',
       'packages/app/src/switch-port-mapper.test.ts',
       'packages/app/src/keyboard-action-catalog.ts',
-      'docs/audits/ui-browser/report.md',
+      'docs/audits/ui-browser/bc13156a5c30/report.md',
     ],
     next: 'Retain full native/browser/RTL/theme acceptance evidence and exercise stale-operation reconciliation on a real host.',
   },
@@ -242,7 +251,7 @@ export const POST_V1_EVIDENCE = {
       'packages/app/src/screens/SettingsScreen.tsx',
       'packages/app/src/store.ts',
       'packages/app/src/keyboard-action-catalog.ts',
-      'docs/audits/ui-browser/report.md',
+      'docs/audits/ui-browser/bc13156a5c30/report.md',
     ],
     next: 'Retain browser/native/RTL/theme acceptance and stale-operation reconciliation evidence; real Cisco hardware remains optional.',
   },
@@ -268,6 +277,8 @@ export const POST_V1_EVIDENCE = {
   13: {
     status: 'partial',
     evidence: [
+      'apps/server/src/api/routes-auth.ts',
+      'apps/server/src/api/security-regressions.test.ts',
       'packages/control-plane/src/schema.ts',
       'packages/control-plane/src/store.ts',
       'packages/control-plane/src/store.test.ts',
@@ -298,11 +309,12 @@ export const POST_V1_EVIDENCE = {
       'apps/server/vitest.config.ts',
       'docs/APPLIANCE-BOOTSTRAP.md',
     ],
-    next: 'Complete persisted OIDC/server exchange and full authenticated server API integration; production TLS refusal and bounded security-header evidence are now present, but deployment proxy/direct-TLS wiring still needs acceptance evidence.',
+    next: 'OIDC, sessions and the authenticated API are wired. TOTP enrolment does not ask for re-authentication yet, and deployment proxy and direct-TLS wiring still need acceptance evidence.',
   },
   14: {
     status: 'partial',
     evidence: [
+      'apps/server/src/workers/tenant-isolation.test.ts',
       'apps/server/src/workers/protocol.ts',
       'apps/server/src/workers/protocol.test.ts',
       'packages/control-plane/src/tenant-keys.ts',
@@ -342,21 +354,33 @@ export const POST_V1_EVIDENCE = {
       'apps/server/src/workers/worker-process.ts',
       'apps/server/src/workers/worker-process.test.ts',
     ],
-    next: 'Run checkpoint/isolation acceptance with the explicitly authorized rootful Docker daemon; deployment must provide the Docker socket group, digest-pinned worker image, dedicated IPC root, and managed network before the live two-tenant drill.',
+    next: 'Run checkpoint and isolation acceptance against an authorized rootful Docker daemon and rootless Podman; neither has been exercised.',
   },
   15: {
     status: 'partial',
     evidence: [
+      'apps/server/src/api/routes-engine.ts',
+      'apps/server/src/api/api.test.ts',
+      'apps/server/src/api/openapi.test.ts',
+      'packages/appliance-client/src/client.test.ts',
+      'packages/app/src/appliance-admin.test.ts',
+      'packages/app/src/appliance-admin-screens.test.tsx',
       'apps/server/src/control-plane-http.ts',
       'apps/server/src/control-plane-http.test.ts',
       'apps/server/src/control-plane-openapi.ts',
       'apps/server/src/server.ts',
     ],
-    next: 'Complete the remaining authenticated admin, operations, event, generated-client, and responsive administration surfaces; the current slice also routes curated tenant health/MIB reads through the isolated Docker worker client.',
+    next: 'Versioned API, generated client and admin screens exist. Some engine methods stay socket-only, operation results are not persisted, and hostile themes were not browser-checked on the admin screens.',
   },
   16: {
     status: 'partial',
     evidence: [
+      'apps/server/src/operations/backup-restore.test.ts',
+      'apps/server/src/operations/switch-journal.test.ts',
+      'apps/server/src/api/routes-backup.ts',
+      'packages/app/src/screens/appliance-admin/BackupsSection.tsx',
+      '.github/workflows/release.yml',
+      'tests/release-workflow-steps.test.ts',
       'compose.yml',
       'apps/server/Dockerfile',
       'apps/server/src/secrets.ts',
@@ -367,7 +391,7 @@ export const POST_V1_EVIDENCE = {
       'apps/server/build-server.mjs',
       'README.md',
     ],
-    next: 'Run the operator-owned Docker rootful deployment, backup/restore, upgrade rollback, and TLS acceptance; control/worker builds, authenticated health/readiness, bounded metrics, explicit socket/IPC configuration, and fail-closed key provisioning are present.',
+    next: 'Backup, restore and upgrade are implemented and unit-tested. The release job that publishes server images with SBOM and attestation has never run on GitHub; rootful Docker and rootless Podman deployments were not exercised.',
   },
   17: {
     status: 'post-v1-pending',
@@ -382,12 +406,12 @@ export const POST_V1_EVIDENCE = {
   19: {
     status: 'post-v1-pending',
     evidence: [],
-    next: 'Add the local CLI after workspace/resolver/export contracts stabilize; never share the desktop database concurrently.',
+    next: 'Add the local engine CLI after workspace, resolver and export contracts stabilize; the existing server maintenance command line is not it. Never share the desktop database concurrently.',
   },
   20: {
     status: 'post-v1-pending',
     evidence: [],
-    next: 'Add remote CLI/API client only after appliance API/auth and local command schemas are stable.',
+    next: 'Add the remote CLI on top of the generated appliance client once local command schemas are stable.',
   },
   21: {
     status: 'partial',
@@ -405,6 +429,13 @@ export const POST_V1_EVIDENCE = {
   22: {
     status: 'partial',
     evidence: [
+      'dev/visual/screenshots.spec.ts',
+      'dev/visual/scenarios.mjs',
+      'dev/visual/harness.mjs',
+      'dev/visual/run.mjs',
+      'playwright.config.ts',
+      'docs/VISUAL-REGRESSION.md',
+      'packages/app/src/motion-harness.test.ts',
       'packages/ui/src/motion.ts',
       'packages/ui/src/motion.test.ts',
       'packages/ui/src/primitives.tsx',
@@ -416,7 +447,7 @@ export const POST_V1_EVIDENCE = {
       'packages/app/src/components/ToastHost.tsx',
       'packages/app/src/motion-components.test.ts',
     ],
-    next: 'Build the deterministic fixture/screenshot matrix and extend Android layout evidence; retain Arabic, hostile-theme, overflow, focus, and scroll checks.',
+    next: 'Web screenshot regression covers workspaces and Administration with fixed fixtures; its CI job has not run on a hosted runner. Dialogs, the palette, hostile themes, content below the first viewport and native shells are not covered.',
   },
   23: {
     status: 'post-v1-pending',

@@ -46,6 +46,8 @@ export default tseslint.config(
       '**/babel.config.*',
       '**/*.generated.ts',
       'docs/**/scripts/**',
+      'dev/visual/.web/**',
+      'dev/visual/results/**',
     ],
   },
   js.configs.recommended,

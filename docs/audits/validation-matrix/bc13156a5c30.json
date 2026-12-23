@@ -1,0 +1,536 @@
+{
+  "schemaVersion": 1,
+  "testedCommit": "bc13156a5c306a88e87caf47d7f4a319bad21916",
+  "baseUrl": "http://127.0.0.1:8898",
+  "checks": [
+    "phone:browse",
+    "phone:live-mibs",
+    "phone:results",
+    "phone:agents",
+    "phone:traps",
+    "phone:tools",
+    "phone:mibs",
+    "phone:settings",
+    "compact-edge:browse",
+    "compact-edge:live-mibs",
+    "compact-edge:results",
+    "compact-edge:agents",
+    "compact-edge:traps",
+    "compact-edge:tools",
+    "compact-edge:mibs",
+    "compact-edge:settings",
+    "medium-edge:browse",
+    "medium-edge:live-mibs",
+    "medium-edge:results",
+    "medium-edge:agents",
+    "medium-edge:traps",
+    "medium-edge:tools",
+    "medium-edge:mibs",
+    "medium-edge:settings",
+    "tablet-short:browse",
+    "tablet-short:live-mibs",
+    "tablet-short:results",
+    "tablet-short:agents",
+    "tablet-short:traps",
+    "tablet-short:tools",
+    "tablet-short:mibs",
+    "tablet-short:settings",
+    "expanded-edge-minus-one:browse",
+    "expanded-edge-minus-one:live-mibs",
+    "expanded-edge-minus-one:results",
+    "expanded-edge-minus-one:agents",
+    "expanded-edge-minus-one:traps",
+    "expanded-edge-minus-one:tools",
+    "expanded-edge-minus-one:mibs",
+    "expanded-edge-minus-one:settings",
+    "expanded-edge:browse",
+    "expanded-edge:live-mibs",
+    "expanded-edge:results",
+    "expanded-edge:agents",
+    "expanded-edge:traps",
+    "expanded-edge:tools",
+    "expanded-edge:mibs",
+    "expanded-edge:settings",
+    "desktop:browse",
+    "desktop:live-mibs",
+    "desktop:results",
+    "desktop:agents",
+    "desktop:traps",
+    "desktop:tools",
+    "desktop:mibs",
+    "desktop:settings",
+    "short-landscape:browse",
+    "short-landscape:live-mibs",
+    "short-landscape:results",
+    "short-landscape:agents",
+    "short-landscape:traps",
+    "short-landscape:tools",
+    "short-landscape:mibs",
+    "short-landscape:settings",
+    "dialog:browse:Import MIB",
+    "dialog:agents:New profile"
+  ],
+  "failures": [],
+  "assertions": {
+    "phone:browse": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "phone:live-mibs": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "phone:results": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "phone:agents": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "phone:traps": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "phone:tools": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "phone:mibs": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "phone:settings": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "compact-edge:browse": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "compact-edge:live-mibs": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "compact-edge:results": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "compact-edge:agents": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "compact-edge:traps": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "compact-edge:tools": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "compact-edge:mibs": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "compact-edge:settings": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "medium-edge:browse": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "medium-edge:live-mibs": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "medium-edge:results": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "medium-edge:agents": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "medium-edge:traps": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "medium-edge:tools": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "medium-edge:mibs": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "medium-edge:settings": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "tablet-short:browse": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "tablet-short:live-mibs": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "tablet-short:results": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "tablet-short:agents": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "tablet-short:traps": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "tablet-short:tools": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "tablet-short:mibs": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "tablet-short:settings": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "expanded-edge-minus-one:browse": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "expanded-edge-minus-one:live-mibs": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "expanded-edge-minus-one:results": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "expanded-edge-minus-one:agents": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "expanded-edge-minus-one:traps": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "expanded-edge-minus-one:tools": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "expanded-edge-minus-one:mibs": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "expanded-edge-minus-one:settings": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "expanded-edge:browse": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability",
+      "nested-pane-viability"
+    ],
+    "expanded-edge:live-mibs": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "expanded-edge:results": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "expanded-edge:agents": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "expanded-edge:traps": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability",
+      "nested-pane-viability"
+    ],
+    "expanded-edge:tools": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "expanded-edge:mibs": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability",
+      "nested-pane-viability"
+    ],
+    "expanded-edge:settings": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "desktop:browse": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability",
+      "nested-pane-viability"
+    ],
+    "desktop:live-mibs": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "desktop:results": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "desktop:agents": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "desktop:traps": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability",
+      "nested-pane-viability"
+    ],
+    "desktop:tools": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "desktop:mibs": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability",
+      "nested-pane-viability"
+    ],
+    "desktop:settings": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "short-landscape:browse": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "short-landscape:live-mibs": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "short-landscape:results": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "short-landscape:agents": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "short-landscape:traps": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "short-landscape:tools": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "short-landscape:mibs": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "short-landscape:settings": [
+      "route-identity",
+      "horizontal-bounds",
+      "vertical-bounds",
+      "hit-target-occlusion",
+      "last-control-reachability"
+    ],
+    "dialog:browse:Import MIB": [
+      "dialog-reachability"
+    ],
+    "dialog:agents:New profile": [
+      "dialog-reachability"
+    ]
+  }
+}

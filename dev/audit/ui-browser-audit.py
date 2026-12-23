@@ -18,8 +18,9 @@ programmable fixture and are marked ``blocked-fixture`` unless
 ``MIB_BEACON_AUDIT_FIXTURE_MODE=programmable`` is set.  A blocked scenario is
 never reported as a pass and keeps the audit exit status non-zero.
 
-The target web server must expose the development EngineAPI WebSocket at
-``/ws``.  All external network activity is constrained to the configured
+The target web server must expose the appliance EngineAPI WebSocket at
+``/api/v1/tenants/<id>/engine/socket`` behind sign-in: set
+``MIB_BEACON_AUDIT_USERNAME`` and ``MIB_BEACON_AUDIT_PASSWORD``.  All external network activity is constrained to the configured
 localhost base URL and the explicitly configured local fixture.
 """
 
@@ -55,12 +56,15 @@ from playwright.sync_api import (
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BASE = os.environ.get("MIB_BEACON_AUDIT_BASE", "http://127.0.0.1:8899")
-DEFAULT_OUTPUT = ROOT / "docs/audits/ui-browser"
+OUTPUT_ROOT = ROOT / "docs/audits/ui-browser"
+# The tree whose build is under test. It differs from ROOT when a newer runner audits a
+# clean export of a commit.
+SOURCE = Path(os.environ.get("MIB_BEACON_AUDIT_SOURCE") or ROOT).resolve()
 ROUTES = (
     ("browse", "Browse"),
     ("live-mibs", "Live MIBs"),
-    ("results", "SNMP query"),
-    ("agents", "Agent profiles"),
+    ("results", "Query"),
+    ("agents", "Agents"),
     ("traps", "Receive"),
     ("tools", "Graphs"),
     ("mibs", "Loaded modules"),
@@ -163,6 +167,7 @@ FEATURE_REQUIREMENTS: dict[str, tuple[PathKind, ...]] = {
     "settings-activity-about": ("success",),
     "settings-diagnostics": ("download",),
     "websocket-failure": ("failure",),
+    "login": ("success", "failure"),
 }
 
 ROUTE_FEATURES = {
@@ -245,6 +250,7 @@ class Scenario:
     allow_network: tuple[str, ...] = field(default_factory=tuple)
     allow_websocket_failure: bool = False
     prepare_context: Callable[[BrowserContext], None] | None = None
+    signed_out: bool = False
 
 
 class AuditFailure(AssertionError):
@@ -268,10 +274,10 @@ def git_snapshot() -> dict[str, object]:
     in every report.
     """
 
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=SOURCE, text=True).strip()
     status = subprocess.check_output(
         ["git", "status", "--porcelain=v1", "--untracked-files=all"],
-        cwd=ROOT,
+        cwd=SOURCE,
         text=True,
     )
     changed_paths = [line[3:] for line in status.splitlines() if len(line) >= 4]
@@ -328,6 +334,7 @@ class Audit:
             "schemaVersion": 3,
             "startedAt": datetime.now(timezone.utc).isoformat(),
             "testedCommit": snapshot["commit"],
+            "runnerSha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
             "testedWorktree": {
                 "state": snapshot["state"],
                 "statusFingerprint": snapshot["statusFingerprint"],
@@ -566,8 +573,8 @@ class Audit:
         if failed:
             raise AuditFailure(f"unexpected network failure: {failed[0]}")
 
-        if not self.websockets:
-            raise AuditFailure("application did not open the required /ws EngineAPI connection")
+        if not self.websockets and not (scenario.signed_out and scenario.path == "failure"):
+            raise AuditFailure("application did not open the required EngineAPI socket connection")
         # Full-document navigation intentionally closes the previous page-owned
         # socket before the next document opens one.  Preserve those events as
         # evidence, but only treat an earlier socket as failed when it emitted a
@@ -967,7 +974,13 @@ def assert_route(
     open_route(page, base, route)
     if urlparse(page.url).fragment != f"/{route}":
         raise AuditFailure(f"route identity changed to {page.url}")
-    page.get_by_text(identity, exact=False).filter(visible=True).first.wait_for(timeout=10_000)
+    # "Query" and "Agents" also label navigation entries, so those two must be the heading.
+    target = (
+        page.get_by_role("heading", name=identity, exact=True)
+        if identity in ("Query", "Agents")
+        else page.get_by_text(identity, exact=False)
+    )
+    target.filter(visible=True).first.wait_for(timeout=10_000)
     page.wait_for_timeout(200)
     layout = Audit._assert_page_layout(page)
     theme_observation = page.evaluate(
@@ -1067,6 +1080,7 @@ def context_for(
     viewport: str,
     theme: str,
     prepare: Callable[[BrowserContext], None] | None = None,
+    storage_state: object | None = None,
 ) -> BrowserContext:
     size = VIEWPORTS.get(viewport) or LAYOUT_VIEWPORTS[viewport]
     context = browser.new_context(
@@ -1076,9 +1090,11 @@ def context_for(
         is_mobile=viewport == "phone",
         has_touch=viewport != "desktop",
         accept_downloads=True,
+        storage_state=storage_state,
     )
     context.add_init_script(
         script=(
+            "globalThis.__MIBBEACON_MOTION_MODE__ = 'capture';"
             f"localStorage.setItem('mibbeacon:theme', {json.dumps(theme)});"
             "localStorage.setItem('mibbeacon:density', 'auto');"
             "localStorage.setItem('mibbeacon:motion:v1', JSON.stringify({mode:'reduce'}));"
@@ -1137,7 +1153,7 @@ def visible(locator: Any) -> Any:
         candidate.wait_for(timeout=10_000)
     except Exception as error:
         raise AuditFailure(
-            "expected a visible control, but no matching node became visible"
+            f"expected a visible control, but no matching node became visible: {locator}"
         ) from error
     return candidate
 
@@ -1171,6 +1187,12 @@ def sign_in_if_asked(page: Page, base: str) -> None:
     if not username or not password:
         return
     page.goto(base, wait_until="domcontentloaded")
+    # A context that already carries the session opens the workbench directly.
+    username_field = page.get_by_label("Username")
+    signed_in = page.get_by_role("button", name=re.compile(r"^(Sign out|Server menu)$"))
+    username_field.or_(signed_in).first.wait_for(timeout=30_000)
+    if not username_field.count():
+        return
     page.get_by_label("Username").fill(username)
     page.get_by_label("Password").fill(password)
     page.get_by_text("Sign in", exact=True).last.click()
@@ -1183,6 +1205,18 @@ def sign_in_if_asked(page: Page, base: str) -> None:
     page.get_by_label("Tenant name").fill("layout-audit")
     create.click()
     create.wait_for(state="detached", timeout=60_000)
+
+
+def signed_in_state(browser: Browser, base: str) -> object | None:
+    """Signs in once; every scenario starts from a fresh context with that session."""
+    if not os.environ.get("MIB_BEACON_AUDIT_USERNAME"):
+        return None
+    context = browser.new_context()
+    try:
+        sign_in_if_asked(context.new_page(), base)
+        return context.storage_state()
+    finally:
+        context.close()
 
 
 def run_query(
@@ -1220,7 +1254,7 @@ def ensure_profile(
     profile_name = name or fixture.profile_name
     profile_port = port or fixture.port
     open_route(page, base, "agents")
-    page.get_by_text("Agent profiles", exact=True).first.wait_for(timeout=10_000)
+    page.get_by_role("heading", name="Agents", exact=True).first.wait_for(timeout=10_000)
     existing = page.get_by_text(profile_name, exact=True)
     if any(existing.nth(index).is_visible() for index in range(existing.count())):
         return profile_name
@@ -1245,16 +1279,31 @@ def ensure_two_profiles(page: Page, base: str, fixture: FixtureConfig) -> tuple[
 
 def select_tool(page: Page, base: str, label: str) -> None:
     open_route(page, base, "tools")
-    visible(page.get_by_role("button", name="Graphs", exact=True)).wait_for(timeout=10_000)
-    visible(page.get_by_role("button", name=label, exact=True)).click()
+    page.get_by_role("tab", name="Graphs", exact=True).first.wait_for(timeout=10_000)
+    show_tool_tab(page, label)
+
+
+def show_tool_tab(page: Page, label: str) -> None:
+    tab = page.get_by_role("tab", name=label, exact=True)
+    if not tab.filter(visible=True).count():
+        visible(page.get_by_role("tab", name="More ▾", exact=True)).click()
+    visible(tab).click()
 
 
 def select_settings(page: Page, base: str, label: str, heading: str) -> None:
     open_route(page, base, "settings")
-    button = page.get_by_label(f"Show {label} settings")
-    if button.count():
-        visible(button).click()
-    visible(page.get_by_text(heading, exact=False)).scroll_into_view_if_needed()
+    # Wide layouts keep a category column; compact ones list the categories first.
+    page.get_by_label("Search settings").first.wait_for(timeout=15_000)
+    # "Live MIBs" also names a workbench destination, so stay inside the category list.
+    categories = page.get_by_role("navigation", name="Settings categories")
+    scope = categories if categories.count() else page
+    category = scope.get_by_role("button", name=re.compile(rf"^{re.escape(label)}(,|$)"))
+    category.first.wait_for(timeout=15_000)
+    visible(category).click()
+    target = page.get_by_role("heading", name=heading, exact=True)
+    if not target.count():
+        target = page.get_by_text(heading, exact=False)
+    visible(target).scroll_into_view_if_needed()
 
 
 def assert_disabled(locator: Any, reason: str) -> None:
@@ -1357,7 +1406,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
     def phone_more_success(page: Page) -> dict[str, object]:
         destinations = {
             "Live MIBs": "live-mibs",
-            "Agent profiles": "agents",
+            "Agents": "agents",
             "Settings": "settings",
             "MIB Workspace": "mibs",
         }
@@ -1387,7 +1436,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         palette_button.click()
         palette = page.get_by_label("Command palette input")
         palette.fill("start ports")
-        visible(page.get_by_text("Open tools for start ports", exact=True)).click()
+        visible(page.get_by_text("Tools: Start ports", exact=True)).click()
         page.wait_for_url(re.compile(r"#/tools$"))
         palette.wait_for()
         palette.fill("load interface table")
@@ -1447,7 +1496,10 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
     def pane_resize(page: Page, keyboard: bool) -> dict[str, object]:
         routes = ("browse", "results", "traps", "mibs")
         changed: dict[str, list[tuple[str | None, str | None]]] = {}
+        size = page.viewport_size
+        assert size is not None
         for route in routes:
+            page.set_viewport_size({"width": size["width"], "height": 540} if route == "results" else size)
             open_route(page, base, route)
             page.wait_for_timeout(250)
             dividers = page.locator("[role=slider]")
@@ -1561,13 +1613,14 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
             return {"contextMenuCancelled": True}
         hit.click()
         visible(page.get_by_role("button", name="Get", exact=True)).click()
-        page.get_by_text(re.compile(r"1 varbinds?", re.I)).first.wait_for(timeout=20_000)
+        page.get_by_text(re.compile(r"\b1 (results?|varbinds?)\b", re.I)).first.wait_for(timeout=20_000)
         return {"operationConsole": True}
 
     def live_success(page: Page) -> dict[str, object]:
         profile = ensure_profile(page, base, fixture)
         select_settings(page, base, "Live MIBs", "Live MIBs")
-        visible(page.get_by_role("button", name=profile, exact=True)).click()
+        visible(page.get_by_role("button", name=re.compile(r"^Configuration scope:"))).click()
+        visible(page.get_by_text(profile, exact=True)).click()
         # Agent overrides load asynchronously after the scope chip changes;
         # do not inspect or mutate the still-visible global draft.
         page.wait_for_timeout(500)
@@ -1679,7 +1732,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         prepare_set_review(page)
         page.wait_for_timeout(500)
         visible(page.get_by_role("button", name="Send Set", exact=True)).click()
-        page.get_by_text(re.compile(r"1 varbinds?", re.I)).first.wait_for(timeout=20_000)
+        page.get_by_text(re.compile(r"\b1 (results?|varbinds?)\b", re.I)).first.wait_for(timeout=20_000)
         return {"writableFixtureValue": 7}
 
     def query_table(page: Page) -> dict[str, object]:
@@ -1688,7 +1741,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         visible(page.get_by_label("OID")).fill("1.3.6.1.2.1.2.2")
         visible(page.get_by_role("button", name="Get Next", exact=True)).click()
         visible(page.get_by_role("button", name="Run Get Next", exact=True)).click()
-        page.get_by_text(re.compile(r"[1-9][0-9]* varbinds?", re.I)).first.wait_for(
+        page.get_by_text(re.compile(r"\b[1-9][0-9]* (results?|varbinds?)\b", re.I)).first.wait_for(
             timeout=20_000
         )
         open_table = visible(page.get_by_role("button", name="Open table", exact=True))
@@ -1743,6 +1796,8 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         profile = ensure_profile(page, base, fixture)
         run_query(page, base, fixture, "Get", "1.3.6.1.2.1.1.1.0")
         snapshot = f"audit-snapshot-{datetime.now(timezone.utc).strftime('%H%M%S%f')}"
+        if not page.get_by_label("Snapshot name").filter(visible=True).count():
+            visible(page.get_by_role("button", name="Saved work", exact=True)).click()
         visible(page.get_by_label("Snapshot name")).fill(snapshot)
         visible(page.get_by_role("button", name="Save snapshot", exact=True)).click()
         page.get_by_role("button", name=re.compile(fr"Open {re.escape(snapshot)}")).wait_for(
@@ -1827,46 +1882,66 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         )
         return {"emptyDraftNotSubmitted": True}
 
+    def open_trap_tab(page: Page, label: str) -> None:
+        visible(page.get_by_role("tab", name=label, exact=True)).click()
+
+    def trap_receiver_button(page: Page, label: str) -> Any:
+        return page.get_by_role("button", name=label, exact=True)
+
+    def open_receiver_options(page: Page) -> None:
+        if not page.get_by_label("Listen port").filter(visible=True).count():
+            visible(page.get_by_role("button", name="Options", exact=True)).click()
+
+    def stop_receiver(page: Page) -> None:
+        page.once("dialog", lambda dialog: dialog.accept())
+        visible(trap_receiver_button(page, "Stop")).click()
+        trap_receiver_button(page, "Start").wait_for(timeout=15_000)
+
     def trap_receiver_start(page: Page) -> None:
         open_route(page, base, "traps")
-        visible(page.get_by_role("button", name="Receive", exact=True)).click()
-        active_stop = page.get_by_role("button", name=re.compile(r"^Stop \(:"))
-        if active_stop.filter(visible=True).count():
-            page.once("dialog", lambda dialog: dialog.accept())
-            visible(active_stop).click()
-            visible(page.get_by_role("button", name="Start receiver", exact=True)).wait_for(
-                timeout=15_000
-            )
+        start = trap_receiver_button(page, "Start")
+        stop = trap_receiver_button(page, "Stop")
+        start.or_(stop).first.wait_for(timeout=15_000)
+        if stop.filter(visible=True).count():
+            stop_receiver(page)
+        open_receiver_options(page)
         visible(page.get_by_label("Listen port")).fill(fixture.trap_port)
-        visible(page.get_by_role("button", name="Start receiver", exact=True)).click()
-        page.get_by_role("button", name=re.compile(r"^Stop \(:"), exact=False).wait_for(
-            timeout=15_000
-        )
+        visible(start).click()
+        stop.wait_for(timeout=15_000)
+        page.get_by_text(f"Receiving on UDP {fixture.trap_port}").wait_for(timeout=15_000)
 
     def trap_receiver_success(page: Page) -> dict[str, object]:
         trap_receiver_start(page)
-        page.once("dialog", lambda dialog: dialog.accept())
-        visible(page.get_by_role("button", name=re.compile(r"^Stop \(:"))).click()
-        page.get_by_role("button", name="Start receiver", exact=True).wait_for(timeout=15_000)
+        stop_receiver(page)
         return {"port": fixture.trap_port, "startedAndStopped": True}
 
     def trap_receiver_failure(page: Page) -> dict[str, object]:
         open_route(page, base, "traps")
+        start = trap_receiver_button(page, "Start")
+        stop = trap_receiver_button(page, "Stop")
+        start.or_(stop).first.wait_for(timeout=15_000)
+        if stop.filter(visible=True).count():
+            stop_receiver(page)
+        open_receiver_options(page)
         visible(page.get_by_label("Listen port")).fill("70000")
-        visible(page.get_by_role("button", name="Start receiver", exact=True)).click()
-        page.get_by_text(re.compile(r"port|range|invalid|failed", re.I)).last.wait_for(timeout=10_000)
+        visible(start).click()
+        page.get_by_text("Enter a listen port from 1 to 65535.").first.wait_for(timeout=10_000)
+        if stop.filter(visible=True).count():
+            raise AuditFailure("receiver started on an out-of-range port")
         return {"invalidPort": 70000}
 
     def trap_receiver_cancel(page: Page) -> dict[str, object]:
         trap_receiver_start(page)
-        page.once("dialog", lambda dialog: dialog.accept())
-        visible(page.get_by_role("button", name=re.compile(r"^Stop \(:"))).click()
-        page.get_by_role("button", name="Start receiver", exact=True).wait_for(timeout=15_000)
-        return {"activeReceiverCancelled": True}
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        visible(trap_receiver_button(page, "Stop")).click()
+        page.wait_for_timeout(500)
+        trap_receiver_button(page, "Stop").wait_for()
+        stop_receiver(page)
+        return {"dismissedStopKeptReceiver": True}
 
     def open_trap_composer(page: Page) -> None:
         open_route(page, base, "traps")
-        visible(page.get_by_role("button", name="Send", exact=True)).click()
+        open_trap_tab(page, "Send")
         visible(page.get_by_role("button", name="Compose trap", exact=True)).click()
         page.get_by_text("Compose notification", exact=True).wait_for()
 
@@ -1881,12 +1956,12 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
 
     def trap_sender_success(page: Page) -> dict[str, object]:
         trap_receiver_start(page)
-        visible(page.get_by_role("button", name="Send", exact=True)).click()
+        open_trap_tab(page, "Send")
         visible(page.get_by_role("button", name="Compose trap", exact=True)).click()
         fill_trap(page)
         visible(page.get_by_role("button", name="Send trap", exact=True)).click()
         page.get_by_text("Compose notification", exact=True).wait_for(state="hidden", timeout=15_000)
-        visible(page.get_by_role("button", name="Receive", exact=True)).click()
+        open_trap_tab(page, "Inbox")
         page.get_by_text(re.compile(r"linkDown|1\.3\.6\.1\.6\.3\.1\.1\.5\.3", re.I)).first.wait_for(
             timeout=20_000
         )
@@ -1908,18 +1983,27 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         page.get_by_text("Compose notification", exact=True).wait_for(state="hidden")
         return {"cancelled": True}
 
-    def trap_persistence(page: Page) -> dict[str, object]:
+    def open_trap_filters(page: Page) -> None:
         open_route(page, base, "traps")
+        visible(page.get_by_role("button", name="Filters", exact=True)).click()
+        page.get_by_label("Saved filter name").wait_for()
+
+    def trap_persistence(page: Page) -> dict[str, object]:
+        open_trap_filters(page)
         name = f"audit-filter-{datetime.now(timezone.utc).strftime('%H%M%S%f')}"
         visible(page.get_by_label("Source IP/prefix")).fill("127.0.0.1/32")
         visible(page.get_by_label("Saved filter name")).fill(name)
         visible(page.get_by_role("button", name="Save filter", exact=True)).click()
         page.get_by_role("button", name=name, exact=True).wait_for(timeout=15_000)
-        visible(page.get_by_role("button", name="×", exact=True)).click()
+        # Each saved filter chip is followed by its own Delete control; ours is the newest.
+        page.once("dialog", lambda dialog: dialog.accept())
+        chip = page.get_by_role("button", name=name, exact=True)
+        visible(chip.locator('xpath=following::*[self::button or @role="button"][1]')).click()
+        chip.wait_for(state="hidden", timeout=15_000)
         return {"filter": name}
 
     def trap_persistence_cancel(page: Page) -> dict[str, object]:
-        open_route(page, base, "traps")
+        open_trap_filters(page)
         visible(page.get_by_label("Saved filter name")).fill("")
         assert_disabled(
             page.get_by_role("button", name="Save filter", exact=True),
@@ -1929,13 +2013,19 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
 
     def trap_exports(page: Page) -> dict[str, object]:
         open_route(page, base, "traps")
-        csv = verify_share(
-            page, visible(page.get_by_role("button", name="CSV", exact=True)).click, title="csv"
-        )
-        js = verify_share(
-            page, visible(page.get_by_role("button", name="JSON", exact=True)).click, title="json"
-        )
-        return {"csv": csv, "json": js}
+        results = {}
+        for kind in ("CSV", "JSON"):
+            visible(page.get_by_role("button", name="Export", exact=True)).click()
+            results[kind.lower()] = verify_download(
+                page,
+                visible(page.get_by_role("button", name=f"Export {kind}", exact=True)).click,
+                filename=rf"mibbeacon-traps\.{kind.lower()}",
+                mime=r"text/csv;charset=utf-8" if kind == "CSV" else r"application/json;charset=utf-8",
+                kind=kind.lower(),
+            )
+            if page.get_by_role("button", name=f"Export {kind}", exact=True).filter(visible=True).count():
+                visible(page.get_by_role("button", name="Export", exact=True)).click()
+        return results
 
     def tools_navigation(page: Page) -> dict[str, object]:
         labels = [
@@ -1952,7 +2042,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         open_route(page, base, "tools")
         visited = []
         for label in labels:
-            visible(page.get_by_role("button", name=label, exact=True)).click()
+            show_tool_tab(page, label)
             visited.append(label)
             Audit._assert_page_layout(page)
         return {"sections": visited}
@@ -1960,6 +2050,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
     def graph_target(page: Page) -> str:
         profile = ensure_profile(page, base, fixture)
         select_tool(page, base, "Graphs")
+        visible(page.get_by_role("button", name="Add series", exact=True)).click()
         visible(page.get_by_role("button", name=profile, exact=True)).click()
         return profile
 
@@ -1971,6 +2062,14 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         visible(page.get_by_role("button", name="Create series", exact=True)).click()
         page.get_by_text(name, exact=True).last.wait_for(timeout=15_000)
 
+    def delete_series(page: Page, name: str) -> None:
+        visible(page.get_by_role("button", name=f"Actions for {name}", exact=True)).click()
+        page.once("dialog", lambda dialog: dialog.accept())
+        visible(page.get_by_text(re.compile(r"^Delete( series)?$"))).click()
+        page.get_by_role("button", name=f"Actions for {name}", exact=True).wait_for(
+            state="hidden", timeout=15_000
+        )
+
     def tools_graph_success(page: Page) -> dict[str, object]:
         name = f"audit-series-{datetime.now(timezone.utc).strftime('%H%M%S%f')}"
         create_series(page, name)
@@ -1978,7 +2077,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         page.wait_for_timeout(500)
         visible(page.get_by_role("button", name="Pause", exact=True)).click()
         visible(page.get_by_role("button", name="Resume", exact=True)).click()
-        visible(page.get_by_role("button", name="Delete", exact=True).last).click()
+        delete_series(page, name)
         return {"series": name}
 
     def tools_graph_validation(page: Page) -> dict[str, object]:
@@ -1991,6 +2090,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
 
     def tools_graph_cancel(page: Page) -> dict[str, object]:
         select_tool(page, base, "Graphs")
+        visible(page.get_by_role("button", name="Add series", exact=True)).click()
         button = page.get_by_role("button", name=re.compile(r"Add (an SNMP )?target"), exact=False)
         visible(button).click()
         page.get_by_text("Add an SNMP target", exact=True).last.wait_for()
@@ -2002,20 +2102,21 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         create_series(page, name)
         visible(page.get_by_role("button", name="Sample now", exact=True)).click()
         page.wait_for_timeout(500)
+        visible(page.get_by_role("button", name="Export", exact=True)).click()
         result = verify_download(
             page,
-            visible(page.get_by_role("button", name="CSV", exact=True).last).click,
+            visible(page.get_by_role("button", name=f"CSV: {name}", exact=True)).click,
             filename=rf"{re.escape(name)}\.csv",
             mime=r"text/csv;charset=utf-8",
             kind="csv",
         )
-        visible(page.get_by_role("button", name="Delete", exact=True).last).click()
+        delete_series(page, name)
         return result
 
     def tools_watch_success(page: Page) -> dict[str, object]:
         series = f"audit-watch-series-{datetime.now(timezone.utc).strftime('%H%M%S%f')}"
         create_series(page, series)
-        visible(page.get_by_role("button", name="Watches", exact=True)).click()
+        show_tool_tab(page, "Watches")
         visible(page.get_by_role("button", name=series, exact=True)).click()
         name = f"audit-watch-{datetime.now(timezone.utc).strftime('%H%M%S%f')}"
         visible(page.get_by_label("Name")).fill(name)
@@ -2077,7 +2178,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
             ".1.3.6.1.2.1.1.1.0 = STRING: two\n.1.3.6.1.2.1.1.3.0 = Timeticks: 10"
         )
         visible(page.get_by_role("button", name="Parse & diff", exact=True)).click()
-        page.get_by_text(re.compile(r"Aligned diff · 1 rows", re.I)).wait_for(timeout=10_000)
+        page.get_by_text(re.compile(r"Aligned diff · 1 rows?", re.I)).wait_for(timeout=10_000)
         return {"rows": 1}
 
     def tools_compare_validation(page: Page) -> dict[str, object]:
@@ -2090,12 +2191,13 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
 
     def tools_compare_download(page: Page) -> dict[str, object]:
         tools_compare_success(page)
-        payload = verify_share(
+        return verify_download(
             page,
             visible(page.get_by_role("button", name="CSV", exact=True).last).click,
-            title="walk-diff.csv",
+            filename=r".*walk-diff\.csv",
+            mime=r"text/csv;charset=utf-8",
+            kind="csv",
         )
-        return {"share": payload}
 
     def tools_ports_success(page: Page) -> dict[str, object]:
         profile = ensure_profile(page, base, fixture)
@@ -2183,9 +2285,9 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         select_tool(page, base, "Exports")
         visible(page.get_by_label("Export name")).fill("audit-monitoring")
         visible(page.get_by_label("Polling seconds (5–86400)")).fill("1" if invalid else "60")
-        visible(page.get_by_label("Loaded MIB OID")).fill("1.3.6.1.2.1.1.3")
-        visible(page.get_by_role("button", name="Load metadata", exact=True)).click()
-        page.get_by_text(re.compile(r"Selected: sysUpTime", re.I)).wait_for(timeout=15_000)
+        visible(page.get_by_label("OID or name of a loaded object")).fill("1.3.6.1.2.1.1.3")
+        visible(page.get_by_role("button", name="Add object", exact=True)).click()
+        page.get_by_text(re.compile(r"\bsysUpTime\b")).first.wait_for(timeout=15_000)
 
     def monitoring_success(page: Page) -> dict[str, object]:
         monitoring_prepare(page)
@@ -2204,7 +2306,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
     def monitoring_download(page: Page) -> dict[str, object]:
         monitoring_success(page)
         visible(page.get_by_role("button", name="Render files", exact=True)).click()
-        ready = page.get_by_text(re.compile(r"\.zip ready", re.I))
+        ready = page.get_by_text(re.compile(r"Ready: \S+\.zip", re.I))
         ready.wait_for(timeout=20_000)
         return verify_download(
             page,
@@ -2216,7 +2318,10 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
 
     def open_mib_import(page: Page) -> None:
         open_route(page, base, "mibs")
-        if page.get_by_label("Or paste MIB text").filter(visible=True).count():
+        paste = page.get_by_label("Or paste MIB text")
+        opener = page.get_by_role("button", name=re.compile(r"^Import( MIBs)?$"))
+        paste.or_(opener).filter(visible=True).first.wait_for(timeout=15_000)
+        if paste.filter(visible=True).count():
             return
         button = (
             page.get_by_role("button", name="Import MIBs", exact=True)
@@ -2226,22 +2331,26 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         visible(button).click()
         page.get_by_text("Import MIB", exact=True).last.wait_for()
 
+    def unload_audit_module(page: Page) -> None:
+        unload = page.get_by_role("button", name=f"Unload {AUDIT_MIB_NAME}", exact=True)
+        if not unload.filter(visible=True).count():
+            visible(page.get_by_role("button", name="Details", exact=True)).click()
+        page.once("dialog", lambda dialog: dialog.accept())
+        visible(unload).click()
+        page.get_by_role("button", name=f"Open {AUDIT_MIB_NAME} tree").wait_for(
+            state="hidden", timeout=15_000
+        )
+
     def mib_import_success(page: Page) -> dict[str, object]:
         open_route(page, base, "mibs")
-        existing_unload = page.get_by_role("button", name="Unload", exact=True).filter(
-            visible=True
-        )
-        if existing_unload.count():
-            existing_unload.first.click()
-            existing_unload.first.wait_for(state="hidden", timeout=15_000)
+        page.get_by_role("button", name="Open RFC1213-MIB tree").first.wait_for(timeout=15_000)
+        if page.get_by_role("button", name=f"Open {AUDIT_MIB_NAME} tree").count():
+            unload_audit_module(page)
         open_mib_import(page)
         visible(page.get_by_label("Or paste MIB text")).fill(AUDIT_MIB_TEXT)
         visible(page.get_by_role("button", name="Import pasted text", exact=True)).click()
         page.get_by_text(AUDIT_MIB_NAME, exact=True).first.wait_for(timeout=20_000)
-        unload = page.get_by_role("button", name="Unload", exact=True).filter(visible=True)
-        unload.first.wait_for(timeout=15_000)
-        unload.first.click()
-        unload.first.wait_for(state="hidden", timeout=15_000)
+        unload_audit_module(page)
         return {"module": AUDIT_MIB_NAME}
 
     def mib_import_validation(page: Page) -> dict[str, object]:
@@ -2313,20 +2422,20 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         )
 
     settings_sections = {
-        "Appearance & access": "Appearance & accessibility",
-        "Language & region": "Language & region",
-        "Runtime & capabilities": "Runtime capabilities",
-        "Live MIBs": "Live MIBs",
-        "Tools & exports": "Tools & exports",
-        "Updates": "Desktop updates",
+        "Appearance": "Appearance",
+        "Language": "Language",
         "Notifications": "Notifications",
         "Layout": "Layout",
-        "Privacy & automation": "Privacy & automation",
+        "Runtime and capabilities": "Runtime and capabilities",
+        "Live MIBs": "Live MIBs",
+        "Tools and exports": "Tools and exports",
+        "MIB sources": "MIB sources",
         "Dependency cache": "Dependency cache",
-        "Source priority": "Source priority",
-        "Import / export": "Import / export custom sources",
-        "Recent activity": "Recent resolver activity",
-        "About": "About MIB Beacon",
+        "Privacy and automation": "Privacy and automation",
+        "Import and export": "Import and export",
+        "Activity and packet capture": "Activity and packet capture",
+        "Updates": "Updates",
+        "About": "About",
     }
 
     def settings_exposure(page: Page) -> dict[str, object]:
@@ -2338,22 +2447,25 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         return {"sections": visited}
 
     def settings_appearance_validation(page: Page) -> dict[str, object]:
-        select_settings(page, base, "Appearance & access", "Appearance & accessibility")
+        select_settings(page, base, "Appearance", "Appearance")
         color = visible(page.get_by_label("Hex color"))
         original = color.input_value()
         color.fill("not-a-color")
         color.blur()
         if color.input_value() != original:
             raise AuditFailure("invalid pattern color was not restored to the confirmed value")
-        visible(page.get_by_role("button", name="dark", exact=True)).click()
+        visible(page.get_by_role("radio", name="Dark", exact=True)).click()
         if page.evaluate("localStorage.getItem('mibbeacon:theme')") != "dark":
             raise AuditFailure("dark appearance choice did not persist")
         return {"invalidColorRestored": True, "theme": "dark"}
 
     def settings_language_cancel(page: Page) -> dict[str, object]:
-        select_settings(page, base, "Language & region", "Language & region")
+        select_settings(page, base, "Language", "Language")
+        # The picker is labelled in the current language, so match on its confirmed value.
+        picker = page.get_by_role("button", name=re.compile(r": (System default|Predeterminado del sistema|Español|English)$"))
         for label, language in (("Español", "es"), ("English", "en")):
-            visible(page.get_by_role("button", name=label, exact=True)).click()
+            visible(picker).click()
+            visible(page.get_by_text(label, exact=True)).click()
             page.wait_for_function(
                 "language => document.documentElement.lang === language", arg=language
             )
@@ -2361,7 +2473,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
 
     def settings_live_cancel(page: Page) -> dict[str, object]:
         select_settings(page, base, "Live MIBs", "Live MIBs")
-        visible(page.get_by_role("button", name="manual", exact=True)).click()
+        visible(page.get_by_role("radio", name="Manual refresh", exact=True)).click()
         cancel = visible(page.get_by_role("button", name="Cancel / revert", exact=True))
         if not cancel.is_enabled():
             raise AuditFailure("Live MIB draft did not expose cancellation")
@@ -2369,7 +2481,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         return {"remoteDraftCancelled": True}
 
     def settings_tools_validation(page: Page) -> dict[str, object]:
-        select_settings(page, base, "Tools & exports", "Tools & exports")
+        select_settings(page, base, "Tools and exports", "Tools and exports")
         field = page.get_by_label("Rows per section (100–100000)")
         field_control = visible(field)
         field_control.fill("1")
@@ -2400,7 +2512,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         return {"packetDockOpenedAndClosed": True}
 
     def settings_privacy_cancel(page: Page) -> dict[str, object]:
-        select_settings(page, base, "Privacy & automation", "Privacy & automation")
+        select_settings(page, base, "Privacy and automation", "Privacy and automation")
         toggle = visible(page.get_by_role("switch", name="Enable resolver", exact=True))
         confirmed = toggle.is_checked()
         toggle.click()
@@ -2431,7 +2543,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         return {"confirmationCancelled": True}
 
     def settings_source_success(page: Page) -> dict[str, object]:
-        select_settings(page, base, "Source priority", "Source priority")
+        select_settings(page, base, "MIB sources", "MIB sources")
         visible(page.get_by_role("button", name="Add source", exact=True)).click()
         source_id = f"audit-{datetime.now(timezone.utc).strftime('%H%M%S%f')}"
         visible(page.get_by_label("Source ID")).fill(source_id)
@@ -2442,7 +2554,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         return {"sourceId": source_id}
 
     def settings_source_validation(page: Page) -> dict[str, object]:
-        select_settings(page, base, "Source priority", "Source priority")
+        select_settings(page, base, "MIB sources", "MIB sources")
         visible(page.get_by_role("button", name="Add source", exact=True)).click()
         visible(page.get_by_label("Source ID")).fill("INVALID ID !")
         visible(page.get_by_label("Display name")).fill("")
@@ -2453,14 +2565,14 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         return {"invalidSourceRejected": True}
 
     def settings_source_cancel(page: Page) -> dict[str, object]:
-        select_settings(page, base, "Source priority", "Source priority")
+        select_settings(page, base, "MIB sources", "MIB sources")
         visible(page.get_by_role("button", name="Add source", exact=True)).click()
         visible(page.get_by_role("button", name="Close", exact=True)).click()
         page.get_by_text("New custom source", exact=True).wait_for(state="hidden")
         return {"editorClosed": True}
 
     def settings_transfer_validation(page: Page) -> dict[str, object]:
-        select_settings(page, base, "Import / export", "Import / export custom sources")
+        select_settings(page, base, "Import and export", "Import and export")
         editor = visible(page.get_by_placeholder(re.compile(r"Exported JSON appears")))
         editor.fill("{not-json")
         visible(page.get_by_role("button", name="Import pasted config", exact=True)).click()
@@ -2468,7 +2580,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         return {"invalidImportRejected": True}
 
     def settings_diagnostics_download(page: Page) -> dict[str, object]:
-        select_settings(page, base, "Privacy & automation", "Local diagnostics")
+        select_settings(page, base, "Privacy and automation", "Local diagnostics")
         visible(page.get_by_role("button", name="Preview bundle", exact=True)).click()
         page.get_by_role("button", name="Create local ZIP", exact=True).wait_for(timeout=20_000)
         visible(page.get_by_role("button", name="Create local ZIP", exact=True)).click()
@@ -2499,7 +2611,9 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
 
             route.on_message(client_message)
 
-        context.route_web_socket(re.compile(r"/ws$"), route_socket)
+        context.route_web_socket(
+            re.compile(r"/api/v1/tenants/[^/]+/engine/socket$"), route_socket
+        )
 
     def websocket_failure(page: Page) -> dict[str, object]:
         open_route(page, base, "results")
@@ -2508,6 +2622,27 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         visible(page.get_by_role("button", name="Run Get", exact=True)).click()
         page.get_by_text("server connection lost", exact=False).wait_for(timeout=15_000)
         return {"injected": True, "recoveryMessage": "server connection lost"}
+
+    def login_success(page: Page) -> dict[str, object]:
+        page.goto(base, wait_until="domcontentloaded")
+        page.get_by_label("Username").fill(os.environ["MIB_BEACON_AUDIT_USERNAME"])
+        page.get_by_label("Password").fill(os.environ["MIB_BEACON_AUDIT_PASSWORD"])
+        page.get_by_role("button", name="Sign in", exact=True).click()
+        page.get_by_label("Username").wait_for(state="detached", timeout=30_000)
+        page.get_by_role("button", name=re.compile(r"^(Sign out|Server menu)$")).first.wait_for(
+            timeout=30_000
+        )
+        return {"url": page.url}
+
+    def login_failure(page: Page) -> dict[str, object]:
+        page.goto(base, wait_until="domcontentloaded")
+        page.get_by_label("Username").fill("nobody")
+        page.get_by_label("Password").fill("not-the-password-at-all")
+        page.get_by_role("button", name="Sign in", exact=True).click()
+        message = "The username or password is not correct."
+        page.get_by_role("alert").get_by_text(message).wait_for(timeout=15_000)
+        page.get_by_label("Username").wait_for()
+        return {"url": page.url, "message": message}
 
     P = Scenario
     planned = [
@@ -2604,7 +2739,9 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         P("settings-source-cancel", "Custom source editor cancellation", "settings", "phone", "light", "Close exits the source editor without saving.", settings_source_cancel, ("settings-sources",), "cancel", scenario_steps("settings", "Open Add source.", "Close it.")),
         P("settings-transfer-validation", "Resolver config import validation", "settings", "desktop", "dark", "Malformed JSON import is rejected without changing sources.", settings_transfer_validation, ("settings-transfer",), "validation", scenario_steps("settings", "Paste malformed source JSON.", "Import and inspect error.")),
         P("settings-diagnostics-download", "Local diagnostics ZIP", "settings", "desktop", "light", "Redacted local diagnostics ZIP passes name, MIME, size, signature, and entry checks.", settings_diagnostics_download, ("settings-diagnostics",), "download", scenario_steps("settings", "Preview and create local diagnostics.", "Download and inspect ZIP.")),
-        P("websocket-inflight-failure", "EngineAPI WebSocket in-flight failure", "results", "desktop", "dark", "An injected disconnect rejects the in-flight Get with a visible recovery error.", websocket_failure, ("websocket-failure",), "failure", scenario_steps("results", "Proxy /ws normally until ops.get.", "Close both sides and verify server connection lost."), "static-snmp", True, (r"WebSocket.*failed|server connection lost",), (), True, prepare_ws_failure),
+        P("websocket-inflight-failure", "EngineAPI WebSocket in-flight failure", "results", "desktop", "dark", "An injected disconnect rejects the in-flight Get with a visible recovery error.", websocket_failure, ("websocket-failure",), "failure", scenario_steps("results", "Proxy the engine socket normally until ops.start.", "Close both sides and verify server connection lost."), "static-snmp", True, (r"WebSocket.*failed|server connection lost",), (), True, prepare_ws_failure),
+        P("login-success", "Sign in to the appliance", "browse", "phone", "light", "Valid credentials open the workbench.", login_success, ("login",), "success", scenario_steps("browse", "Open the server signed out.", "Submit valid credentials."), allow_console=(r"401",), signed_out=True),
+        P("login-failure", "Rejected sign-in", "browse", "desktop", "dark", "Wrong credentials keep the form and explain the rejection.", login_failure, ("login",), "failure", scenario_steps("browse", "Open the server signed out.", "Submit wrong credentials."), allow_console=(r"401",), allow_network=(r"/api/v1/(auth/login|me|setup)",), signed_out=True),
     ]
     return planned
 
@@ -2630,10 +2767,11 @@ def execute(playwright: Playwright, audit: Audit) -> None:
         all_scenarios = scenarios(audit.base_url, audit.fixture)
         only = os.environ.get("MIB_BEACON_AUDIT_ONLY")
         if only:
-            all_scenarios = [item for item in all_scenarios if item.id == only]
+            all_scenarios = [item for item in all_scenarios if item.id in only.split(",")]
             if not all_scenarios:
                 raise RuntimeError(f"unknown audit scenario: {only}")
         audit.set_plan(all_scenarios)
+        session = signed_in_state(browser, audit.base_url)
         for scenario in all_scenarios:
             context: BrowserContext | None = None
             try:
@@ -2642,6 +2780,7 @@ def execute(playwright: Playwright, audit: Audit) -> None:
                     scenario.viewport,
                     scenario.theme,
                     scenario.prepare_context,
+                    None if scenario.signed_out else session,
                 )
                 page = context.new_page()
                 audit.attach(page)
@@ -2661,6 +2800,11 @@ def execute(playwright: Playwright, audit: Audit) -> None:
         browser.close()
 
 
+def default_output(snapshot: dict[str, object]) -> Path:
+    suffix = "" if snapshot["state"] == "clean" else "-dirty"
+    return OUTPUT_ROOT / f"{str(snapshot['commit'])[:12]}{suffix}"
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
@@ -2669,7 +2813,11 @@ def parse_args() -> argparse.Namespace:
         )
     )
     parser.add_argument("--base", default=DEFAULT_BASE)
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument(
+        "--output",
+        type=Path,
+        help="default: docs/audits/ui-browser/<tested commit>, so reports are never replaced",
+    )
     parser.add_argument("--overwrite", action="store_true")
     policy = parser.add_mutually_exclusive_group()
     policy.add_argument(
@@ -2690,7 +2838,10 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
-    output = args.output if args.output.is_absolute() else ROOT / args.output
+    if args.output is None:
+        output = default_output(git_snapshot())
+    else:
+        output = args.output if args.output.is_absolute() else ROOT / args.output
     fixture = FixtureConfig()
     if fixture.mode not in {"static", "programmable"}:
         raise SystemExit(

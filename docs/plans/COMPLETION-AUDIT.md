@@ -1,6 +1,6 @@
 # MIB Beacon plan-completion audit
 
-Audit date: 2026-12-22 (plans 00–10 evidence dates from 2026-07-13)
+Audit date: 2026-12-23 (checked items for plans 00–10 date from 2026-07-13)
 
 Status: active — this is the evidence-backed queue for plans 00–10 and the post-v1 plans.
 
@@ -20,6 +20,35 @@ Changes made after commit `b20c6ec`:
 - Release payload scanning now opens every package format. Run over the published `v0.6.0` desktop
   packages, it found a test-fixture private key inside `app.asar`; packaging now excludes workspace
   sources.
+
+The fixes made after commit `bc13156` were in the working tree when this audit was written.
+
+## Current local evidence
+
+Observed on one Linux x86_64 host on 2026-12-23:
+
+- [Browser UI audit](../audits/ui-browser/bc13156a5c30/report.md) of a clean export of `bc13156`: 143 of
+  144 scenarios pass. The failure is a real defect (a trap receiver port above 65535 wrapped to another
+  port); its fix is in the working tree, and the affected scenarios pass with it.
+- [Validation matrix](../audits/validation-matrix/bc13156a5c30.json): 66 checks, no failures.
+- [Theme smoke](../audits/vscode-themes/bc13156a5c30/audit.json): 36 of 36 checks pass.
+- [Screenshot regression](../VISUAL-REGRESSION.md): 67 baselines compare equal on repeated runs in the
+  pinned container image.
+
+## Not verified
+
+No evidence exists for the following. Do not report any of it as working.
+
+- **Hosted CI.** No workflow added or changed after `bc13156` has run on GitHub, including the screenshot
+  regression job, the server image publication job (SBOM and attestation), and the rc1→rc2 check.
+- **macOS signed update.** No Developer ID signed build has updated itself on a real Mac.
+- **Physical devices.** No Android or iOS device run for the current changes, and no emulator run either.
+  Native notification, sound and forwarding delivery, the React Native MIB download path, the Ed25519
+  pack verifier on Hermes, the native source editor, and native right-to-left layout are unverified.
+- **Container runtimes.** Appliance deployment with a rootful Docker daemon and rootless Podman has not
+  been exercised.
+- **Native speakers.** Spanish, Portuguese, French, and Arabic strings have had no native-speaker review.
+- **Windows and arm64 hosts.** No clean target-platform install run for the current changes.
 
 ## Hosted evidence
 
@@ -393,14 +422,15 @@ implemented and verified work.
 ## Post-v1 plans
 
 Statuses come from `dev/audit/post-v1-traceability.mjs`, which also lists the source, tests, and next
-step of each plan. Evidence was recorded at commit `b20c6ec`.
+step of each plan. The map was reconciled at commit `bc13156` plus the working-tree fixes noted above. A
+test file count states that tests exist, not that the plan is accepted.
 
 | Plan                                                                      | Status          | Local validation | External gate                                                       |
 | ------------------------------------------------------------------------- | --------------- | ---------------- | ------------------------------------------------------------------- |
 | [01](post-v1/2026-07-20-01-runtime-capabilities-and-settings.md)          | partial         | 1 test file(s)   | none                                                                |
 | [02](post-v1/2026-07-20-02-localization-and-rtl.md)                       | partial         | 2 test file(s)   | none                                                                |
-| [03](post-v1/2026-07-20-03-automation-action-runtime.md)                  | partial         | 2 test file(s)   | none                                                                |
-| [04](post-v1/2026-07-20-04-trap-and-watch-action-surfaces.md)             | partial         | 0 test file(s)   | none                                                                |
+| [03](post-v1/2026-07-20-03-automation-action-runtime.md)                  | partial         | 6 test file(s)   | none                                                                |
+| [04](post-v1/2026-07-20-04-trap-and-watch-action-surfaces.md)             | partial         | 2 test file(s)   | none                                                                |
 | [05](post-v1/2026-07-20-05-mib-source-workspace-and-semantic-diff.md)     | partial         | 8 test file(s)   | none                                                                |
 | [06](post-v1/2026-07-20-06-resolver-remote-protocols-and-browsing.md)     | partial         | 5 test file(s)   | none                                                                |
 | [07](post-v1/2026-07-20-07-resolver-source-health.md)                     | partial         | 4 test file(s)   | none                                                                |
@@ -409,16 +439,16 @@ step of each plan. Evidence was recorded at commit `b20c6ec`.
 | [10](post-v1/2026-07-20-10-switch-port-mapper.md)                         | partial         | 6 test file(s)   | none                                                                |
 | [11](post-v1/2026-07-20-11-cisco-device-snapshot.md)                      | partial         | 5 test file(s)   | none                                                                |
 | [12](post-v1/2026-07-20-12-prometheus-and-zabbix-exports.md)              | partial         | 2 test file(s)   | none                                                                |
-| [13](post-v1/2026-07-20-13-appliance-control-plane-auth-tenancy.md)       | partial         | 12 test file(s)  | none                                                                |
-| [14](post-v1/2026-07-20-14-appliance-tenant-engine-workers.md)            | partial         | 18 test file(s)  | none                                                                |
-| [15](post-v1/2026-07-20-15-appliance-api-and-admin-ui.md)                 | partial         | 1 test file(s)   | none                                                                |
-| [16](post-v1/2026-07-20-16-appliance-deployment-backup-and-operations.md) | partial         | 2 test file(s)   | none                                                                |
+| [13](post-v1/2026-07-20-13-appliance-control-plane-auth-tenancy.md)       | partial         | 13 test file(s)  | none                                                                |
+| [14](post-v1/2026-07-20-14-appliance-tenant-engine-workers.md)            | partial         | 19 test file(s)  | none                                                                |
+| [15](post-v1/2026-07-20-15-appliance-api-and-admin-ui.md)                 | partial         | 6 test file(s)   | none                                                                |
+| [16](post-v1/2026-07-20-16-appliance-deployment-backup-and-operations.md) | partial         | 5 test file(s)   | none                                                                |
 | [17](post-v1/2026-07-20-17-desktop-daemon-and-tray.md)                    | post-v1-pending | 0 test file(s)   | none                                                                |
 | [18](post-v1/2026-07-20-18-android-foreground-runtime.md)                 | post-v1-pending | 0 test file(s)   | none                                                                |
 | [19](post-v1/2026-07-20-19-local-cli-and-scripting.md)                    | post-v1-pending | 0 test file(s)   | none                                                                |
 | [20](post-v1/2026-07-20-20-remote-cli-and-api-client.md)                  | post-v1-pending | 0 test file(s)   | none                                                                |
 | [21](post-v1/2026-07-20-21-local-diagnostics-and-issue-guide.md)          | partial         | 2 test file(s)   | none                                                                |
-| [22](post-v1/2026-07-20-22-motion-and-visual-regression.md)               | partial         | 4 test file(s)   | none                                                                |
+| [22](post-v1/2026-07-20-22-motion-and-visual-regression.md)               | partial         | 5 test file(s)   | none                                                                |
 | [23](post-v1/2026-07-20-23-linux-package-repositories-and-snap.md)        | post-v1-pending | 0 test file(s)   | apt, COPR, and Snap repository accounts and signing credentials     |
 | [24](post-v1/2026-07-20-24-winget-and-homebrew.md)                        | post-v1-pending | 0 test file(s)   | WinGet and Homebrew repository review                               |
 | [25](post-v1/2026-07-20-25-google-play-release.md)                        | post-v1-pending | 0 test file(s)   | Google Play account, signing, policy declarations, and review       |

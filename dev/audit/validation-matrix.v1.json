@@ -3,12 +3,12 @@
   "routes": [
     { "id": "browse", "identity": "Browse", "split": true },
     { "id": "live-mibs", "identity": "Live MIBs" },
-    { "id": "results", "identity": "SNMP query" },
-    { "id": "agents", "identity": "Agent profiles" },
+    { "id": "results", "identity": "Query", "heading": true },
+    { "id": "agents", "identity": "Agents", "heading": true },
     { "id": "traps", "identity": "Receive", "split": true },
     { "id": "tools", "identity": "Graphs" },
     { "id": "mibs", "identity": "Loaded modules", "split": true },
-    { "id": "settings", "identity": "Appearance", "split": true }
+    { "id": "settings", "identity": "Appearance" }
   ],
   "viewports": [
     { "id": "phone", "width": 390, "height": 844 },

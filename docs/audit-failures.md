@@ -1,11 +1,24 @@
 # AGENTS.md Compliance Failures
 
 **Original audit date:** 2026-07-20
-**Latest revalidation:** 2026-08-13
+**Latest revalidation:** 2026-12-23
 **Scope:** Repository-wide validation against the root `AGENTS.md` rules  
-**Status:** Remediation and exact-candidate revalidation are complete, and the historical v0.6.0 release remains successfully published. Verified master commit `c85ddc651d1056eca0865640b366b9ce5a5f848a` passed all 58 browser scenarios, all 58 versioned matrix checks, the full 1,292-test inventory (1,288 passed, 4 skipped), and the rebuilt Android notification/share harness. AF-003 and AF-009 are resolved; the retained evidence is now tied to pushed `origin/master`.
+**Status:** Partly revalidated. Browser, matrix, and theme evidence exists for commit `bc13156` with one failing browser scenario, whose fix is not committed yet. No Android or hosted CI evidence exists for this revalidation. The 2026-08-13 sections below are a historical record of commit `c85ddc6` and do not describe the current code.
 
-## Launch goal
+## Current-state revalidation — 2026-12-23
+
+Runs used a clean export of commit `bc13156a5c306a88e87caf47d7f4a319bad21916` on one Linux x86_64 host. Reports are now stored per commit.
+
+- Browser audit, [report](audits/ui-browser/bc13156a5c30/report.md): 143 of 144 scenarios pass, sign-in success and failure included. `trap-receiver-failure` fails because of a product defect: listen port 70000 wrapped to 4464 while the screen reported port 70000. The fix and its tests are in the working tree. With the fix built into the export, the trap receiver, trap sender, portrait layout, and settings scenarios rerun for it pass (5 of 5); that rerun is not stored.
+- [Validation matrix](audits/validation-matrix/bc13156a5c30.json): 66 checks, no failures.
+- [Theme smoke](audits/vscode-themes/bc13156a5c30/audit.json): 36 of 36 checks, no console errors.
+- The browser audit, matrix, and theme smoke selectors were updated for the redesigned Query, Traps, Graphs, Settings, and sign-in screens. Two intended design changes changed expectations: Settings no longer has a resizable divider, and tall windows stack the Query panes, so pane resizing is checked in a short window.
+- [Screenshot regression](VISUAL-REGRESSION.md) is new: 67 baselines.
+- The wiki generator's default coverage path no longer exists. Pass `--coverage docs/audits/ui-browser/<commit>/coverage.json`; publication still requires every scenario to pass.
+
+Not verified: Android emulator or physical devices, iOS, a macOS signed update, hosted CI, a rootful Docker daemon or rootless Podman, and native-speaker review of translations.
+
+## Launch goal (historical, 2026-08-13)
 
 Paste this into Codex from the repository root:
 
@@ -20,7 +33,7 @@ This pass treats the repository, GitHub remote, tag, and published release as au
 - Local `master` and `origin/master` both point to `c85ddc651d1056eca0865640b366b9ce5a5f848a`. This includes the three post-release product commits (`fa04996`, `875140d`, `be5fe80`), implementation commit `fca1182`, and evidence/report commit `c85ddc6`.
 - The dereferenced annotated `v0.6.0` tag remains at released commit `7eb855a4bc037677955b9d113030d9f44cede52f`; it was not moved when `origin/master` advanced to `c85ddc6`. The annotated tag object is `1a238c16184540a07375f8ab65bab7218b3894e5`.
 - Verified master contains the intended Command Palette integration, Android native-effects harness, and browser-audit work. Unrelated `docs/plans/post-v1/` files remained outside the audit scope and were temporarily moved only while clean-worktree attestations ran, then restored unchanged.
-- A fresh production web bundle from verified master commit `c85ddc651d1056eca0865640b366b9ce5a5f848a` passed all **58/58** browser scenarios in `docs/audits/ui-browser/coverage.json` from a clean worktree and all **58/58** versioned checks in `docs/audits/validation-matrix-v1.json`, with zero failures.
+- A fresh production web bundle from verified master commit `c85ddc651d1056eca0865640b366b9ce5a5f848a` passed all **58/58** browser scenarios from a clean worktree (the report was in `docs/audits/ui-browser/coverage.json` at that commit and is now only in Git history) and all **58/58** versioned checks in `docs/audits/validation-matrix-v1.json`, with zero failures.
 - A signed x86_64 release/receiver build from that same commit was followed by a self-contained run of `dev/audit/android-native-effects/run.sh`. It proved a delivered notification with `mHidden==false` and `mIntercept=false`, then proved that an audit receiver read and decoded the exact `image/png` attachment. `docs/audits/android-native-effects/SHA256SUMS` validates the retained exact-commit evidence bundle.
 - The exact release APK SHA-256 is `1b1bb4564be74a13671f81c5d67c5e629f06bb8092697949dd5640cedb923140`; the audit receiver APK SHA-256 is `628cf4b06511efb5663d336f39fe4b358086c4a8110237e61077eedd6ce74953`.
 - The historical v0.6.0 emulator run remains launch-only evidence and is not being rerun. The exact post-release candidate evidence closes AF-003, AF-006, AF-007, and AF-009 without moving or republishing `v0.6.0`.
@@ -36,23 +49,23 @@ The audit originally found the following systemic deviations. Shared infrastruct
 5. Several prerequisites could not be satisfied without leaving the dependent workflow.
 6. Browser and Android validation was not enforced with sufficient route, viewport, reachability, and platform coverage.
 
-Completion status as of 2026-08-13:
+Completion status as of 2026-08-13 (historical):
 
 No locally solvable audit or publication gate remains. The historical `v0.6.0` tag and release stay unchanged.
 
 AF-003, AF-006, AF-007, and AF-009 are resolved against verified master commit `c85ddc6`; the retained Android harness observed a visible, non-intercepted product notification and a receiver read the exact PNG attachment.
 
-## Rule status
+## Rule status (as of 2026-08-13, commit `c85ddc6`)
 
-| AGENTS.md rule                               | Status   | Main evidence                                                                                   |
-| -------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------- |
-| User-changeable behavior exposed in Settings | Resolved | Notification and layout controls are exposed in Settings                                        |
+| AGENTS.md rule                               | Status   | Main evidence                                                                                    |
+| -------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------ |
+| User-changeable behavior exposed in Settings | Resolved | Notification and layout controls are exposed in Settings                                         |
 | Mobile, tablet, and desktop validation       | Resolved | Exact verified master commit passed browser audit and matrix v1, each 58/58                      |
-| Required content remains reachable           | Resolved | Exact phone/tablet/desktop light/dark audit completed with zero failures                        |
-| Safe remote-backed editing                   | Resolved | Shared transactions enforce phases, rollback, reconciliation, and stale guards                  |
+| Required content remains reachable           | Resolved | Exact phone/tablet/desktop light/dark audit completed with zero failures                         |
+| Safe remote-backed editing                   | Resolved | Shared transactions enforce phases, rollback, reconciliation, and stale guards                   |
 | Keyboard-suitable actions in Command Palette | Resolved | 84 catalog actions and the rendered off-route handoff passed on the exact verified master commit |
-| Runtime WCAG 2.2 AA contrast                 | Resolved | Runtime repair/state matrices and exact rendered coverage pass                                  |
-| In-context prerequisite completion           | Resolved | Dependent pages create/select prerequisites and resume actions                                  |
+| Runtime WCAG 2.2 AA contrast                 | Resolved | Runtime repair/state matrices and exact rendered coverage pass                                   |
+| In-context prerequisite completion           | Resolved | Dependent pages create/select prerequisites and resume actions                                   |
 
 ---
 

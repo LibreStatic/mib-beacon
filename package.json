@@ -49,10 +49,14 @@
     "audit:artifact-identity": "dev/audit/artifact-identity-smoke.sh",
     "audit:split-workspace": "python3 dev/audit/split-workspace-smoke.py",
     "audit:validation-matrix": "python3 dev/audit/validation-matrix.py",
-    "audit:ubuntu-vm-appimage": "dev/audit/ubuntu-vm-appimage-smoke/run.sh"
+    "audit:ubuntu-vm-appimage": "dev/audit/ubuntu-vm-appimage-smoke/run.sh",
+    "visual:test": "node dev/visual/run.mjs test",
+    "visual:update": "node dev/visual/run.mjs update",
+    "visual:record": "node dev/visual/record.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
+    "@playwright/test": "1.66.1",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^22.10.5",
     "@types/react": "^19.1.8",

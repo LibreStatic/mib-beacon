@@ -96,6 +96,12 @@ class BrowserAuditContractTests(unittest.TestCase):
         self.assertIn("route", scenario.expected.lower())
         self.assertIn("command-palette", scenario.features)
 
+    def test_reports_are_stored_per_commit_and_dirty_runs_are_kept_apart(self) -> None:
+        clean = audit.default_output({"commit": "a" * 40, "state": "clean"})
+        dirty = audit.default_output({"commit": "a" * 40, "state": "dirty"})
+        self.assertEqual(clean, audit.OUTPUT_ROOT / ("a" * 12))
+        self.assertEqual(dirty.name, "a" * 12 + "-dirty")
+
 
 if __name__ == "__main__":
     unittest.main()
