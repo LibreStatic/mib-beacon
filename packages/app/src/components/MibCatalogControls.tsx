@@ -97,19 +97,7 @@ function ModuleItem({ module, selected }: { module: ModuleInfo; selected: boolea
               {module.parseStatus === 'ok' ? 'ⓘ' : '⚠'}
             </Text>
           </Pressable>
-          <UnloadModuleButton
-            name={module.name}
-            renderTrigger={(unload) => (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={translate('mibEditor.unload', { name: module.name })}
-                onPress={unload}
-                style={styles.unload}
-              >
-                <Text style={{ color: t.error, fontWeight: '800' }}>×</Text>
-              </Pressable>
-            )}
-          />
+          <UnloadModuleButton name={module.name} />
           <MibModuleDetailsModal
             module={showDetails ? module : null}
             onClose={() => setShowDetails(false)}

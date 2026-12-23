@@ -301,8 +301,13 @@ export function TrapsScreen({ info }: { info: EngineInfo | null }) {
             style={[styles.tab, { borderBottomColor: active === id ? t.accent : 'transparent' }]}
           >
             <Text
-              numberOfLines={1}
-              style={{ color: active === id ? t.accent : t.text, fontSize: 13, fontWeight: '700' }}
+              numberOfLines={2}
+              style={{
+                color: active === id ? t.accent : t.text,
+                fontSize: 13,
+                fontWeight: '700',
+                textAlign: 'center',
+              }}
             >
               {label}
             </Text>
@@ -2135,7 +2140,7 @@ const styles = StyleSheet.create({
   tab: {
     minHeight: 44,
     minWidth: 64,
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
     borderBottomWidth: 3,

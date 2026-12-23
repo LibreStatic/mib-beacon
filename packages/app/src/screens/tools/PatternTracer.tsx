@@ -1,7 +1,10 @@
 import { StyleSheet, View } from 'react-native';
 import { Button, Chip, Field, Label, Pill, Row, useTheme } from '@mibbeacon/ui';
 import { useTranslate } from '../../i18n/context';
-import type { PatternPersistentCollectionsController } from '../../pattern-persistent-collections';
+import {
+  patternChangeName,
+  type PatternPersistentCollectionsController,
+} from '../../pattern-persistent-collections';
 import { Disclosure, type GraphsToolState } from './GraphsTool';
 import { styles, type ToolContext } from './shared';
 
@@ -145,10 +148,14 @@ export function PatternTracer({
             ? translate('toolScreens.patternsQueued', { count: patternSnapshot.queued })
             : patternSnapshot.phase === 'updating'
               ? translate('toolScreens.updatingPatterns', {
-                  name: patternSnapshot.active ?? translate('toolScreens.patterns'),
+                  name: patternSnapshot.active
+                    ? patternChangeName(patternSnapshot.active)
+                    : translate('toolScreens.patterns'),
                 })
               : (patternSnapshot.error ??
-                translate('toolScreens.patternPersistence', { phase: patternSnapshot.phase }))}
+                translate('toolScreens.patternPersistence', {
+                  phase: translate(`toolScreens.patternPhase_${patternSnapshot.phase}`),
+                }))}
         </Label>
       ) : null}
       {patternSnapshot.readiness.phase === 'error' ? (

@@ -205,6 +205,46 @@ describe('administration sections', () => {
   });
 });
 
+describe('linked sign-in accounts', () => {
+  it('asks for the password before linking', async () => {
+    const { api, calls } = fakeApi({
+      listSignInProviders: { items: [{ id: 'p1', name: 'Corp' }] },
+      linkMyExternalIdentity: { url: 'https://id.test/authorize' },
+    });
+    await render(screen('account', api));
+    await press('link: Corp');
+    expect(calls.map((entry) => entry.operation)).not.toContain('linkMyExternalIdentity');
+    // The password-change field comes first; the linking one is the last of them.
+    const fields = document.querySelectorAll<HTMLInputElement>('[aria-label="currentPassword"]');
+    const field = fields[fields.length - 1]!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(field, 'my password');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await press('link: Corp');
+    expect(calls.find((entry) => entry.operation === 'linkMyExternalIdentity')?.input).toEqual({
+      body: { providerId: 'p1', password: 'my password' },
+    });
+  });
+
+  it('lets an administrator remove the link of another account', async () => {
+    const { api, calls } = fakeApi({
+      listUserExternalIdentities: {
+        items: [{ id: 'l1', providerId: 'p1', issuer: 'https://id.test', subject: 'grace-sub' }],
+      },
+    });
+    await render(screen('users', api));
+    await press('edit');
+    expect(text()).toContain('grace-sub');
+    await press('unlink');
+    await press('confirm: unlink');
+    expect(calls.find((entry) => entry.operation === 'unlinkUserExternalIdentity')?.input).toEqual({
+      params: { userId: 'u2', linkId: 'l1' },
+    });
+  });
+});
+
 describe('sign-in through a provider with a local second factor', () => {
   it('asks only for the code and completes the sign-in', async () => {
     window.history.replaceState(null, '', '/?second_factor=1');

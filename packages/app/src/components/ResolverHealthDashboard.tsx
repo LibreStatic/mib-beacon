@@ -10,7 +10,8 @@ import type {
 import { Button, Card, Chip, Label, Pill, Row, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
 import { useResolverUiCommands, type ResolverHealthCommands } from '../resolver-ui-commands';
 import { usePublishedCommands } from '../use-published-commands';
-import { useTranslate } from '../i18n/context';
+import { useTranslate, type Translate } from '../i18n/context';
+import { activeLocale } from '../i18n/runtime';
 
 const REFRESH_MS = 15_000;
 const TERMINAL_STATES = new Set(['done', 'partial', 'incomplete', 'error', 'cancelled', 'expired']);
@@ -22,14 +23,12 @@ export interface ResolverHealthDashboardProps {
   onOpenPrivacy?: () => void;
 }
 
-function healthLabel(state: ResolverSourceHealthSummary['state']): string {
-  return state.replaceAll('-', ' ');
-}
-
-function formatTime(value: number | undefined): string {
-  if (value === undefined) return 'never';
+function formatTime(tr: Translate, value: number | undefined): string {
+  if (value === undefined) return tr('sourcesUi.checkedNever');
   const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? 'unknown' : date.toLocaleString();
+  return Number.isNaN(date.valueOf())
+    ? tr('sourcesUi.checkedUnknown')
+    : date.toLocaleString(activeLocale());
 }
 
 function formatInterval(value: number): string {
@@ -335,7 +334,7 @@ export function ResolverHealthDashboard({
                     {source.name}
                   </Text>
                   <Pill
-                    text={healthLabel(item.state)}
+                    text={tr(`sourcesUi.health_${item.state}`)}
                     color={
                       statusTone(item.state) === 'ok'
                         ? t.ok
@@ -349,8 +348,8 @@ export function ResolverHealthDashboard({
                 </View>
                 <Label tone="dim" size={10}>
                   {tr('sourcesUi.lastChecked', {
-                    value: item.stage ? `${item.stage} · ` : '',
-                    checkedAt: formatTime(item.checkedAt),
+                    value: item.stage ? `${tr(`sourcesUi.stage_${item.stage}`)} · ` : '',
+                    checkedAt: formatTime(tr, item.checkedAt),
                     value2:
                       item.latencyMs === undefined
                         ? ''
@@ -426,7 +425,7 @@ export function ResolverHealthDashboard({
               history.map((record) => (
                 <View key={`${record.runId}-${record.revision}`} style={styles.historyRow}>
                   <Pill
-                    text={healthLabel(record.state)}
+                    text={tr(`sourcesUi.health_${record.state}`)}
                     color={
                       statusTone(record.state) === 'ok'
                         ? t.ok
@@ -437,8 +436,8 @@ export function ResolverHealthDashboard({
                   />
                   <Label tone="dim" size={10}>
                     {tr('sourcesUi.recordLine', {
-                      stage: record.stage,
-                      checkedAt: formatTime(record.checkedAt),
+                      stage: tr(`sourcesUi.stage_${record.stage}`),
+                      checkedAt: formatTime(tr, record.checkedAt),
                       revision: record.revision,
                     })}
                   </Label>

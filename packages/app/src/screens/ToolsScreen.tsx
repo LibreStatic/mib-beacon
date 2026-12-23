@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { EngineInfo, PollSample, PortViewRow } from '@mibbeacon/core/client';
-import { Button, Card, Chip, Label, Row, SectionTitle, useTheme } from '@mibbeacon/ui';
+import {
+  a11yState,
+  Button,
+  Card,
+  Label,
+  Row,
+  SectionTitle,
+  Text,
+  useTheme,
+} from '@mibbeacon/ui';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
 import { refreshAgentProfiles, saveAgentProfile } from '../actions';
@@ -758,14 +767,34 @@ export function ToolsScreen({
       .catch(report);
   const extraSections = SECTIONS.slice(PRIMARY_SECTIONS);
   const extraActive = extraSections.some((item) => item.key === section);
-  const tab = (item: (typeof SECTIONS)[number]) => (
-    <Chip
-      key={item.key}
-      label={translate(item.label)}
-      active={section === item.key}
-      onPress={() => commands(`tools:show-${item.key}`)}
-    />
+  // Page tabs are an underlined strip, as on Traps: a chip reads as an action.
+  const tabButton = (
+    key: string,
+    label: string,
+    selected: boolean,
+    onPress: () => void,
+  ) => (
+    <Pressable
+      key={key}
+      accessibilityRole="tab"
+      accessibilityLabel={label}
+      {...a11yState({ selected }, 'tab')}
+      aria-selected={selected}
+      onPress={onPress}
+      style={[styles.tab, { borderBottomColor: selected ? t.accent : 'transparent' }]}
+    >
+      <Text
+        numberOfLines={1}
+        style={{ color: selected ? t.accent : t.text, fontSize: 13, fontWeight: '700' }}
+      >
+        {label}
+      </Text>
+    </Pressable>
   );
+  const tab = (item: (typeof SECTIONS)[number]) =>
+    tabButton(item.key, translate(item.label), section === item.key, () =>
+      commands(`tools:show-${item.key}`),
+    );
 
   return (
     <View style={styles.root}>
@@ -776,18 +805,22 @@ export function ToolsScreen({
         />
       ) : null}
       <AgentCollectionRecovery engine={engine} owns={ownsEngine} />
-      <View style={[styles.tabs, styles.tabContent, { borderBottomColor: t.border }]}>
+      <View
+        accessibilityRole="tablist"
+        style={[styles.tabs, styles.tabContent, { borderBottomColor: t.border }]}
+      >
         {SECTIONS.slice(0, PRIMARY_SECTIONS).map(tab)}
-        <Chip
-          label={`${translate('toolsUi.more')} ${moreOpen || extraActive ? '▴' : '▾'}`}
-          active={extraActive}
-          onPress={() => setMoreOpen((value) => !value)}
-        />
+        {tabButton(
+          'more',
+          `${translate('toolsUi.more')} ${moreOpen || extraActive ? '▴' : '▾'}`,
+          extraActive,
+          () => setMoreOpen((value) => !value),
+        )}
         {moreOpen || extraActive ? extraSections.map(tab) : null}
       </View>
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={[styles.content, section === 'graphs' ? styles.wide : null]}
+        contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
         {error ? (
@@ -1003,15 +1036,15 @@ export function ToolsScreen({
 const styles = StyleSheet.create({
   root: { flex: 1, minWidth: 0, minHeight: 0 },
   tabs: { flexGrow: 0, borderBottomWidth: 1 },
-  tabContent: { flexDirection: 'row', flexWrap: 'wrap', padding: 8, gap: 6 },
-  content: {
-    padding: 12,
-    gap: 10,
-    paddingBottom: 48,
-    maxWidth: 1100,
-    width: '100%',
-    alignSelf: 'center',
+  tabContent: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 8, gap: 4 },
+  tab: {
+    minHeight: 44,
+    minWidth: 64,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderBottomWidth: 2,
   },
-  wide: { maxWidth: 1600 },
+  content: { padding: 12, gap: 10, paddingBottom: 48 },
   between: { justifyContent: 'space-between', alignItems: 'center', gap: 8 },
 });

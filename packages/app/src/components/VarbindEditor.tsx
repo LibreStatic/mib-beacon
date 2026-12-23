@@ -3,9 +3,9 @@ import {
   StyleSheet,
 } from 'react-native';
 import { Button, Chip, Field, Label, Row, Text, useTheme } from '@mibbeacon/ui';
-import { isBitsSyntax, validateVarbindInput } from '@mibbeacon/core/client';
+import { isBitsSyntax } from '@mibbeacon/core/client';
 import type { MibNodeDetail, SnmpVarbindInput, SnmpWireType } from '@mibbeacon/core/client';
-import { bitIsSelected, mibRangeError, toggleBitHex } from '../mib-set-editor';
+import { bitIsSelected, mibRangeError, toggleBitHex, varbindInputError } from '../mib-set-editor';
 import { useTranslate } from '../i18n/context';
 
 const TYPES: SnmpWireType[] = [
@@ -36,7 +36,7 @@ export function VarbindEditor({
   const translate = useTranslate();
   const t = useTheme();
   const binary = value.type === 'OctetString' || value.type === 'Opaque';
-  const validationError = validateVarbindInput(value) ?? mibRangeError(metadata, value.value);
+  const validationError = varbindInputError(value) ?? mibRangeError(metadata, value.value);
   const isBits = isBitsSyntax(metadata);
   return (
     <View style={[styles.editor, { borderColor: t.border, backgroundColor: t.surfaceAlt }]}>

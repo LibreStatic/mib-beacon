@@ -4,6 +4,8 @@ import { packetRetentionStatusText } from '../../../packet-retention-transaction
 import { styles } from '../shared';
 import type { SettingsModel } from '../model';
 import { useTranslate } from '../../../i18n/context';
+import { activeLocale } from '../../../i18n/runtime';
+import { importStateKey } from '../../../components/ImportProgressPanel';
 
 export function ActivitySettings({ model }: { model: SettingsModel }) {
   const tr = useTranslate();
@@ -188,7 +190,7 @@ export function ActivitySettings({ model }: { model: SettingsModel }) {
         {history.slice(0, 30).map((entry) => (
           <View key={entry.handleId} style={[styles.historyRow, { borderBottomColor: t.border }]}>
             <Pill
-              text={entry.status}
+              text={tr(`shellUi.importPanel.state.${importStateKey(entry.status)}`)}
               color={entry.status === 'done' ? t.ok : entry.status === 'partial' ? t.warn : t.error}
             />
             <View style={{ flex: 1 }}>
@@ -196,7 +198,7 @@ export function ActivitySettings({ model }: { model: SettingsModel }) {
                 {entry.handleId}
               </Mono>
               <Text style={{ color: t.textDim, fontSize: 10 }}>
-                {new Date(entry.finishedAt).toLocaleString()}
+                {new Date(entry.finishedAt).toLocaleString(activeLocale())}
               </Text>
             </View>
           </View>

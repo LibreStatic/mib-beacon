@@ -26,7 +26,7 @@ import {
 } from '../components/MibModuleDetails';
 import { useTranslate } from '../i18n/context';
 import { FileImportFlow } from '../components/FileImportFlow';
-import { ImportProgressPanel } from '../components/ImportProgressPanel';
+import { ImportProgressPanel, importStateKey } from '../components/ImportProgressPanel';
 import { MibImportModal } from '../components/MibCatalogControls';
 import { SplitWorkspace } from '../components/SplitWorkspace';
 import { WorkspaceHeader } from '../components/WorkspaceHeader';
@@ -207,10 +207,14 @@ export function MibsScreen() {
 
   const compactStatus = busy
     ? translate('mibEditor.importRunning', {
-        state: importStatus?.state ?? translate('mibEditor.running'),
+        state: importStatus
+          ? translate(`shellUi.importPanel.state.${importStateKey(importStatus.state)}`)
+          : translate('mibEditor.running'),
       })
     : importStatus
-      ? translate('mibEditor.lastState', { state: importStatus.state })
+      ? translate('mibEditor.lastState', {
+          state: translate(`shellUi.importPanel.state.${importStateKey(importStatus.state)}`),
+        })
       : lastImport
         ? [
             translate('mibEditor.lastLoaded', { loaded: lastImport.loaded.length }),

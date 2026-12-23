@@ -8,12 +8,13 @@ import {
 import {
   VSCODE_THEME_MAX_BYTES,
   createVscodeThemeDescriptor,
-  parseVscodeThemeJsonc,
-  resolveVscodeTheme,
+  parseVscodeThemeJsonc as parseThemeJsoncRaw,
+  resolveVscodeTheme as resolveThemeRaw,
   type VscodeColorTheme,
   type VscodeThemeResolver,
 } from '@mibbeacon/ui/vscode-theme';
 import { translateNow } from './i18n/runtime';
+import type { TranslationKey } from './i18n/types';
 
 export const THEME_IMPORT_LIMITS = {
   maxArchiveBytes: 10 * 1024 * 1024,
@@ -56,6 +57,41 @@ interface VsixThemeContribution {
   uiTheme?: unknown;
   path?: unknown;
 }
+
+/** The theme parser speaks English; each of its messages has a translation. */
+const THEME_PARSER_ERRORS: ReadonlyArray<readonly [RegExp, TranslationKey]> = [
+  [/^Theme exceeds the (\d+)-byte safety limit\.$/, 'settingsPages.vsThemeTooLarge'],
+  [/^Invalid theme JSONC: (.*)\.$/, 'settingsPages.vsThemeBadJson'],
+  [/^A VS Code theme must be a JSON object\.$/, 'settingsPages.vsThemeNotObject'],
+  [/^Theme name must be a string/, 'settingsPages.vsThemeName'],
+  [/^Theme include must be a safe relative path\.$/, 'settingsPages.vsThemeIncludePath'],
+  [/^Theme colors must be an object\.$/, 'settingsPages.vsThemeColors'],
+  [/^Theme include depth exceeds (\d+)\.$/, 'settingsPages.vsThemeDepth'],
+  [/^Theme include is unsafe\.$/, 'settingsPages.vsThemeIncludeUnsafe'],
+  [/^Theme include cycle detected\.$/, 'settingsPages.vsThemeCycle'],
+];
+
+export function themeParserError(cause: unknown): unknown {
+  if (!(cause instanceof Error)) return cause;
+  for (const [pattern, key] of THEME_PARSER_ERRORS) {
+    const match = pattern.exec(cause.message);
+    if (match) return new Error(translateNow(key, { limit: match[1] ?? '', detail: match[1] ?? '' }));
+  }
+  return cause;
+}
+
+function translatingThemeErrors<A extends unknown[], R>(run: (...args: A) => R): (...args: A) => R {
+  return (...args) => {
+    try {
+      return run(...args);
+    } catch (cause) {
+      throw themeParserError(cause);
+    }
+  };
+}
+
+const parseVscodeThemeJsonc = translatingThemeErrors(parseThemeJsoncRaw);
+const resolveVscodeTheme = translatingThemeErrors(resolveThemeRaw);
 
 function decode(bytes: Uint8Array): string {
   return new TextDecoder('utf-8', { fatal: true }).decode(bytes);

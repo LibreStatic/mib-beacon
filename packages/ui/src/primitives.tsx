@@ -26,7 +26,7 @@ import {
 } from 'react-native';
 import { a11yState } from './a11y';
 import { useTheme } from './theme';
-import { LtrText } from './direction';
+import { isRtlLayout, LtrText } from './direction';
 import { resolveButtonState } from './button-state';
 import { resolveButtonVisualState, resolveChipVisualState } from './component-states';
 import { resolveSwitchColors } from './switch-colors';
@@ -167,9 +167,17 @@ export function ThemedSwitch(props: SwitchProps) {
         },
       }
     : {};
+  // react-native-web resolves the thumb's logical offsets to physical ones unless an
+  // ancestor declares the direction, which drew the thumb outside its track in RTL.
+  const directionProps = web && isRtlLayout() ? { dir: 'rtl' } : {};
   return (
     <View {...targetProps} style={[styles.switchTarget, { minHeight: t.density.controlMinHeight }]}>
-      <View style={[styles.nativeSwitchOutline, { borderColor: current.outline }]}>{control}</View>
+      <View
+        {...directionProps}
+        style={[styles.nativeSwitchOutline, { borderColor: current.outline }]}
+      >
+        {control}
+      </View>
     </View>
   );
 }
@@ -237,8 +245,11 @@ export function Button({
   loadingTitle,
   variant = 'primary',
   small,
+  accessibilityLabel,
 }: {
   title: string;
+  /** Names the target when the title alone does not, for example one row of many. */
+  accessibilityLabel?: string;
   onPress: () => void;
   disabled?: boolean;
   /** Shows a spinner, swaps to `loadingTitle`, and suppresses presses. */
@@ -277,7 +288,7 @@ export function Button({
         }}
         disabled={isDisabled}
         accessibilityRole="button"
-        accessibilityLabel={label}
+        accessibilityLabel={accessibilityLabel ?? label}
         {...a11yState({ busy: isBusy, disabled: isDisabled })}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}

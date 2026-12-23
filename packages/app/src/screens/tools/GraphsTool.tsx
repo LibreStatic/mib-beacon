@@ -425,7 +425,10 @@ export function GraphsTool({
             </Row>
             <SegmentedControl
               label={translate('toolScreens.sampleMode')}
-              options={MODES.map((value) => ({ value, label: value }))}
+              options={MODES.map((value) => ({
+                value,
+                label: translate(`toolScreens.sampleMode_${value}`),
+              }))}
               value={tool.mode}
               onChange={tool.setMode}
             />
@@ -819,7 +822,10 @@ function SeriesTable({
                   </Row>
                   <SegmentedControl
                     label={translate('toolScreens.sampleMode')}
-                    options={MODES.map((value) => ({ value, label: value }))}
+                    options={MODES.map((value) => ({
+                value,
+                label: translate(`toolScreens.sampleMode_${value}`),
+              }))}
                     value={item.mode}
                     disabled={persistentBlocked}
                     onChange={(value) =>

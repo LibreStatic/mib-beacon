@@ -282,6 +282,7 @@ function UserItem({
   const [password, setPassword] = useState('');
   const [replacement, setReplacement] = useState('');
   const [confirmation, setConfirmation] = useState('');
+  const [removeLinks, setRemoveLinks] = useState(false);
   const self = user.id === context.session.identity.id;
   const update = (body: { displayName?: string; enabled?: boolean; applianceAdmin?: boolean }) =>
     changes.run(() =>
@@ -361,6 +362,15 @@ function UserItem({
           </View>
           {!self && user.kind === 'local' ? (
             <>
+              <LinkedAccounts context={context} userId={user.id} changes={changes} />
+              <View style={styles.actions}>
+                <ThemedSwitch
+                  accessibilityLabel={t('removeLinks')}
+                  value={removeLinks}
+                  onValueChange={setRemoveLinks}
+                />
+                <Label>{t('removeLinks')}</Label>
+              </View>
               <Field
                 label={t('newPassword')}
                 value={password}
@@ -377,7 +387,7 @@ function UserItem({
                     .run(() =>
                       api.call('resetUserPassword', {
                         params: { userId: user.id },
-                        body: { password },
+                        body: { password, removeExternalIdentities: removeLinks },
                       }),
                     )
                     .then((done) => done && setPassword(''))
@@ -413,6 +423,55 @@ function UserItem({
         </View>
       ) : null}
     </Item>
+  );
+}
+
+/** Provider accounts that can sign in as this person, removable by an administrator. */
+function LinkedAccounts({
+  context,
+  userId,
+  changes,
+}: {
+  context: AdminContext;
+  userId: string;
+  changes: ReturnType<typeof useMutations>;
+}) {
+  const { api, t } = context;
+  const links = useResource(
+    async () => (await api.call('listUserExternalIdentities', { params: { userId } })).data.items,
+    [api, userId],
+  );
+  return (
+    <View style={styles.form}>
+      <Label>{t('linked')}</Label>
+      <Loaded context={context} resource={links} isEmpty={(items) => !items.length}>
+        {(items) =>
+          items.map((link) => (
+            <Item
+              key={link.id}
+              title={link.issuer}
+              details={[link.subject]}
+              actions={
+                <ConfirmButton
+                  context={context}
+                  title={t('unlink')}
+                  disabled={changes.busy}
+                  onConfirm={() =>
+                    void changes
+                      .run(() =>
+                        api.call('unlinkUserExternalIdentity', {
+                          params: { userId, linkId: link.id },
+                        }),
+                      )
+                      .then(() => links.reload())
+                  }
+                />
+              }
+            />
+          ))
+        }
+      </Loaded>
+    </View>
   );
 }
 

@@ -5,6 +5,7 @@ import {
   pickWebFiles,
   type AcquisitionResult,
 } from './file-import';
+import { translateNow } from './i18n/runtime';
 
 export interface FileImportAdapter {
   platform: 'web' | 'desktop' | 'android' | 'ios';
@@ -15,11 +16,11 @@ export interface FileImportAdapter {
 }
 
 const browserDestination = () => {
-  if (typeof window === 'undefined') return 'Connected engine';
+  if (typeof window === 'undefined') return translateNow('settingsPages.engineDestination');
   if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
-    return `LAN server at ${window.location.host}`;
+    return translateNow('settingsPages.lanDestination', { host: window.location.host });
   }
-  return 'Desktop engine on this computer';
+  return translateNow('settingsPages.desktopDestination');
 };
 
 const webAdapter: FileImportAdapter = {

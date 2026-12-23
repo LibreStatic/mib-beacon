@@ -137,6 +137,7 @@ export function UnloadModuleButton({
       ) : (
         <Button
           title={translateNow('shellUi.misc.unload')}
+          accessibilityLabel={translate('mibEditor.unload', { name })}
           small
           variant="danger"
           onPress={() => void unload(false)}

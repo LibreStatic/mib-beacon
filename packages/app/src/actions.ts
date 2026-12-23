@@ -1,4 +1,5 @@
-import { inferWireType, normalizeNumericOid, validateVarbindInput } from '@mibbeacon/core/client';
+import { inferWireType, normalizeNumericOid } from '@mibbeacon/core/client';
+import { varbindInputError } from './mib-set-editor';
 import { translateNow } from './i18n/runtime';
 import { publishEngineParserProgress } from './file-import';
 import type {
@@ -27,7 +28,14 @@ import type {
   SnmpVarbindInput,
 } from '@mibbeacon/core/client';
 import { TRAP_PAGE_SIZE } from './trap-query';
-import { useAppStore, type AgentForm, type FileImportDraft, type QueryOperation } from './store';
+import {
+  useAppStore,
+  type AgentForm,
+  type FileImportDraft,
+  type QueryOperation,
+  type TableFetchState,
+} from './store';
+import { isUncertainFailure } from './capabilities';
 import { replaceRouteForTab } from './routes';
 import { engineStartArbitration } from './engine-start-arbitration';
 import {
@@ -246,7 +254,7 @@ export async function prepareSetReview(
   const startClaim = engineStartArbitration.begin(engine, 'query-operation');
   const state = useAppStore.getState();
   const varbinds = state.setStaging.length > 0 ? state.setStaging : [state.setDraft];
-  const validationError = varbinds.map(validateVarbindInput).find(Boolean);
+  const validationError = varbinds.map(varbindInputError).find(Boolean);
   if (validationError) {
     state.setQueryError(validationError);
     return;
@@ -318,7 +326,10 @@ export async function stopWalk(
 ): Promise<void> {
   if (!owns()) return;
   engineStartArbitration.begin(engine, 'query-operation');
-  const { running, setRunning } = useAppStore.getState();
+  const { running, setRunning, tableView } = useAppStore.getState();
+  if (tableView?.fetch && (tableView.fetch.phase === 'starting' || running)) {
+    setTableFetch({ phase: 'cancelled', request: tableView.fetch.request });
+  }
   if (running) {
     await engine.ops.cancel(running);
     if (!owns() || useAppStore.getState().running !== running) return;
@@ -404,6 +415,13 @@ export async function openTableView(
   });
   state.setTab('query');
   replaceRouteForTab('query');
+  await runTableView(engine, owns);
+}
+
+function setTableFetch(fetch: TableFetchState): void {
+  useAppStore.setState((state) =>
+    state.tableView ? { tableView: { ...state.tableView, fetch } } : {},
+  );
 }
 
 export async function runTableView(
@@ -419,9 +437,25 @@ export async function runTableView(
   const target = buildOperationTarget(state.agent, state.selectedAgentId, groupId);
   state.setQueryError(null);
   state.setResults([]);
+  state.setStats({ count: 0, batches: 0, ms: 0 });
   state.clearOperationPduLog();
   state.clearAgentOperationStatuses();
+  const request = startClaim.generation;
+  setTableFetch({ phase: 'starting', request });
+  // Another operation took over while this one was starting: only this request's
+  // own state is settled, never a newer one.
+  const abandon = () => {
+    if (owns() && useAppStore.getState().tableView?.fetch?.request === request) {
+      setTableFetch({ phase: 'cancelled', request });
+    }
+  };
   try {
+    const previous = state.running;
+    if (previous) {
+      state.setRunning(null);
+      await engine.ops.cancel(previous).catch(() => undefined);
+      if (!engineStartArbitration.isCurrent(startClaim, owns)) return abandon();
+    }
     const { handleId } = await engine.ops.start({
       ...target,
       kind: 'table-fetch',
@@ -429,16 +463,21 @@ export async function runTableView(
       columnOids: view.selectedColumnOids,
       maxVarbinds: state.queryResultLimit,
     });
-    await engineStartArbitration.accept(
+    const accepted = await engineStartArbitration.accept(
       startClaim,
       handleId,
       owns,
       (id) => engine.ops.cancel(id),
-      (id) => state.setRunning(id, Date.now()),
+      (id) => {
+        state.setRunning(id, Date.now());
+        setTableFetch({ phase: 'started', request });
+      },
     );
+    if (!accepted) abandon();
   } catch (error) {
-    if (engineStartArbitration.isCurrent(startClaim, owns))
-      state.setQueryError(describeError(error));
+    if (!engineStartArbitration.isCurrent(startClaim, owns)) return abandon();
+    state.setQueryError(describeError(error));
+    setTableFetch({ phase: isUncertainFailure(error) ? 'uncertain' : 'failed', request });
   }
 }
 

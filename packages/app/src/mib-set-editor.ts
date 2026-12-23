@@ -1,19 +1,54 @@
-import { parseHexOctets, type MibNodeDetail } from '@mibbeacon/core/client';
+import {
+  parseHexOctets,
+  validateVarbindInput,
+  type MibNodeDetail,
+  type SnmpVarbindInput,
+} from '@mibbeacon/core/client';
+import { translateNow } from './i18n/runtime';
+import type { TranslationKey } from './i18n/types';
 
 export function mibRangeError(node: MibNodeDetail | null | undefined, value: string): string | null {
   if (node?.numericRanges?.length && /^-?\d+$/.test(value.trim())) {
     const numeric = Number(value);
     if (node.numericRanges.some(({ min, max }) => numeric >= min && numeric <= max)) return null;
-    return `Value must satisfy the MIB range ${node.numericRanges
-      .map(({ min, max }) => `${min}..${max}`)
-      .join(' or ')}.`;
+    return translateNow('mibEditor.mibRangeError', {
+      ranges: node.numericRanges
+        .map(({ min, max }) => `${min}..${max}`)
+        .join(` ${translateNow('mibEditor.mibRangeOr')} `),
+    });
   }
   const range = node?.syntax?.match(/\(\s*(-?\d+)\s*\.\.\s*(-?\d+)\s*\)/);
   if (!range || !/^-?\d+$/.test(value.trim())) return null;
   const numeric = Number(value);
   const min = Number(range[1]);
   const max = Number(range[2]);
-  return numeric < min || numeric > max ? `Value must satisfy the MIB range ${min}..${max}.` : null;
+  return numeric < min || numeric > max
+    ? translateNow('mibEditor.mibRangeError', { ranges: `${min}..${max}` })
+    : null;
+}
+
+/** The core validator speaks English; each of its messages has a translation. */
+const WIRE_ERRORS: Readonly<Record<string, TranslationKey>> = {
+  'OID must be a valid numeric OID, including any required instance suffix.': 'mibEditor.wireOid',
+  'Value must be a whole number.': 'mibEditor.wireWhole',
+  'Integer is outside the signed 32-bit range.': 'mibEditor.wireInt32',
+  'Value must be a whole number between 0 and 4294967295.': 'mibEditor.wireUnsigned',
+  'Counter64 must be an unsigned whole number.': 'mibEditor.wireCounter64',
+  'Counter64 is outside the unsigned 64-bit range.': 'mibEditor.wireCounter64Range',
+  'Object identifier value must be a complete numeric OID.': 'mibEditor.wireObjectId',
+  'Value must be a valid IPv4 address.': 'mibEditor.wireIpv4',
+  'Hex input must contain an even number of digits.': 'mibEditor.wireHexEven',
+  'Hex input contains a non-hexadecimal character.': 'mibEditor.wireHexChars',
+};
+
+export function varbindInputError(input: SnmpVarbindInput): string | null {
+  const message = validateVarbindInput(input);
+  if (!message) return null;
+  if (message.endsWith(' is outside the unsigned 32-bit range.')) {
+    return translateNow('mibEditor.wireUnsignedRange', { type: input.type });
+  }
+  const key = WIRE_ERRORS[message];
+  return key ? translateNow(key) : message;
 }
 
 /** Compare two editor values: octets for hex drafts, text otherwise. */
@@ -31,9 +66,11 @@ export function mibSizeError(
   const bytes =
     encoding === 'hex' ? parseHexOctets(value).length : new TextEncoder().encode(value).length;
   if (node.sizeRanges.some(({ min, max }) => bytes >= min && bytes <= max)) return null;
-  return `Value must satisfy the MIB size ${node.sizeRanges
-    .map(({ min, max }) => `${min}..${max} bytes`)
-    .join(' or ')}.`;
+  return translateNow('mibEditor.mibSizeError', {
+    ranges: node.sizeRanges
+      .map(({ min, max }) => translateNow('mibEditor.mibSizeBytes', { range: `${min}..${max}` }))
+      .join(` ${translateNow('mibEditor.mibRangeOr')} `),
+  });
 }
 
 export function toggleBitHex(currentHex: string, position: number): string {

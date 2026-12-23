@@ -1279,7 +1279,9 @@ function PreviewCard({
         <SectionTitle>
           {preview.diff ? translate('mibEditor.semanticDiff') : translate('mibEditor.preview')}
         </SectionTitle>
-        <Pill text={preview.state} color={preview.state === 'success' ? theme.ok : theme.error} />
+        <Pill
+          text={translate(`mibEditor.previewState_${preview.state}`)}
+          color={preview.state === 'success' ? theme.ok : theme.error} />
       </View>
       <Label tone="dim" size={11}>
         {preview.preview.modules.length

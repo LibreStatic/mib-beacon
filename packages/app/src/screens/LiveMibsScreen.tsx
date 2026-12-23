@@ -22,7 +22,6 @@ import {
   editableVarbindValue,
   inferWireType,
   MibBeaconError,
-  validateVarbindInput,
 } from '@mibbeacon/core/client';
 import type {
   EngineInfo,
@@ -73,6 +72,7 @@ import {
   mibSizeError,
   sameEditedValue,
   toggleBitHex,
+  varbindInputError,
 } from '../mib-set-editor';
 import { useTranslate } from '../i18n/context';
 import { activeLocale } from '../i18n/runtime';
@@ -1233,7 +1233,7 @@ function LiveMibRow({
   const validationError =
     mibRangeError(row.metadata, cell.draftValue) ??
     mibSizeError(row.metadata, cell.draftValue, encoding) ??
-    validateVarbindInput({
+    varbindInputError({
       oid: row.oid,
       type: wireType,
       value: cell.draftValue,
@@ -1271,7 +1271,7 @@ function LiveMibRow({
       const submittedError =
         mibRangeError(row.metadata, submittedValue) ??
         mibSizeError(row.metadata, submittedValue, encoding) ??
-        validateVarbindInput({
+        varbindInputError({
           oid: row.oid,
           type: wireType,
           value: submittedValue,

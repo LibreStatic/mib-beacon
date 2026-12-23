@@ -48,7 +48,6 @@ export function LanguageSettings({ model }: { model: SettingsModel }) {
                   : { mode: 'explicit', locale: key as SupportedLocale },
               )
           }
-          closeLabel={translate('settingsUi.close')}
         />
         <Label
           tone={

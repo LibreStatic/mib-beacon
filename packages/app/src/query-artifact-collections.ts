@@ -503,7 +503,7 @@ export class QueryArtifactCollectionsController {
           throw new Error('Stale normal authority confirmation ignored');
         this.commit(remote, token);
         if (!command.matches(remote, before, result)) {
-          const mismatch = new Error('Engine confirmation mismatch');
+          const mismatch = new Error(translateNow('queryUi.confirmationMismatch'));
           this.failed = { command, before, result };
           this.enterBlocked({
             ...this.state,

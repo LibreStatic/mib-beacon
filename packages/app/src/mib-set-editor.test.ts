@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { bitIsSelected, mibRangeError, mibSizeError, toggleBitHex } from './mib-set-editor';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  bitIsSelected,
+  mibRangeError,
+  mibSizeError,
+  toggleBitHex,
+  varbindInputError,
+} from './mib-set-editor';
+import { createI18n } from './i18n';
+import { setActiveI18n } from './i18n/runtime';
 
 describe('MIB-aware Set editor helpers', () => {
   it('validates numeric values against a retained MIB range', () => {
@@ -50,5 +58,31 @@ describe('MIB-aware Set editor helpers', () => {
     expect(bitIsSelected(twoBits, 0)).toBe(true);
     expect(bitIsSelected(twoBits, 9)).toBe(true);
     expect(toggleBitHex(twoBits, 0)).toBe('00 40');
+  });
+});
+describe('wire validation messages', () => {
+  const invalid = [
+    { oid: 'bad', type: 'Integer', value: '1' },
+    { oid: '1.3', type: 'Integer', value: 'x' },
+    { oid: '1.3', type: 'Integer', value: '2147483648' },
+    { oid: '1.3', type: 'Gauge', value: '-1' },
+    { oid: '1.3', type: 'Gauge', value: '4294967296' },
+    { oid: '1.3', type: 'Counter64', value: 'x' },
+    { oid: '1.3', type: 'Counter64', value: '18446744073709551616' },
+    { oid: '1.3', type: 'ObjectIdentifier', value: 'x' },
+    { oid: '1.3', type: 'IpAddress', value: '1.2.3' },
+    { oid: '1.3', type: 'OctetString', value: 'abc', encoding: 'hex' },
+    { oid: '1.3', type: 'OctetString', value: 'zz', encoding: 'hex' },
+  ] as const;
+
+  afterEach(() => setActiveI18n(undefined));
+
+  it('translates every message the core validator can produce', async () => {
+    const english = invalid.map((input) => varbindInputError(input));
+    setActiveI18n(await createI18n({ preference: { mode: 'explicit', locale: 'es' }, systemLocales: [] }));
+    invalid.forEach((input, index) => {
+      expect(english[index]).toBeTruthy();
+      expect(varbindInputError(input)).not.toBe(english[index]);
+    });
   });
 });

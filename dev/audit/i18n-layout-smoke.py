@@ -3,13 +3,16 @@
 
 Builds the web client into a temporary directory, starts a throwaway server with
 its own HOME and data, then walks every workspace and the command palette at a
-phone and a desktop viewport. It reports, per locale:
+phone and a desktop viewport. With --dialogs it also opens the main dialogs and
+every appliance administration section in es, fr and ar, at phone, both
+foldable, tablet and desktop sizes, in the light and dark schemes (the English
+run records which control each step clicks). It reports, per locale:
 
 * horizontal page overflow,
 * text clipped by its box without an ellipsis, or placed outside the viewport,
 * untranslated text: in en-XA anything without the pseudo-locale brackets, in the
   real locales any sentence identical to the one the English run shows,
-* page errors.
+* page errors, and controls that no amount of scrolling reaches.
 
 Usage (from the repository root):
     python3 dev/audit/i18n-layout-smoke.py --report docs/audits/post-v1-i18n-run.md
@@ -39,7 +42,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SERVER_DIR = ROOT / "apps" / "server"
 AUDIT_KEY = "mibbeacon:i18n-audit"
 VIEWPORTS = {"390x844": (390, 844), "1366x850": (1366, 850)}
-ROUTES = ["browse", "query", "traps", "tools", "liveMibs", "agents", "mibs", "settings"]
+ROUTES = ["browse", "query", "traps", "tools", "live-mibs", "agents", "mibs", "settings"]
 # name -> (browser language, pseudo-locale)
 LOCALES = {
     "en": ("en-US", None),
@@ -102,6 +105,199 @@ PROBE = r"""
   };
 }
 """
+
+# Buttons, inputs and close controls that are outside the window with nothing to
+# scroll them into it.
+UNREACHABLE = r"""
+() => {
+  const scrolls = (el, axis) => {
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const o = getComputedStyle(p)[axis === 'y' ? 'overflowY' : 'overflowX'];
+      const more = axis === 'y' ? p.scrollHeight > p.clientHeight + 1 : p.scrollWidth > p.clientWidth + 1;
+      if ((o === 'auto' || o === 'scroll') && more) return true;
+    }
+    return false;
+  };
+  const dialogs = [...document.querySelectorAll('[role=dialog]')];
+  const scope = dialogs.length ? dialogs[dialogs.length - 1] : document.body;
+  const lost = [];
+  for (const el of scope.querySelectorAll('button,[role=button],input,textarea,[role=switch],[role=tab]')) {
+    const r = el.getBoundingClientRect();
+    const s = getComputedStyle(el);
+    if (r.width <= 1 || r.height <= 1 || s.visibility === 'hidden' || s.opacity === '0') continue;
+    const down = (r.bottom > innerHeight + 2 || r.top < -2) && !scrolls(el, 'y');
+    const side = (r.right > innerWidth + 2 || r.left < -2) && !scrolls(el, 'x');
+    if (down || side) lost.push((el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0, 60));
+  }
+  return lost;
+}
+"""
+
+# Tab and button labels cut off with an ellipsis. Listed, not fatal: some hold data.
+TRUNCATED = r"""
+() => [...document.querySelectorAll('[role=tab] *, [role=button] *, button *')]
+  .filter((el) => el.children.length === 0 && el.textContent.trim()
+    && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)
+    && el.clientWidth > 0 && getComputedStyle(el).overflow !== 'visible')
+  .map((el) => el.textContent.trim().slice(0, 60))
+"""
+
+# Every visible control, in document order; a step is recorded as an index here.
+CONTROLS = "button,[role=button],[role=tab],[role=combobox],[role=radio]"
+CONTROL_NAMES = r"""
+(selector) => [...document.querySelectorAll(selector)].map((el) => {
+  const r = el.getBoundingClientRect();
+  return r.width > 1 && r.height > 1
+    ? (el.getAttribute('aria-label') || el.innerText || '').replace(/\s+/g, ' ').trim()
+    : null;
+})
+"""
+
+DIALOG_VIEWPORTS = {
+    "390x844": (390, 844),
+    "800x840": (800, 840),
+    "960x680": (960, 680),
+    "820x1180": (820, 1180),
+    "1366x850": (1366, 850),
+}
+DIALOG_LOCALES = ["es", "fr", "ar"]
+
+ADMIN_SECTIONS = [
+    "My account", "Appliance status", "Backups", "Tenants", "Accounts",
+    "Members and roles", "Service accounts", "Single sign-on", "Sessions",
+    "Audit log", "Action security",
+]
+
+# (name, route, English control names to click in order; alternatives split by "||").
+# A step whose control does not exist at a size is skipped and listed.
+DIALOGS = [
+    ("shortcuts", "browse", ["^Keyboard shortcuts$"]),
+    ("server-menu", "browse", ["^Server menu$"]),
+    ("more", "browse", ["^More$"]),
+    ("node-details", "browse", ["^View details for iso$"]),
+    ("agent-profile", "agents", ["^(Add|New) profile$"]),
+    ("snmp-version", "results", ["^SNMP version"]),
+    ("agent-select", "results", ["^Agent: No agent"]),
+    ("saved-work", "results", ["^Saved work$"]),
+    ("set-form", "results", ["^Set$"]),
+    ("trap-rules", "traps", ["^Rules$"]),
+    ("trap-users", "traps", ["^v3 users$"]),
+    ("trap-composer", "traps", ["^Send$"]),
+    ("trap-severity", "traps", ["^All severities"]),
+    ("trap-filters", "traps", ["^Filters$"]),
+    ("tools-more", "tools", ["^More"]),
+    ("watches", "tools", ["^Watches$"]),
+    ("discovery", "tools", ["^Discovery$"]),
+    ("compare", "tools", ["^Compare$"]),
+    ("ports", "tools", ["^Ports$"]),
+    ("import-sheet", "mibs", ["^Import MIBs$"]),
+    ("theme-picker", "settings", ["^Appearance", "^Dark theme"]),
+    ("language", "settings", ["^Language", "^(Language|System)"]),
+    ("notifications", "settings", ["^Notifications"]),
+    ("live-mib-settings", "settings", ["^Live MIBs.*||^Live MIBs$"]),
+    ("mib-sources", "settings", ["^MIB sources"]),
+    ("source-editor", "settings", ["^MIB sources", "^(Add|New) source"]),
+    ("automation", "settings", ["^Privacy and automation"]),
+    ("activity", "settings", ["^Activity and packet capture"]),
+]
+for _section in ADMIN_SECTIONS:
+    DIALOGS.append((f"admin-{_section}", "browse", ["^Administration$||^Server menu$", "^Administration$||^" + _section + "$", "^" + _section + "$"]))
+
+
+def click_step(page, pattern: str, recorded: int | None) -> int | None:
+    """Clicks the control at the recorded index, or the last match of the English pattern."""
+    index = recorded
+    if index is None:
+        names = page.evaluate(CONTROL_NAMES, CONTROLS)
+        for alternative in pattern.split("||"):
+            found = [i for i, name in enumerate(names) if name and re.search(alternative, name)]
+            if found:
+                index = found[-1]
+                break
+    if index is None:
+        return None
+    try:
+        page.locator(CONTROLS).nth(index).click(timeout=3000)
+    except Exception:  # covered or detached: reported as a skipped step
+        return None
+    page.wait_for_timeout(350)
+    return index
+
+
+def audit_dialogs(browser, base: str, state: dict, shots: Path | None, wait: int, only: str | None):
+    results, skipped = [], []
+    recorded: dict[tuple[str, str], list[int | None]] = {}
+    for viewport, (width, height) in DIALOG_VIEWPORTS.items():
+        for locale in ["en", *DIALOG_LOCALES]:
+            for scheme in ["light"] if locale == "en" else ["light", "dark"]:
+                context = browser.new_context(
+                    locale=LOCALES[locale][0],
+                    storage_state=state,
+                    viewport={"width": width, "height": height},
+                    color_scheme=scheme,
+                )
+                page = context.new_page()
+                errors: list[str] = []
+                page.on("pageerror", lambda error: errors.append(str(error)[:200]))
+                page.goto(base)
+                page.wait_for_timeout(wait * 4)
+                for name, route, steps in DIALOGS:
+                    if only and not re.search(only, name):
+                        continue
+                    key = (viewport, name)
+                    if locale != "en" and key not in recorded:
+                        continue
+                    # A reload is the one reset that closes every dialog and drawer.
+                    page.goto(f"{base}/#/{route}")
+                    page.reload()
+                    page.wait_for_timeout(wait * 3)
+                    taken: list[int | None] = []
+                    for position, pattern in enumerate(steps):
+                        known = recorded[key][position] if locale != "en" else None
+                        if locale != "en" and known is None:
+                            taken.append(None)
+                            continue
+                        taken.append(click_step(page, pattern, known))
+                    if locale == "en":
+                        if taken[-1] is None:
+                            skipped.append(f"{viewport} {name}")
+                            continue
+                        recorded[key] = taken
+                    page.wait_for_timeout(wait)
+                    found = page.evaluate(PROBE)
+                    results.append(
+                        {
+                            "truncated": sorted(set(page.evaluate(TRUNCATED))),
+                            "locale": locale,
+                            "viewport": viewport,
+                            "scheme": scheme,
+                            "route": name,
+                            "overflow": found["overflow"],
+                            "clipped": sorted(set(found["clipped"])),
+                            "outside": sorted(set(found["outside"])),
+                            "unreachable": sorted(set(page.evaluate(UNREACHABLE))),
+                            "errors": sorted(set(errors)),
+                        }
+                    )
+                    errors.clear()
+                    if shots:
+                        page.screenshot(path=str(shots / f"{locale}-{viewport}-{scheme}-{name}.png"))
+                context.close()
+    return results, skipped
+
+
+def render_dialogs(results, skipped) -> str:
+    lines = ["", "Dialogs and administration sections:", "",
+             f"{len(results)} screens checked; not offered at that size: {', '.join(skipped) or 'none'}.", ""]
+    for r in results:
+        where = f"{r['locale']} {r['viewport']} {r['scheme']} {r['route']}"
+        if r["overflow"] > 1:
+            lines.append(f"- {where}: page overflows by {r['overflow']}px")
+        for kind in ("clipped", "outside", "unreachable", "truncated", "errors"):
+            if r[kind]:
+                lines.append(f"- {where}: {kind}: " + "; ".join(repr(t[:60]) for t in r[kind][:6]))
+    return "\n".join(lines) + "\n"
+
 
 # Words that are the same in every language.
 KEPT = set(
@@ -315,6 +511,8 @@ def main() -> int:
     parser.add_argument("--work", type=Path, help="parent directory for temporary files")
     parser.add_argument("--chrome", default="/usr/bin/google-chrome-stable")
     parser.add_argument("--wait", type=int, default=900, help="settle time per screen, ms")
+    parser.add_argument("--dialogs", action="store_true", help="also open dialogs and admin sections")
+    parser.add_argument("--only", help="with --dialogs: only the steps whose name matches this")
     args = parser.parse_args()
     parent = args.work or Path.home() / ".cache" / "mibbeacon-audit"
     parent.mkdir(parents=True, exist_ok=True)
@@ -334,20 +532,29 @@ def main() -> int:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(executable_path=args.chrome)
             state = sign_in(browser, base, password)
-            results = audit(browser, base, state, args.screenshots, args.wait)
+            results = [] if args.only else audit(browser, base, state, args.screenshots, args.wait)
+            dialogs, skipped = (
+                audit_dialogs(browser, base, state, args.screenshots, args.wait, args.only)
+                if args.dialogs
+                else ([], [])
+            )
             browser.close()
     finally:
         if process:
             process.terminate()
             process.wait(timeout=30)
         shutil.rmtree(work, ignore_errors=True)
-    text = render(results)
+    text = render(results) + (render_dialogs(dialogs, skipped) if args.dialogs else "")
     print(text)
     if args.report:
         args.report.write_text(text)
     if args.json:
         args.json.write_text(json.dumps(results, ensure_ascii=False, indent=1))
-    broken = [r for r in results if r["overflow"] > 1 or r["outside"] or r["errors"]]
+    broken = [
+        r
+        for r in [*results, *dialogs]
+        if r["overflow"] > 1 or r["outside"] or r["errors"] or r.get("unreachable")
+    ]
     return 1 if broken else 0
 
 

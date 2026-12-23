@@ -33,7 +33,8 @@ import {
   Text,
   useTheme,
 } from '@mibbeacon/ui';
-import { editableVarbindValue, inferWireType, validateVarbindInput } from '@mibbeacon/core/client';
+import { editableVarbindValue, inferWireType } from '@mibbeacon/core/client';
+import { varbindInputError } from '../mib-set-editor';
 import type {
   DecodedVarbind,
   EngineInfo,
@@ -51,7 +52,7 @@ import {
 import { keyboardAction, type CatalogKeyboardActionId } from '../keyboard-action-catalog';
 import { DetailField, QueryResultsTable } from '../components/query/QueryResultsTable';
 import { SelectField } from '../components/query/SelectField';
-import { useTranslate } from '../i18n/context';
+import { useTranslate, type Translate } from '../i18n/context';
 import { ChoiceField, protocolOptions } from '../components/query/ChoiceField';
 import { AUTH_PROTOCOLS, PRIV_PROTOCOLS, SECURITY_LEVELS } from '../snmp-protocols';
 import {
@@ -73,6 +74,7 @@ import {
   prepareSetReview,
   openTableView,
   runTableView,
+  stopWalk,
   openQuerySnapshot,
   buildAgentTarget,
   refreshAgentGroups,
@@ -179,7 +181,7 @@ export function QueryScreen({
   const rawPduOpen = useAppStore((s) => s.rawPduOpen);
   const tableView = useAppStore((s) => s.tableView);
   const setValidationError = (setStaging.length > 0 ? setStaging : [setDraft])
-    .map(validateVarbindInput)
+    .map(varbindInputError)
     .find(Boolean);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [bookmarkName, setBookmarkName] = useState('');
@@ -421,7 +423,7 @@ export function QueryScreen({
             title={translate('queryUi.addVarbind')}
             small
             variant="ghost"
-            disabled={Boolean(validateVarbindInput(setDraft))}
+            disabled={Boolean(varbindInputError(setDraft))}
             onPress={() => useAppStore.getState().addSetDraftToStaging()}
           />
           {setStaging.map((varbind, index) => (
@@ -893,7 +895,7 @@ export function QueryScreen({
             return (
               <Pill
                 key={agentId}
-                text={`${profile?.name ?? agentId}: ${status.state}${status.count === undefined ? '' : ` (${status.count})`}${status.message ? ` · ${status.message}` : ''}`}
+                text={`${profile?.name ?? agentId}: ${agentStateLabel(translate, status.state)}${status.count === undefined ? '' : ` (${status.count})`}${status.message ? ` · ${status.message}` : ''}`}
                 color={color}
               />
             );
@@ -915,7 +917,7 @@ export function QueryScreen({
           <Label tone="error">{error}</Label>
         </View>
       ) : null}
-      {results.length === 0 && !error ? (
+      {results.length === 0 && !error && !tableView ? (
         running ? (
           <View
             style={styles.resultSkeleton}
@@ -1083,7 +1085,6 @@ export function QueryScreen({
         <SelectField
           label={translate('snmp.agent')}
           value={targetLabel}
-          closeLabel={translate('snmp.close')}
           selectedKey={
             groupMode
               ? `group:${selectedGroupId}`
@@ -1124,7 +1125,6 @@ export function QueryScreen({
           <SelectField
             label={translate('snmp.version')}
             value={version}
-            closeLabel={translate('snmp.close')}
             selectedKey={version}
             options={VERSIONS.map((item) => ({ key: item, label: item }))}
             onSelect={(next) => {
@@ -1459,7 +1459,6 @@ function AgentCard({
                   label: `${group.name} (${group.agentIds.length})`,
                 }))}
                 onSelect={(id) => useAppStore.getState().selectAgentGroup(id)}
-                closeLabel={translate('queryUi.close')}
               />
             ) : null}
             {groups.length === 0 ? (
@@ -1525,7 +1524,6 @@ function AgentCard({
                   .getState()
                   .selectAgentProfile(profiles.find((profile) => profile.id === id) ?? null)
               }
-              closeLabel={translate('queryUi.close')}
             />
             {selectedAgentId ? (
               <Label tone="dim" size={11}>
@@ -1643,6 +1641,12 @@ function AgentCard({
   );
 }
 
+function agentStateLabel(translate: Translate, state: string): string {
+  if (state === 'running') return translate('queryUi.agentRunning');
+  if (state === 'done') return translate('queryUi.agentDone');
+  return state === 'error' ? translate('queryUi.agentError') : state;
+}
+
 function TableViewResult() {
   const translate = useTranslate();
   const engine = useEngine();
@@ -1651,6 +1655,7 @@ function TableViewResult() {
   const view = useAppStore((state) => state.tableView);
   const results = useAppStore((state) => state.results);
   const running = useAppStore((state) => state.running);
+  const queryError = useAppStore((state) => state.queryError);
   const groupMode = useAppStore((state) => state.queryGroupMode);
   const [newIndexValues, setNewIndexValues] = useState<string[]>([]);
   const [rowMessage, setRowMessage] = useState<string | null>(null);
@@ -1674,6 +1679,22 @@ function TableViewResult() {
   if (!view) return null;
   const columns = view.columns.filter((column) => view.selectedColumnOids.includes(column.oid));
   const rows = buildTableRows(results, columns, view.indexes);
+  const phase = view.fetch?.phase;
+  const loading = phase === 'starting' || (phase === 'started' && Boolean(running));
+  const fetchStatus = loading
+    ? ('queryUi.tableLoading' as const)
+    : phase === 'cancelled'
+      ? ('queryUi.tableCancelled' as const)
+      : phase === 'uncertain'
+        ? ('queryUi.tableUncertain' as const)
+        : phase === 'failed' || (phase === 'started' && queryError)
+          ? ('queryUi.tableFailed' as const)
+          : phase === 'started' && rows.length === 0
+            ? ('queryUi.tableEmpty' as const)
+            : null;
+  const cancelFetch = () => {
+    if (loading) void stopWalk(engine, ownsEngine);
+  };
   const rowStatusColumn = view.columns.find((column) =>
     /rowstatus|entrystatus/i.test(`${column.name} ${column.syntax ?? ''}`),
   );
@@ -1687,6 +1708,7 @@ function TableViewResult() {
       ...editableVarbindValue(cell, column),
     });
     state.setQueryPane('setup');
+    cancelFetch();
     state.setTableView(null);
   };
   const exportTable = () => {
@@ -1808,7 +1830,10 @@ function TableViewResult() {
             title={translate('queryUi.close')}
             small
             variant="ghost"
-            onPress={() => useAppStore.getState().setTableView(null)}
+            onPress={() => {
+              cancelFetch();
+              useAppStore.getState().setTableView(null);
+            }}
           />
         </Row>
       </View>
@@ -1825,6 +1850,23 @@ function TableViewResult() {
           onChange={(pollMs) => useAppStore.getState().setTableViewPollMs(pollMs)}
         />
       </Row>
+      {fetchStatus ? (
+        <View accessibilityLiveRegion="polite">
+          <Row style={styles.wrap}>
+            <Label tone={phase === 'uncertain' ? 'warn' : 'dim'} size={11}>
+              {translate(fetchStatus)}
+            </Label>
+            {loading ? (
+              <Button
+                title={translate('queryUi.cancel')}
+                small
+                variant="ghost"
+                onPress={cancelFetch}
+              />
+            ) : null}
+          </Row>
+        </View>
+      ) : null}
       {rowStatusColumn && !groupMode ? (
         <View style={[styles.rowWizard, { borderColor: t.border }]}>
           <Label tone="dim" size={11}>

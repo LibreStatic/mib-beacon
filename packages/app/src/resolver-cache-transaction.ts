@@ -1,3 +1,4 @@
+import { translateNow } from './i18n/runtime';
 import type { ResolverCacheStats } from '@mibbeacon/core/client';
 import { isAmbiguousRemoteError } from './live-mib-settings-transaction';
 
@@ -156,7 +157,7 @@ export class ResolverCacheClearController {
         phase: 'conflict',
         confirmed: remote,
         error:
-          'The engine cache differs from both the submitted clear and the last confirmed state.',
+          translateNow('settingsPages.cacheDiffers'),
       });
     }
   }
@@ -182,7 +183,7 @@ export class ResolverCacheClearController {
           readiness: 'ready',
           phase: 'conflict',
           confirmed,
-          error: 'The engine accepted the clear but still reports cached entries.',
+          error: translateNow('settingsPages.cacheStillFull'),
         });
         command.reject(new Error('Resolver cache clear did not produce an empty cache'));
       }
@@ -218,20 +219,7 @@ export class ResolverCacheClearController {
 }
 
 export function resolverCacheClearStatusText(state: ResolverCacheClearSnapshot): string {
-  switch (state.phase) {
-    case 'confirmed':
-      return 'Cache state confirmed.';
-    case 'queued':
-      return 'Cache clear queued.';
-    case 'updating':
-      return 'Clearing dependency cache…';
-    case 'success':
-      return 'Dependency cache cleared successfully.';
-    case 'error-reverted':
-      return `Clear rejected; restored the last confirmed cache. ${state.error ?? ''}`.trim();
-    case 'uncertain':
-      return `Clear outcome uncertain; check the engine cache. ${state.error ?? ''}`.trim();
-    case 'conflict':
-      return `Engine cache conflicts with the clear request. ${state.error ?? ''}`.trim();
-  }
+  return translateNow(`settingsPages.cacheStatus_${state.phase}`, {
+    reason: String(state.error ?? ''),
+  }).trim();
 }

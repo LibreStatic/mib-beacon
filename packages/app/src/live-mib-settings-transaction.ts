@@ -93,13 +93,7 @@ export function validateLiveMibNumericFormDraft(
 }
 
 function numericFieldLabel(key: LiveMibNumericKey): string {
-  return {
-    refreshIntervalMs: 'Refresh interval',
-    staleAfterMs: 'Stale-after interval',
-    writeDebounceMs: 'Change debounce',
-    documentAutoCollapseThreshold: 'Auto-collapse threshold',
-    maximumUploadBytes: 'Maximum staged upload bytes',
-  }[key];
+  return translateNow(`settingsPages.liveName_${key}`);
 }
 
 export interface LiveMibSettingsTransport<T extends ScopeValue> {
@@ -130,24 +124,9 @@ export function normalizeLiveMibScopeDraft<K extends LiveMibSettingsScopeKey>(
 }
 
 export function liveMibSettingsStatusText<T>(state: RemoteEditState<T>): string {
-  switch (state.phase) {
-    case 'confirmed':
-      return 'Saved and confirmed.';
-    case 'dirty':
-      return 'Unsaved changes.';
-    case 'queued':
-      return 'Save queued.';
-    case 'updating':
-      return 'Saving…';
-    case 'success':
-      return 'Saved successfully.';
-    case 'error-reverted':
-      return `Save rejected; restored the last confirmed values. ${state.error}`;
-    case 'uncertain':
-      return `Save outcome uncertain; checking the remote settings. ${state.error}`;
-    case 'conflict':
-      return `Remote settings differ from the submitted values. ${state.error}`;
-  }
+  return translateNow(`settingsPages.liveStatus_${state.phase}`, {
+    reason: 'error' in state ? String(state.error ?? '') : '',
+  }).trim();
 }
 
 export function resolveLiveMibSettingsForScope(

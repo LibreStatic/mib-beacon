@@ -36,6 +36,7 @@ const SCOPES: readonly [Scope, AdminMessage][] = [
   ['tenant.rules.manage', 'scopeRules'],
   ['tenant.settings.manage', 'scopeSettings'],
   ['tenant.actions.run', 'scopeActions'],
+  ['appliance.metrics.read', 'scopeMetrics'],
 ];
 
 /** Picks among the tenants the person administers, or explains what is missing. */
@@ -250,7 +251,11 @@ function ServiceAccounts({ context, tenantId }: { context: AdminContext; tenantI
         <Field label={t('name')} value={name} onChangeText={setName} />
         <Choices
           label={t('scopes')}
-          options={SCOPES.map(([value, label]) => ({ value, label: t(label) }))}
+          // Appliance-wide, so only an appliance administrator can pass it on.
+          options={SCOPES.filter(
+            ([value]) =>
+              value !== 'appliance.metrics.read' || context.session.identity.applianceAdmin,
+          ).map(([value, label]) => ({ value, label: t(label) }))}
           selected={scopes}
           onSelect={(value) =>
             setScopes(

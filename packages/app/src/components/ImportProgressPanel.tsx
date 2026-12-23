@@ -11,10 +11,26 @@ import {
 } from '../file-import';
 import { cancelImport } from '../actions';
 
-function importStateKey<T extends string>(state: T) {
+export function importStateKey<T extends string>(state: T) {
   return state.replaceAll('-', '_') as T extends `${infer Head}-${infer Tail}`
     ? `${Head}_${Tail}`
     : T;
+}
+
+const RESOLVER_EVENT_KINDS = [
+  'queued',
+  'cache-hit',
+  'source-attempt',
+  'source-found',
+  'source-error',
+  'source-miss',
+  'source-cooldown',
+  'failed',
+  'done',
+] as const;
+
+function isResolverEventKind(kind: string): kind is (typeof RESOLVER_EVENT_KINDS)[number] {
+  return (RESOLVER_EVENT_KINDS as readonly string[]).includes(kind);
 }
 
 /** Live import progress plus the last import outcome, fed from the shared store. */
@@ -33,6 +49,8 @@ export function ImportProgressPanel() {
     translate(`shellUi.importPanel.stage.${stage}`);
   const stateName = (state: NonNullable<typeof importStatus>['state']) =>
     translate(`shellUi.importPanel.state.${importStateKey(state)}`);
+  const eventName = (kind: string) =>
+    isResolverEventKind(kind) ? translate(`sourcesUi.event_${kind}`) : kind;
   const parser = useSyncExternalStore(
     subscribeParserProgress,
     getParserProgressSnapshot,
@@ -90,7 +108,7 @@ export function ImportProgressPanel() {
           ) : null}
           {progress.slice(-6).map((item) => (
             <View key={item.id} style={styles.progressRow}>
-              <Pill text={item.kind.replaceAll('-', ' ')} />
+              <Pill text={eventName(item.kind)} />
               <Mono dim size={10} numberOfLines={1}>
                 {[item.module, item.sourceId, item.location ?? item.message]
                   .filter(Boolean)

@@ -57,8 +57,8 @@ import {
   resolverSourceCollectionStatusText,
   resolverSourceEditorRecovery,
 } from '../../resolver-source-collection';
-import { useTranslate } from '../../i18n/context';
-import { translateNow } from '../../i18n/runtime';
+import { useTranslate, type Translate } from '../../i18n/context';
+import { activeLocale, translateNow } from '../../i18n/runtime';
 
 const URL_TEMPLATE_EXAMPLE = 'https://example/mibs/@mib@';
 
@@ -77,6 +77,13 @@ export const CUSTOM_KINDS = [
   { kind: 'sftp', label: 'SFTP' },
   { kind: 'scp', label: 'SCP' },
 ] as const;
+
+export function sourceKindLabel(tr: Translate, kind: SourceConfig['kind']): string {
+  if (kind === 'cache') return tr('sourcesUi.sourceKindCache');
+  const item = CUSTOM_KINDS.find((candidate) => candidate.kind === kind);
+  if (!item) return kind;
+  return 'labelKey' in item ? tr(item.labelKey) : item.label;
+}
 
 export const CAPABILITY_KEYS: CapabilityKey[] = [
   'trapReceive',
@@ -256,7 +263,7 @@ export function SourceRow({
       <View style={{ flex: 1, minWidth: 0 }}>
         <Row style={styles.wrap}>
           <Text style={{ color: t.text, fontSize: 13, fontWeight: '800' }}>{source.name}</Text>
-          <Pill text={source.kind} />
+          <Pill text={sourceKindLabel(tr, source.kind)} />
           {source.builtIn ? (
             <Pill text={tr('settingsPages.builtIn')} color={t.kind.module} />
           ) : null}
@@ -274,7 +281,7 @@ export function SourceRow({
           <Label tone="dim" size={9}>
             {source.stats.lastUsedAt
               ? tr('settingsPages.lastUsed', {
-                  when: new Date(source.stats.lastUsedAt).toLocaleString(),
+                  when: new Date(source.stats.lastUsedAt).toLocaleString(activeLocale()),
                 })
               : tr('settingsPages.neverUsed')}
             {' · '}

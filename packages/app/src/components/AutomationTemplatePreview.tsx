@@ -185,7 +185,10 @@ export function AutomationTemplatePreview({
       <View style={styles.header}>
         <View style={styles.headerText}>
           <SectionTitle>{tr('automationUi.templatePreview')}</SectionTitle>
-          <Text>{tr('automationUi.syntheticTrigger', { kind: action.kind, trigger })}</Text>
+          <Text>{tr('automationUi.syntheticTrigger', {
+              kind: tr(`automationUi.kind_${action.kind}`),
+              trigger: tr(`automationUi.trigger_${trigger}`),
+            })}</Text>
         </View>
         <Button
           title={tr('automationUi.previewAction')}

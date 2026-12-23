@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EngineAPI, MibNodeDetail } from '@mibbeacon/core/client';
-import { openTableView } from './actions';
+import { openTableView, stopWalk } from './actions';
 import { useAppStore, type TableViewState } from './store';
 
 const moduleName = 'IF-MIB';
@@ -159,6 +159,69 @@ describe('openTableView', () => {
       rotate: false,
       pollMs: 0,
     });
+  });
+
+  function fetchingEngine(start: () => Promise<{ handleId: string }>) {
+    const cancel = vi.fn(async () => undefined);
+    const engine = {
+      mibs: {
+        tree: vi.fn(async () => [ifIndex]),
+        node: vi.fn(async (id: string) => (id === ifIndex.oid ? ifIndex : { ...ifIndex, name: id })),
+      },
+      ops: { start: vi.fn(start), cancel },
+    } as unknown as EngineAPI;
+    return { engine, cancel, start: (engine as unknown as { ops: { start: unknown } }).ops.start };
+  }
+
+  it('fetches the rows as soon as the table view opens', async () => {
+    useAppStore.setState({ running: 'previous-walk', queryError: 'old' });
+    const { engine, cancel, start } = fetchingEngine(async () => ({ handleId: 'table-1' }));
+
+    await openTableView(engine, entry);
+
+    expect(cancel).toHaveBeenCalledWith('previous-walk');
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'table-fetch',
+        baseOid: entry.oid,
+        columnOids: [ifIndex.oid],
+      }),
+    );
+    expect(useAppStore.getState()).toMatchObject({ running: 'table-1', queryError: null });
+    expect(useAppStore.getState().tableView?.fetch?.phase).toBe('started');
+    useAppStore.setState({ running: null });
+  });
+
+  it.each([
+    [new Error('authorization error'), 'failed'],
+    [new Error('socket disconnected'), 'uncertain'],
+  ])('reports a fetch that could not start (%s) as %s', async (failure, phase) => {
+    useAppStore.setState({ running: null, queryError: null });
+    const { engine } = fetchingEngine(async () => Promise.reject(failure));
+
+    await openTableView(engine, entry);
+
+    expect(useAppStore.getState().tableView?.fetch?.phase).toBe(phase);
+    expect(useAppStore.getState().queryError).toBe(failure.message);
+  });
+
+  it('cancels a fetch that is still starting', async () => {
+    useAppStore.setState({ running: null });
+    let resolveStart!: (value: { handleId: string }) => void;
+    const { engine, cancel, start } = fetchingEngine(
+      () => new Promise((resolve) => (resolveStart = resolve)),
+    );
+
+    const opening = openTableView(engine, entry);
+    await vi.waitFor(() => expect(start).toHaveBeenCalled());
+    expect(useAppStore.getState().tableView?.fetch?.phase).toBe('starting');
+    await stopWalk(engine);
+    resolveStart({ handleId: 'late' });
+    await opening;
+
+    expect(cancel).toHaveBeenCalledWith('late');
+    expect(useAppStore.getState().running).toBeNull();
+    expect(useAppStore.getState().tableView?.fetch?.phase).toBe('cancelled');
   });
 
   it('does not publish stale table state or navigation after ownership is lost', async () => {

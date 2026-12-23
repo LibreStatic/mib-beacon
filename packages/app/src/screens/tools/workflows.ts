@@ -536,7 +536,7 @@ export function useWorkflowTools(
     switchMapRemoteReason ??
       switchMapHistoryReason ??
       (switchMapHistory.snapshots.length < 2
-        ? 'At least two switch map snapshots are required.'
+        ? translateNow('settingsPages.switchMapNeedsTwo')
         : undefined),
   );
   const switchMapExportAvailability = commandAvailability(

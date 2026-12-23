@@ -33,6 +33,7 @@ export function AccountSection({ context }: { context: AdminContext }) {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [proof, setProof] = useState('');
+  const [linkProof, setLinkProof] = useState('');
   const [code, setCode] = useState('');
   const [enrolment, setEnrolment] = useState<{ secret: string; uri: string } | null>(null);
   const [recovery, setRecovery] = useState<string[] | null>(null);
@@ -221,22 +222,34 @@ export function AccountSection({ context }: { context: AdminContext }) {
                 ))}
                 <Loaded context={context} resource={providers} isEmpty={(items) => !items.length}>
                   {(items) => (
-                    <View style={styles.actions}>
-                      {items.map((provider) => (
-                        <Button
-                          key={provider.id}
-                          small
-                          title={`${t('link')}: ${provider.name}`}
-                          onPress={() =>
-                            void other.run(async () => {
-                              const result = await api.call('linkMyExternalIdentity', {
-                                body: { providerId: provider.id },
-                              });
-                              context.navigate(result.data.url);
-                            })
-                          }
-                        />
-                      ))}
+                    <View style={styles.form}>
+                      <Label tone="dim">{t('linkConfirm')}</Label>
+                      <Field
+                        label={t('currentPassword')}
+                        value={linkProof}
+                        onChangeText={setLinkProof}
+                        secureTextEntry
+                        autoComplete="current-password"
+                      />
+                      <View style={styles.actions}>
+                        {items.map((provider) => (
+                          <Button
+                            key={provider.id}
+                            small
+                            title={`${t('link')}: ${provider.name}`}
+                            disabled={!linkProof || other.busy}
+                            onPress={() =>
+                              void other.run(async () => {
+                                const result = await api.call('linkMyExternalIdentity', {
+                                  body: { providerId: provider.id, password: linkProof },
+                                });
+                                setLinkProof('');
+                                context.navigate(result.data.url);
+                              })
+                            }
+                          />
+                        ))}
+                      </View>
                     </View>
                   )}
                 </Loaded>

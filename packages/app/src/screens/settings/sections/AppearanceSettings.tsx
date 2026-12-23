@@ -45,7 +45,6 @@ export function AppearanceSettings({ model }: { model: SettingsModel }) {
         selectedKey={selectedId}
         options={themes.map((theme) => ({ key: theme.id, label: name(theme) }))}
         onSelect={(id) => applyTheme({ id, scheme })}
-        closeLabel={translate('settingsUi.close')}
       />
     );
   };

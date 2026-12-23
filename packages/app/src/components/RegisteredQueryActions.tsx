@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { validateVarbindInput } from '@mibbeacon/core/client';
+import { varbindInputError } from '../mib-set-editor';
 import { useRegisteredActions } from '../action-registry-react';
 import {
   prepareSetReview,
@@ -23,7 +23,7 @@ export function RegisteredQueryActions({ navigateToQuery }: { navigateToQuery():
   const setDraft = useAppStore((state) => state.setDraft);
   const setStaging = useAppStore((state) => state.setStaging);
   const setValidationError = (setStaging.length ? setStaging : [setDraft])
-    .map(validateVarbindInput)
+    .map(varbindInputError)
     .find(Boolean);
   // Rebuilds the commands when the language changes.
   const translate = useTranslate();

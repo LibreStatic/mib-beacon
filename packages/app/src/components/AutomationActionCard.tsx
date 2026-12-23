@@ -57,6 +57,11 @@ export function actionKindLabel(kind: AutomationAction['kind']): string {
   return translateNow(`automationUi.kind_${kind}`);
 }
 
+/** SNMP notification types, written the way the protocol names them in every language. */
+function forwardModeLabel(mode: 'trap' | 'inform'): string {
+  return mode === 'inform' ? 'Inform' : 'Trap';
+}
+
 const SECRET_KEY = /(secret|password|token|community|authkey|privkey|credential)/i;
 
 export interface AutomationActionCardProps {
@@ -93,7 +98,7 @@ function summarize(action: AutomationAction): string {
     case 'email':
       return `${action.profileId || translateNow('automationUi.noSmtpShort')} · ${translateNow('automationUi.recipientCount', { count: action.to.length })}`;
     case 'forward-trap':
-      return `${action.agentId || translateNow('automationUi.noAgent')} · ${action.mode}`;
+      return `${action.agentId || translateNow('automationUi.noAgent')} · ${forwardModeLabel(action.mode)}`;
     case 'command':
       return action.templateId || translateNow('automationUi.noTemplate');
     case 'shell':
@@ -418,7 +423,7 @@ export function AutomationActionCard({
               {(['trap', 'inform'] as const).map((mode) => (
                 <Chip
                   key={mode}
-                  label={mode}
+                  label={forwardModeLabel(mode)}
                   active={action.mode === mode}
                   disabled={disabled}
                   onPress={() => update({ ...action, mode })}

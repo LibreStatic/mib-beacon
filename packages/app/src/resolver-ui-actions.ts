@@ -37,7 +37,7 @@ export function createResolverUiActions({
     label,
     group: 'Commands',
     glyph: '⇄',
-    keywords: ['resolver', ...keywords],
+    keywords: ['resolver', translateNow('sourcesUi.kwResolver'), ...keywords],
     keyboard: { suitable: true },
     palette: { exposed: true },
     enabled: execute ? { value: true } : { value: false, reason: labels.openFirst },

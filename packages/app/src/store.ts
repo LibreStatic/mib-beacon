@@ -218,6 +218,16 @@ export interface TableViewState {
   selectedColumnOids: string[];
   rotate: boolean;
   pollMs: number;
+  fetch?: TableFetchState;
+}
+
+/**
+ * How the last table fetch got started. Once `started`, the running handle and the
+ * query error say the rest. `uncertain` means the engine never answered the request.
+ */
+export interface TableFetchState {
+  phase: 'starting' | 'started' | 'cancelled' | 'failed' | 'uncertain';
+  request: number;
 }
 
 export type BrowseTreeNode = MibNodeSummary | ModuleTreeNode;

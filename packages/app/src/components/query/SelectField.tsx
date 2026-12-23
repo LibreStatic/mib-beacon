@@ -14,14 +14,12 @@ export function SelectField({
   options,
   selectedKey,
   onSelect,
-  closeLabel,
 }: {
   label: string;
   value: string;
   options: readonly SelectOption[];
   selectedKey: string;
   onSelect: (key: string) => void;
-  closeLabel: string;
 }) {
   const t = useTheme();
   const [open, setOpen] = useState(false);
@@ -40,7 +38,7 @@ export function SelectField({
           { borderColor: t.border, backgroundColor: pressed ? t.accentSoft : t.surface },
         ]}
       >
-        <Text numberOfLines={1} style={[styles.value, { color: t.text }]}>
+        <Text numberOfLines={2} style={[styles.value, { color: t.text }]}>
           {value}
         </Text>
         <Text style={{ color: t.textDim }}>▾</Text>
@@ -50,7 +48,6 @@ export function SelectField({
         onRequestClose={() => setOpen(false)}
         title={label}
         maxWidth={420}
-        footer={<Button title={closeLabel} small variant="ghost" onPress={() => setOpen(false)} />}
       >
         <View style={styles.options}>
           {options.map((option) => (

@@ -12,7 +12,7 @@ import {
   useTheme,
 } from '@mibbeacon/ui';
 import type { EngineInfo, SnmpVersion } from '@mibbeacon/core/client';
-import { validateVarbindInput } from '@mibbeacon/core/client';
+import { varbindInputError } from '../mib-set-editor';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useTranslate } from '../i18n/context';
 import { ChoiceField, protocolOptions } from './query/ChoiceField';
@@ -144,7 +144,7 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
       !/^\d+$/.test(form.v1Specific))
       ? translate('trapsUi.v1Fields')
       : null;
-  const payloadError = form.varbinds.map(validateVarbindInput).find(Boolean) ?? null;
+  const payloadError = form.varbinds.map(varbindInputError).find(Boolean) ?? null;
   const formValidationError =
     trapOidError ?? uptimeError ?? agentAddressError ?? v1EnvelopeError ?? payloadError;
   const desOff = info != null && !info.ciphers.des;
@@ -219,7 +219,6 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
               ...agentProfiles.map((profile) => ({ key: profile.id, label: profile.name })),
             ]}
             onSelect={(id) => useAppStore.getState().setNotificationAgentId(id || null)}
-            closeLabel={translate('trapsUi.close')}
           />
           <Row style={styles.wrap}>
             <Button

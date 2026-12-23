@@ -11,16 +11,24 @@ Plan: [docs/plans/post-v1/2026-07-20-02-localization-and-rtl.md](../plans/post-v
 | English copies               | `packages/app/src/i18n/catalog-copy.test.ts`   | A translated message equals the English one and is not made of allowlisted words                                                                    |
 | Layout and translation smoke | `dev/audit/i18n-layout-smoke.py`               | Page overflow, off-screen text or a page error (exit status 1); clipped and untranslated text are listed                                            |
 
-The literal budget stands at 143 literals in 22 files. They are internal invariant errors
-(disposed controllers, lost engine ownership, duplicate action IDs), bundled theme names, theme file
-validation details, protocol labels (`TX`, `RX`, `PCAPNG`) and English search keywords. Lower a
-budget with `UPDATE_LITERAL_BUDGET=1`; never raise one.
+The literal budget stands at 136 literals in 22 files. They are internal invariant errors
+(disposed controllers, lost engine ownership, duplicate action IDs), bundled theme names, the theme
+parser messages in `packages/ui` (translated by `theme-import.ts`), protocol labels (`TX`, `RX`,
+`PCAPNG`) and English search aliases. Lower a budget with `UPDATE_LITERAL_BUDGET=1`; never raise one.
 
 ## Pseudo-locales
 
 `en-XA` expands every message and brackets it; `ar-XB` lays the interface out right to left. Neither
 is offered in the interface. Set the web storage key `mibbeacon:i18n-audit` to `en-XA` or `ar-XB`
 and reload.
+
+## Dialogs and administration
+
+`python3 dev/audit/i18n-layout-smoke.py --dialogs` also opens the main dialogs and every
+administration section in es, fr and ar at 390x844, 800x840, 960x680, 820x1180 and 1366x850, light
+and dark. It fails on page overflow, off-screen text, controls no scrolling reaches and page errors,
+and lists clipped text and truncated tab or button labels. `--only <pattern>` limits it to matching
+steps.
 
 ## Last smoke run
 

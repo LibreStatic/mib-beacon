@@ -41,7 +41,6 @@ export function LiveMibsSettings({ model }: { model: SettingsModel }) {
     liveAgentId,
     setLiveAgentId,
   } = model;
-  const translate = useTranslate();
   return (
     <>
       <QueryResultLimitSetting />
@@ -75,7 +74,6 @@ export function LiveMibsSettings({ model }: { model: SettingsModel }) {
             ...agentProfiles.map((profile) => ({ key: profile.id, label: profile.name })),
           ]}
           onSelect={(key) => setLiveAgentId(key || null)}
-          closeLabel={translate('settingsUi.close')}
         />
         {liveAgentId ? (
           <Button
@@ -224,7 +222,7 @@ export function LiveMibsSettings({ model }: { model: SettingsModel }) {
               value={effectiveLiveSettings.booleanEditor}
               options={(['auto', 'switch', 'select'] as const).map((booleanEditor) => ({
                 value: booleanEditor,
-                label: String(booleanEditor),
+                label: tr(`settingsPages.liveBoolean_${booleanEditor}`),
               }))}
               onChange={(booleanEditor) => editLiveSetting({ booleanEditor })}
             />
