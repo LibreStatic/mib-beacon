@@ -1,6 +1,18 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { AgentProfile, EngineAPI } from '@mibbeacon/core/client';
-import { Button, Card, Chip, Label, Mono, Row, SectionTitle } from '@mibbeacon/ui';
+import {
+  Button,
+  Card,
+  Chip,
+  EmptyState,
+  Mono,
+  Row,
+  Select,
+  SummaryLine,
+  Text,
+  useTheme,
+} from '@mibbeacon/ui';
 import { useTranslate } from '../../i18n/context';
 import { useAppStore } from '../../store';
 
@@ -36,64 +48,86 @@ export const toggle = (current: string[], value: string, cap = Infinity) =>
 export const errorMessage = (cause: unknown) =>
   cause instanceof Error ? cause.message : String(cause);
 
+export interface TargetSelect {
+  label: string;
+  value: string;
+  onChange: (id: string) => void;
+  /** An agent already used by the other select of a pair. */
+  taken?: string;
+}
+
+/** Saved-agent setup for a tool. It draws no surface: the caller's card is the surface. */
 export function ToolTargetSelector({
   agents,
   description,
   emptyTitle,
   onAddTarget,
-  onToggle,
-  selected,
+  selects,
   title,
 }: {
   agents: AgentProfile[];
   description: string;
   emptyTitle: string;
   onAddTarget: () => void;
-  onToggle: (id: string) => void;
-  selected: string[];
+  selects: TargetSelect[];
   title: string;
 }) {
+  const t = useTheme();
   const translate = useTranslate();
-  const selectedProfiles = selected.flatMap((id) => {
-    const profile = agents.find((candidate) => candidate.id === id);
+  if (!agents.length)
+    return (
+      <EmptyState
+        icon="server"
+        title={emptyTitle}
+        hint={translate('toolScreens.addTargetFirst')}
+        action={{ label: translate('toolScreens.addTarget'), icon: 'add', onPress: onAddTarget }}
+      />
+    );
+  const selectedProfiles = selects.flatMap(({ value }) => {
+    const profile = agents.find((candidate) => candidate.id === value);
     return profile ? [profile] : [];
   });
-  const hasTargets = agents.length > 0;
   return (
-    <Card>
-      <Row style={styles.between}>
-        <View style={styles.targetCopy}>
-          <SectionTitle>{hasTargets ? title : emptyTitle}</SectionTitle>
-          <Label tone="dim" size={10}>
-            {hasTargets ? description : translate('toolScreens.addTargetFirst')}
-          </Label>
-        </View>
-        {hasTargets ? (
-          <Button
-            title={translate('toolScreens.addTargetButton')}
-            small
-            variant="ghost"
-            onPress={onAddTarget}
+    <View style={styles.block}>
+      <Text accessibilityRole="header" style={[styles.heading, { color: t.text }]}>
+        {title}
+      </Text>
+      <Text style={[styles.hint, { color: t.textDim }]}>{description}</Text>
+      <Row style={styles.fields}>
+        {selects.map((select) => (
+          <Select
+            key={select.label}
+            label={select.label}
+            placeholder={translate('toolsUi.chooseAgent')}
+            value={select.value || undefined}
+            onChange={select.onChange}
+            style={styles.select}
+            options={agents.map((agent) => ({
+              value: agent.id,
+              label: agent.name,
+              description: `${agent.host}:${agent.port} · ${agent.version}`,
+              disabled: agent.id === select.taken,
+            }))}
           />
-        ) : null}
+        ))}
       </Row>
-      {hasTargets ? (
-        <>
-          <AgentChips agents={agents} selected={selected} onToggle={onToggle} />
-          <Row style={styles.wrap}>
-            <Button
-              title={translate('toolScreens.manageProfiles')}
-              small
-              variant="ghost"
-              onPress={() => useAppStore.getState().setTab('agents')}
-            />
-          </Row>
-        </>
-      ) : (
-        <Button title={translate('toolScreens.addTarget')} onPress={onAddTarget} />
-      )}
+      <Row style={styles.wrap}>
+        <Button
+          icon="add"
+          title={translate('toolScreens.addTargetButton')}
+          small
+          variant="quiet"
+          onPress={onAddTarget}
+        />
+        <Button
+          title={translate('toolScreens.manageProfiles')}
+          small
+          variant="text"
+          onPress={() => useAppStore.getState().setTab('agents')}
+        />
+      </Row>
       {selectedProfiles.map((profile) => (
-        <Mono key={profile.id} dim size={10}>
+        <Mono key={profile.id} dim size={11}>
           {translate('toolScreens.pollingLine', {
             name: profile.name,
             address: `${profile.host}:${profile.port}`,
@@ -101,8 +135,33 @@ export function ToolTargetSelector({
           })}
         </Mono>
       ))}
-    </Card>
+    </View>
   );
+}
+
+/** A finished setup form folded to one line. */
+export function SetupSummary({
+  items,
+  onEdit,
+}: {
+  items: (string | false | null | undefined)[];
+  onEdit: () => void;
+}) {
+  const translate = useTranslate();
+  return (
+    <SummaryLine
+      testID="tool-setup"
+      items={items}
+      actionLabel={translate('trapsUi.edit')}
+      actionAccessibilityLabel={translate('toolsUi.editSetup')}
+      onAction={onEdit}
+    />
+  );
+}
+
+/** A results or setup region with one soft boundary. */
+export function Surface({ children }: { children: ReactNode }) {
+  return <Card style={styles.surface}>{children}</Card>;
 }
 
 export function AgentChips({
@@ -129,7 +188,15 @@ export function AgentChips({
 }
 
 export const styles = StyleSheet.create({
-  wrap: { flexWrap: 'wrap' },
+  wrap: { flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   between: { justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  targetCopy: { flex: 1, minWidth: 0, gap: 3 },
+  block: { gap: 8, minWidth: 0 },
+  heading: { fontSize: 16, fontWeight: '600' },
+  hint: { fontSize: 13 },
+  fields: { flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 },
+  select: { flexGrow: 1, flexShrink: 1, flexBasis: 200, minWidth: 0, maxWidth: 360 },
+  surface: { gap: 12, minWidth: 0 },
+  /** A table inside a surface drops its own boundary. */
+  flush: { borderWidth: 0, borderRadius: 0 },
+  sectionBody: { paddingBottom: 12, gap: 8 },
 });

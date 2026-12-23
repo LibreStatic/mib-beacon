@@ -7,7 +7,7 @@ import type {
   ResolverSourceHealthSummary,
   SourceConfig,
 } from '@mibbeacon/core/client';
-import { Button, Card, Chip, Label, Pill, Row, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
+import { Button, Chip, Label, Pill, Row, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
 import { useResolverUiCommands, type ResolverHealthCommands } from '../resolver-ui-commands';
 import { usePublishedCommands } from '../use-published-commands';
 import { useTranslate, type Translate } from '../i18n/context';
@@ -232,18 +232,18 @@ export function ResolverHealthDashboard({
 
   if (!configuredSources.length) {
     return (
-      <Card>
+      <View style={{ gap: 8 }}>
         <View accessibilityLiveRegion="polite" style={styles.gate}>
           <SectionTitle>{tr('sourcesUi.healthTitle')}</SectionTitle>
           <Label>{tr('sourcesUi.healthNoSource')}</Label>
           <Button title={tr('sourcesUi.createSource')} small onPress={onConfigureSources} />
         </View>
-      </Card>
+      </View>
     );
   }
 
   return (
-    <Card>
+    <View style={{ gap: 8 }}>
       <View style={styles.header}>
         <View style={styles.copy}>
           <SectionTitle>{tr('sourcesUi.healthTitle')}</SectionTitle>
@@ -262,6 +262,7 @@ export function ResolverHealthDashboard({
       </View>
       <Row style={styles.wrap}>
         <Button
+          variant="ghost"
           title={tr('sourcesUi.checkEnabled')}
           small
           onPress={() => void checkAll()}
@@ -276,7 +277,7 @@ export function ResolverHealthDashboard({
         />
       </Row>
       {schedule ? (
-        <View style={[styles.schedule, { borderColor: t.border }]}>
+        <View style={[styles.schedule, { borderColor: t.components.divider }]}>
           <View style={styles.scheduleHeader}>
             <View style={styles.copy}>
               <Text style={{ color: t.text, fontSize: 13, fontWeight: '700' }}>
@@ -327,7 +328,10 @@ export function ResolverHealthDashboard({
           if (!source) return null;
           const activeHandle = activeRuns[item.sourceId];
           return (
-            <View key={item.sourceId} style={[styles.sourceRow, { borderColor: t.border }]}>
+            <View
+              key={item.sourceId}
+              style={[styles.sourceRow, { borderColor: t.components.divider }]}
+            >
               <View style={styles.copy}>
                 <View style={styles.nameRow}>
                   <Text style={{ color: t.text, fontSize: 13, fontWeight: '700' }}>
@@ -385,6 +389,7 @@ export function ResolverHealthDashboard({
                   />
                 ) : (
                   <Button
+                    variant="ghost"
                     title={tr('sourcesUi.check')}
                     small
                     onPress={() => void checkSource(item.sourceId)}
@@ -410,7 +415,7 @@ export function ResolverHealthDashboard({
         })}
       </View>
       {historySourceId ? (
-        <View style={[styles.history, { borderColor: t.border }]}>
+        <View style={[styles.history, { borderColor: t.components.divider }]}>
           <View style={styles.nameRow}>
             <SectionTitle>{tr('sourcesUi.healthHistory')}</SectionTitle>
             <Button
@@ -452,7 +457,7 @@ export function ResolverHealthDashboard({
           </ScrollView>
         </View>
       ) : null}
-    </Card>
+    </View>
   );
 }
 
@@ -475,7 +480,7 @@ const styles = StyleSheet.create({
   },
   copy: { flex: 1, minWidth: 0 },
   wrap: { flexWrap: 'wrap' },
-  schedule: { borderRadius: 10, borderWidth: 1, gap: 8, marginTop: 10, padding: 10 },
+  schedule: { borderTopWidth: 1, gap: 8, marginTop: 10, paddingVertical: 10 },
   scheduleHeader: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -483,7 +488,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   rows: { gap: 8, marginTop: 12 },
-  sourceRow: { borderRadius: 10, borderWidth: 1, gap: 8, padding: 10 },
+  sourceRow: { borderTopWidth: 1, gap: 8, paddingVertical: 10 },
   nameRow: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -492,7 +497,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   actions: { flexWrap: 'wrap' },
-  history: { borderRadius: 10, borderWidth: 1, gap: 8, marginTop: 12, padding: 10 },
+  history: { borderTopWidth: 1, gap: 8, marginTop: 12, paddingVertical: 10 },
   historyScroll: { maxHeight: 240 },
   historyRow: { borderBottomWidth: StyleSheet.hairlineWidth, gap: 4, paddingVertical: 8 },
 });

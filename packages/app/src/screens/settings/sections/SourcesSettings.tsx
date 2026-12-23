@@ -1,11 +1,11 @@
-import { View } from 'react-native';
-import { Button, Card, Field, Label, Row, SectionTitle } from '@mibbeacon/ui';
+import { Button, Field, Label, Row } from '@mibbeacon/ui';
 import { ResolverSourceBrowser } from '../../../components/ResolverSourceBrowser';
 import { MibPackManager } from '../../../components/MibPackManager';
 import { ResolverHealthDashboard } from '../../../components/ResolverHealthDashboard';
 import { refreshResolverState } from '../../../actions';
 import { resolverSourceCollectionStatusText } from '../../../resolver-source-collection';
-import { SourceRow, styles } from '../shared';
+import { SourceRow } from '../shared';
+import { SettingsBlock } from '../setting-row';
 import type { SettingsModel } from '../model';
 import { useTranslate } from '../../../i18n/context';
 
@@ -26,21 +26,18 @@ export function SourcesSettings({ model }: { model: SettingsModel }) {
   } = model;
   return (
     <>
-      <View style={styles.sectionHead}>
-        <View style={styles.sectionHeadCopy}>
-          <SectionTitle>{tr('settingsPages.sourcePriority')}</SectionTitle>
-          <Label tone="dim" size={11}>
-            {tr('settingsPages.sourcePriorityNote')}
-          </Label>
-        </View>
-        <Button
-          title={tr('settingsPages.addSource')}
-          small
-          disabled={sourceCollectionBlocked}
-          onPress={() => openEditor('new')}
-        />
-      </View>
-      <Card style={styles.sourcesCard}>
+      <SettingsBlock
+        description={tr('settingsPages.sourcePriorityNote')}
+        actions={
+          <Button
+            icon="add"
+            title={tr('settingsPages.addSource')}
+            small
+            disabled={sourceCollectionBlocked}
+            onPress={() => openEditor('new')}
+          />
+        }
+      >
         <Row>
           <Field
             label={tr('settingsPages.testModule')}
@@ -118,7 +115,7 @@ export function SourcesSettings({ model }: { model: SettingsModel }) {
           onOpenPrivacy={() => scrollToSection('privacy')}
         />
         <MibPackManager />
-      </Card>
+      </SettingsBlock>
     </>
   );
 }

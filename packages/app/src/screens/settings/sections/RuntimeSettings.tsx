@@ -1,9 +1,10 @@
 import { useTranslate } from '../../../i18n/context';
 import { View } from 'react-native';
-import { Card, Label, SectionTitle, Button } from '@mibbeacon/ui';
+import { Label, Button, StatusPill } from '@mibbeacon/ui';
 import { CapabilityGate } from '../../../components/CapabilityGate';
 import { capabilityLabel } from '../../../capabilities';
 import { CAPABILITY_KEYS, styles } from '../shared';
+import { SettingRow, SettingsBlock } from '../setting-row';
 import type { SettingsModel } from '../model';
 import { settingsSectionFor } from '../../../settings-target';
 
@@ -32,11 +33,10 @@ export function RuntimeSettings({ model }: { model: SettingsModel }) {
           )}
         </View>
       ) : null}
-      <Card>
-        <SectionTitle>{tr('settingsPages.runtimeCaps')}</SectionTitle>
-        <Label tone="dim" size={11}>
-          {tr('settingsPages.runtimeCapsNote')}
-        </Label>
+      <SettingsBlock
+        title={tr('settingsPages.runtimeCaps')}
+        description={tr('settingsPages.runtimeCapsNote')}
+      >
         {info ? (
           <>
             <Label size={11}>{tr('settingsPages.hostName', { host: info.host })}</Label>
@@ -47,18 +47,17 @@ export function RuntimeSettings({ model }: { model: SettingsModel }) {
               {CAPABILITY_KEYS.map((key) => {
                 const availability = info.capabilities[key];
                 return (
-                  <View key={key} style={styles.capabilityRow}>
-                    <Label size={11}>{capabilityLabel(key)}</Label>
+                  <SettingRow key={key} label={capabilityLabel(key)}>
                     <CapabilityGate
                       capability={key}
                       availability={availability}
                       onOpenSettings={(target) => scrollToSection(settingsSectionFor(target))}
                     >
-                      <Label tone="ok" size={11}>
-                        {tr('settingsPages.available')}
-                      </Label>
+                      <View style={styles.trailing}>
+                        <StatusPill tone="success" label={tr('settingsPages.available')} />
+                      </View>
                     </CapabilityGate>
-                  </View>
+                  </SettingRow>
                 );
               })}
             </View>
@@ -74,7 +73,7 @@ export function RuntimeSettings({ model }: { model: SettingsModel }) {
             onOpenSettings={(target) => scrollToSection(settingsSectionFor(target))}
           />
         )}
-      </Card>
+      </SettingsBlock>
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { a11yState, directionalGlyph, Label, Text, useTheme } from '@mibbeacon/ui';
+import { a11yState, Icon, Label, Text, useTheme } from '@mibbeacon/ui';
 import { useTranslate } from '../../i18n/context';
 import { ENGLISH_CATALOG } from '../../i18n/types';
 import type { SettingsSectionId } from '../../settings-navigation';
@@ -46,10 +46,10 @@ export function CategoryList({
     <View role="navigation" aria-label={translate('settingsUi.categories')}>
       {groups.map((group) => (
         <View key={group.title}>
-          <View style={[styles.group, { backgroundColor: t.surfaceAlt }]}>
+          <View style={[styles.group, { backgroundColor: t.components.table.headerBackground }]}>
             <Text
               accessibilityRole="header"
-              style={{ color: t.text, fontSize: 12, fontWeight: '800' }}
+              style={[styles.groupTitle, { color: t.components.table.headerForeground }]}
             >
               {translate(`settingsUi.${group.title}`)}
             </Text>
@@ -97,7 +97,7 @@ function CategoryRow({
         {
           minHeight: t.density.controlMinHeight,
           backgroundColor: colors?.background ?? 'transparent',
-          borderBottomColor: t.border,
+          borderBottomColor: t.components.divider,
           borderStartColor: focused ? t.focus : (colors?.border ?? 'transparent'),
         },
       ]}
@@ -115,15 +115,14 @@ function CategoryRow({
           {summary}
         </Text>
       ) : null}
-      <Text aria-hidden style={{ color: colors?.foreground ?? t.textDim }}>
-        {directionalGlyph('›')}
-      </Text>
+      <Icon name="chevron-right" size={16} color={colors?.foreground ?? t.textDim} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  group: { paddingHorizontal: 12, paddingVertical: 8 },
+  group: { paddingHorizontal: 15, paddingVertical: 10, marginTop: 4 },
+  groupTitle: { fontSize: 15, fontWeight: '600' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -133,7 +132,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderStartWidth: 3,
   },
-  title: { flexGrow: 1, flexShrink: 1, fontSize: 13 },
-  summary: { flexShrink: 1, maxWidth: '55%', fontSize: 12 },
+  title: { flexGrow: 1, flexShrink: 1, fontSize: 14 },
+  summary: { flexShrink: 1, maxWidth: '55%', fontSize: 13 },
   empty: { padding: 16 },
 });

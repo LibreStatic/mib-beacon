@@ -10,11 +10,12 @@ import {
 import {
   View,
   FlatList,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   Share,
   StyleSheet,
-  useWindowDimensions,
 } from 'react-native';
 import {
   a11yState,
@@ -24,11 +25,17 @@ import {
   Dialog,
   EmptyState,
   Field,
+  Icon,
   Label,
   Mono,
+  PageHeader,
   Pill,
   Row,
+  SearchField,
+  Section,
   SectionTitle,
+  SegmentedControl,
+  Select,
   Skeleton,
   Text,
   useTheme,
@@ -85,11 +92,10 @@ import { AgentProfileDialog } from '../components/AgentProfileDialog';
 import { VarbindEditor } from '../components/VarbindEditor';
 import { OidLookupPanel } from '../components/OidLookupPanel';
 import { ContainerAwareSplitWorkspace } from '../components/SplitWorkspace';
-import { WorkspaceHeader } from '../components/WorkspaceHeader';
 import { createGraphPollSeries, ToolsCollectionRecoveryRequiredError } from '../graph-poll-series';
 import { shareText } from '../share-text';
 import { useResponsiveLayout } from '../responsive-context';
-import { EMBEDDED_QUERY_SPLIT_MINIMUMS, QUERY_SPLIT_MINIMUMS } from '../responsive-layout';
+import { EMBEDDED_QUERY_SPLIT_MINIMUMS } from '../responsive-layout';
 import { serializeQueryResults, type ResultExportFormat } from '../result-export';
 import { canOpenResultTable, copyResultText, resolveResultNode } from '../query-result-actions';
 import {
@@ -114,6 +120,8 @@ const VERSIONS: SnmpVersion[] = ['v1', 'v2c', 'v3'];
 const LEVELS = SECURITY_LEVELS;
 /** Below this height the results pane scrolls as a whole. */
 const SHORT_RESULTS_PANE = 360;
+/** Below this height setup and results cannot both stay on screen, so the page scrolls. */
+const SHORT_WORKSPACE = 540;
 const AUTHS = AUTH_PROTOCOLS;
 const PRIVS = PRIV_PROTOCOLS;
 const OPERATIONS: { key: QueryOperation; label: string }[] = [
@@ -160,7 +168,9 @@ export function QueryScreen({
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
-  const { supportsSplitView } = useResponsiveLayout();
+  const { supportsSplitView, mode: layoutMode } = useResponsiveLayout();
+  // Narrower toolbars drop the export icons to stay on one line.
+  const exportIcon = layoutMode === 'expanded' ? ('export' as const) : undefined;
   const oid = useAppStore((s) => s.oid);
   const oidName = useAppStore((s) => s.oidName);
   const results = useAppStore((s) => s.results);
@@ -192,8 +202,8 @@ export function QueryScreen({
   const [profileRequestId, setProfileRequestId] = useState(0);
   const [sending, setSending] = useState(false);
   const translate = useTranslate();
-  const viewport = useWindowDimensions();
   const [resultsHeight, setResultsHeight] = useState(0);
+  const [areaHeight, setAreaHeight] = useState(0);
   const profiles = useAppStore((s) => s.agentProfiles);
   const groups = useAppStore((s) => s.agentGroups);
   const agent = useAppStore((s) => s.agent);
@@ -344,42 +354,36 @@ export function QueryScreen({
 
   const operationCard = (
     <View style={styles.operationBlock}>
-      <View
-        accessibilityRole="tablist"
-        accessibilityLabel={translate('snmp.operation')}
-        style={[styles.segments, { borderColor: t.border }]}
-      >
-        {OPERATIONS.map((item) => {
-          const selected = operation === item.key;
-          return (
-            <Pressable
-              key={item.key}
-              accessibilityRole="button"
-              {...a11yState({ selected })}
-              onPress={() =>
-                void dispatchQueryAction(`query:prepare-${QUERY_OPERATION_SLUGS[item.key]}`)
-              }
-              style={({ pressed }) => [
-                styles.segment,
-                {
-                  borderColor: selected ? t.accent : t.border,
-                  backgroundColor: selected || pressed ? t.accentSoft : t.surface,
-                },
-              ]}
-            >
-              <Text style={[styles.segmentText, { color: selected ? t.accent : t.text }]}>
-                {item.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <SegmentedControl
+        stretch
+        label={translate('snmp.operation')}
+        value={operation}
+        options={OPERATIONS.map((item) => ({ value: item.key, label: item.label }))}
+        onChange={(key) => void dispatchQueryAction(`query:prepare-${QUERY_OPERATION_SLUGS[key]}`)}
+      />
       <View style={styles.oidRow}>
+        {supportsSplitView ? (
+          <Text style={[styles.inlineLabel, { color: t.text }]}>OID</Text>
+        ) : null}
         <View style={styles.oidField}>
-          <Field label="OID" value={oid} onChangeText={onOid} placeholder="1.3.6.1.2.1.1.1.0" />
+          <Field
+            label={supportsSplitView ? undefined : 'OID'}
+            accessibilityLabel="OID"
+            value={oid}
+            onChangeText={onOid}
+            placeholder="1.3.6.1.2.1.1.1.0"
+          />
         </View>
+        {oidName ? (
+          <View style={supportsSplitView ? styles.resolved : styles.resolvedBelow}>
+            <Label tone="dim" size={12}>
+              {translate('queryUi.resolvedAs')} <Text style={{ color: t.accent }}>{oidName}</Text>
+            </Label>
+          </View>
+        ) : null}
         {operation === 'walk' && running ? (
           <Button
+            icon="stop"
             title={translate('queryUi.stopWalk')}
             variant="danger"
             onPress={() => void dispatchQueryAction('query:stop')}
@@ -387,6 +391,7 @@ export function QueryScreen({
         ) : (
           <Button
             testID="query-run"
+            icon="play"
             title={
               operation === 'set'
                 ? translate('queryUi.reviewSet')
@@ -403,11 +408,6 @@ export function QueryScreen({
           />
         )}
       </View>
-      {oidName ? (
-        <Label tone="dim" size={12}>
-          {translate('queryUi.resolvedAs')} <Text style={{ color: t.accent }}>{oidName}</Text>
-        </Label>
-      ) : null}
       {operation === 'set' ? (
         <View style={styles.stack}>
           <VarbindEditor
@@ -527,11 +527,11 @@ export function QueryScreen({
   };
 
   const artifactsCard = (
-    <Card style={styles.card}>
-      <SectionTitle>{translate('queryUi.savedWork')}</SectionTitle>
-      <Label tone="dim" size={11}>
-        {translate('queryUi.savedWorkHint')}
-      </Label>
+    <Section
+      framed
+      title={translate('queryUi.savedWork')}
+      description={translate('queryUi.savedWorkHint')}
+    >
       <View role="status" accessibilityLiveRegion="polite">
         <Label
           tone={artifacts.phase === 'confirmed' || artifacts.phase === 'success' ? 'dim' : 'warn'}
@@ -568,6 +568,7 @@ export function QueryScreen({
           <Button
             title={translate('queryUi.reconcileSaved')}
             small
+            variant="ghost"
             onPress={() => void artifactController.reconcile().catch(() => undefined)}
           />
           {artifacts.phase === 'conflict' ? (
@@ -589,6 +590,7 @@ export function QueryScreen({
         <Button
           title={translate('queryUi.saveBookmark')}
           small
+          variant="ghost"
           disabled={!bookmarkName.trim() || operation === 'set' || artifactBlocked || artifactBusy}
           loading={artifacts.phase === 'updating' && artifacts.active === 'bookmark:create'}
           loadingTitle={translate('queryUi.saving')}
@@ -665,6 +667,7 @@ export function QueryScreen({
         <Button
           title={translate('queryUi.saveSnapshot')}
           small
+          variant="ghost"
           disabled={
             !snapshotName.trim() ||
             results.length === 0 ||
@@ -734,92 +737,95 @@ export function QueryScreen({
           </View>
         ))}
       </Row>
-    </Card>
+    </Section>
   );
 
   const resultsHeader = (
     <>
       {queryTabs.length > 0 ? (
-        <View style={[styles.resultTabs, { borderBottomColor: t.border }]}>
-          <View style={styles.resultTabList}>
-            {queryTabs.map((tab) => {
-              const presentation = queryResultTabPresentation(tab, activeQueryTabId);
-              return (
-                <View
-                  key={tab.id}
-                  style={[
-                    styles.resultTab,
-                    {
-                      backgroundColor: presentation.selected ? t.accentSoft : t.surfaceAlt,
-                      borderColor: presentation.selected ? t.accent : t.border,
-                    },
+        <ScrollView
+          horizontal
+          style={styles.resultTabs}
+          contentContainerStyle={styles.resultTabList}
+        >
+          {queryTabs.map((tab) => {
+            const presentation = queryResultTabPresentation(tab, activeQueryTabId);
+            const tint = t.components.selected;
+            return (
+              <View
+                key={tab.id}
+                style={[
+                  styles.resultTab,
+                  {
+                    backgroundColor: presentation.selected ? tint.background : t.surface,
+                    borderColor: presentation.selected ? tint.border : t.components.divider,
+                  },
+                ]}
+              >
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={presentation.pinLabel}
+                  {...a11yState({ selected: presentation.pinned })}
+                  onPress={() => useAppStore.getState().toggleQueryResultTabPin(tab.id)}
+                  style={({ pressed }) => [
+                    styles.resultTabAction,
+                    pressed ? { backgroundColor: t.components.hover.background } : null,
                   ]}
                 >
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={presentation.pinLabel}
-                    {...a11yState({ selected: presentation.pinned })}
-                    onPress={() => useAppStore.getState().toggleQueryResultTabPin(tab.id)}
-                    style={({ pressed }) => [
-                      styles.resultTabPin,
-                      { borderEndColor: t.border },
-                      presentation.pinned || pressed ? { backgroundColor: t.accentSoft } : null,
-                    ]}
-                  >
-                    <Text style={styles.resultTabPinIcon}>{presentation.pinIcon}</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="tab"
-                    accessibilityLabel={queryResultTabAccessibilityLabel(tab)}
-                    {...a11yState({ selected: presentation.selected }, 'tab')}
-                    onPress={() => useAppStore.getState().selectQueryResultTab(tab.id)}
-                    style={({ pressed }) => [
-                      styles.resultTabSelect,
-                      pressed ? { backgroundColor: t.accentSoft } : null,
-                    ]}
-                  >
-                    <Text numberOfLines={1} style={[styles.resultTabTitle, { color: t.text }]}>
-                      {tab.title}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={presentation.closeLabel}
-                    {...a11yState({ disabled: presentation.closeDisabled })}
-                    disabled={presentation.closeDisabled}
-                    onPress={() => useAppStore.getState().closeQueryResultTab(tab.id)}
-                    style={({ pressed }) => [
-                      styles.resultTabAction,
-                      styles.resultTabClose,
+                  <Icon
+                    name="star"
+                    size={15}
+                    strokeWidth={presentation.pinned ? 3 : 1.5}
+                    color={presentation.selected ? tint.icon : t.textDim}
+                  />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="tab"
+                  accessibilityLabel={queryResultTabAccessibilityLabel(tab)}
+                  {...a11yState({ selected: presentation.selected }, 'tab')}
+                  onPress={() => useAppStore.getState().selectQueryResultTab(tab.id)}
+                  style={styles.resultTabSelect}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.resultTabTitle,
                       {
-                        borderStartColor: presentation.closeDisabled
-                          ? t.components.disabled.border
-                          : t.border,
-                        backgroundColor: presentation.closeDisabled
-                          ? t.components.disabled.background
-                          : 'transparent',
+                        color: presentation.selected ? tint.foreground : t.text,
+                        fontWeight: presentation.selected ? '700' : '500',
                       },
-                      pressed ? { backgroundColor: t.accentSoft } : null,
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.resultTabCloseText,
-                        {
-                          color: presentation.closeDisabled
-                            ? t.components.disabled.foreground
-                            : t.semantic.status.down,
-                        },
-                      ]}
-                    >
-                      ×
-                    </Text>
-                  </Pressable>
-                </View>
-              );
-            })}
-          </View>
-        </View>
+                    {tab.title}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={presentation.closeLabel}
+                  {...a11yState({ disabled: presentation.closeDisabled })}
+                  disabled={presentation.closeDisabled}
+                  onPress={() => useAppStore.getState().closeQueryResultTab(tab.id)}
+                  style={({ pressed }) => [
+                    styles.resultTabAction,
+                    pressed ? { backgroundColor: t.components.hover.background } : null,
+                  ]}
+                >
+                  <Icon
+                    name="close"
+                    size={15}
+                    color={
+                      presentation.closeDisabled
+                        ? t.components.disabled.foreground
+                        : presentation.selected
+                          ? tint.icon
+                          : t.textDim
+                    }
+                  />
+                </Pressable>
+              </View>
+            );
+          })}
+        </ScrollView>
       ) : null}
       <View style={styles.resultsHead}>
         <View style={styles.resultsTitle}>
@@ -834,8 +840,8 @@ export function QueryScreen({
         </View>
         {results.length > 0 && !tableView ? (
           <View style={styles.resultsSearch}>
-            <Field
-              accessibilityLabel={translate('snmp.searchResults')}
+            <SearchField
+              label={translate('snmp.searchResults')}
               placeholder={translate('snmp.searchResults')}
               value={search}
               onChangeText={setSearch}
@@ -845,8 +851,15 @@ export function QueryScreen({
         <Row style={styles.wrap}>
           {results.length > 0 ? (
             <>
-              <Button title="CSV" small variant="ghost" onPress={() => void exportResults('csv')} />
               <Button
+                icon={exportIcon}
+                title="CSV"
+                small
+                variant="ghost"
+                onPress={() => void exportResults('csv')}
+              />
+              <Button
+                icon={exportIcon}
                 title="JSON"
                 small
                 variant="ghost"
@@ -1080,71 +1093,86 @@ export function QueryScreen({
         ? `${translate('snmp.adHoc')} (${agent.host}:${agent.port})`
         : translate('snmp.noAgent');
   const version = selectedProfile?.version ?? agent.version;
+  const targetKey = groupMode
+    ? `group:${selectedGroupId}`
+    : selectedAgentId
+      ? `agent:${selectedAgentId}`
+      : '';
+  const selectTarget = (key: string) => {
+    const state = useAppStore.getState();
+    if (key === 'new-group') {
+      state.setQueryGroupMode(true);
+      setAgentOpen(true);
+      return;
+    }
+    if (key.startsWith('group:')) {
+      state.setQueryGroupMode(true);
+      state.selectAgentGroup(key.slice('group:'.length));
+      return;
+    }
+    state.setQueryGroupMode(false);
+    const profile = state.agentProfiles.find((item) => `agent:${item.id}` === key);
+    state.selectAgentProfile(profile ?? null);
+    if (!profile && !state.agent.host) setAgentOpen(true);
+  };
   const targetBar = (
     <View style={styles.targetBar}>
       <View style={styles.targetAgent}>
-        <SelectField
+        {supportsSplitView ? (
+          <Text style={[styles.inlineLabel, { color: t.text }]}>{translate('snmp.agent')}</Text>
+        ) : null}
+        <Select
+          hideLabel
+          style={styles.targetSelect}
           label={translate('snmp.agent')}
-          value={targetLabel}
-          selectedKey={
-            groupMode
-              ? `group:${selectedGroupId}`
-              : selectedAgentId
-                ? `agent:${selectedAgentId}`
-                : ''
-          }
+          placeholder={targetLabel}
+          value={targetKey}
           options={[
-            { key: '', label: translate('snmp.adHoc') },
-            ...profiles.map((profile) => ({ key: `agent:${profile.id}`, label: profile.name })),
+            // The collapsed control carries the address, so the form can stay closed.
+            { value: '', label: targetKey === '' ? targetLabel : translate('snmp.adHoc') },
+            ...profiles.map((profile) => ({
+              value: `agent:${profile.id}`,
+              label: targetKey === `agent:${profile.id}` ? targetLabel : profile.name,
+            })),
             ...groups.map((group) => ({
-              key: `group:${group.id}`,
+              value: `group:${group.id}`,
               label: `${group.name} (${group.agentIds.length})`,
             })),
-            { key: 'new-group', label: translate('snmp.newGroup') },
+            { value: 'new-group', label: translate('snmp.newGroup') },
           ]}
-          onSelect={(key) => {
-            const state = useAppStore.getState();
-            if (key === 'new-group') {
-              state.setQueryGroupMode(true);
-              setAgentOpen(true);
-              return;
-            }
-            if (key.startsWith('group:')) {
-              state.setQueryGroupMode(true);
-              state.selectAgentGroup(key.slice('group:'.length));
-              return;
-            }
-            state.setQueryGroupMode(false);
-            const profile = state.agentProfiles.find((item) => `agent:${item.id}` === key);
-            state.selectAgentProfile(profile ?? null);
-            if (!profile && !state.agent.host) setAgentOpen(true);
-          }}
+          onChange={selectTarget}
         />
       </View>
       {groupMode ? null : (
         <View style={styles.targetVersion}>
-          <SelectField
+          {supportsSplitView ? (
+            <Text style={[styles.inlineLabel, { color: t.text }]}>SNMP</Text>
+          ) : null}
+          <Select
+            hideLabel
+            style={styles.versionSelect}
             label={translate('snmp.version')}
             value={version}
-            selectedKey={version}
-            options={VERSIONS.map((item) => ({ key: item, label: item }))}
-            onSelect={(next) => {
-              useAppStore.getState().setAgent({ version: next as SnmpVersion });
+            options={VERSIONS.map((item) => ({ value: item, label: item }))}
+            onChange={(next) => {
+              useAppStore.getState().setAgent({ version: next });
               if (next === 'v3') setAgentOpen(true);
             }}
           />
         </View>
       )}
       <Button
+        icon={agentOpen ? 'check' : 'edit'}
         title={agentOpen ? translate('snmp.done') : translate('snmp.edit')}
         small
-        variant="ghost"
+        variant="text"
         onPress={() => setAgentOpen((open) => !open)}
       />
       <Button
+        icon="save"
         title={translate('snmp.savedWork')}
         small
-        variant="ghost"
+        variant="text"
         onPress={() => setSavedOpen((open) => !open)}
       />
     </View>
@@ -1167,57 +1195,51 @@ export function QueryScreen({
   );
   const resultsBody = (
     <>
-      <View
-        style={[styles.resultsToolbar, { backgroundColor: t.surface, borderBottomColor: t.border }]}
-      >
+      <View style={[styles.resultsToolbar, { borderTopColor: t.components.divider }]}>
         {resultsHeader}
       </View>
       {resultContent}
     </>
   );
   // A short pane (phone landscape, square foldable) cannot hold the toolbar, the table
-  // and the row actions at once, so it scrolls instead of squeezing the table away.
+  // and the row actions at once, so it scrolls instead of squeezing the table away. The
+  // tree stays the same either way: a keyboard that resizes the pane must not remount it.
   const shortPane = !embedded && resultsHeight > 0 && resultsHeight < SHORT_RESULTS_PANE;
   const resultsPane = (
     <View
       style={embedded ? styles.consoleResults : styles.resultsPane}
       onLayout={(event) => setResultsHeight(event.nativeEvent.layout.height)}
     >
-      {shortPane ? (
-        <ScrollView contentContainerStyle={styles.shortResults} nestedScrollEnabled>
-          {resultsBody}
-        </ScrollView>
-      ) : (
-        resultsBody
-      )}
+      <ScrollView
+        contentContainerStyle={shortPane ? styles.shortResults : styles.fillContent}
+        scrollEnabled={shortPane}
+        keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled
+      >
+        {resultsBody}
+      </ScrollView>
     </View>
   );
-  // Setup across the top and results below, as long as there is height for both.
-  // Short or narrow windows keep the resizable split or the Setup/Results switcher.
-  const stacked = !embedded && supportsSplitView && viewport.height >= 560;
 
-  const queryWorkspace = (
+  const embeddedWorkspace = embedded ? (
     <ContainerAwareSplitWorkspace
-      workspace={embedded ? 'operationConsole' : 'query'}
-      accessibilityLabel={embedded ? translate('queryUi.resizeConsole') : undefined}
-      {...(embedded ? EMBEDDED_QUERY_SPLIT_MINIMUMS : QUERY_SPLIT_MINIMUMS)}
+      workspace="operationConsole"
+      accessibilityLabel={translate('queryUi.resizeConsole')}
+      {...EMBEDDED_QUERY_SPLIT_MINIMUMS}
       splitEnabled={supportsSplitView}
       stackOnFallback={supportsSplitView}
       inactivePane={supportsSplitView ? undefined : queryPane === 'setup' ? 'primary' : 'secondary'}
       primary={
         <ScrollView
-          style={embedded ? styles.consoleConfig : styles.configuration}
-          contentContainerStyle={
-            embedded ? styles.consoleConfigContent : styles.configurationContent
-          }
+          style={styles.consoleConfig}
+          contentContainerStyle={styles.consoleConfigContent}
         >
           {setup}
         </ScrollView>
       }
       secondary={resultsPane}
     />
-  );
-
+  ) : null;
   const compactPaneSwitcher = !supportsSplitView ? (
     <View
       accessibilityLabel={translate('queryUi.consoleView')}
@@ -1279,42 +1301,64 @@ export function QueryScreen({
     return (
       <View style={{ flex: 1, minWidth: 0, minHeight: 0, backgroundColor: t.bg }}>
         {compactPaneSwitcher}
-        {queryWorkspace}
+        {embeddedWorkspace}
       </View>
     );
   }
 
+  // One column on every size: setup on top, results below. Phones show one at a time.
+  const short = supportsSplitView && areaHeight > 0 && areaHeight < SHORT_WORKSPACE;
   return (
-    <View style={styles.workspace}>
-      {supportsSplitView ? (
-        <WorkspaceHeader
-          title={translate('queryUi.query')}
-          subtitle={translate('queryUi.querySubtitle')}
-          actions={
-            running ? (
-              <Pill text={translate('queryUi.operationRunning')} color={t.ok} />
-            ) : (
-              <Pill text={operation.toUpperCase()} color={t.accent} />
-            )
-          }
-        />
-      ) : null}
+    <KeyboardAvoidingView
+      style={styles.workspace}
+      behavior="padding"
+      enabled={Platform.OS !== 'web'}
+    >
+      <PageHeader
+        title={translate('queryUi.query')}
+        actions={
+          running ? <Pill text={translate('queryUi.operationRunning')} color={t.ok} /> : undefined
+        }
+      />
       {compactPaneSwitcher}
-      {stacked ? (
-        <View style={styles.stackedWorkspace}>
+      <View
+        style={styles.area}
+        onLayout={(event) => setAreaHeight(event.nativeEvent.layout.height)}
+      >
+        <ScrollView
+          contentContainerStyle={short ? null : styles.fillContent}
+          scrollEnabled={short}
+          keyboardShouldPersistTaps="handled"
+        >
           <ScrollView
-            style={[styles.stackedSetup, { borderBottomColor: t.border }]}
+            style={
+              supportsSplitView
+                ? short
+                  ? styles.shortSetup
+                  : styles.stackedSetup
+                : queryPane === 'setup'
+                  ? styles.configuration
+                  : styles.hidden
+            }
             contentContainerStyle={styles.configurationContent}
             keyboardShouldPersistTaps="handled"
           >
             {setup}
           </ScrollView>
-          {resultsPane}
-        </View>
-      ) : (
-        queryWorkspace
-      )}
-    </View>
+          <View
+            style={
+              !supportsSplitView && queryPane !== 'results'
+                ? styles.hidden
+                : short
+                  ? styles.shortWorkspaceResults
+                  : styles.fill
+            }
+          >
+            {resultsPane}
+          </View>
+        </ScrollView>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -1501,6 +1545,7 @@ function AgentCard({
               <Button
                 title={translate('queryUi.createSelectGroup')}
                 small
+                variant="ghost"
                 loading={groupBusy}
                 disabled={!groupName.trim() || !groupMembers.length || groupBusy}
                 onPress={() => void createGroupHere()}
@@ -1817,6 +1862,7 @@ function TableViewResult() {
           <Button
             title={translate('queryUi.refresh')}
             small
+            variant="ghost"
             onPress={() => void runTableView(engine, ownsEngine)}
             disabled={Boolean(running)}
           />
@@ -2064,7 +2110,12 @@ function ResultDetail({
       ) : null}
       {row.agentName ? <Pill text={row.agentName} /> : null}
       <Row style={styles.wrap}>
-        <Button title={translate('snmp.getAgain')} small onPress={() => actions.getAgain(row)} />
+        <Button
+          title={translate('snmp.getAgain')}
+          small
+          variant={side ? 'primary' : 'ghost'}
+          onPress={() => actions.getAgain(row)}
+        />
         <Button
           title={translate('snmp.setShort')}
           small
@@ -2162,35 +2213,43 @@ const styles = StyleSheet.create({
   targetBar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    alignItems: 'flex-end',
-    gap: 8,
+    alignItems: 'center',
+    columnGap: 10,
+    rowGap: 8,
     marginBottom: 8,
   },
-  targetAgent: { flexGrow: 1, flexBasis: 200, minWidth: 0 },
-  targetVersion: { width: 110 },
+  targetAgent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexGrow: 1,
+    flexBasis: 160,
+    maxWidth: 520,
+    minWidth: 0,
+  },
+  targetSelect: { flex: 1 },
+  targetVersion: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  versionSelect: { width: 100 },
+  inlineLabel: { fontSize: 13, fontWeight: '700', minWidth: 32 },
+  resolved: { flexShrink: 1, alignSelf: 'center' },
+  resolvedBelow: { flexBasis: '100%' },
   operationBlock: { gap: 8 },
-  segments: {
+  oidRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    borderWidth: 1,
-    borderRadius: 8,
-    overflow: 'hidden',
-  },
-  segment: {
-    flexGrow: 1,
     alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 40,
-    paddingHorizontal: 12,
-    borderEndWidth: 1,
+    columnGap: 8,
+    rowGap: 4,
   },
-  segmentText: { fontSize: 13, fontWeight: '700' },
-  oidRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: 8 },
   oidField: { flexGrow: 1, flexBasis: 220, minWidth: 0 },
-  stackedWorkspace: { flex: 1, minHeight: 0 },
-  stackedSetup: { flexGrow: 0, flexShrink: 1, maxHeight: '60%', borderBottomWidth: 1 },
+  area: { flex: 1, minHeight: 0 },
+  fill: { flex: 1, minHeight: 0 },
+  fillContent: { flex: 1, minHeight: 0 },
+  stackedSetup: { flexGrow: 0, flexShrink: 1, maxHeight: '60%' },
+  shortSetup: { flexGrow: 0 },
+  shortWorkspaceResults: { height: SHORT_RESULTS_PANE + 80 },
   resultsTitle: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  resultsSearch: { flexGrow: 1, flexBasis: 160, minWidth: 0 },
+  resultsSearch: { flexGrow: 1, flexBasis: 160, maxWidth: 420, minWidth: 0 },
   gap: { borderRadius: 8, padding: 8 },
   consoleConfig: { flex: 1 },
   consoleConfigContent: { padding: 10, paddingBottom: 18 },
@@ -2206,21 +2265,21 @@ const styles = StyleSheet.create({
   },
   compactPaneTab: {
     flex: 1,
-    minHeight: 52,
+    minHeight: 44,
     borderWidth: 1,
     borderRadius: 8,
     justifyContent: 'center',
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 4,
   },
   compactPaneTitle: { fontSize: 13, fontWeight: '800' },
   compactPaneDetail: { fontSize: 10, fontWeight: '600', marginTop: 2 },
   workspace: { flex: 1, minWidth: 0, minHeight: 0 },
   configuration: { flex: 1 },
-  configurationContent: { padding: 14, paddingBottom: 28 },
+  configurationContent: { paddingHorizontal: 16, paddingVertical: 8 },
   resultsPane: { flex: 1, minWidth: 0, minHeight: 0 },
   shortResults: { height: SHORT_RESULTS_PANE + 200 },
-  resultsToolbar: { paddingHorizontal: 16, paddingVertical: 11, borderBottomWidth: 1 },
+  resultsToolbar: { flexShrink: 0, paddingHorizontal: 12, paddingTop: 6, borderTopWidth: 1 },
   resultSkeleton: { paddingHorizontal: 16, paddingVertical: 12, gap: 12 },
   resultSkeletonRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   list: { flex: 1 },
@@ -2243,49 +2302,17 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 6,
   },
-  resultTabs: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingBottom: 8,
-    marginBottom: 8,
-    gap: 6,
-  },
-  resultTabList: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 6 },
-  resultTab: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    maxWidth: '100%',
-    minWidth: 0,
-    borderWidth: 1,
-    borderRadius: 8,
-    overflow: 'hidden',
-  },
+  resultTabs: { flexGrow: 0, marginBottom: 6 },
+  resultTabList: { flexDirection: 'row', gap: 6 },
+  resultTab: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 6 },
   resultTabSelect: {
-    minWidth: 112,
     maxWidth: 260,
-    minHeight: 42,
-    flexShrink: 1,
+    minHeight: 34,
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 4,
   },
-  resultTabTitle: { fontSize: 12, fontWeight: '700' },
-  resultTabPin: {
-    width: 38,
-    minHeight: 42,
-    borderEndWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  resultTabPinIcon: { fontSize: 14, lineHeight: 18 },
-  resultTabAction: {
-    minWidth: 36,
-    minHeight: 42,
-    borderStartWidth: StyleSheet.hairlineWidth,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-  },
-  resultTabClose: { minWidth: 36, paddingHorizontal: 6 },
-  resultTabCloseText: { fontSize: 18, fontWeight: '800', lineHeight: 20 },
+  resultTabTitle: { fontSize: 12 },
+  resultTabAction: { minWidth: 34, minHeight: 34, alignItems: 'center', justifyContent: 'center' },
   error: { marginBottom: 8 },
   savedItem: { flexDirection: 'row', alignItems: 'center' },
   pduLog: {

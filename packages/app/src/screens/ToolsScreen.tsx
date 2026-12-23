@@ -1,25 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { EngineInfo, PollSample, PortViewRow } from '@mibbeacon/core/client';
-import {
-  a11yState,
-  Button,
-  Card,
-  Label,
-  Row,
-  SectionTitle,
-  Text,
-  useTheme,
-} from '@mibbeacon/ui';
+import { Button, Card, Label, Menu, PageHeader, Row, SectionTitle, Tabs } from '@mibbeacon/ui';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
 import { refreshAgentProfiles, saveAgentProfile } from '../actions';
 import { AgentProfileDialog } from '../components/AgentProfileDialog';
 import type { ChartPngExport } from '../components/ToolLineChart';
 import { agentPersistentCollectionsController } from '../agent-persistent-collections';
-import { WorkspaceHeader } from '../components/WorkspaceHeader';
 import { AgentCollectionRecovery } from '../components/AgentCollectionRecovery';
-import { useResponsiveLayout } from '../responsive-context';
 import { engineStartArbitration } from '../engine-start-arbitration';
 import {
   agentDraftFromEditor,
@@ -44,6 +33,7 @@ import { useTranslate } from '../i18n/context';
 import { SwitchPortMapper } from '../components/SwitchPortMapper';
 import { CiscoSnapshot } from '../components/CiscoSnapshot';
 import { useAutomationSurface } from '../components/AutomationSurface';
+import { useWatchEditor } from '../components/useWatchEditor';
 import { CompareTool, useCompareTool } from './tools/CompareTool';
 import { DiscoveryTool, useDiscoveryTool } from './tools/DiscoveryTool';
 import { GraphsTool, useGraphsTool } from './tools/GraphsTool';
@@ -82,14 +72,12 @@ export function ToolsScreen({
 }) {
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
-  const t = useTheme();
   const translate = useTranslate();
-  const { supportsSplitView } = useResponsiveLayout();
+  const { width } = useWindowDimensions();
   const agents = useAppStore((state) => state.agentProfiles);
   const switchMapPreferences = useAppStore((state) => state.switchMapPreferences);
   const ciscoSnapshotPreferences = useAppStore((state) => state.ciscoSnapshotPreferences);
   const [section, setSection] = useState<ToolSection>('graphs');
-  const [moreOpen, setMoreOpen] = useState(false);
   const persistent = useMemo(
     () => toolsPersistentCollectionsController(engine, ownsEngine),
     [engine, ownsEngine],
@@ -284,6 +272,14 @@ export function ToolsScreen({
     selected: selectedSeries,
     setSelected: setSelectedSeries,
     refresh,
+  });
+  const watchEditor = useWatchEditor({
+    watches,
+    ready: persistentSnapshot.readiness.phase === 'ready',
+    saving: ['queued', 'updating'].includes(persistentSnapshot.phase),
+    show: () => setSection('watches'),
+    load: watchesTool.edit,
+    reset: watchesTool.openNew,
   });
   const activeChartId = graphs.activeChartId;
   const activeChartName = charts.find((chart) => chart.id === activeChartId)?.name;
@@ -524,6 +520,22 @@ export function ToolsScreen({
         },
       ),
       keyboardAction(
+        'tools:edit-setup',
+        translate('toolsUi.editSetup'),
+        translate('toolScreens.tools'),
+        () => {
+          if (section === 'discovery') latest.current.discovery.setEditing(true);
+          else latest.current.compare.setEditing(true);
+        },
+        {
+          enabled:
+            (section === 'discovery' && discovery.results.length) ||
+            (section === 'compare' && compare.rows.length)
+              ? { value: true }
+              : { value: false, reason: translate('toolsUi.noFoldedSetup') },
+        },
+      ),
+      keyboardAction(
         'tools:start-compare',
         translate('toolScreens.startCompare'),
         translate('toolScreens.tools'),
@@ -715,6 +727,8 @@ export function ToolsScreen({
       compare.agentA,
       compare.agentB,
       compare.handle,
+      compare.rows.length,
+      discovery.results.length,
       compareCiscoSnapshotFromCommand,
       compareSwitchMapFromCommand,
       discovery.communities,
@@ -766,58 +780,46 @@ export function ToolsScreen({
       })
       .catch(report);
   const extraSections = SECTIONS.slice(PRIMARY_SECTIONS);
-  const extraActive = extraSections.some((item) => item.key === section);
-  // Page tabs are an underlined strip, as on Traps: a chip reads as an action.
-  const tabButton = (
-    key: string,
-    label: string,
-    selected: boolean,
-    onPress: () => void,
-  ) => (
-    <Pressable
-      key={key}
-      accessibilityRole="tab"
-      accessibilityLabel={label}
-      {...a11yState({ selected }, 'tab')}
-      aria-selected={selected}
-      onPress={onPress}
-      style={[styles.tab, { borderBottomColor: selected ? t.accent : 'transparent' }]}
-    >
-      <Text
-        numberOfLines={1}
-        style={{ color: selected ? t.accent : t.text, fontSize: 13, fontWeight: '700' }}
-      >
-        {label}
-      </Text>
-    </Pressable>
-  );
-  const tab = (item: (typeof SECTIONS)[number]) =>
-    tabButton(item.key, translate(item.label), section === item.key, () =>
-      commands(`tools:show-${item.key}`),
-    );
-
+  // A section picked from More gets its own tab while it is open. Narrow strips scroll, so it
+  // leads there instead of landing off screen.
+  const primary = SECTIONS.slice(0, PRIMARY_SECTIONS);
+  const extra = extraSections.filter((item) => item.key === section);
+  const tabs = (width < 600 ? [...extra, ...primary] : [...primary, ...extra]).map((item) => ({
+    key: item.key,
+    label: translate(item.label),
+  }));
   return (
     <View style={styles.root}>
-      {supportsSplitView ? (
-        <WorkspaceHeader
-          title={translate('toolScreens.tools')}
-          subtitle={translate('toolScreens.headerSubtitle')}
-        />
-      ) : null}
+      <PageHeader title={translate('toolScreens.tools')}>
+        <View style={styles.tabs}>
+          <View style={styles.tabStrip}>
+            <Tabs
+              label={translate('toolScreens.tools')}
+              tabs={tabs}
+              value={section}
+              onChange={(key) => commands(`tools:show-${key}`)}
+            />
+          </View>
+          <Menu
+            label={translate('toolsUi.more')}
+            items={extraSections.map((item) => ({
+              key: item.key,
+              label: translate(item.label),
+              selected: item.key === section,
+              onPress: () => commands(`tools:show-${item.key}`),
+            }))}
+            renderTrigger={(open) => (
+              <Button
+                icon="chevron-down"
+                title={translate('toolsUi.more')}
+                variant="quiet"
+                onPress={open}
+              />
+            )}
+          />
+        </View>
+      </PageHeader>
       <AgentCollectionRecovery engine={engine} owns={ownsEngine} />
-      <View
-        accessibilityRole="tablist"
-        style={[styles.tabs, styles.tabContent, { borderBottomColor: t.border }]}
-      >
-        {SECTIONS.slice(0, PRIMARY_SECTIONS).map(tab)}
-        {tabButton(
-          'more',
-          `${translate('toolsUi.more')} ${moreOpen || extraActive ? '▴' : '▾'}`,
-          extraActive,
-          () => setMoreOpen((value) => !value),
-        )}
-        {moreOpen || extraActive ? extraSections.map(tab) : null}
-      </View>
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={styles.content}
@@ -943,6 +945,7 @@ export function ToolsScreen({
             watches={watches}
             samples={samples}
             automation={automation}
+            editor={watchEditor}
             onCreateSeries={openSeriesSetup}
           />
         ) : null}
@@ -1035,16 +1038,8 @@ export function ToolsScreen({
 
 const styles = StyleSheet.create({
   root: { flex: 1, minWidth: 0, minHeight: 0 },
-  tabs: { flexGrow: 0, borderBottomWidth: 1 },
-  tabContent: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 8, gap: 4 },
-  tab: {
-    minHeight: 44,
-    minWidth: 64,
-    paddingHorizontal: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderBottomWidth: 2,
-  },
-  content: { padding: 12, gap: 10, paddingBottom: 48 },
+  tabs: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  tabStrip: { flexShrink: 1, minWidth: 0 },
+  content: { padding: 16, gap: 12, paddingBottom: 48 },
   between: { justifyContent: 'space-between', alignItems: 'center', gap: 8 },
 });

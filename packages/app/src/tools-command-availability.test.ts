@@ -96,12 +96,8 @@ describe('Tools workflow command availability', () => {
     expect(toolsScreenSource).toContain('await requireSwitchMapWorkflow().start()');
     expect(toolsScreenSource).toContain('await requireCiscoSnapshotWorkflow().probe()');
     expect(toolsScreenSource).toContain('await requireCiscoSnapshotWorkflow().start()');
-    expect(toolsScreenSource).toContain(
-      'await engine.tools.switchMap.cancel(operation.handleId)',
-    );
-    expect(toolsScreenSource).toContain(
-      'await engine.tools.cisco.cancel(operation.handleId)',
-    );
+    expect(toolsScreenSource).toContain('await engine.tools.switchMap.cancel(operation.handleId)');
+    expect(toolsScreenSource).toContain('await engine.tools.cisco.cancel(operation.handleId)');
     expect(toolsScreenSource).toContain('engine.tools.switchMap.diff');
     expect(toolsScreenSource).toContain('engine.tools.cisco.diff');
     expect(toolsScreenSource).toContain("shareText(message, 'switch-map.csv')");

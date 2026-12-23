@@ -1,18 +1,8 @@
 import { Component, lazy, Suspense, useId, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import {
-  Button,
-  Card,
-  Field,
-  Label,
-  Mono,
-  Pill,
-  SectionTitle,
-  Text,
-  useTheme,
-} from '@mibbeacon/ui';
+import { Button, Card, Field, Label, Mono, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
 import { useTranslate, type Translate } from '../i18n/context';
-import { mibEditorStateTone, type MibEditorSyncState } from '../mib-workspace/editor-types';
+import { type MibEditorSyncState } from '../mib-workspace/editor-types';
 
 const CodeMirrorSource = lazy(() => import('../mib-workspace/CodeMirrorSource'));
 
@@ -99,7 +89,6 @@ class EditorBoundary extends Component<
 export function MibSourceEditor({
   text,
   onChangeText,
-  syncState,
   byteLength,
   disabled = false,
   diagnostics = [],
@@ -147,10 +136,6 @@ export function MibSourceEditor({
             {t('mibEditor.plainText')}
           </Mono>
         </View>
-        <Pill
-          text={t(`mibEditor.state_${syncState}`)}
-          color={theme[mibEditorStateTone(syncState)]}
-        />
       </View>
       <EditorBoundary fallback={plain}>
         <Suspense fallback={plain}>
@@ -170,12 +155,12 @@ export function MibSourceEditor({
         </Suspense>
       </EditorBoundary>
       <View nativeID={hintId}>
-        <Label tone="dim" size={11}>
+        <Label tone="dim" size={12}>
           {t(tabIndents ? 'mibWorkspaceUi.tabHintIndent' : 'mibWorkspaceUi.tabHint')}
         </Label>
       </View>
       <View style={styles.toolbar}>
-        <Label tone="dim" size={11}>
+        <Label tone="dim" size={12}>
           {t('mibEditor.sizeLines', {
             bytes: byteLength ?? new TextEncoder().encode(text).byteLength,
             count: text.split(/\r?\n/).length,
@@ -225,7 +210,7 @@ export function MibSourceEditor({
                       ? 'warn'
                       : 'dim'
                 }
-                size={11}
+                size={12}
               >
                 {diagnostic.text}
                 {diagnostic.line

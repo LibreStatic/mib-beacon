@@ -80,9 +80,7 @@ describe('responsive application navigation', () => {
       'settings',
       'mibs',
     ]);
-    expect(getNavigationTabs('compact').find((item) => item.key === 'query')?.label).toBe(
-      'Query',
-    );
+    expect(getNavigationTabs('compact').find((item) => item.key === 'query')?.label).toBe('Query');
   });
 
   it('marks More selected for every compact overflow workspace', () => {

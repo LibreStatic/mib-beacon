@@ -24,14 +24,17 @@ import type { CiscoSnapshotPreferences } from '../store';
 import {
   Button,
   Card,
-  Chip,
-  Field,
+  EmptyState,
   Label,
   Mono,
-  Pill,
   Row,
-  SectionTitle,
+  SearchField,
+  Section,
+  Select,
+  StatusPill,
+  Text,
   useTheme,
+  Toolbar,
   directionalGlyph,
 } from '@mibbeacon/ui';
 import { useTranslate } from '../i18n/context';
@@ -242,238 +245,258 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
   if (!agents.length)
     return (
       <Card>
-        <SectionTitle>{translate('toolExports.ciscoTitle')}</SectionTitle>
-        <Label>{translate('toolExports.ciscoNoTarget')}</Label>
-        <Button title={translate('toolExports.addSnmpTarget')} onPress={onAddTarget} />
+        <EmptyState
+          icon="server"
+          title={translate('toolExports.ciscoTitle')}
+          hint={translate('toolExports.ciscoNoTarget')}
+          action={{
+            label: translate('toolExports.addSnmpTarget'),
+            icon: 'add',
+            onPress: onAddTarget,
+          }}
+        />
       </Card>
     );
 
   const isCisco = probe?.detection.isCiscoEnterprise === true;
+  const busy = status?.state === 'running' || status?.state === 'queued';
+  const heading = (text: string) => (
+    <Text accessibilityRole="header" style={[styles.subheading, { color: theme.text }]}>
+      {text}
+    </Text>
+  );
   return (
-    <Card>
-      <Row style={styles.between}>
-        <View style={styles.copy}>
-          <SectionTitle>{translate('toolExports.ciscoTitle')}</SectionTitle>
-          <Label tone="dim" size={10}>
-            {translate('toolExports.ciscoProbeFirst')}
-          </Label>
-        </View>
-        <Button
-          title={translate('toolExports.addTarget')}
-          small
-          variant="ghost"
-          onPress={onAddTarget}
-        />
-      </Row>
-      <Row style={styles.wrap}>
-        {agents.map((candidate) => (
-          <Chip
-            key={candidate.id}
-            label={candidate.name}
-            active={candidate.id === selectedAgentId}
-            onPress={() => {
-              onSelectedAgentIdChange(candidate.id);
+    <View style={styles.root}>
+      <Card style={styles.surface}>
+        <Text accessibilityRole="header" style={[styles.heading, { color: theme.text }]}>
+          {translate('toolExports.ciscoTitle')}
+        </Text>
+        <Text style={[styles.hint, { color: theme.textDim }]}>
+          {translate('toolExports.ciscoProbeFirst')}
+        </Text>
+        <Row style={styles.fields}>
+          <Select
+            label={translate('toolsUi.target')}
+            value={selectedAgentId || undefined}
+            onChange={(id) => {
+              if (id === selectedAgentId) return;
+              onSelectedAgentIdChange(id);
               setProbe(null);
               setStatus(null);
             }}
+            style={styles.select}
+            options={agents.map((candidate) => ({ value: candidate.id, label: candidate.name }))}
           />
-        ))}
-      </Row>
-      {agent ? (
-        <Mono dim size={10}>
-          {agent.name} — {agent.host}:{agent.port} · SNMP {agent.version}
-        </Mono>
-      ) : null}
-      <Row style={styles.wrap}>
-        <Button
-          title={translate('toolExports.probeCisco')}
-          small
-          onPress={() => void runProbe()}
-          disabled={!selectedAgentId}
-        />
-        <Button
-          title={
-            status?.state === 'running' || status?.state === 'queued'
-              ? translate('toolExports.running')
-              : translate('toolExports.runSnapshot')
-          }
-          small
-          onPress={() => void run()}
-          disabled={!isCisco || status?.state === 'running' || status?.state === 'queued'}
-        />
-        <Button
-          title={translate('toolExports.cancel')}
-          small
-          variant="ghost"
-          onPress={() => void cancel()}
-          disabled={status?.state !== 'running' && status?.state !== 'queued'}
-        />
-        <Button
-          title={translate('toolExports.compareHistory')}
-          small
-          variant="ghost"
-          onPress={() => void compare()}
-          disabled={snapshots.length < 2}
-        />
-        <Button
-          title={translate('toolExports.exportJson')}
-          small
-          variant="ghost"
-          onPress={() => void exportLatest()}
-          disabled={!snapshots.length}
-        />
-      </Row>
-      {!probe ? (
-        <Label tone="dim" size={10}>
-          {translate('toolExports.noProbeCisco')}
-        </Label>
-      ) : null}
-      {probe && !isCisco ? (
-        <Card style={styles.inner}>
-          <SectionTitle>{translate('toolExports.notCiscoTitle')}</SectionTitle>
-          <Label>
-            {translate('toolExports.notCiscoHint', {
-              kind: translate(
-                probe.detection.vendor === 'non-cisco'
-                  ? 'toolExports.nonCisco'
-                  : 'toolExports.standardsOnly',
-              ),
-            })}
-          </Label>
           <Button
-            title={translate('toolExports.openSwitchMapper')}
-            small
-            onPress={onOpenSwitchMapper}
+            icon="add"
+            title={translate('toolExports.addTarget')}
+            variant="quiet"
+            onPress={onAddTarget}
           />
-        </Card>
-      ) : null}
-      {probe?.detection.isCiscoEnterprise ? (
-        <Card style={styles.inner}>
-          <SectionTitle>{translate('toolExports.capabilityProbe')}</SectionTitle>
-          <View style={styles.wrap}>
-            {probe.sections.map((item) => (
-              <Pill
-                key={item.section}
-                text={`${item.section}: ${toolStateLabel(translate, item.state)}`}
-                color={
-                  item.state === 'supported'
-                    ? theme.semantic.diff.added
-                    : theme.semantic.diff.changed
-                }
+        </Row>
+        {agent ? (
+          <Mono dim size={11}>
+            {agent.name} — {agent.host}:{agent.port} · SNMP {agent.version}
+          </Mono>
+        ) : null}
+        <Toolbar>
+          <Button
+            icon="search"
+            title={translate('toolExports.probeCisco')}
+            variant={isCisco ? 'quiet' : 'primary'}
+            onPress={() => void runProbe()}
+            disabled={!selectedAgentId}
+          />
+          <Button
+            icon="play"
+            title={busy ? translate('toolExports.running') : translate('toolExports.runSnapshot')}
+            variant={isCisco ? 'primary' : 'quiet'}
+            onPress={() => void run()}
+            disabled={!isCisco || busy}
+          />
+          <Button
+            icon="stop"
+            title={translate('toolExports.cancel')}
+            variant="quiet"
+            onPress={() => void cancel()}
+            disabled={!busy}
+          />
+          <Button
+            icon="history"
+            title={translate('toolExports.compareHistory')}
+            variant="quiet"
+            onPress={() => void compare()}
+            disabled={snapshots.length < 2}
+          />
+          <Button
+            icon="export"
+            title={translate('toolExports.exportJson')}
+            variant="quiet"
+            onPress={() => void exportLatest()}
+            disabled={!snapshots.length}
+          />
+        </Toolbar>
+        {!probe ? (
+          <Label tone="dim" size={12}>
+            {translate('toolExports.noProbeCisco')}
+          </Label>
+        ) : null}
+        {probe && !isCisco ? (
+          <View style={styles.block}>
+            {heading(translate('toolExports.notCiscoTitle'))}
+            <Label>
+              {translate('toolExports.notCiscoHint', {
+                kind: translate(
+                  probe.detection.vendor === 'non-cisco'
+                    ? 'toolExports.nonCisco'
+                    : 'toolExports.standardsOnly',
+                ),
+              })}
+            </Label>
+            <View style={styles.wrap}>
+              <Button
+                title={translate('toolExports.openSwitchMapper')}
+                small
+                variant="quiet"
+                onPress={onOpenSwitchMapper}
               />
-            ))}
+            </View>
           </View>
-        </Card>
-      ) : null}
-      {probe?.sections.some((item) => item.state === 'missing-mib') ? (
-        <Card style={styles.inner}>
-          <Label tone="warn" size={10}>
-            {translate('toolExports.missingMibModules', {
-              modules:
-                [
-                  ...new Set(
-                    probe.sections
-                      .filter((item) => item.state === 'missing-mib')
-                      .flatMap((item) =>
-                        item.sources.map((source) => source.module).filter(Boolean),
-                      ),
-                  ),
-                ].join(', ') || translate('toolExports.noTextMetadata'),
+        ) : null}
+        {isCisco && probe ? (
+          <View style={styles.block}>
+            {heading(translate('toolExports.capabilityProbe'))}
+            <View style={styles.wrap}>
+              {probe.sections.map((item) => (
+                <StatusPill
+                  key={item.section}
+                  tone={item.state === 'supported' ? 'success' : 'warning'}
+                  label={`${item.section}: ${toolStateLabel(translate, item.state)}`}
+                />
+              ))}
+            </View>
+          </View>
+        ) : null}
+        {probe?.sections.some((item) => item.state === 'missing-mib') ? (
+          <View style={styles.block}>
+            <Label tone="warn" size={12}>
+              {translate('toolExports.missingMibModules', {
+                modules:
+                  [
+                    ...new Set(
+                      probe.sections
+                        .filter((item) => item.state === 'missing-mib')
+                        .flatMap((item) =>
+                          item.sources.map((source) => source.module).filter(Boolean),
+                        ),
+                    ),
+                  ].join(', ') || translate('toolExports.noTextMetadata'),
+              })}
+            </Label>
+            <View style={styles.wrap}>
+              <Button
+                icon="import"
+                title={translate('toolExports.importMib')}
+                small
+                variant="quiet"
+                onPress={onOpenMibImport}
+              />
+              <Button
+                title={translate('toolExports.resolveDependency')}
+                small
+                variant="quiet"
+                onPress={onOpenMibResolver}
+              />
+              <Button
+                title={translate('toolExports.signedPacks')}
+                small
+                variant="text"
+                disabled
+                onPress={() => undefined}
+              />
+            </View>
+            <Label tone="dim" size={12}>
+              {translate('toolExports.signedPacksHint')}
+            </Label>
+          </View>
+        ) : null}
+        {status ? (
+          <Label tone="dim" size={12}>
+            {translate('toolExports.operation', {
+              state: toolStateLabel(translate, status.state),
             })}
+            {status.error ? ` · ${status.error}` : ''}
           </Label>
-          <Row style={styles.wrap}>
-            <Button title={translate('toolExports.importMib')} small onPress={onOpenMibImport} />
-            <Button
-              title={translate('toolExports.resolveDependency')}
-              small
-              variant="ghost"
-              onPress={onOpenMibResolver}
-            />
-            <Button
-              title={translate('toolExports.signedPacks')}
-              small
-              variant="ghost"
-              disabled
-              onPress={() => undefined}
-            />
-          </Row>
-          <Label tone="dim" size={10}>
-            {translate('toolExports.signedPacksHint')}
+        ) : null}
+        {error ? (
+          <Label tone="error" size={12}>
+            {error}
           </Label>
-        </Card>
-      ) : null}
-      {status ? (
-        <Label tone="dim" size={10}>
-          {translate('toolExports.operation', { state: toolStateLabel(translate, status.state) })}
-          {status.error ? ` · ${status.error}` : ''}
-        </Label>
-      ) : null}
-      {error ? (
-        <Label tone="error" size={10}>
-          {error}
-        </Label>
-      ) : null}
-      <Field
+        ) : null}
+      </Card>
+      <SearchField
         ref={filterRef}
         label={translate('toolExports.filterSections')}
+        placeholder={translate('toolExports.filterSections')}
         value={filter}
         onChangeText={setFilter}
       />
-      <ScrollView style={styles.results} nestedScrollEnabled>
+      <ScrollView style={styles.results} contentContainerStyle={styles.root} nestedScrollEnabled>
         {visibleSections.length ? (
           visibleSections.map((section) => (
-            <Card key={section.section} style={styles.inner}>
-              <Row style={styles.between}>
-                <SectionTitle>{section.section}</SectionTitle>
-                <Pill
-                  text={toolStateLabel(translate, section.state)}
-                  color={
-                    theme.semantic.diff[
+            <Section key={section.section} framed collapsible defaultOpen title={section.section}>
+              <View style={styles.block}>
+                <View style={styles.wrap}>
+                  <StatusPill
+                    tone={
                       stateTone(section.state) === 'success'
-                        ? 'added'
+                        ? 'success'
                         : stateTone(section.state) === 'error'
-                          ? 'removed'
-                          : 'changed'
-                    ]
-                  }
-                />
-              </Row>
-              <Label tone="dim" size={9}>
-                {translate('toolExports.sources', { sources: section.sources.join(', ') || '—' })}
-                {section.truncated ? ` · ${translate('toolExports.truncated')}` : ''}
-              </Label>
-              {section.diagnostics.map((diagnostic, index) => (
-                <Label
-                  key={`${diagnostic.code}-${index}`}
-                  tone={diagnostic.code === 'missing-mib' ? 'warn' : 'dim'}
-                  size={9}
-                >
-                  {diagnostic.message}
-                  {diagnostic.oid ? ` · OID ${diagnostic.oid}` : ''}
-                </Label>
-              ))}
-              {section.values.slice(0, 100).map((value, index) => (
-                <View
-                  key={`${value.oid}-${value.index ?? index}`}
-                  style={[styles.value, { borderBottomColor: theme.border }]}
-                >
-                  <Mono size={9}>
-                    {value.name ?? value.oid} {value.index ? `[${value.index}]` : ''}:{' '}
-                    {value.formattedValue ?? value.enumLabel ?? String(value.value)}
-                  </Mono>
-                  {preferences.includeRawOids ? (
-                    <Mono dim size={8}>
-                      {translate('toolExports.rawOid', { oid: value.oid })}
-                      {value.rawHex ? ` · ${value.rawHex}` : ''} ·{' '}
-                      {translate('toolExports.sourceOid', { oid: value.sourceOid })}
-                    </Mono>
-                  ) : null}
+                          ? 'danger'
+                          : 'warning'
+                    }
+                    label={toolStateLabel(translate, section.state)}
+                  />
                 </View>
-              ))}
-            </Card>
+                <Label tone="dim" size={11}>
+                  {translate('toolExports.sources', {
+                    sources: section.sources.join(', ') || '—',
+                  })}
+                  {section.truncated ? ` · ${translate('toolExports.truncated')}` : ''}
+                </Label>
+                {section.diagnostics.map((diagnostic, index) => (
+                  <Label
+                    key={`${diagnostic.code}-${index}`}
+                    tone={diagnostic.code === 'missing-mib' ? 'warn' : 'dim'}
+                    size={11}
+                  >
+                    {diagnostic.message}
+                    {diagnostic.oid ? ` · OID ${diagnostic.oid}` : ''}
+                  </Label>
+                ))}
+                {section.values.slice(0, 100).map((value, index) => (
+                  <View
+                    key={`${value.oid}-${value.index ?? index}`}
+                    style={[styles.value, { borderBottomColor: theme.components.divider }]}
+                  >
+                    <Mono size={11}>
+                      {value.name ?? value.oid} {value.index ? `[${value.index}]` : ''}:{' '}
+                      {value.formattedValue ?? value.enumLabel ?? String(value.value)}
+                    </Mono>
+                    {preferences.includeRawOids ? (
+                      <Mono dim size={10}>
+                        {translate('toolExports.rawOid', { oid: value.oid })}
+                        {value.rawHex ? ` · ${value.rawHex}` : ''} ·{' '}
+                        {translate('toolExports.sourceOid', { oid: value.sourceOid })}
+                      </Mono>
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+            </Section>
           ))
         ) : (
-          <Label tone="dim" size={10}>
+          <Label tone="dim" size={12}>
             {status?.result
               ? translate('toolExports.noSections')
               : translate('toolExports.runForSections')}
@@ -481,11 +504,11 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
         )}
       </ScrollView>
       {snapshots.length ? (
-        <Card style={styles.inner}>
-          <SectionTitle>{translate('toolExports.history')}</SectionTitle>
+        <Card style={styles.surface}>
+          {heading(translate('toolExports.history'))}
           {snapshots.slice(0, 5).map((item) => (
-            <Mono key={item.id} size={9}>
-              {new Date(item.capturedAt).toLocaleString(activeLocale())} · {item.id} ·{' '}
+            <Mono key={item.id} size={11}>
+              {new Date(item.capturedAt).toLocaleString(activeLocale())} ·{' '}
               {Object.entries(item.sectionStates)
                 .map(([key, value]) => `${key}:${toolStateLabel(translate, value)}`)
                 .join(', ')}
@@ -494,9 +517,9 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
         </Card>
       ) : null}
       {diff ? (
-        <Card style={styles.inner}>
-          <SectionTitle>{translate('toolExports.latestDiff')}</SectionTitle>
-          <Label tone="dim" size={9}>
+        <Card style={styles.surface}>
+          {heading(translate('toolExports.latestDiff'))}
+          <Label tone="dim" size={11}>
             {translate('toolExports.diffSummary', {
               structural: diff.structural.length,
               volatile: diff.volatile.length,
@@ -504,27 +527,32 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
             })}
           </Label>
           {[...diff.structural, ...diff.support].slice(0, 100).map((item, index) => (
-            <Mono key={`${item.section}-${item.key}-${index}`} size={9}>
+            <Mono key={`${item.section}-${item.key}-${index}`} size={11}>
               {toolStateLabel(translate, item.kind)}: {item.section} {item.key}
             </Mono>
           ))}
           {diff.volatile.slice(0, 100).map((item, index) => (
-            <Mono key={`volatile-${item.section}-${item.key}-${index}`} size={9} dim>
+            <Mono key={`volatile-${item.section}-${item.key}-${index}`} size={11} dim>
               {item.section} {item.key}: {item.before?.value ?? '-'} {directionalGlyph('→')}{' '}
               {item.after?.value ?? '-'}
             </Mono>
           ))}
         </Card>
       ) : null}
-    </Card>
+    </View>
   );
 });
 
 const styles = StyleSheet.create({
-  between: { justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  root: { gap: 12, minWidth: 0 },
+  surface: { gap: 12 },
+  block: { gap: 8, paddingBottom: 8 },
+  heading: { fontSize: 16, fontWeight: '600' },
+  subheading: { fontSize: 15, fontWeight: '600' },
+  hint: { fontSize: 13 },
+  fields: { flexWrap: 'wrap', alignItems: 'flex-end', gap: 8 },
+  select: { flexGrow: 1, flexShrink: 1, flexBasis: 200, maxWidth: 360 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  copy: { flex: 1, minWidth: 0, gap: 3 },
-  inner: { gap: 6 },
-  results: { maxHeight: 460, minHeight: 120 },
-  value: { paddingVertical: 5, gap: 2, borderBottomWidth: StyleSheet.hairlineWidth },
+  results: { maxHeight: 460 },
+  value: { paddingVertical: 5, gap: 2, borderBottomWidth: 1 },
 });

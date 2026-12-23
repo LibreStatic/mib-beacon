@@ -36,6 +36,16 @@ export interface AgentsUiMessages {
   addProfile: string;
   lastUsed: string;
   neverUsed: string;
+  columnAddress: string;
+  columnVersion: string;
+  columnLastUsed: string;
+  columnStatus: string;
+  statusConnected: string;
+  statusFailed: string;
+  statusNotTested: string;
+  actionsFor: string;
+  keyringHint: string;
+  keyringUnreadable: string;
   edit: string;
   test: string;
   testing: string;
@@ -125,11 +135,14 @@ export const agentsUiEn: AgentsUiMessages = {
   noAcknowledge: 'There is no acknowledgeable agent state error.',
   profileSaved: 'Profile saved',
   profileCreated: 'Profile created',
-  savedNotRefreshed: 'Profile saved, but the list could not be refreshed. Confirmed values are shown.',
-  createUnconfirmed: '{{message}} — The create outcome could not be confirmed. Check the list before retrying.',
+  savedNotRefreshed:
+    'Profile saved, but the list could not be refreshed. Confirmed values are shown.',
+  createUnconfirmed:
+    '{{message}} — The create outcome could not be confirmed. Check the list before retrying.',
   restoredProfile: '{{message}} — Restored the last confirmed profile values.',
   profileGone: '{{message}} — The profile no longer exists.',
-  saveUnconfirmed: '{{message}} — The save outcome could not be confirmed. Retry or reopen the profile.',
+  saveUnconfirmed:
+    '{{message}} — The save outcome could not be confirmed. Retry or reopen the profile.',
   testNotRefreshed: 'Connection succeeded, but profile metadata could not be refreshed.',
   deleteUnconfirmed: '{{message}} — The delete outcome could not be confirmed.',
   profileDeleted: 'Profile deleted',
@@ -148,6 +161,18 @@ export const agentsUiEn: AgentsUiMessages = {
   addProfile: 'Add profile',
   lastUsed: 'Last used {{when}}',
   neverUsed: 'Never used',
+  columnAddress: 'Address',
+  columnVersion: 'Version',
+  columnLastUsed: 'Last used',
+  columnStatus: 'Status',
+  statusConnected: 'Connected',
+  statusFailed: 'Failed',
+  statusNotTested: 'Not tested',
+  actionsFor: 'Actions for {name}',
+  keyringHint:
+    'Credentials are stored in the system keyring. Check that one is installed and unlocked, then try again.',
+  keyringUnreadable:
+    'The stored credentials cannot be read because the system keyring is unavailable. Unlock or install it, then test again.',
   edit: 'Edit',
   test: 'Test',
   testing: 'Testing…',
@@ -167,7 +192,8 @@ export const agentsUiEn: AgentsUiMessages = {
   memberCount_other: '{{count}} agents',
   deleteTitle: 'Delete agent profile?',
   cancel: 'Cancel',
-  deleteBody: 'This removes the saved target and its encrypted credentials. Agent groups will be refreshed automatically.',
+  deleteBody:
+    'This removes the saved target and its encrypted credentials. Agent groups will be refreshed automatically.',
   editProfile: 'Edit profile',
   saveChanges: 'Save changes',
   createProfileShort: 'Create profile',
@@ -199,7 +225,8 @@ export const agentsUiEn: AgentsUiMessages = {
   acknowledgeReenter: 'Acknowledge and re-enter',
   acknowledgeConflict: 'Acknowledge conflict',
   rejected: 'The engine rejected the credential-bearing agent change.',
-  rejectedReenter: 'The engine rejected the credential-bearing agent change. Re-enter credentials to retry.',
+  rejectedReenter:
+    'The engine rejected the credential-bearing agent change. Re-enter credentials to retry.',
   loadingConfirmed: 'Loading confirmed agents…',
   changesQueued: '{{queued}} agent change(s) queued',
   queuedSuffix: '{{queued}} queued',
@@ -210,12 +237,12 @@ export const agentsUiEn: AgentsUiMessages = {
   changeUncertain: 'Agent change outcome uncertain; reconcile with the engine',
   remoteConflict: 'Remote agent configuration conflict; reconcile or acknowledge',
   reenterBeforeRetry: 'Re-enter credentials before retrying.',
-  savedCount_zero: '{{count}} SAVED',
-  savedCount_one: '{{count}} SAVED',
-  savedCount_two: '{{count}} SAVED',
-  savedCount_few: '{{count}} SAVED',
-  savedCount_many: '{{count}} SAVED',
-  savedCount_other: '{{count}} SAVED',
+  savedCount_zero: '{{count}} saved agents',
+  savedCount_one: '{{count}} saved agent',
+  savedCount_two: '{{count}} saved agents',
+  savedCount_few: '{{count}} saved agents',
+  savedCount_many: '{{count}} saved agents',
+  savedCount_other: '{{count}} saved agents',
   remoteMissing: 'Remote authority does not contain {{change}}',
   resultConflict: 'Authoritative result conflicts with {{change}}',
   resolvePrevious: 'Resolve the previous agent change before submitting another.',
@@ -237,15 +264,20 @@ export const agentsUiEs: AgentsUiMessages = {
   noAcknowledge: 'No hay ningún error de estado de agentes para aceptar.',
   profileSaved: 'Perfil guardado',
   profileCreated: 'Perfil creado',
-  savedNotRefreshed: 'El perfil se guardó, pero no se pudo actualizar la lista. Se muestran los valores confirmados.',
-  createUnconfirmed: '{{message}} — No se pudo confirmar el resultado de la creación. Revisá la lista antes de reintentar.',
+  savedNotRefreshed:
+    'El perfil se guardó, pero no se pudo actualizar la lista. Se muestran los valores confirmados.',
+  createUnconfirmed:
+    '{{message}} — No se pudo confirmar el resultado de la creación. Revisá la lista antes de reintentar.',
   restoredProfile: '{{message}} — Se restauraron los últimos valores confirmados del perfil.',
   profileGone: '{{message}} — El perfil ya no existe.',
-  saveUnconfirmed: '{{message}} — No se pudo confirmar el resultado del guardado. Reintentá o volvé a abrir el perfil.',
-  testNotRefreshed: 'La conexión funcionó, pero no se pudieron actualizar los metadatos del perfil.',
+  saveUnconfirmed:
+    '{{message}} — No se pudo confirmar el resultado del guardado. Reintentá o volvé a abrir el perfil.',
+  testNotRefreshed:
+    'La conexión funcionó, pero no se pudieron actualizar los metadatos del perfil.',
   deleteUnconfirmed: '{{message}} — No se pudo confirmar el resultado de la eliminación.',
   profileDeleted: 'Perfil eliminado',
-  deletedNotRefreshed: 'El perfil se eliminó, pero no se pudieron actualizar las listas relacionadas.',
+  deletedNotRefreshed:
+    'El perfil se eliminó, pero no se pudieron actualizar las listas relacionadas.',
   subtitle: 'CREDENCIALES CIFRADAS · PRUEBAS DE CONEXIÓN · GRUPOS REUTILIZABLES',
   reconcile: 'Reconciliar',
   retry: 'Reintentar',
@@ -260,6 +292,18 @@ export const agentsUiEs: AgentsUiMessages = {
   addProfile: 'Agregar perfil',
   lastUsed: 'Último uso: {{when}}',
   neverUsed: 'Sin usar',
+  columnAddress: 'Dirección',
+  columnVersion: 'Versión',
+  columnLastUsed: 'Último uso',
+  columnStatus: 'Estado',
+  statusConnected: 'Conectado',
+  statusFailed: 'Falló',
+  statusNotTested: 'Sin probar',
+  actionsFor: 'Acciones de {name}',
+  keyringHint:
+    'Las credenciales se guardan en el llavero del sistema. Comprobá que haya uno instalado y desbloqueado y volvé a intentar.',
+  keyringUnreadable:
+    'No se pueden leer las credenciales guardadas porque el llavero del sistema no está disponible. Desbloquealo o instalalo y probá de nuevo.',
   edit: 'Editar',
   test: 'Probar',
   testing: 'Probando…',
@@ -279,7 +323,8 @@ export const agentsUiEs: AgentsUiMessages = {
   memberCount_other: '{{count}} agentes',
   deleteTitle: '¿Eliminar el perfil de agente?',
   cancel: 'Cancelar',
-  deleteBody: 'Esto elimina el destino guardado y sus credenciales cifradas. Los grupos de agentes se actualizan automáticamente.',
+  deleteBody:
+    'Esto elimina el destino guardado y sus credenciales cifradas. Los grupos de agentes se actualizan automáticamente.',
   editProfile: 'Editar perfil',
   saveChanges: 'Guardar cambios',
   createProfileShort: 'Crear perfil',
@@ -306,12 +351,14 @@ export const agentsUiEs: AgentsUiMessages = {
   securityLevel: 'Nivel de seguridad',
   snmpVersion: 'Versión SNMP',
   transport: 'Transporte',
-  writeOnly: 'Las contraseñas son de solo escritura y se guardan en el almacén cifrado de secretos de la plataforma.',
+  writeOnly:
+    'Las contraseñas son de solo escritura y se guardan en el almacén cifrado de secretos de la plataforma.',
   reconcileAgents: 'Reconciliar agentes',
   acknowledgeReenter: 'Aceptar y volver a ingresar',
   acknowledgeConflict: 'Aceptar el conflicto',
   rejected: 'El motor rechazó el cambio de agente con credenciales.',
-  rejectedReenter: 'El motor rechazó el cambio de agente con credenciales. Volvé a ingresarlas para reintentar.',
+  rejectedReenter:
+    'El motor rechazó el cambio de agente con credenciales. Volvé a ingresarlas para reintentar.',
   loadingConfirmed: 'Cargando los agentes confirmados…',
   changesQueued: 'Cambios de agentes en cola: {{queued}}',
   queuedSuffix: 'en cola: {{queued}}',
@@ -322,12 +369,12 @@ export const agentsUiEs: AgentsUiMessages = {
   changeUncertain: 'Resultado incierto del cambio de agente; reconciliá con el motor',
   remoteConflict: 'Conflicto en la configuración remota de agentes; reconciliá o aceptá',
   reenterBeforeRetry: 'Volvé a ingresar las credenciales antes de reintentar.',
-  savedCount_zero: '{{count}} GUARDADOS',
-  savedCount_one: '{{count}} GUARDADO',
-  savedCount_two: '{{count}} GUARDADOS',
-  savedCount_few: '{{count}} GUARDADOS',
-  savedCount_many: '{{count}} GUARDADOS',
-  savedCount_other: '{{count}} GUARDADOS',
+  savedCount_zero: '{{count}} agentes guardados',
+  savedCount_one: '{{count}} agente guardado',
+  savedCount_two: '{{count}} agentes guardados',
+  savedCount_few: '{{count}} agentes guardados',
+  savedCount_many: '{{count}} agentes guardados',
+  savedCount_other: '{{count}} agentes guardados',
   remoteMissing: 'El estado remoto no contiene {{change}}',
   resultConflict: 'El resultado confirmado entra en conflicto con {{change}}',
   resolvePrevious: 'Resolvé el cambio de agente anterior antes de enviar otro.',
@@ -349,15 +396,19 @@ export const agentsUiPt: AgentsUiMessages = {
   noAcknowledge: 'Não há erro de estado de agentes para reconhecer.',
   profileSaved: 'Perfil salvo',
   profileCreated: 'Perfil criado',
-  savedNotRefreshed: 'O perfil foi salvo, mas a lista não pôde ser atualizada. Os valores confirmados são exibidos.',
-  createUnconfirmed: '{{message}} — Não foi possível confirmar o resultado da criação. Confira a lista antes de tentar novamente.',
+  savedNotRefreshed:
+    'O perfil foi salvo, mas a lista não pôde ser atualizada. Os valores confirmados são exibidos.',
+  createUnconfirmed:
+    '{{message}} — Não foi possível confirmar o resultado da criação. Confira a lista antes de tentar novamente.',
   restoredProfile: '{{message}} — Os últimos valores confirmados do perfil foram restaurados.',
   profileGone: '{{message}} — O perfil não existe mais.',
-  saveUnconfirmed: '{{message}} — Não foi possível confirmar o resultado do salvamento. Tente novamente ou reabra o perfil.',
+  saveUnconfirmed:
+    '{{message}} — Não foi possível confirmar o resultado do salvamento. Tente novamente ou reabra o perfil.',
   testNotRefreshed: 'A conexão funcionou, mas os metadados do perfil não puderam ser atualizados.',
   deleteUnconfirmed: '{{message}} — Não foi possível confirmar o resultado da exclusão.',
   profileDeleted: 'Perfil excluído',
-  deletedNotRefreshed: 'O perfil foi excluído, mas as listas relacionadas não puderam ser atualizadas.',
+  deletedNotRefreshed:
+    'O perfil foi excluído, mas as listas relacionadas não puderam ser atualizadas.',
   subtitle: 'CREDENCIAIS CRIPTOGRAFADAS · TESTES DE CONEXÃO · GRUPOS REUTILIZÁVEIS',
   reconcile: 'Reconciliar',
   retry: 'Tentar novamente',
@@ -372,6 +423,18 @@ export const agentsUiPt: AgentsUiMessages = {
   addProfile: 'Adicionar perfil',
   lastUsed: 'Último uso: {{when}}',
   neverUsed: 'Nunca usado',
+  columnAddress: 'Endereço',
+  columnVersion: 'Versão',
+  columnLastUsed: 'Último uso',
+  columnStatus: 'Status',
+  statusConnected: 'Conectado',
+  statusFailed: 'Falhou',
+  statusNotTested: 'Não testado',
+  actionsFor: 'Ações de {name}',
+  keyringHint:
+    'As credenciais são guardadas no chaveiro do sistema. Verifique se há um instalado e desbloqueado e tente de novo.',
+  keyringUnreadable:
+    'Não é possível ler as credenciais guardadas porque o chaveiro do sistema não está disponível. Desbloqueie-o ou instale-o e teste de novo.',
   edit: 'Editar',
   test: 'Testar',
   testing: 'Testando…',
@@ -391,7 +454,8 @@ export const agentsUiPt: AgentsUiMessages = {
   memberCount_other: '{{count}} agentes',
   deleteTitle: 'Excluir o perfil de agente?',
   cancel: 'Cancelar',
-  deleteBody: 'Isso remove o destino salvo e suas credenciais criptografadas. Os grupos de agentes serão atualizados automaticamente.',
+  deleteBody:
+    'Isso remove o destino salvo e suas credenciais criptografadas. Os grupos de agentes serão atualizados automaticamente.',
   editProfile: 'Editar perfil',
   saveChanges: 'Salvar alterações',
   createProfileShort: 'Criar perfil',
@@ -423,7 +487,8 @@ export const agentsUiPt: AgentsUiMessages = {
   acknowledgeReenter: 'Reconhecer e digitar novamente',
   acknowledgeConflict: 'Reconhecer o conflito',
   rejected: 'O mecanismo rejeitou a alteração de agente com credenciais.',
-  rejectedReenter: 'O mecanismo rejeitou a alteração de agente com credenciais. Digite-as novamente para tentar de novo.',
+  rejectedReenter:
+    'O mecanismo rejeitou a alteração de agente com credenciais. Digite-as novamente para tentar de novo.',
   loadingConfirmed: 'Carregando os agentes confirmados…',
   changesQueued: 'Alterações de agentes na fila: {{queued}}',
   queuedSuffix: 'na fila: {{queued}}',
@@ -434,12 +499,12 @@ export const agentsUiPt: AgentsUiMessages = {
   changeUncertain: 'Resultado incerto da alteração de agente; reconcilie com o mecanismo',
   remoteConflict: 'Conflito na configuração remota de agentes; reconcilie ou reconheça',
   reenterBeforeRetry: 'Digite as credenciais novamente antes de tentar.',
-  savedCount_zero: '{{count}} SALVOS',
-  savedCount_one: '{{count}} SALVO',
-  savedCount_two: '{{count}} SALVOS',
-  savedCount_few: '{{count}} SALVOS',
-  savedCount_many: '{{count}} SALVOS',
-  savedCount_other: '{{count}} SALVOS',
+  savedCount_zero: '{{count}} agentes salvos',
+  savedCount_one: '{{count}} agente salvo',
+  savedCount_two: '{{count}} agentes salvos',
+  savedCount_few: '{{count}} agentes salvos',
+  savedCount_many: '{{count}} agentes salvos',
+  savedCount_other: '{{count}} agentes salvos',
   remoteMissing: 'O estado remoto não contém {{change}}',
   resultConflict: 'O resultado confirmado conflita com {{change}}',
   resolvePrevious: 'Resolva a alteração de agente anterior antes de enviar outra.',
@@ -461,12 +526,16 @@ export const agentsUiFr: AgentsUiMessages = {
   noAcknowledge: 'Aucune erreur d’état des agents à acquitter.',
   profileSaved: 'Profil enregistré',
   profileCreated: 'Profil créé',
-  savedNotRefreshed: 'Profil enregistré, mais la liste n’a pas pu être actualisée. Les valeurs confirmées sont affichées.',
-  createUnconfirmed: '{{message}} — Le résultat de la création n’a pas pu être confirmé. Vérifiez la liste avant de réessayer.',
+  savedNotRefreshed:
+    'Profil enregistré, mais la liste n’a pas pu être actualisée. Les valeurs confirmées sont affichées.',
+  createUnconfirmed:
+    '{{message}} — Le résultat de la création n’a pas pu être confirmé. Vérifiez la liste avant de réessayer.',
   restoredProfile: '{{message}} — Les dernières valeurs confirmées du profil ont été rétablies.',
   profileGone: '{{message}} — Le profil n’existe plus.',
-  saveUnconfirmed: '{{message}} — Le résultat de l’enregistrement n’a pas pu être confirmé. Réessayez ou rouvrez le profil.',
-  testNotRefreshed: 'Connexion réussie, mais les métadonnées du profil n’ont pas pu être actualisées.',
+  saveUnconfirmed:
+    '{{message}} — Le résultat de l’enregistrement n’a pas pu être confirmé. Réessayez ou rouvrez le profil.',
+  testNotRefreshed:
+    'Connexion réussie, mais les métadonnées du profil n’ont pas pu être actualisées.',
   deleteUnconfirmed: '{{message}} — Le résultat de la suppression n’a pas pu être confirmé.',
   profileDeleted: 'Profil supprimé',
   deletedNotRefreshed: 'Profil supprimé, mais les listes associées n’ont pas pu être actualisées.',
@@ -484,6 +553,18 @@ export const agentsUiFr: AgentsUiMessages = {
   addProfile: 'Ajouter un profil',
   lastUsed: 'Dernière utilisation : {{when}}',
   neverUsed: 'Jamais utilisé',
+  columnAddress: 'Adresse',
+  columnVersion: 'Version',
+  columnLastUsed: 'Dernière utilisation',
+  columnStatus: 'État',
+  statusConnected: 'Connecté',
+  statusFailed: 'Échec',
+  statusNotTested: 'Non testé',
+  actionsFor: 'Actions pour {name}',
+  keyringHint:
+    'Les identifiants sont enregistrés dans le trousseau du système. Vérifiez qu’un trousseau est installé et déverrouillé, puis réessayez.',
+  keyringUnreadable:
+    'Les identifiants enregistrés sont illisibles car le trousseau du système est indisponible. Déverrouillez-le ou installez-le, puis relancez le test.',
   edit: 'Modifier',
   test: 'Tester',
   testing: 'Test en cours…',
@@ -503,7 +584,8 @@ export const agentsUiFr: AgentsUiMessages = {
   memberCount_other: '{{count}} agents',
   deleteTitle: 'Supprimer le profil d’agent ?',
   cancel: 'Annuler',
-  deleteBody: 'La cible enregistrée et ses identifiants chiffrés seront supprimés. Les groupes d’agents seront actualisés automatiquement.',
+  deleteBody:
+    'La cible enregistrée et ses identifiants chiffrés seront supprimés. Les groupes d’agents seront actualisés automatiquement.',
   editProfile: 'Modifier le profil',
   saveChanges: 'Enregistrer les modifications',
   createProfileShort: 'Créer le profil',
@@ -530,12 +612,14 @@ export const agentsUiFr: AgentsUiMessages = {
   securityLevel: 'Niveau de sécurité',
   snmpVersion: 'Version SNMP',
   transport: 'Transport',
-  writeOnly: 'Les mots de passe sont en écriture seule et stockés dans le coffre chiffré de la plateforme.',
+  writeOnly:
+    'Les mots de passe sont en écriture seule et stockés dans le coffre chiffré de la plateforme.',
   reconcileAgents: 'Réconcilier les agents',
   acknowledgeReenter: 'Acquitter et ressaisir',
   acknowledgeConflict: 'Acquitter le conflit',
   rejected: 'Le moteur a rejeté la modification d’agent contenant des identifiants.',
-  rejectedReenter: 'Le moteur a rejeté la modification d’agent. Ressaisissez les identifiants pour réessayer.',
+  rejectedReenter:
+    'Le moteur a rejeté la modification d’agent. Ressaisissez les identifiants pour réessayer.',
   loadingConfirmed: 'Chargement des agents confirmés…',
   changesQueued: 'Modifications d’agents en attente : {{queued}}',
   queuedSuffix: 'en attente : {{queued}}',
@@ -546,12 +630,12 @@ export const agentsUiFr: AgentsUiMessages = {
   changeUncertain: 'Résultat incertain ; réconciliez avec le moteur',
   remoteConflict: 'Conflit de configuration distante des agents ; réconciliez ou acquittez',
   reenterBeforeRetry: 'Ressaisissez les identifiants avant de réessayer.',
-  savedCount_zero: '{{count}} ENREGISTRÉS',
-  savedCount_one: '{{count}} ENREGISTRÉ',
-  savedCount_two: '{{count}} ENREGISTRÉS',
-  savedCount_few: '{{count}} ENREGISTRÉS',
-  savedCount_many: '{{count}} ENREGISTRÉS',
-  savedCount_other: '{{count}} ENREGISTRÉS',
+  savedCount_zero: '{{count}} agents enregistrés',
+  savedCount_one: '{{count}} agent enregistré',
+  savedCount_two: '{{count}} agents enregistrés',
+  savedCount_few: '{{count}} agents enregistrés',
+  savedCount_many: '{{count}} agents enregistrés',
+  savedCount_other: '{{count}} agents enregistrés',
   remoteMissing: 'L’état distant ne contient pas {{change}}',
   resultConflict: 'Le résultat confirmé est en conflit avec {{change}}',
   resolvePrevious: 'Réglez la modification précédente avant d’en envoyer une autre.',
@@ -596,6 +680,18 @@ export const agentsUiAr: AgentsUiMessages = {
   addProfile: 'إضافة ملف تعريف',
   lastUsed: 'آخر استخدام: {{when}}',
   neverUsed: 'لم يُستخدم قط',
+  columnAddress: 'العنوان',
+  columnVersion: 'الإصدار',
+  columnLastUsed: 'آخر استخدام',
+  columnStatus: 'الحالة',
+  statusConnected: 'متصل',
+  statusFailed: 'فشل',
+  statusNotTested: 'لم يُختبر',
+  actionsFor: 'إجراءات {name}',
+  keyringHint:
+    'تُحفظ بيانات الاعتماد في سلسلة مفاتيح النظام. تأكد من تثبيتها وفتح قفلها ثم أعد المحاولة.',
+  keyringUnreadable:
+    'تتعذر قراءة بيانات الاعتماد المحفوظة لأن سلسلة مفاتيح النظام غير متاحة. افتح قفلها أو ثبّتها ثم أعد الاختبار.',
   edit: 'تعديل',
   test: 'اختبار',
   testing: 'جارٍ الاختبار…',
@@ -615,7 +711,8 @@ export const agentsUiAr: AgentsUiMessages = {
   memberCount_other: '{{count}} وكيل',
   deleteTitle: 'هل تريد حذف ملف تعريف الوكيل؟',
   cancel: 'إلغاء',
-  deleteBody: 'يؤدي هذا إلى إزالة الهدف المحفوظ وبيانات اعتماده المشفّرة. ستُحدَّث مجموعات الوكلاء تلقائياً.',
+  deleteBody:
+    'يؤدي هذا إلى إزالة الهدف المحفوظ وبيانات اعتماده المشفّرة. ستُحدَّث مجموعات الوكلاء تلقائياً.',
   editProfile: 'تعديل ملف التعريف',
   saveChanges: 'حفظ التغييرات',
   createProfileShort: 'إنشاء ملف التعريف',

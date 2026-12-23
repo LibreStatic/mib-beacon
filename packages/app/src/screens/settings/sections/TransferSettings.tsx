@@ -1,5 +1,5 @@
-import { Button, Card, Field, Label, Row, SectionTitle } from '@mibbeacon/ui';
-import { styles } from '../shared';
+import { Button, Field, Label } from '@mibbeacon/ui';
+import { SettingActions, SettingsBlock } from '../setting-row';
 import type { SettingsModel } from '../model';
 import { useTranslate } from '../../../i18n/context';
 
@@ -16,18 +16,18 @@ export function TransferSettings({ model }: { model: SettingsModel }) {
   } = model;
   return (
     <>
-      <Card>
-        <SectionTitle>{tr('settingsPages.transferHeading')}</SectionTitle>
-        <Label tone="warn" size={11}>
+      <SettingsBlock title={tr('settingsPages.transferHeading')}>
+        <Label tone="warn" size={12}>
           {tr('settingsPages.transferNote')}
         </Label>
         <Field
+          accessibilityLabel={tr('settingsPages.transferHeading')}
           multiline
           value={configTransfer}
           onChangeText={setConfigTransfer}
           placeholder={tr('settingsPages.transferPlaceholder')}
         />
-        <Row style={styles.wrap}>
+        <SettingActions>
           <Button
             title={tr('settingsPages.generateExport')}
             small
@@ -40,13 +40,13 @@ export function TransferSettings({ model }: { model: SettingsModel }) {
             disabled={!configTransfer.trim() || sourceCollectionBlocked}
             onPress={() => void importConfiguration()}
           />
-        </Row>
+        </SettingActions>
         {transferMessage ? (
           <Label tone={transferSucceeded ? 'ok' : 'error'} size={11}>
             {transferMessage}
           </Label>
         ) : null}
-      </Card>
+      </SettingsBlock>
     </>
   );
 }

@@ -32,7 +32,7 @@ export function syntheticAutomationContext(
       name: translateNow('automationUi.previewTrapName'),
       sourceAddress: '192.0.2.10',
       sourcePort: 162,
-      version: 2,
+      version: 'v2c',
       receivedAt: 0,
       severity: 'warning',
       sysUpTime: '0:00:42',
@@ -185,10 +185,12 @@ export function AutomationTemplatePreview({
       <View style={styles.header}>
         <View style={styles.headerText}>
           <SectionTitle>{tr('automationUi.templatePreview')}</SectionTitle>
-          <Text>{tr('automationUi.syntheticTrigger', {
+          <Text>
+            {tr('automationUi.syntheticTrigger', {
               kind: tr(`automationUi.kind_${action.kind}`),
               trigger: tr(`automationUi.trigger_${trigger}`),
-            })}</Text>
+            })}
+          </Text>
         </View>
         <Button
           title={tr('automationUi.previewAction')}

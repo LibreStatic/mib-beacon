@@ -1,6 +1,6 @@
-import { View } from 'react-native';
-import { Button, Card, Label, Pill, Row, SectionTitle } from '@mibbeacon/ui';
-import { SettingToggle, styles } from '../shared';
+import { Button, Label, Pill, StatusPill } from '@mibbeacon/ui';
+import { SettingToggle } from '../shared';
+import { SettingActions, SettingsBlock } from '../setting-row';
 import type { SettingsModel } from '../model';
 import { useTranslate } from '../../../i18n/context';
 
@@ -17,25 +17,21 @@ export function NotificationsSettings({ model }: { model: SettingsModel }) {
   } = model;
   return (
     <>
-      <Card>
-        <View style={styles.sectionHead}>
-          <View style={styles.sectionHeadCopy}>
-            <SectionTitle>{tr('settingsUi.notificationsTitle')}</SectionTitle>
-            <Label tone="dim" size={11}>
-              {tr('settingsPages.notifyIntro')}
-            </Label>
-          </View>
-          <Pill
-            text={notificationPermission.toUpperCase()}
-            color={
+      <SettingsBlock
+        description={tr('settingsPages.notifyIntro')}
+        actions={
+          <StatusPill
+            tone={
               notificationPermission === 'granted'
-                ? t.ok
+                ? 'success'
                 : notificationPermission === 'denied'
-                  ? t.error
-                  : t.textDim
+                  ? 'danger'
+                  : 'neutral'
             }
+            label={notificationPermission.toUpperCase()}
           />
-        </View>
+        }
+      >
         {!notificationAdapter ? (
           <Label tone="warn" size={11}>
             {tr('settingsPages.notifyUnsupported')}
@@ -67,7 +63,7 @@ export function NotificationsSettings({ model }: { model: SettingsModel }) {
                 {tr('settingsPages.permissionGranted')}
               </Label>
             )}
-            <Row style={styles.wrap}>
+            <SettingActions>
               <Button
                 title={tr('settingsPages.requestPermission')}
                 small
@@ -83,7 +79,7 @@ export function NotificationsSettings({ model }: { model: SettingsModel }) {
                 disabled={notificationPermission !== 'granted'}
                 onPress={() => void dispatchRegistered('settings:send-test-notification')}
               />
-            </Row>
+            </SettingActions>
           </>
         )}
         {notificationPermissionMessage ? (
@@ -91,7 +87,7 @@ export function NotificationsSettings({ model }: { model: SettingsModel }) {
             {notificationPermissionMessage}
           </Label>
         ) : null}
-      </Card>
+      </SettingsBlock>
     </>
   );
 }

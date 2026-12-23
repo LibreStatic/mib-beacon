@@ -1,8 +1,8 @@
-import { Button, Card, Label, Row, SectionTitle } from '@mibbeacon/ui';
-import { SelectField } from '../../../components/query/SelectField';
+import { Button, Label, Select } from '@mibbeacon/ui';
 import type { SupportedLocale } from '../../../i18n/types';
 import { useAppStore } from '../../../store';
-import { LOCALE_OPTIONS, styles } from '../shared';
+import { LOCALE_OPTIONS } from '../shared';
+import { SettingActions, SettingRow, SettingsBlock } from '../setting-row';
 import type { SettingsModel } from '../model';
 
 export function LanguageSettings({ model }: { model: SettingsModel }) {
@@ -18,37 +18,32 @@ export function LanguageSettings({ model }: { model: SettingsModel }) {
   const saveError = useAppStore((state) => state.preferenceSaveError);
   return (
     <>
-      <Card>
-        <SectionTitle>{translate('settings.language')}</SectionTitle>
-        <Label tone="dim" size={11}>
-          {translate('settings.languageDescription')}
-        </Label>
-        <SelectField
+      <SettingsBlock>
+        <SettingRow
           label={translate('settings.language')}
-          value={
-            localePreference.mode === 'system'
-              ? translate('settings.system')
-              : (LOCALE_OPTIONS.find((option) => option.value === localePreference.locale)?.label ??
-                localePreference.locale ??
-                '')
-          }
-          selectedKey={
-            localePreference.mode === 'system' ? 'system' : (localePreference.locale ?? 'en')
-          }
-          options={LOCALE_OPTIONS.map((option) => ({
-            key: option.value,
-            label: option.value === 'system' ? translate('settings.system') : option.label,
-          }))}
-          onSelect={(key) =>
-            useAppStore
-              .getState()
-              .setLocalePreference(
-                key === 'system'
-                  ? { mode: 'system' }
-                  : { mode: 'explicit', locale: key as SupportedLocale },
-              )
-          }
-        />
+          hint={translate('settings.languageDescription')}
+        >
+          <Select
+            label={translate('settings.language')}
+            hideLabel
+            value={
+              localePreference.mode === 'system' ? 'system' : (localePreference.locale ?? 'en')
+            }
+            options={LOCALE_OPTIONS.map((option) => ({
+              value: option.value,
+              label: option.value === 'system' ? translate('settings.system') : option.label,
+            }))}
+            onChange={(key) =>
+              useAppStore
+                .getState()
+                .setLocalePreference(
+                  key === 'system'
+                    ? { mode: 'system' }
+                    : { mode: 'explicit', locale: key as SupportedLocale },
+                )
+            }
+          />
+        </SettingRow>
         <Label
           tone={
             !localeHydrated || layoutDirectionRestartRequired
@@ -57,7 +52,7 @@ export function LanguageSettings({ model }: { model: SettingsModel }) {
                 ? 'error'
                 : 'ok'
           }
-          size={10}
+          size={12}
         >
           {!localeHydrated
             ? translate('settings.languageLoading')
@@ -68,21 +63,21 @@ export function LanguageSettings({ model }: { model: SettingsModel }) {
                 : translate('settings.languageReady')}
         </Label>
         {layoutDirectionRestartRequired ? (
-          <Row style={styles.wrap}>
+          <SettingActions>
             <Button
               title={translate('settings.layoutDirectionRestartAction')}
               small
               disabled={layoutRestartBusy}
               onPress={() => void dispatchRegistered('settings:restart-layout-direction')}
             />
-          </Row>
+          </SettingActions>
         ) : null}
         {layoutRestartError ? (
           <Label tone="error" size={10}>
             {translate('settings.layoutDirectionRestartError')} {layoutRestartError}
           </Label>
         ) : null}
-      </Card>
+      </SettingsBlock>
     </>
   );
 }

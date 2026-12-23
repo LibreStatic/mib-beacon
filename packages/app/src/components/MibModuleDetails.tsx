@@ -1,7 +1,16 @@
 import { translateNow } from '../i18n/runtime';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Modal, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
-import { Button, Card, Label, Mono, Pill, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
+import { useEffect, useState } from 'react';
+import { Platform, Share, StyleSheet, View } from 'react-native';
+import {
+  Button,
+  Dialog,
+  Label,
+  Mono,
+  SectionTitle,
+  StatusPill,
+  Text,
+  useTheme,
+} from '@mibbeacon/ui';
 import type { ModuleInfo, ModuleView } from '@mibbeacon/core/client';
 import { unloadModule } from '../actions';
 import { useEngine, useEngineOwnership } from '../engine-context';
@@ -10,13 +19,12 @@ import { formatDiagnostics, groupDiagnostics } from '../mib-diagnostics';
 import { copyResultText } from '../query-result-actions';
 
 export function ParseStatusChip({ module }: { module: ModuleInfo }) {
-  const t = useTheme();
   const translate = useTranslate();
   if (!module.parseStatus) return null;
   return (
-    <Pill
-      text={translate(`mibs.status.${module.parseStatus}`)}
-      color={module.parseStatus === 'ok' ? t.ok : t.warn}
+    <StatusPill
+      tone={module.parseStatus === 'ok' ? 'success' : 'warning'}
+      label={translate(`mibs.status.${module.parseStatus}`)}
     />
   );
 }
@@ -101,79 +109,92 @@ export function MibModuleDiagnostics({ module }: { module: ModuleInfo }) {
   );
 }
 
-/** Unload, asking first when other loaded modules depend on this one. */
-export function UnloadModuleButton({
-  name,
-  renderTrigger,
-}: {
-  name: string;
-  renderTrigger?: (unload: () => void) => ReactNode;
-}) {
+/** Unload with a confirmation that names what else leaves the catalog. */
+export function useUnloadModule() {
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
-  const t = useTheme();
   const translate = useTranslate();
-  const [dependents, setDependents] = useState<string[]>([]);
+  const [pending, setPending] = useState<{ name: string; dependents: string[] } | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const unload = async (withDependents: boolean) => {
+  const close = () => {
+    setPending(null);
+    setError(null);
+  };
+  const request = async (name: string) => {
     setError(null);
     try {
-      if (!withDependents) {
-        const found = await engine.mibs.dependents(name);
-        if (found.length > 0) return setDependents(found);
-      }
-      await unloadModule(engine, name, ownsEngine, { withDependents });
-      setDependents([]);
+      const dependents = await engine.mibs.dependents(name);
+      setPending({ name, dependents: dependents ?? [] });
     } catch (e) {
+      setPending({ name, dependents: [] });
       setError(e instanceof Error ? e.message : String(e));
     }
   };
-
-  return (
-    <View style={styles.unload}>
-      {renderTrigger ? (
-        renderTrigger(() => void unload(false))
-      ) : (
-        <Button
-          title={translateNow('shellUi.misc.unload')}
-          accessibilityLabel={translate('mibEditor.unload', { name })}
-          small
-          variant="danger"
-          onPress={() => void unload(false)}
-        />
+  const confirm = async () => {
+    if (!pending) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await unloadModule(engine, pending.name, ownsEngine, {
+        withDependents: pending.dependents.length > 0,
+      });
+      setPending(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const element = pending ? (
+    <Dialog
+      visible
+      onRequestClose={close}
+      title={translate('mibEditor.unloadQuestion', { name: pending.name })}
+      subtitle={translate(
+        pending.dependents.length ? 'mibs.dependentsTitle' : 'mibEditor.unloadHint',
       )}
+      maxWidth={520}
+    >
+      {pending.dependents.map((module) => (
+        <Mono key={module} size={12}>
+          {module}
+        </Mono>
+      ))}
       {error ? (
-        <Label tone="error" size={11}>
+        <Label tone="error" size={12}>
           {error}
         </Label>
       ) : null}
-      <Modal transparent visible={dependents.length > 0} onRequestClose={() => setDependents([])}>
-        <View style={styles.backdrop}>
-          <Card style={[styles.dialog, { backgroundColor: t.surface }]}>
-            <ScrollView contentContainerStyle={styles.details}>
-              <Text style={{ color: t.text }}>{translate('mibs.dependentsTitle')}</Text>
-              {dependents.map((module) => (
-                <Mono key={module} size={12}>
-                  {module}
-                </Mono>
-              ))}
-              <Button
-                title={translate('mibs.unloadAll')}
-                small
-                variant="danger"
-                onPress={() => void unload(true)}
-              />
-              <Button
-                title={translate('mibs.keepLoaded')}
-                small
-                variant="ghost"
-                onPress={() => setDependents([])}
-              />
-            </ScrollView>
-          </Card>
-        </View>
-      </Modal>
+      <View style={styles.dialogActions}>
+        <Button title={translate('mibs.keepLoaded')} variant="ghost" onPress={close} />
+        <Button
+          title={translate(pending.dependents.length ? 'mibs.unloadAll' : 'mibEditor.unloadModule')}
+          variant="danger"
+          loading={busy}
+          onPress={() => void confirm()}
+        />
+      </View>
+    </Dialog>
+  ) : null;
+  return { request: (name: string) => void request(name), element };
+}
+
+export function UnloadModuleButton({ name }: { name: string }) {
+  const translate = useTranslate();
+  const { request, element } = useUnloadModule();
+  return (
+    <View>
+      <Button
+        title={translateNow('shellUi.misc.unload')}
+        accessibilityLabel={translate('mibEditor.unload', { name })}
+        icon="delete"
+        small
+        variant="danger"
+        onPress={() => request(name)}
+      />
+      {element}
     </View>
   );
 }
@@ -185,35 +206,19 @@ export function MibModuleDetailsModal({
   module: ModuleInfo | null;
   onClose: () => void;
 }) {
-  const t = useTheme();
   const translate = useTranslate();
   if (!module) return null;
   return (
-    <Modal transparent visible onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Card style={[styles.dialog, { backgroundColor: t.surface }]}>
-          <ScrollView contentContainerStyle={styles.details}>
-            <Text style={[styles.groupTitle, { color: t.text }]}>{module.name}</Text>
-            <MibModuleDiagnostics module={module} />
-          </ScrollView>
-          <Button title={translate('mibs.close')} small variant="ghost" onPress={onClose} />
-        </Card>
-      </View>
-    </Modal>
+    <Dialog visible onRequestClose={onClose} title={module.name} maxWidth={560}>
+      <MibModuleDiagnostics module={module} />
+      <Button title={translate('mibs.close')} small variant="ghost" onPress={onClose} />
+    </Dialog>
   );
 }
 
 const styles = StyleSheet.create({
-  details: { gap: 6, alignItems: 'flex-start' },
-  group: { gap: 2, alignSelf: 'stretch' },
-  groupTitle: { fontWeight: '800' },
-  unload: { gap: 4 },
-  backdrop: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 16,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-  },
-  dialog: { width: '100%', maxWidth: 560, maxHeight: '85%', gap: 8 },
+  details: { gap: 8, alignItems: 'flex-start' },
+  group: { gap: 4, alignSelf: 'stretch' },
+  groupTitle: { fontWeight: '700' },
+  dialogActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 },
 });

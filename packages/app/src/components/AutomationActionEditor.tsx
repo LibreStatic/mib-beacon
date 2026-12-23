@@ -276,9 +276,10 @@ export function AutomationActionEditor({
               (kind) => (
                 <Button
                   key={kind}
+                  icon="add"
                   title={tr('automationUi.addKind', { value: actionKindLabel(kind) })}
                   small
-                  variant="ghost"
+                  variant="quiet"
                   disabled={
                     disabled || capabilities[actionCapability(kind)!]?.state === 'unavailable'
                   }

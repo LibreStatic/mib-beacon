@@ -3,9 +3,9 @@ import { STATIC_PALETTE_COMMANDS } from './command-palette';
 
 describe('automation Settings surface', () => {
   it('publishes safe operational commands in the global palette', () => {
-    const ids = STATIC_PALETTE_COMMANDS.filter((command) => command.id.startsWith('automation:')).map(
-      (command) => command.id,
-    );
+    const ids = STATIC_PALETTE_COMMANDS.filter((command) =>
+      command.id.startsWith('automation:'),
+    ).map((command) => command.id);
     expect(ids).toEqual([
       'automation:open-history',
       'automation:pause-queue',

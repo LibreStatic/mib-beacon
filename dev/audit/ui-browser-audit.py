@@ -1229,10 +1229,10 @@ def run_query(
     wait_for_results: bool = True,
 ) -> dict[str, object]:
     open_route(page, base, "results")
-    page.get_by_role("tablist", name="Operation").first.wait_for(timeout=30_000)
+    page.get_by_role("radiogroup", name="Operation").first.wait_for(timeout=30_000)
     fill_fixture_target(page, fixture)
     if operation != "Get":
-        visible(page.get_by_role("button", name=operation, exact=True)).click()
+        visible(page.get_by_role("radio", name=operation, exact=True)).click()
     visible(page.get_by_label("OID")).fill(oid)
     run_button = visible(page.get_by_role("button", name=f"Run {operation}", exact=True))
     run_button.click()
@@ -1587,7 +1587,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         else:
             branch.click()
             visible(page.get_by_role("button", name="View details for iso", exact=True)).click()
-            page.get_by_text("OBJECT INSPECTOR", exact=True).wait_for()
+            page.get_by_role("button", name="Walk here", exact=True).wait_for()
         return {"keyboard": keyboard}
 
     def browse_action(page: Page, cancel: bool = False) -> dict[str, object]:
@@ -1699,7 +1699,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
     def query_set_validation(page: Page) -> dict[str, object]:
         open_route(page, base, "results")
         fill_fixture_target(page, fixture)
-        visible(page.get_by_role("button", name="Set", exact=True)).click()
+        visible(page.get_by_role("radio", name="Set", exact=True)).click()
         visible(page.get_by_label("OID")).fill("invalid")
         visible(page.get_by_label("Value")).fill("")
         assert_disabled(
@@ -1712,7 +1712,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
     def prepare_set_review(page: Page) -> None:
         open_route(page, base, "results")
         fill_fixture_target(page, fixture)
-        visible(page.get_by_role("button", name="Set", exact=True)).click()
+        visible(page.get_by_role("radio", name="Set", exact=True)).click()
         visible(page.get_by_label("OID")).fill(
             os.environ.get("MIB_BEACON_AUDIT_WRITABLE_OID", "1.3.6.1.4.1.55555.1.0")
         )
@@ -1739,7 +1739,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         open_route(page, base, "results")
         fill_fixture_target(page, fixture)
         visible(page.get_by_label("OID")).fill("1.3.6.1.2.1.2.2")
-        visible(page.get_by_role("button", name="Get Next", exact=True)).click()
+        visible(page.get_by_role("radio", name="Get Next", exact=True)).click()
         visible(page.get_by_role("button", name="Run Get Next", exact=True)).click()
         page.get_by_text(re.compile(r"\b[1-9][0-9]* (results?|varbinds?)\b", re.I)).first.wait_for(
             timeout=20_000
@@ -1861,7 +1861,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         profile = ensure_profile(page, base, fixture)
         open_route(page, base, "agents")
         if page.get_by_label("Agent management section").count():
-            visible(page.get_by_role("radio", name=re.compile(r"Groups"))).click()
+            visible(page.get_by_role("tab", name=re.compile(r"Groups"))).click()
         group = f"audit-group-{datetime.now(timezone.utc).strftime('%H%M%S%f')}"
         visible(page.get_by_label("Group name")).fill(group)
         visible(page.get_by_role("button", name=profile, exact=True)).click()
@@ -1874,7 +1874,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         ensure_profile(page, base, fixture)
         open_route(page, base, "agents")
         if page.get_by_label("Agent management section").count():
-            visible(page.get_by_role("radio", name=re.compile(r"Groups"))).click()
+            visible(page.get_by_role("tab", name=re.compile(r"Groups"))).click()
         visible(page.get_by_label("Group name")).fill("")
         assert_disabled(
             page.get_by_role("button", name="Create group", exact=True),
@@ -2047,11 +2047,21 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
             Audit._assert_page_layout(page)
         return {"sections": visited}
 
+    def pick_option(page: Page, label: str, option: str) -> None:
+        """Choose an entry of a Tools drop-down, named "label: value"."""
+        trigger = page.get_by_role("button", name=re.compile(rf"^{re.escape(label)}: "))
+        visible(trigger).click()
+        entry = page.get_by_role("button", name=re.compile(rf"^{re.escape(option)}($|, )"))
+        visible(entry).click()
+
+    def walk_text_source(page: Page) -> None:
+        visible(page.get_by_role("radio", name="Walk text", exact=True)).click()
+
     def graph_target(page: Page) -> str:
         profile = ensure_profile(page, base, fixture)
         select_tool(page, base, "Graphs")
         visible(page.get_by_role("button", name="Add series", exact=True)).click()
-        visible(page.get_by_role("button", name=profile, exact=True)).click()
+        pick_option(page, "Target", profile)
         return profile
 
     def create_series(page: Page, name: str) -> None:
@@ -2117,13 +2127,17 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         series = f"audit-watch-series-{datetime.now(timezone.utc).strftime('%H%M%S%f')}"
         create_series(page, series)
         show_tool_tab(page, "Watches")
-        visible(page.get_by_role("button", name=series, exact=True)).click()
+        new_watch = page.get_by_role("button", name="New watch", exact=True)
+        if new_watch.filter(visible=True).count():
+            visible(new_watch).click()
+        pick_option(page, "Series", series)
         name = f"audit-watch-{datetime.now(timezone.utc).strftime('%H%M%S%f')}"
         visible(page.get_by_label("Name")).fill(name)
         visible(page.get_by_label("Threshold")).fill("1")
         visible(page.get_by_role("button", name="Save watch", exact=True)).click()
         page.get_by_text(name, exact=True).wait_for(timeout=15_000)
-        visible(page.get_by_role("button", name="Delete", exact=True).last).click()
+        visible(page.get_by_role("button", name=f"Actions for {name}", exact=True)).click()
+        visible(page.get_by_text("Delete", exact=True).last).click()
         return {"watch": name}
 
     def tools_watch_validation(page: Page) -> dict[str, object]:
@@ -2171,6 +2185,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
 
     def tools_compare_success(page: Page) -> dict[str, object]:
         select_tool(page, base, "Compare")
+        walk_text_source(page)
         visible(page.get_by_label("Walk A (-On numeric output)")).fill(
             ".1.3.6.1.2.1.1.1.0 = STRING: one\n.1.3.6.1.2.1.1.3.0 = Timeticks: 10"
         )
@@ -2183,6 +2198,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
 
     def tools_compare_validation(page: Page) -> dict[str, object]:
         select_tool(page, base, "Compare")
+        walk_text_source(page)
         visible(page.get_by_label("Walk A (-On numeric output)")).fill("not snmpwalk output")
         visible(page.get_by_label("Walk B (-On numeric output)")).fill("")
         visible(page.get_by_role("button", name="Parse & diff", exact=True)).click()
@@ -2202,7 +2218,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
     def tools_ports_success(page: Page) -> dict[str, object]:
         profile = ensure_profile(page, base, fixture)
         select_tool(page, base, "Ports")
-        visible(page.get_by_role("button", name=profile, exact=True)).click()
+        pick_option(page, "Target", profile)
         visible(page.get_by_role("button", name="Load ifTable / ifXTable", exact=True)).click()
         page.get_by_text(re.compile(r"ADMIN (UP|DOWN|\?)", re.I)).first.wait_for(timeout=30_000)
         return {"profile": profile}
@@ -2212,7 +2228,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
             page, base, fixture, name="UI Audit Slow Localhost", port="1612"
         )
         select_tool(page, base, "Ports")
-        visible(page.get_by_role("button", name=profile, exact=True)).click()
+        pick_option(page, "Target", profile)
         visible(page.get_by_role("button", name="Load ifTable / ifXTable", exact=True)).click()
         cancel = wait_enabled(page, page.get_by_role("button", name="Cancel", exact=True))
         if not cancel.is_enabled():
@@ -2232,7 +2248,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
     def switch_map_success(page: Page) -> dict[str, object]:
         profile = ensure_profile(page, base, fixture)
         select_tool(page, base, "Switch map")
-        visible(page.get_by_role("button", name=profile, exact=True)).click()
+        pick_option(page, "Target", profile)
         visible(page.get_by_role("button", name="Probe", exact=True)).click()
         page.get_by_text("Capability probe", exact=True).wait_for(timeout=30_000)
         visible(page.get_by_role("button", name="Run and save", exact=True)).click()
@@ -2242,7 +2258,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
     def cisco_success(page: Page) -> dict[str, object]:
         profile = ensure_profile(page, base, fixture)
         select_tool(page, base, "Cisco snapshot")
-        visible(page.get_by_role("button", name=profile, exact=True)).click()
+        pick_option(page, "Target", profile)
         visible(page.get_by_role("button", name="Probe Cisco", exact=True)).click()
         page.get_by_text("Capability probe", exact=True).wait_for(timeout=30_000)
         visible(page.get_by_role("button", name="Run snapshot", exact=True)).click()
@@ -2319,27 +2335,29 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
     def open_mib_import(page: Page) -> None:
         open_route(page, base, "mibs")
         paste = page.get_by_label("Or paste MIB text")
+        tab = page.get_by_role("tab", name="Paste text", exact=True)
         opener = page.get_by_role("button", name=re.compile(r"^Import( MIBs)?$"))
-        paste.or_(opener).filter(visible=True).first.wait_for(timeout=15_000)
+        paste.or_(tab).or_(opener).filter(visible=True).first.wait_for(timeout=15_000)
         if paste.filter(visible=True).count():
             return
-        button = (
-            page.get_by_role("button", name="Import MIBs", exact=True)
-            if page.viewport_size and page.viewport_size["width"] < 640
-            else page.get_by_role("button", name="Import", exact=True)
-        )
-        visible(button).click()
-        page.get_by_text("Import MIB", exact=True).last.wait_for()
+        if not tab.filter(visible=True).count():
+            visible(opener).click()
+            page.get_by_text("Import MIB", exact=True).last.wait_for()
+        visible(tab).click()
 
     def unload_audit_module(page: Page) -> None:
         unload = page.get_by_role("button", name=f"Unload {AUDIT_MIB_NAME}", exact=True)
+        row = page.get_by_role("button", name=f"Open {AUDIT_MIB_NAME} tree")
         if not unload.filter(visible=True).count():
-            visible(page.get_by_role("button", name="Details", exact=True)).click()
-        page.once("dialog", lambda dialog: dialog.accept())
+            menu = page.get_by_role("button", name=f"Actions for {AUDIT_MIB_NAME}", exact=True)
+            if menu.filter(visible=True).count():
+                visible(menu).click()
+                unload = page.get_by_text(f"Unload {AUDIT_MIB_NAME}", exact=True)
+            else:
+                visible(row).click()
         visible(unload).click()
-        page.get_by_role("button", name=f"Open {AUDIT_MIB_NAME} tree").wait_for(
-            state="hidden", timeout=15_000
-        )
+        visible(page.get_by_role("button", name="Unload module", exact=True)).click()
+        row.wait_for(state="hidden", timeout=15_000)
 
     def mib_import_success(page: Page) -> dict[str, object]:
         open_route(page, base, "mibs")

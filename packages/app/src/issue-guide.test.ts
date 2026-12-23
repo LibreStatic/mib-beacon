@@ -4,8 +4,11 @@ import { createIssueTemplate, GITHUB_BUG_REPORT_URL, issueGuideUrl } from './iss
 describe('issue guide', () => {
   it('creates a short manual-attachment template without embedding bundle contents', () => {
     const template = createIssueTemplate({
-      engineVersion: '0.6.0', host: 'desktop-embedded', platform: 'node',
-      bundleFileName: 'mib-beacon-diagnostics-1.zip', bundleSha256: 'abc123',
+      engineVersion: '0.6.0',
+      host: 'desktop-embedded',
+      platform: 'node',
+      bundleFileName: 'mib-beacon-diagnostics-1.zip',
+      bundleSha256: 'abc123',
     });
     expect(template).toContain('mib-beacon-diagnostics-1.zip (SHA-256: abc123)');
     expect(template).toContain('Attach the file manually');

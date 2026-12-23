@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Button, Label, Mono, Pill, useTheme } from '@mibbeacon/ui';
+import { Button, Icon, Label, Mono, Pill, Text, useTheme } from '@mibbeacon/ui';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useTranslate } from '../i18n/context';
 import { useAppStore } from '../store';
@@ -64,7 +64,10 @@ export function ImportProgressPanel() {
     <>
       {visible ? (
         <View
-          style={[styles.progressPanel, { borderColor: t.border, backgroundColor: t.surfaceAlt }]}
+          style={[
+            styles.progressPanel,
+            { borderColor: t.components.divider, backgroundColor: t.surfaceAlt },
+          ]}
         >
           <View style={styles.eyebrowRow}>
             <Label
@@ -167,9 +170,46 @@ export function ImportProgressPanel() {
   );
 }
 
+/** Why the last import failed, shown on the page: the dialog closes when an import starts. */
+export function ImportFailureNotice() {
+  const t = useTheme();
+  const translate = useTranslate();
+  const busy = useAppStore((s) => s.importBusy);
+  const lastImport = useAppStore((s) => s.lastImport);
+  if (busy || !lastImport?.errors.length) return null;
+  const tone = t.components.status.danger;
+  return (
+    <View accessibilityRole="alert" style={[styles.notice, { backgroundColor: tone.background }]}>
+      <Icon name="error" color={tone.foreground} />
+      <View style={styles.noticeCopy}>
+        {lastImport.errors.slice(0, 3).map((error, index) => (
+          <Text key={index} style={{ color: tone.foreground, fontSize: 13 }}>
+            {error.name}: {error.message}
+          </Text>
+        ))}
+      </View>
+      <Button
+        title={translate('mibEditor.viewImport')}
+        small
+        variant="ghost"
+        onPress={() => useAppStore.getState().setBrowserImportOpen(true)}
+      />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   eyebrowRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  importResult: { marginTop: 4, gap: 2 },
-  progressPanel: { borderWidth: 1, borderRadius: 9, padding: 9, gap: 6 },
-  progressRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
+  importResult: { marginTop: 4, gap: 4 },
+  progressPanel: { borderWidth: 1, borderRadius: 8, padding: 8, gap: 8 },
+  progressRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 8,
+    margin: 8,
+    borderRadius: 8,
+  },
+  noticeCopy: { flex: 1, minWidth: 0, gap: 4 },
 });

@@ -376,11 +376,11 @@ describe('AgentPersistentCollectionsController', () => {
     expect(tools).toMatch(
       /setTargetEditor\([\s\S]*community:\s*''[\s\S]*authKey:\s*''[\s\S]*privKey:\s*''/,
     );
-    const pollCreate = tools.split('title="Create series"')[1]?.split('</Card>')[0];
+    const pollCreate = tools.split('title="Create series"')[1]?.split('</Surface>')[0];
     expect(pollCreate).not.toContain("setCommunities('')");
     const discoverySave = tools.split('title="Save agent"')[1]?.split('toolsUi.openQuery')[0];
     expect(discoverySave).toContain("setCommunities('')");
-    expect(discoverySave).toContain('communityForDiscoveryResult(result.credentialLabel)');
+    expect(discoverySave).toContain('communityForDiscoveryResult(detail.credentialLabel)');
     expect(discoverySave).toContain('!community');
     expect(live).toMatch(
       /setProfileEditor\([\s\S]*community:\s*''[\s\S]*authKey:\s*''[\s\S]*privKey:\s*''/,

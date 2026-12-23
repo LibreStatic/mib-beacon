@@ -16,7 +16,12 @@ vi.mock('@mibbeacon/ui', () => ({
   useMotionResolution: () => 'full',
   useModalAnimation: (animation: string) => animation,
   Button: 'Button',
-  useTheme: () => ({ accentSoft: '#123456', bg: '#ffffff', border: '#abcdef' }),
+  useTheme: () => ({
+    accentSoft: '#123456',
+    bg: '#ffffff',
+    border: '#abcdef',
+    components: { divider: '#abcdef' },
+  }),
 }));
 
 import { BrowseSplitWorkspace } from './components/BrowseSplitWorkspace';

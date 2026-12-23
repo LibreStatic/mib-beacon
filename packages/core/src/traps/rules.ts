@@ -76,7 +76,8 @@ export function buildTrapAutomationRuns(
       name: record.trapName ?? '',
       sourceAddress: record.sourceAddress,
       sourcePort: record.sourcePort,
-      version: record.version,
+      // The protocol number (0, 1, 3) means nothing in a message, so templates get the name.
+      version: record.version === 0 ? 'v1' : record.version === 1 ? 'v2c' : record.version === 3 ? 'v3' : 'raw',
       receivedAt: record.receivedAt,
       severity: record.severity ?? '',
       sysUpTime: record.sysUpTime ?? '',

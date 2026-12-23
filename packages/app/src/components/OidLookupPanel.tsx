@@ -6,9 +6,9 @@ import {
   Dialog,
   Label,
   Mono,
-  Pill,
   Row,
   SectionTitle,
+  StatusPill,
   Text,
   useTheme,
 } from '@mibbeacon/ui';
@@ -37,9 +37,11 @@ export function OidLookupPanel({ oid, compact = false }: { oid: string; compact?
   const [startingCandidate, setStartingCandidate] = useState<string | null>(null);
   const valid = Boolean(normalized);
   if (!valid) return null;
-  const vendorPrompt = lookup?.result ? shouldOfferVendorMibBrowse(lookup.result) : null;
+  // An expired consent ends the lookup with a partial result that lists no sources.
+  const answer = Array.isArray(lookup?.result?.candidates) ? lookup?.result : undefined;
+  const vendorPrompt = answer ? shouldOfferVendorMibBrowse(answer) : null;
   const openVendorBrowser = () => {
-    if (!vendorPrompt || !lookup?.result?.enterprise || vendorBrowseStarting) return;
+    if (!vendorPrompt || !answer?.enterprise || vendorBrowseStarting) return;
     setVendorBrowserOpen(true);
     setVendorBrowseStarting(true);
     void browseVendorMibs(engine, normalized, vendorPrompt.vendor, ownsEngine).finally(() => {
@@ -56,7 +58,13 @@ export function OidLookupPanel({ oid, compact = false }: { oid: string; compact?
           </Mono>
         </View>
         <Button
-          title={running ? translate('queryUi.lookingUp') : lookup?.result ? translate('queryUi.refresh') : translate('queryUi.resolve')}
+          title={
+            running
+              ? translate('queryUi.lookingUp')
+              : answer
+                ? translate('queryUi.refresh')
+                : translate('queryUi.resolve')
+          }
           small
           variant="ghost"
           disabled={running}
@@ -73,25 +81,31 @@ export function OidLookupPanel({ oid, compact = false }: { oid: string; compact?
           {lookup.error}
         </Label>
       ) : null}
-      {lookup?.result ? (
+      {answer ? (
         <View style={styles.results}>
           <Row style={styles.wrap}>
-            <Pill
-              text={lookup.result.fromCache ? translate('queryUi.cachedLookup') : translate('queryUi.freshLookup')}
-              color={lookup.result.fromCache ? t.warn : t.ok}
+            <StatusPill
+              tone={answer.fromCache ? 'warning' : 'success'}
+              label={translate(answer.fromCache ? 'queryUi.cachedLookup' : 'queryUi.freshLookup')}
             />
-            {lookup.result.loaded ? (
-              <Pill text={translate('queryUi.loadedName', { name: lookup.result.loaded.name })} color={t.ok} />
+            {answer.loaded ? (
+              <StatusPill
+                tone="success"
+                label={translate('queryUi.loadedName', { name: answer.loaded.name })}
+              />
             ) : null}
-            {lookup.result.cached ? (
-              <Pill text={translate('queryUi.cachedName', { name: lookup.result.cached.name })} color={t.warn} />
+            {answer.cached ? (
+              <StatusPill
+                tone="warning"
+                label={translate('queryUi.cachedName', { name: answer.cached.name })}
+              />
             ) : null}
           </Row>
-          {lookup.result.failedSources?.length ? (
+          {answer.failedSources?.length ? (
             <View accessibilityRole="alert" style={styles.vendorPrompt}>
               <Label tone="warn" size={11}>
                 {translate('resolverUi.partialLookup', {
-                  sources: lookup.result.failedSources.join(', '),
+                  sources: answer.failedSources.join(', '),
                 })}
               </Label>
               <Button
@@ -103,13 +117,13 @@ export function OidLookupPanel({ oid, compact = false }: { oid: string; compact?
               />
             </View>
           ) : null}
-          {lookup.result.cached?.module ? (
+          {answer.cached?.module ? (
             <Row>
               <View style={{ flex: 1 }}>
                 <Label tone="dim" size={10}>
                   {translate('queryUi.cachedNotLoaded')}
                 </Label>
-                <Mono size={10}>{lookup.result.cached.module}</Mono>
+                <Mono size={10}>{answer.cached.module}</Mono>
               </View>
               <Button
                 title={translate('queryUi.loadCached')}
@@ -118,7 +132,7 @@ export function OidLookupPanel({ oid, compact = false }: { oid: string; compact?
                 onPress={() =>
                   void loadLookupCandidate(
                     engine,
-                    lookup.result!.cached!.module!,
+                    answer!.cached!.module!,
                     true,
                     undefined,
                     ownsEngine,
@@ -127,10 +141,10 @@ export function OidLookupPanel({ oid, compact = false }: { oid: string; compact?
               />
             </Row>
           ) : null}
-          {lookup.result.enterprise ? (
+          {answer.enterprise ? (
             <Evidence
-              title={translate('queryUi.ianaEnterprise', { number: lookup.result.enterprise.number })}
-              value={lookup.result.enterprise.organization}
+              title={translate('queryUi.ianaEnterprise', { number: answer.enterprise.number })}
+              value={answer.enterprise.organization}
             />
           ) : null}
           {vendorPrompt ? (
@@ -146,30 +160,33 @@ export function OidLookupPanel({ oid, compact = false }: { oid: string; compact?
               />
             </View>
           ) : null}
-          {lookup.result.oidBase ? (
+          {answer.oidBase ? (
             <Evidence
               title="OID-base"
-              value={
-                lookup.result.oidBase.asn1Notation ??
-                lookup.result.oidBase.description ??
+              // The registry answers with backslash-escaped quotes.
+              value={(
+                answer.oidBase.asn1Notation ??
+                answer.oidBase.description ??
                 translate('queryUi.registryMatch')
-              }
+              ).replace(/\\(["'])/g, '$1')}
             />
           ) : null}
-          {lookup.result.oidRef ? (
+          {answer.oidRef ? (
             <Evidence
               title="OIDref"
               value={
-                lookup.result.oidRef.title ?? lookup.result.oidRef.description ?? translate('queryUi.referenceMatch')
+                answer.oidRef.title ??
+                answer.oidRef.description ??
+                translate('queryUi.referenceMatch')
               }
             />
           ) : null}
-          {lookup.result.candidates.length ? (
+          {answer.candidates.length ? (
             <View>
               <Label tone="dim" size={10}>
                 {translate('queryUi.candidateMibs')}
               </Label>
-              {lookup.result.candidates.slice(0, 12).map((candidate, index) => (
+              {answer.candidates.slice(0, 12).map((candidate, index) => (
                 <Row
                   key={`${candidate.sourceId}-${candidate.module}-${index}`}
                   style={styles.candidate}
@@ -203,12 +220,12 @@ export function OidLookupPanel({ oid, compact = false }: { oid: string; compact?
             variant="ghost"
             onPress={() => void Linking.openURL(observiumSearchUrl(normalized))}
           />
-          {!lookup.result.loaded &&
-          !lookup.result.enterprise &&
-          !lookup.result.oidBase &&
-          !lookup.result.oidRef &&
-          !lookup.result.candidates.length &&
-          !lookup.result.failedSources?.length ? (
+          {!answer.loaded &&
+          !answer.enterprise &&
+          !answer.oidBase &&
+          !answer.oidRef &&
+          !answer.candidates.length &&
+          !answer.failedSources?.length ? (
             <Label tone="dim" size={11}>
               {translate('queryUi.noEvidence')}
             </Label>
@@ -220,14 +237,18 @@ export function OidLookupPanel({ oid, compact = false }: { oid: string; compact?
   return (
     <>
       {compact ? (
-        <View style={[styles.compact, { borderColor: t.border }]}>{content}</View>
+        <View style={[styles.compact, { borderColor: t.components.divider }]}>{content}</View>
       ) : (
         <Card>{content}</Card>
       )}
       <Dialog
         visible={vendorBrowserOpen}
         onRequestClose={() => setVendorBrowserOpen(false)}
-        title={vendorPrompt ? translate('queryUi.vendorMibsFor', { vendor: vendorPrompt.vendor }) : translate('queryUi.vendorMibs')}
+        title={
+          vendorPrompt
+            ? translate('queryUi.vendorMibsFor', { vendor: vendorPrompt.vendor })
+            : translate('queryUi.vendorMibs')
+        }
         subtitle={translate('queryUi.exploreSources', { oid: normalized })}
         maxWidth={680}
       >
@@ -242,19 +263,24 @@ export function OidLookupPanel({ oid, compact = false }: { oid: string; compact?
           </Label>
         ) : null}
         {vendorBrowse?.result?.fromCache ? (
-          <Pill text={translate('queryUi.cachedOnly')} color={t.warn} />
+          <StatusPill tone="warning" label={translate('queryUi.cachedOnly')} />
         ) : null}
         {vendorBrowse?.result?.candidates.map((candidate) => {
           const action = vendorMibImportAction(vendorBrowse.result!.fromCache, candidate);
           const candidateKey = `${candidate.sourceId}-${candidate.module}`;
           return (
-            <View key={candidateKey} style={[styles.browserCandidate, { borderColor: t.border }]}>
+            <View
+              key={candidateKey}
+              style={[styles.browserCandidate, { borderColor: t.components.divider }]}
+            >
               <View style={styles.browserCandidateCopy}>
                 <Row style={styles.wrap}>
                   <Mono size={11}>{candidate.module}</Mono>
-                  <Pill
-                    text={candidate.verified ? translate('queryUi.verifiedOwner') : translate('queryUi.possibleModule')}
-                    color={candidate.verified ? t.ok : t.warn}
+                  <StatusPill
+                    tone={candidate.verified ? 'success' : 'warning'}
+                    label={translate(
+                      candidate.verified ? 'queryUi.verifiedOwner' : 'queryUi.possibleModule',
+                    )}
                   />
                 </Row>
                 <Label tone="dim" size={10}>
@@ -333,6 +359,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   browserCandidateCopy: { flex: 1, minWidth: 0, gap: 3 },
-  evidence: { borderStartWidth: 2, paddingStart: 7 },
+  evidence: { borderStartWidth: 2, paddingStart: 8 },
   candidate: { alignItems: 'center', gap: 6 },
 });

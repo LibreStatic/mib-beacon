@@ -42,7 +42,8 @@ export function checkAutomationProfile(
       }
       if (
         config.fixedArgs !== undefined &&
-        (!Array.isArray(config.fixedArgs) || config.fixedArgs.some((arg) => typeof arg !== 'string'))
+        (!Array.isArray(config.fixedArgs) ||
+          config.fixedArgs.some((arg) => typeof arg !== 'string'))
       ) {
         throw new Error('Fixed arguments must be a list of strings.');
       }
@@ -62,7 +63,7 @@ const SAMPLE = {
     name: 'linkDown',
     sourceAddress: '192.0.2.10',
     sourcePort: 162,
-    version: 1,
+    version: 'v2c',
     receivedAt: 0,
     severity: 'warning',
     sysUpTime: 100,

@@ -1,7 +1,8 @@
 import { View } from 'react-native';
-import { Button, Card, Field, Label, Mono, Pill, Row, SectionTitle, Text } from '@mibbeacon/ui';
+import { Button, Label, Mono, Pill, Row, Text } from '@mibbeacon/ui';
 import { packetRetentionStatusText } from '../../../packet-retention-transaction';
 import { styles } from '../shared';
+import { SettingActions, SettingField, SettingsBlock } from '../setting-row';
 import type { SettingsModel } from '../model';
 import { useTranslate } from '../../../i18n/context';
 import { activeLocale } from '../../../i18n/runtime';
@@ -24,11 +25,10 @@ export function ActivitySettings({ model }: { model: SettingsModel }) {
   } = model;
   return (
     <>
-      <Card>
-        <SectionTitle>{tr('settingsPages.packetStorage')}</SectionTitle>
-        <Label tone="dim" size={11}>
-          {tr('settingsPages.packetStorageNote')}
-        </Label>
+      <SettingsBlock
+        title={tr('settingsPages.packetStorage')}
+        description={tr('settingsPages.packetStorageNote')}
+      >
         {packetRetentionReadiness.phase === 'loading' ||
         packetRetentionReadiness.phase === 'unloaded' ? (
           <Label tone="dim" size={11}>
@@ -52,14 +52,14 @@ export function ActivitySettings({ model }: { model: SettingsModel }) {
           </>
         ) : (
           <>
-            <Row style={styles.wrap}>
-              <Field
-                label={tr('settingsPages.retentionLabel')}
-                value={packetRetention}
-                onChangeText={(text) => packetRetentionController.edit(text)}
-                editable={!['uncertain', 'error-reverted'].includes(packetRetentionState.phase)}
-                keyboardType="number-pad"
-              />
+            <SettingField
+              label={tr('settingsPages.retentionLabel')}
+              value={packetRetention}
+              onChangeText={(text) => packetRetentionController.edit(text)}
+              editable={!['uncertain', 'error-reverted'].includes(packetRetentionState.phase)}
+              keyboardType="number-pad"
+            />
+            <SettingActions>
               <Button
                 title={tr('settingsPages.saveLimit')}
                 small
@@ -123,7 +123,7 @@ export function ActivitySettings({ model }: { model: SettingsModel }) {
                   }
                 />
               ) : null}
-            </Row>
+            </SettingActions>
             {!packetRetentionValidation.valid ? (
               <Label tone="error" size={11}>
                 {packetRetentionValidation.reason}
@@ -179,9 +179,8 @@ export function ActivitySettings({ model }: { model: SettingsModel }) {
         <Label tone="warn" size={10}>
           {tr('settingsPages.rawSnmpWarning')}
         </Label>
-      </Card>
-      <Card>
-        <SectionTitle>{tr('settingsPages.resolverActivity')}</SectionTitle>
+      </SettingsBlock>
+      <SettingsBlock title={tr('settingsPages.resolverActivity')}>
         {!history.length ? (
           <Label tone="dim" size={12}>
             {tr('settingsPages.noResolverOps')}
@@ -203,7 +202,7 @@ export function ActivitySettings({ model }: { model: SettingsModel }) {
             </View>
           </View>
         ))}
-      </Card>
+      </SettingsBlock>
     </>
   );
 }

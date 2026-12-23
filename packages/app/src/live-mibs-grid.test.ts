@@ -7,11 +7,7 @@ import {
   valueText,
 } from './live-mibs-grid';
 
-const varbind = (
-  oid: string,
-  value: string | number,
-  formattedValue?: string,
-): DecodedVarbind => ({
+const varbind = (oid: string, value: string | number, formattedValue?: string): DecodedVarbind => ({
   oid,
   type: 2,
   typeName: 'Integer',

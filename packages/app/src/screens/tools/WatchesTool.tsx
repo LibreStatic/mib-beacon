@@ -1,17 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { AutomationAction, PollSample, PollSeries, PollWatch } from '@mibbeacon/core/client';
 import {
   Button,
-  Card,
-  Chip,
+  DataTable,
+  EmptyState,
   Field,
   Label,
-  Mono,
-  Pill,
   Row,
-  SectionTitle,
   SegmentedControl,
+  Select,
+  StatusPill,
+  Text,
+  Toolbar,
   useTheme,
 } from '@mibbeacon/ui';
 import { hasActionErrors } from '../../automation/action-draft';
@@ -19,10 +20,11 @@ import type { AutomationActionAuthorization } from '../../components/AutomationA
 import { AutomationActionEditor } from '../../components/AutomationActionEditor';
 import type { useAutomationSurface } from '../../components/AutomationSurface';
 import { ToolSparkline } from '../../components/ToolLineChart';
+import type { useWatchEditor } from '../../components/useWatchEditor';
 import { useTranslate, type Translate } from '../../i18n/context';
 import { activeLocale, translateNow } from '../../i18n/runtime';
 import type { ToolsPersistentCollectionsController } from '../../tools-persistent-collections';
-import { styles, type ToolContext } from './shared';
+import { styles, Surface, type ToolContext } from './shared';
 
 function watchActionAuthorization(
   translate: Translate,
@@ -50,6 +52,8 @@ export function useWatchesTool(
   const [enterActions, setEnterActions] = useState<AutomationAction[]>([]);
   const [clearActions, setClearActions] = useState<AutomationAction[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
+  // The setup form stays folded while there are watches to read.
+  const [open, setOpen] = useState(false);
   const thresholdValid = threshold.trim() !== '' && Number.isFinite(Number(threshold));
 
   const edit = (watch: PollWatch) => {
@@ -64,8 +68,14 @@ export function useWatchesTool(
   };
   const cancelEdit = () => {
     setEditingId(null);
+    setOpen(false);
     setEnterActions([]);
     setClearActions([]);
+  };
+  const openNew = () => {
+    cancelEdit();
+    setName(null);
+    setOpen(true);
   };
   const save = () =>
     void persistent
@@ -82,7 +92,10 @@ export function useWatchesTool(
         },
         ownsEngine,
       )
-      .then(() => setEditingId(null))
+      .then(() => {
+        setEditingId(null);
+        setOpen(false);
+      })
       .catch(report);
 
   return {
@@ -102,7 +115,9 @@ export function useWatchesTool(
     clearActions,
     setClearActions,
     editingId,
+    open,
     edit,
+    openNew,
     cancelEdit,
     save,
   };
@@ -117,6 +132,7 @@ export function WatchesTool({
   watches,
   samples,
   automation,
+  editor,
   onCreateSeries,
 }: {
   tool: ReturnType<typeof useWatchesTool>;
@@ -127,6 +143,7 @@ export function WatchesTool({
   watches: PollWatch[];
   samples: Record<string, PollSample[]>;
   automation: ReturnType<typeof useAutomationSurface>;
+  editor: ReturnType<typeof useWatchEditor>;
   onCreateSeries: () => void;
 }) {
   const t = useTheme();
@@ -134,6 +151,15 @@ export function WatchesTool({
   const { ownsEngine, report } = context;
   const selected = series.find((item) => item.id === tool.seriesId);
   const editing = watches.find((watch) => watch.id === tool.editingId);
+  const editorOpen = tool.open || tool.editingId !== null || watches.length === 0;
+  // A saved or cancelled edit no longer has a stored version to conflict with.
+  const idle = tool.editingId === null;
+  const { end } = editor;
+  useEffect(() => {
+    if (idle) end();
+    // `end` changes on every render; only leaving the edit matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idle]);
   const blockedReason = !selected
     ? translate('toolsUi.selectSeries')
     : !tool.name.trim()
@@ -141,178 +167,259 @@ export function WatchesTool({
       : !tool.thresholdValid
         ? translate('toolsUi.invalidThreshold')
         : null;
+  const seriesName = (watch: PollWatch) =>
+    series.find((item) => item.id === watch.seriesId)?.name ?? '';
+  const current = (watch: PollWatch) =>
+    String(watch.current?.value ?? watch.current?.rawValue ?? '—');
   return (
     <>
       {series.length === 0 ? (
-        <Card>
-          <Label>{translate('toolsUi.needSeries')}</Label>
-          <Button title={translate('toolsUi.createSeries')} onPress={onCreateSeries} />
-        </Card>
+        <Surface>
+          <EmptyState
+            icon="graph"
+            title={translate('toolsUi.needSeries')}
+            action={{ label: translate('toolsUi.createSeries'), onPress: onCreateSeries }}
+          />
+        </Surface>
       ) : null}
-      <Card>
-        <SectionTitle>
-          {editing
-            ? translate('toolsUi.editingWatch', { name: editing.name })
-            : translate('toolsUi.newWatch')}
-        </SectionTitle>
-        <Row style={styles.wrap}>
-          {series.map((item) => (
-            <Chip
-              key={item.id}
-              label={item.name}
-              active={tool.seriesId === item.id}
-              onPress={() => tool.setSeriesId(item.id)}
-            />
-          ))}
-        </Row>
-        <Row style={styles.wrap}>
-          <Field
-            label={translate('toolScreens.name')}
-            value={tool.name}
-            onChangeText={tool.setName}
-          />
-          <Field
-            label={translate('toolScreens.threshold')}
-            value={tool.threshold}
-            onChangeText={tool.setThreshold}
-            keyboardType="numeric"
-          />
-        </Row>
-        {tool.thresholdValid ? null : (
-          <View accessibilityRole="alert">
-            <Label tone="error">{translate('toolsUi.invalidThreshold')}</Label>
-          </View>
-        )}
-        <Row style={styles.wrap}>
-          {/* Comparison signs mirror in right-to-left text ("greater" would read "less"). */}
-          <View {...({ dir: 'ltr' } as object)} style={local.operators}>
-            <SegmentedControl
-              label={translate('toolScreens.operator')}
-              options={(['>', '<', '==', '!='] as const).map((value) => ({ value, label: value }))}
-              value={tool.operator}
-              onChange={tool.setOperator}
-            />
-          </View>
-          <SegmentedControl
-            label={translate('toolScreens.thresholdMode')}
-            options={[
-              { value: 'value' as const, label: translate('toolScreens.derivedRate') },
-              { value: 'raw' as const, label: translate('toolScreens.raw') },
-            ]}
-            value={tool.thresholdMode}
-            onChange={tool.setThresholdMode}
-          />
-        </Row>
-        <View style={local.actionSection}>
-          <Label tone="dim" size={11}>
-            {translate('toolScreens.onBreach')}
-          </Label>
-          <AutomationActionEditor
-            {...automation.editorProps}
-            actions={tool.enterActions}
-            onChange={tool.setEnterActions}
-            disabled={persistentBlocked}
-            authorization={watchActionAuthorization(translate)}
-          />
-        </View>
-        <View style={local.actionSection}>
-          <Label tone="dim" size={11}>
-            {translate('toolScreens.onClear')}
-          </Label>
-          <AutomationActionEditor
-            {...automation.editorProps}
-            actions={tool.clearActions}
-            onChange={tool.setClearActions}
-            disabled={persistentBlocked}
-            authorization={watchActionAuthorization(translate)}
-          />
-        </View>
-        <Row style={styles.wrap}>
-          <Button
-            title={translate('toolScreens.saveWatch')}
-            disabled={
-              blockedReason !== null ||
-              persistentBlocked ||
-              hasActionErrors(tool.enterActions) ||
-              hasActionErrors(tool.clearActions)
-            }
-            onPress={tool.save}
-          />
-          {tool.editingId ? (
+      {watches.length ? (
+        <>
+          <Toolbar>
             <Button
-              title={translate('trapsUi.cancelEdit')}
-              variant="ghost"
-              onPress={tool.cancelEdit}
+              icon="add"
+              title={translate('toolsUi.newWatch')}
+              variant={editorOpen ? 'quiet' : 'primary'}
+              onPress={() => {
+                editor.end();
+                tool.openNew();
+              }}
             />
-          ) : null}
-        </Row>
-        {blockedReason ? <Label tone="dim">{blockedReason}</Label> : null}
-      </Card>
-      <View style={local.grid}>
-        {watches.map((watch) => {
-          const watched = series.find((item) => item.id === watch.seriesId);
-          return (
-            <Card
-              key={watch.id}
-              style={[local.watchCard, watch.breaching ? { borderColor: t.error } : null]}
-            >
-              <Row style={styles.between}>
-                <SectionTitle>{watch.name}</SectionTitle>
-                <Pill
-                  text={translate(watch.breaching ? 'toolScreens.breach' : 'toolScreens.ok')}
-                  color={watch.breaching ? t.error : t.ok}
-                />
-              </Row>
-              <Mono dim size={10}>
-                {watched?.name} {watch.operator} {watch.threshold}
-              </Mono>
-              <Mono size={18}>{watch.current?.value ?? watch.current?.rawValue ?? '—'}</Mono>
-              <ToolSparkline
-                samples={samples[watch.seriesId] ?? []}
-                intervalMs={watched?.intervalMs}
-                color={watch.breaching ? t.error : t.accent}
-              />
-              {watch.stats ? (
-                <Label tone="dim" size={10}>
-                  {translate('toolScreens.watchStats', {
-                    min: watch.stats.min,
-                    max: watch.stats.max,
-                    avg: watch.stats.avg.toFixed(2),
-                  })}
-                </Label>
-              ) : null}
-              <Label tone="dim" size={9}>
-                {translate('toolScreens.lastChange', {
-                  time: watch.lastChangeAt
+          </Toolbar>
+          <DataTable
+            label={translate('toolScreens.sectionWatches')}
+            rows={watches}
+            rowKey={(watch) => watch.id}
+            selectedKey={tool.editingId}
+            virtualized={false}
+            compactBelow={640}
+            rowActionsLabel={(watch) => translate('toolsUi.seriesActions', { name: watch.name })}
+            rowActions={(watch) => [
+              {
+                key: 'edit',
+                icon: 'edit',
+                label: translate('trapsUi.edit'),
+                disabled: persistentBlocked,
+                onPress: () => editor.begin(watch),
+              },
+              {
+                key: 'delete',
+                icon: 'delete',
+                danger: true,
+                label: translate('toolScreens.delete'),
+                disabled: persistentBlocked,
+                onPress: () => void persistent.removeWatch(watch.id, ownsEngine).catch(report),
+              },
+            ]}
+            columns={[
+              {
+                key: 'name',
+                title: translate('toolScreens.name'),
+                flex: 2,
+                compact: 'title',
+                text: (watch) => watch.name,
+                render: (watch) => (
+                  <View style={local.cell}>
+                    <Text style={[local.name, { color: t.text }]}>{watch.name}</Text>
+                    {persistent.statusFor(`watch:remove:${watch.id}`) ? (
+                      <Label tone="dim" size={11}>
+                        {persistent.statusFor(`watch:remove:${watch.id}`)}
+                      </Label>
+                    ) : null}
+                  </View>
+                ),
+              },
+              {
+                key: 'condition',
+                title: translate('toolsUi.condition'),
+                flex: 2,
+                compact: 'meta',
+                mono: true,
+                text: (watch) => `${seriesName(watch)} ${watch.operator} ${watch.threshold}`,
+              },
+              {
+                key: 'value',
+                title: translate('toolsUi.value'),
+                flex: 1,
+                compact: 'meta',
+                text: current,
+                render: (watch) => (
+                  <View style={local.cell}>
+                    <Text style={[local.name, { color: t.text }]}>{current(watch)}</Text>
+                    {watch.stats ? (
+                      <Label tone="dim" size={11}>
+                        {translate('toolScreens.watchStats', {
+                          min: watch.stats.min,
+                          max: watch.stats.max,
+                          avg: watch.stats.avg.toFixed(2),
+                        })}
+                      </Label>
+                    ) : null}
+                  </View>
+                ),
+              },
+              {
+                key: 'trend',
+                title: translate('toolsUi.trend'),
+                flex: 1.4,
+                hideBelow: 760,
+                compact: 'hidden',
+                render: (watch) => (
+                  <View style={local.trend}>
+                    <ToolSparkline
+                      samples={samples[watch.seriesId] ?? []}
+                      intervalMs={series.find((item) => item.id === watch.seriesId)?.intervalMs}
+                      color={watch.breaching ? t.error : t.accent}
+                    />
+                  </View>
+                ),
+              },
+              {
+                key: 'status',
+                title: translate('toolsUi.status'),
+                width: 96,
+                compact: 'trailing',
+                text: (watch) =>
+                  translate(watch.breaching ? 'toolScreens.breach' : 'toolScreens.ok'),
+                render: (watch) => (
+                  <StatusPill
+                    tone={watch.breaching ? 'danger' : 'success'}
+                    label={translate(watch.breaching ? 'toolScreens.breach' : 'toolScreens.ok')}
+                  />
+                ),
+              },
+              {
+                key: 'changed',
+                title: translate('toolsUi.lastChange'),
+                flex: 1.4,
+                hideBelow: 900,
+                compact: 'hidden',
+                text: (watch) =>
+                  watch.lastChangeAt
                     ? new Date(watch.lastChangeAt).toLocaleString(activeLocale())
                     : translate('toolScreens.unknown'),
-                })}
-              </Label>
-              {persistent.statusFor(`watch:remove:${watch.id}`) ? (
-                <Label tone="dim" size={10}>
-                  {persistent.statusFor(`watch:remove:${watch.id}`)}
-                </Label>
-              ) : null}
-              <Row style={styles.wrap}>
-                <Button
-                  title={translate('trapsUi.edit')}
-                  small
-                  variant="ghost"
-                  disabled={persistentBlocked}
-                  onPress={() => tool.edit(watch)}
-                />
-                <Button
-                  title={translate('toolScreens.delete')}
-                  small
-                  variant="ghost"
-                  disabled={persistentBlocked}
-                  onPress={() => void persistent.removeWatch(watch.id, ownsEngine).catch(report)}
-                />
-              </Row>
-            </Card>
-          );
-        })}
-      </View>
+              },
+            ]}
+          />
+        </>
+      ) : null}
+      {editorOpen ? (
+        <Surface>
+          <Text accessibilityRole="header" style={[styles.heading, { color: t.text }]}>
+            {editing
+              ? translate('toolsUi.editingWatch', { name: editing.name })
+              : translate('toolsUi.newWatch')}
+          </Text>
+          {editor.notice}
+          <Row style={styles.fields}>
+            <Select
+              label={translate('toolsUi.series')}
+              placeholder={translate('toolsUi.chooseSeries')}
+              value={tool.seriesId || undefined}
+              onChange={tool.setSeriesId}
+              style={styles.select}
+              options={series.map((item) => ({ value: item.id, label: item.name }))}
+            />
+            <Field
+              label={translate('toolScreens.name')}
+              value={tool.name}
+              onChangeText={tool.setName}
+            />
+            <Field
+              label={translate('toolScreens.threshold')}
+              value={tool.threshold}
+              onChangeText={tool.setThreshold}
+              keyboardType="numeric"
+            />
+          </Row>
+          {tool.thresholdValid ? null : (
+            <View accessibilityRole="alert">
+              <Label tone="error">{translate('toolsUi.invalidThreshold')}</Label>
+            </View>
+          )}
+          <Row style={styles.wrap}>
+            {/* Comparison signs mirror in right-to-left text ("greater" would read "less"). */}
+            <View {...({ dir: 'ltr' } as object)} style={local.operators}>
+              <SegmentedControl
+                label={translate('toolScreens.operator')}
+                options={(['>', '<', '==', '!='] as const).map((value) => ({
+                  value,
+                  label: value,
+                }))}
+                value={tool.operator}
+                onChange={tool.setOperator}
+              />
+            </View>
+            <SegmentedControl
+              label={translate('toolScreens.thresholdMode')}
+              options={[
+                { value: 'value' as const, label: translate('toolScreens.derivedRate') },
+                { value: 'raw' as const, label: translate('toolScreens.raw') },
+              ]}
+              value={tool.thresholdMode}
+              onChange={tool.setThresholdMode}
+            />
+          </Row>
+          <View style={local.actionSection}>
+            <Label tone="dim" size={12}>
+              {translate('toolScreens.onBreach')}
+            </Label>
+            <AutomationActionEditor
+              {...automation.editorProps}
+              actions={tool.enterActions}
+              onChange={tool.setEnterActions}
+              disabled={persistentBlocked}
+              authorization={watchActionAuthorization(translate)}
+            />
+          </View>
+          <View style={local.actionSection}>
+            <Label tone="dim" size={12}>
+              {translate('toolScreens.onClear')}
+            </Label>
+            <AutomationActionEditor
+              {...automation.editorProps}
+              actions={tool.clearActions}
+              onChange={tool.setClearActions}
+              disabled={persistentBlocked}
+              authorization={watchActionAuthorization(translate)}
+            />
+          </View>
+          <Row style={styles.wrap}>
+            <Button
+              icon="save"
+              title={translate('toolScreens.saveWatch')}
+              disabled={
+                blockedReason !== null ||
+                editor.blocked ||
+                persistentBlocked ||
+                hasActionErrors(tool.enterActions) ||
+                hasActionErrors(tool.clearActions)
+              }
+              onPress={tool.save}
+            />
+            {watches.length ? (
+              <Button
+                title={translate('trapsUi.cancelEdit')}
+                variant="quiet"
+                onPress={() => {
+                  editor.end();
+                  tool.cancelEdit();
+                }}
+              />
+            ) : null}
+          </Row>
+          {blockedReason ? <Label tone="dim">{blockedReason}</Label> : null}
+        </Surface>
+      ) : null}
     </>
   );
 }
@@ -320,6 +427,7 @@ export function WatchesTool({
 const local = StyleSheet.create({
   operators: { direction: 'ltr' },
   actionSection: { gap: 6, minWidth: 0 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  watchCard: { minWidth: 230, flexGrow: 1, borderWidth: 1 },
+  cell: { minWidth: 0, gap: 2 },
+  name: { fontSize: 14, fontWeight: '600' },
+  trend: { alignSelf: 'stretch', minWidth: 80 },
 });

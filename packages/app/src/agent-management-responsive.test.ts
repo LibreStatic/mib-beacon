@@ -8,7 +8,7 @@ describe('compact agent profile management', () => {
     expect(source).toContain('useResponsiveLayout()');
     expect(source).toContain("useState<AgentManagementSection>('profiles')");
     // The shared control provides the radio group semantics.
-    expect(source).toContain('<SegmentedControl');
+    expect(source).toContain('<Tabs');
     expect(source).toContain("label={translate('agentsUi.section')}");
     expect(source).toContain("managementSection === 'profiles'");
     expect(source).toContain("managementSection === 'groups'");

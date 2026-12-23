@@ -1,8 +1,9 @@
 import { Linking, ScrollView, View } from 'react-native';
-import { Button, Card, Label, Mono, Row, SectionTitle } from '@mibbeacon/ui';
+import { Button, Label, Mono } from '@mibbeacon/ui';
 import { RELEASE_INFO } from '../../../generated/release-info';
 import licenseInventory from '../../../generated/third-party-licenses.json';
 import { styles } from '../shared';
+import { SettingActions, SettingsBlock } from '../setting-row';
 import type { SettingsModel } from '../model';
 import { useTranslate } from '../../../i18n/context';
 
@@ -11,13 +12,12 @@ export function AboutSettings({ model }: { model: SettingsModel }) {
   const { t, showLicenses, setShowLicenses } = model;
   return (
     <>
-      <Card>
-        <SectionTitle>{tr('settingsPages.aboutHeading')}</SectionTitle>
-        <Label size={12}>{tr('settingsPages.version', { version: RELEASE_INFO.version })}</Label>
-        <Label tone="dim" size={11}>
-          {tr('settingsPages.copyright', { license: RELEASE_INFO.license })}
-        </Label>
-        <Row style={styles.wrap}>
+      <SettingsBlock
+        title={tr('settingsPages.aboutHeading')}
+        description={tr('settingsPages.copyright', { license: RELEASE_INFO.license })}
+      >
+        <Label>{tr('settingsPages.version', { version: RELEASE_INFO.version })}</Label>
+        <SettingActions>
           <Button
             title={tr('settingsPages.sourceForVersion')}
             small
@@ -34,7 +34,7 @@ export function AboutSettings({ model }: { model: SettingsModel }) {
             variant="ghost"
             onPress={() => setShowLicenses((shown) => !shown)}
           />
-        </Row>
+        </SettingActions>
         {showLicenses ? (
           <ScrollView style={styles.licenseList} nestedScrollEnabled>
             {licenseInventory.packages.map((dependency) => (
@@ -57,7 +57,7 @@ export function AboutSettings({ model }: { model: SettingsModel }) {
             {tr('settingsPages.buildExclusions')}
           </Label>
         ) : null}
-      </Card>
+      </SettingsBlock>
     </>
   );
 }

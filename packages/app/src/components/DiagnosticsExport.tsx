@@ -9,18 +9,7 @@ import type {
   EngineInfo,
   RedactionOptions,
 } from '@mibbeacon/core/client';
-import {
-  Button,
-  Card,
-  Chip,
-  Field,
-  Label,
-  Mono,
-  Pill,
-  Row,
-  SectionTitle,
-  useTheme,
-} from '@mibbeacon/ui';
+import { Button, Chip, Field, Label, Mono, Pill, Row, SectionTitle, useTheme } from '@mibbeacon/ui';
 import type { PacketCaptureExportReader } from '../AppRoot';
 import type { AppAction } from '../action-registry';
 import { useRegisteredActions } from '../action-registry-react';
@@ -270,7 +259,7 @@ export function DiagnosticsExport({
   const counts = Object.entries(current?.counts ?? {}).filter(([, count]) => count > 0);
 
   return (
-    <Card>
+    <View style={{ gap: 8 }}>
       <View accessibilityLiveRegion="polite" style={styles.stack}>
         <Row style={[styles.wrap, styles.between]}>
           <SectionTitle>{tr('diagnostics.title')}</SectionTitle>
@@ -304,6 +293,7 @@ export function DiagnosticsExport({
         />
         <Row style={styles.wrap}>
           <Button
+            variant="ghost"
             title={tr('diagnostics.preview')}
             small
             onPress={() => void previewBundle()}
@@ -460,7 +450,7 @@ export function DiagnosticsExport({
           <Button title={tr('diagnostics.openGuide')} small variant="ghost" onPress={openGuide} />
         </Row>
       </View>
-    </Card>
+    </View>
   );
 }
 

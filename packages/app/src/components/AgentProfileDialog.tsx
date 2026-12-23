@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Dialog, Label } from '@mibbeacon/ui';
 import type { EngineInfo } from '@mibbeacon/core/client';
@@ -11,6 +12,10 @@ interface AgentProfileDialogProps {
   editor: AgentEditorState;
   info: EngineInfo | null;
   busy?: boolean;
+  /** An earlier change needs attention: the form stays editable and closable. */
+  blocked?: boolean;
+  /** How to resolve what blocks the form. */
+  recovery?: ReactNode;
   error?: string | null;
   title?: string;
   subtitle?: string;
@@ -27,6 +32,8 @@ export function AgentProfileDialog({
   editor,
   info,
   busy = false,
+  blocked = false,
+  recovery = null,
   error = null,
   title,
   subtitle,
@@ -40,20 +47,34 @@ export function AgentProfileDialog({
     <Dialog
       visible={visible}
       onRequestClose={onClose}
-      title={title ?? (editing ? translate('agentsUi.editProfile') : translate('agentsUi.addProfile'))}
+      title={
+        title ?? (editing ? translate('agentsUi.editProfile') : translate('agentsUi.addProfile'))
+      }
       subtitle={subtitle}
       dismissable={!busy}
       footer={
         <>
+          {recovery ? <View style={styles.footerMessage}>{recovery}</View> : null}
           {error ? (
             <View style={styles.footerMessage}>
               <Label tone="error">{error}</Label>
             </View>
           ) : null}
-          <Button title={translate('agentsUi.cancel')} variant="ghost" disabled={busy} onPress={onClose} />
           <Button
-            title={submitTitle ?? (editing ? translate('agentsUi.saveChanges') : translate('agentsUi.createProfileShort'))}
+            title={translate('agentsUi.cancel')}
+            variant="ghost"
+            disabled={busy}
+            onPress={onClose}
+          />
+          <Button
+            title={
+              submitTitle ??
+              (editing
+                ? translate('agentsUi.saveChanges')
+                : translate('agentsUi.createProfileShort'))
+            }
             loading={busy}
+            disabled={blocked}
             loadingTitle={editing ? translate('agentsUi.saving') : translate('agentsUi.creating')}
             onPress={onSubmit}
           />

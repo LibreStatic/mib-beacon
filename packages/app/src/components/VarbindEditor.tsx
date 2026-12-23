@@ -1,8 +1,15 @@
+import { View, StyleSheet } from 'react-native';
 import {
-  View,
-  StyleSheet,
-} from 'react-native';
-import { Button, Chip, Field, Label, Row, Text, useTheme } from '@mibbeacon/ui';
+  Chip,
+  Field,
+  IconButton,
+  Label,
+  Row,
+  Segmented,
+  Select,
+  Text,
+  useTheme,
+} from '@mibbeacon/ui';
 import { isBitsSyntax } from '@mibbeacon/core/client';
 import type { MibNodeDetail, SnmpVarbindInput, SnmpWireType } from '@mibbeacon/core/client';
 import { bitIsSelected, mibRangeError, toggleBitHex, varbindInputError } from '../mib-set-editor';
@@ -39,10 +46,12 @@ export function VarbindEditor({
   const validationError = varbindInputError(value) ?? mibRangeError(metadata, value.value);
   const isBits = isBitsSyntax(metadata);
   return (
-    <View style={[styles.editor, { borderColor: t.border, backgroundColor: t.surfaceAlt }]}>
+    <View style={[styles.editor, { borderColor: t.components.divider }]}>
       <Row style={styles.head}>
-        <Text style={[styles.title, { color: t.textDim }]}>{translate('queryUi.typedVarbind')}</Text>
-        {onRemove ? <Button title={translate('queryUi.remove')} small variant="danger" onPress={onRemove} /> : null}
+        <Text style={[styles.title, { color: t.text }]}>{translate('queryUi.typedVarbind')}</Text>
+        {onRemove ? (
+          <IconButton icon="delete" label={translate('queryUi.remove')} onPress={onRemove} />
+        ) : null}
       </Row>
       <Field
         label="OID"
@@ -50,22 +59,20 @@ export function VarbindEditor({
         placeholder="1.3.6.1…"
         onChangeText={(oid) => onChange({ oid })}
       />
-      <Label tone="dim" size={11}>
-        {translate('queryUi.wireType')}
-      </Label>
-      <Row style={styles.types}>
-        {TYPES.map((type) => (
-          <Chip
-            key={type}
-            label={type === 'ObjectIdentifier' ? 'OID' : type}
-            active={value.type === type}
-            onPress={() => onChange({ type })}
-          />
-        ))}
-      </Row>
+      <Select
+        label={translate('queryUi.wireType')}
+        value={value.type}
+        options={TYPES.map((type) => ({
+          value: type,
+          label: type === 'ObjectIdentifier' ? 'OID' : type,
+        }))}
+        onChange={(type) => onChange({ type })}
+      />
       {metadata?.enumValues && !isBits ? (
         <>
-          <Label tone="dim" size={11}>{translate('queryUi.enumValues')}</Label>
+          <Label tone="dim" size={11}>
+            {translate('queryUi.enumValues')}
+          </Label>
           <Row style={styles.types}>
             {Object.entries(metadata.enumValues).map(([label, number]) => (
               <Chip
@@ -80,7 +87,9 @@ export function VarbindEditor({
       ) : null}
       {isBits && metadata?.enumValues ? (
         <>
-          <Label tone="dim" size={11}>{translate('queryUi.bitsValues')}</Label>
+          <Label tone="dim" size={11}>
+            {translate('queryUi.bitsValues')}
+          </Label>
           <Row style={styles.types}>
             {Object.entries(metadata.enumValues).map(([label, position]) => (
               <Chip
@@ -100,21 +109,20 @@ export function VarbindEditor({
         </>
       ) : null}
       {metadata?.displayHint ? (
-        <Label tone="dim" size={11}>{translate('queryUi.displayHint', { hint: metadata.displayHint })}</Label>
+        <Label tone="dim" size={11}>
+          {translate('queryUi.displayHint', { hint: metadata.displayHint })}
+        </Label>
       ) : null}
       {binary ? (
-        <Row>
-          <Chip
-            label={translate('queryUi.text')}
-            active={(value.encoding ?? 'text') === 'text'}
-            onPress={() => onChange({ encoding: 'text' })}
-          />
-          <Chip
-            label={translate('queryUi.hexBytes')}
-            active={value.encoding === 'hex'}
-            onPress={() => onChange({ encoding: 'hex' })}
-          />
-        </Row>
+        <Segmented
+          label={translate('queryUi.value')}
+          value={value.encoding ?? 'text'}
+          options={[
+            { value: 'text' as const, label: translate('queryUi.text') },
+            { value: 'hex' as const, label: translate('queryUi.hexBytes') },
+          ]}
+          onChange={(encoding) => onChange({ encoding })}
+        />
       ) : null}
       <Field
         label={translate('queryUi.value')}
@@ -130,7 +138,7 @@ export function VarbindEditor({
         onChangeText={(next) => onChange({ value: next })}
       />
       {validationError ? (
-        <Label tone="error" size={11}>
+        <Label tone="error" size={12}>
           {validationError}
         </Label>
       ) : null}
@@ -139,8 +147,8 @@ export function VarbindEditor({
 }
 
 const styles = StyleSheet.create({
-  editor: { borderWidth: 1, borderRadius: 10, padding: 10, gap: 8 },
-  head: { justifyContent: 'space-between' },
-  title: { fontSize: 10, fontWeight: '800', letterSpacing: 0.7, textTransform: 'uppercase' },
+  editor: { borderWidth: 1, borderRadius: 8, padding: 8, gap: 8 },
+  head: { justifyContent: 'space-between', alignItems: 'center' },
+  title: { fontSize: 14, fontWeight: '600' },
   types: { flexWrap: 'wrap' },
 });

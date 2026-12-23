@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { formatDiagnostics, groupDiagnostics } from './mib-diagnostics';
 
 const diagnostics = [
-  { severity: 'recovered' as const, message: 'Appended missing terminating END statement', line: 9 },
+  {
+    severity: 'recovered' as const,
+    message: 'Appended missing terminating END statement',
+    line: 9,
+  },
   { severity: 'warning' as const, message: 'No identity' },
 ];
 

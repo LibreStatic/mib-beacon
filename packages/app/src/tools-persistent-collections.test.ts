@@ -162,7 +162,12 @@ describe('ToolsPersistentCollectionsController', () => {
     const controller = new ToolsPersistentCollectionsController(api.engine);
     await controller.load();
     const onEnterActions = [
-      { id: 'enter-notify', kind: 'notify' as const, titleTemplate: 'Entered', bodyTemplate: '{{watch.value}}' },
+      {
+        id: 'enter-notify',
+        kind: 'notify' as const,
+        titleTemplate: 'Entered',
+        bodyTemplate: '{{watch.value}}',
+      },
     ];
     const onClearActions = [
       { id: 'clear-sound', kind: 'sound' as const, soundId: 'default', repeat: 1 as const },

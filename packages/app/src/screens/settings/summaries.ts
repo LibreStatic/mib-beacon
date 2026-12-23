@@ -26,6 +26,10 @@ export function useCategorySummaries(
     notifications: onOff(
       model.notificationPreferences.trapRules || model.notificationPreferences.watchAlerts,
     ),
+    liveMibs: translate(`settingsPages.refresh_${model.effectiveLiveSettings.refreshMode}`),
+    privacy: model.resolverDraft.externalConsentRemembered
+      ? undefined
+      : translate('settingsPages.askEveryTime'),
     sources: translate('settingsUi.sourceCount', { count: model.externalSources.length }),
     updates: onOff(model.automaticChecks),
     about: RELEASE_INFO.version,

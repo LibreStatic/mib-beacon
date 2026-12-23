@@ -11,16 +11,14 @@ describe('query result tabs', () => {
   it('captures, selects, pins, and closes independent result snapshots', () => {
     vi.spyOn(Date, 'now').mockReturnValueOnce(100).mockReturnValueOnce(100).mockReturnValue(200);
     const store = useAppStore.getState();
-    store.setResults([
-      { oid: '1.3.6.1', type: 2, typeName: 'Integer', value: 1, isError: false },
-    ]);
+    store.setResults([{ oid: '1.3.6.1', type: 2, typeName: 'Integer', value: 1, isError: false }]);
     store.setStats({ count: 1, batches: 1, ms: 10 });
     store.saveQueryResultTab('Agent A · get · system');
     const first = useAppStore.getState().activeQueryTabId!;
 
-    useAppStore.getState().setResults([
-      { oid: '1.3.6.2', type: 2, typeName: 'Integer', value: 2, isError: false },
-    ]);
+    useAppStore
+      .getState()
+      .setResults([{ oid: '1.3.6.2', type: 2, typeName: 'Integer', value: 2, isError: false }]);
     useAppStore.getState().saveQueryResultTab('Agent A · walk · interfaces');
     useAppStore.getState().selectQueryResultTab(first);
     expect(useAppStore.getState().results[0]?.value).toBe(1);

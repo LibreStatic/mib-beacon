@@ -1,20 +1,6 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
-import {
-  Button,
-  Card,
-  Field,
-  Label,
-  Mono,
-  Pill,
-  SectionTitle,
-  Text,
-  useTheme,
-} from '@mibbeacon/ui';
-import {
-  canEditNatively,
-  mibEditorStateTone,
-  NATIVE_MIB_EDITOR_MAX_BYTES,
-} from '../mib-workspace/editor-types';
+import { Button, Card, Field, Label, Mono, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
+import { canEditNatively, NATIVE_MIB_EDITOR_MAX_BYTES } from '../mib-workspace/editor-types';
 import type { MibSourceEditorProps } from './MibSourceEditor.web';
 import { useTranslate } from '../i18n/context';
 import { activeLocale } from '../i18n/runtime';
@@ -28,7 +14,6 @@ export interface NativeMibSourceEditorProps extends MibSourceEditorProps {
 export function MibSourceEditor({
   text,
   onChangeText,
-  syncState,
   byteLength,
   disabled = false,
   diagnostics = [],
@@ -76,10 +61,6 @@ export function MibSourceEditor({
             {t('mibEditor.nativeEditorHint')}
           </Mono>
         </View>
-        <Pill
-          text={t(`mibEditor.state_${syncState}`)}
-          color={theme[mibEditorStateTone(syncState)]}
-        />
       </View>
       <Field
         label={t('mibEditor.draftSource')}
@@ -94,7 +75,7 @@ export function MibSourceEditor({
         style={[styles.input, { backgroundColor: theme.workbench.inputBackground }]}
       />
       <View style={styles.toolbar}>
-        <Label tone="dim" size={11}>
+        <Label tone="dim" size={12}>
           {t('mibEditor.sizeLines', {
             bytes: byteLength ?? gate.byteLength,
             count: text.split(/\r?\n/).length,
@@ -134,7 +115,7 @@ export function MibSourceEditor({
                     ? 'warn'
                     : 'dim'
               }
-              size={11}
+              size={12}
             >
               {diagnostic.text}
             </Label>

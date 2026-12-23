@@ -13,11 +13,12 @@ import {
   a11yState,
   Button,
   Card,
+  Icon,
   Label,
   Mono,
   Pill,
   SectionTitle,
-  Text,
+  StatusPill,
   useTheme,
 } from '@mibbeacon/ui';
 import { useEngine, useEngineOwnership } from '../engine-context';
@@ -116,12 +117,13 @@ export function FileImportFlow({ busy }: { busy: boolean }) {
       style={[styles.dropZone, { borderColor: t.border, backgroundColor: t.surfaceAlt }]}
     >
       <Label size={12}>{translate('mibEditor.filesFoldersZip')}</Label>
-      <Label tone="dim" size={11}>
+      <Label tone="dim" size={12}>
         {translate('mibEditor.reviewLocally')}
       </Label>
       <View style={styles.actions}>
         <Button
           title={staging ? translate('mibEditor.reading') : translate('mibEditor.chooseFiles')}
+          icon="file"
           small
           disabled={busy || staging}
           onPress={() =>
@@ -134,6 +136,7 @@ export function FileImportFlow({ busy }: { busy: boolean }) {
         />
         <Button
           title={translate('mibEditor.chooseFolder')}
+          icon="folder"
           small
           variant="ghost"
           disabled={busy || staging}
@@ -150,17 +153,17 @@ export function FileImportFlow({ busy }: { busy: boolean }) {
         />
       </View>
       {adapter.acquireDrop ? (
-        <Label tone="dim" size={11}>
+        <Label tone="dim" size={12}>
           {translate('mibEditor.dropHere')}
         </Label>
       ) : null}
       {adapter.platform === 'ios' ? (
-        <Label tone="dim" size={11}>
+        <Label tone="dim" size={12}>
           {translate('mibEditor.iosHint')}
         </Label>
       ) : null}
       {message ? (
-        <Label tone="warn" size={11}>
+        <Label tone="warn" size={12}>
           {message}
         </Label>
       ) : null}
@@ -285,7 +288,7 @@ export function FileImportReviewModal() {
           >
             <View style={styles.headingText}>
               <SectionTitle>{translate('mibEditor.reviewImport')}</SectionTitle>
-              <Label tone="dim" size={11}>
+              <Label tone="dim" size={12}>
                 {translate('mibEditor.destination', {
                   name: adapter.destinationLabel ?? translate('mibEditor.connectedEngineLabel'),
                 })}
@@ -299,14 +302,15 @@ export function FileImportReviewModal() {
               })}
             />
           </View>
-          {adapter.platform === 'web' || adapter.platform === 'desktop' ? (
-            <Label tone="warn" size={11}>
+          {!draft?.reopenMessage &&
+          (adapter.platform === 'web' || adapter.platform === 'desktop') ? (
+            <Label tone="warn" size={12}>
               {translate('mibEditor.notUploaded')}{' '}
               {adapter.destinationLabel ?? translate('mibEditor.connectedEngine')}.
             </Label>
           ) : null}
           {draft?.reopenMessage ? (
-            <Label tone="warn" size={11}>
+            <Label tone="warn" size={12}>
               {draft.reopenMessage}
             </Label>
           ) : null}
@@ -317,7 +321,7 @@ export function FileImportReviewModal() {
           >
             {review?.duplicateDefinitions.map((duplicate) => (
               <View key={duplicate.module} style={[styles.notice, { borderColor: t.warn }]}>
-                <Label tone="warn" size={11}>
+                <Label tone="warn" size={12}>
                   {translate('mibEditor.chooseOneSource')} {duplicate.module}:{' '}
                   {duplicate.files
                     .map((id) => review.files.find((file) => file.id === id)?.path ?? id)
@@ -330,7 +334,10 @@ export function FileImportReviewModal() {
               return (
                 <View
                   key={file.id}
-                  style={[styles.fileCard, { borderColor: file.blocked ? t.error : t.border }]}
+                  style={[
+                    styles.fileCard,
+                    { borderColor: file.blocked ? t.error : t.components.divider },
+                  ]}
                 >
                   <Pressable
                     accessibilityRole="checkbox"
@@ -349,40 +356,38 @@ export function FileImportReviewModal() {
                         },
                       ]}
                     >
-                      <Text style={{ color: t.accentText, fontWeight: '900' }}>
-                        {checked ? '✓' : ''}
-                      </Text>
+                      {checked ? <Icon name="check" size={14} color={t.accentText} /> : null}
                     </View>
                     <View style={styles.fileTitle}>
-                      <Mono size={11} numberOfLines={2}>
+                      <Mono size={12} numberOfLines={2}>
                         {file.path}
                       </Mono>
                       {file.candidate.archive ? (
-                        <Label tone="dim" size={10}>
+                        <Label tone="dim" size={12}>
                           {translate('mibEditor.fromModule', { name: file.candidate.archive })}
                         </Label>
                       ) : null}
-                      <Label tone="dim" size={10}>
+                      <Label tone="dim" size={12}>
                         {formatBytes(file.candidate.size)}
                       </Label>
                     </View>
-                    <Pill
-                      text={translate(
+                    <StatusPill
+                      tone={file.blocked ? 'danger' : checked ? 'success' : 'neutral'}
+                      label={translate(
                         file.blocked
                           ? 'mibEditor.blocked'
                           : checked
                             ? 'mibEditor.included'
                             : 'mibEditor.skipped',
                       )}
-                      color={file.blocked ? t.error : checked ? t.ok : undefined}
                     />
                   </Pressable>
-                  <Label size={11}>
+                  <Label size={12}>
                     {translate('mibEditor.fileModules', {
                       names: file.modules.join(', ') || translate('mibEditor.none'),
                     })}
                   </Label>
-                  <Label tone="dim" size={10}>
+                  <Label tone="dim" size={12}>
                     {translate('mibEditor.fileImports', {
                       names:
                         file.imports
@@ -391,19 +396,19 @@ export function FileImportReviewModal() {
                     })}
                   </Label>
                   {file.warnings.map((warning) => (
-                    <Label key={warning} tone="warn" size={10}>
+                    <Label key={warning} tone="warn" size={12}>
                       {warning}
                     </Label>
                   ))}
                   {file.errors.map((error) => (
-                    <Label key={error} tone="error" size={10}>
+                    <Label key={error} tone="error" size={12}>
                       {error}
                     </Label>
                   ))}
                   {file.collisions
                     .filter((collision) => collision.kind === 'base')
                     .map((collision) => (
-                      <Label key={`base-${collision.module}`} tone="error" size={10}>
+                      <Label key={`base-${collision.module}`} tone="error" size={12}>
                         {collision.module} {translate('mibEditor.baseModule')}
                       </Label>
                     ))}
@@ -418,7 +423,7 @@ export function FileImportReviewModal() {
                     ).entries(),
                   ].map(([key, group]) => (
                     <View key={key} style={styles.replaceRow}>
-                      <Label tone="warn" size={10}>
+                      <Label tone="warn" size={12}>
                         {translate('mibEditor.alreadyLoaded', { name: group.join(', ') })}
                       </Label>
                       <Button
@@ -437,18 +442,18 @@ export function FileImportReviewModal() {
               );
             })}
             {selectedMissingImports.length ? (
-              <View style={[styles.notice, { borderColor: t.border }]}>
-                <Label tone="dim" size={11}>
+              <View style={[styles.notice, { borderColor: t.components.divider }]}>
+                <Label tone="dim" size={12}>
                   {translate('mibEditor.externalDeps')}
                 </Label>
                 {selectedMissingImports.map((dependency) => (
-                  <Mono key={dependency.module} dim size={10}>
+                  <Mono key={dependency.module} dim size={12}>
                     {dependency.module} · {dependency.symbols.join(', ')}
                   </Mono>
                 ))}
                 {resolverGate.message ? (
                   <View style={styles.resolverGate}>
-                    <Label tone="warn" size={11}>
+                    <Label tone="warn" size={12}>
                       {resolverGate.message}
                     </Label>
                     {resolverSettings ? (
@@ -461,7 +466,7 @@ export function FileImportReviewModal() {
                       />
                     ) : null}
                     {resolverError ? (
-                      <Label tone="error" size={11}>
+                      <Label tone="error" size={12}>
                         {resolverError}
                       </Label>
                     ) : null}
@@ -469,7 +474,7 @@ export function FileImportReviewModal() {
                 ) : null}
               </View>
             ) : null}
-            <Label tone="dim" size={10}>
+            <Label tone="dim" size={12}>
               {translate('mibEditor.stubNotice')}
             </Label>
             {review?.rejections.map((rejection, index) => (
@@ -477,14 +482,14 @@ export function FileImportReviewModal() {
                 key={`${rejection.path}-${index}`}
                 style={[styles.rejection, { borderColor: t.error }]}
               >
-                <Mono size={10}>{rejection.path}</Mono>
-                <Label tone="error" size={10}>
+                <Mono size={12}>{rejection.path}</Mono>
+                <Label tone="error" size={12}>
                   {rejection.message}
                 </Label>
               </View>
             ))}
             {validation?.errors.map((error) => (
-              <Label key={error} tone="error" size={11}>
+              <Label key={error} tone="error" size={12}>
                 {error}
               </Label>
             ))}
@@ -511,7 +516,7 @@ export function FileImportReviewModal() {
 }
 
 const styles = StyleSheet.create({
-  dropZone: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 10, padding: 12, gap: 7 },
+  dropZone: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 8, padding: 12, gap: 8 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   backdrop: {
     flex: 1,
@@ -530,7 +535,7 @@ const styles = StyleSheet.create({
   headingText: { flex: 1, gap: 3 },
   reviewScroll: { flex: 1, minHeight: 0 },
   reviewContent: { gap: 8, paddingVertical: 4 },
-  fileCard: { borderWidth: 1, borderRadius: 9, padding: 9, gap: 5 },
+  fileCard: { borderWidth: 1, borderRadius: 8, padding: 8, gap: 4 },
   fileHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   fileTitle: { flex: 1, minWidth: 0 },
   checkbox: {

@@ -1,5 +1,5 @@
-import { Button, Card, Label, Row, SectionTitle } from '@mibbeacon/ui';
-import { styles } from '../shared';
+import { Button } from '@mibbeacon/ui';
+import { SettingActions, SettingsBlock } from '../setting-row';
 import type { SettingsModel } from '../model';
 import { useTranslate } from '../../../i18n/context';
 
@@ -8,12 +8,8 @@ export function LayoutSettings({ model }: { model: SettingsModel }) {
   const { dispatchRegistered } = model;
   return (
     <>
-      <Card>
-        <SectionTitle>{tr('settingsUi.layoutTitle')}</SectionTitle>
-        <Label tone="dim" size={11}>
-          {tr('settingsPages.layoutNote')}
-        </Label>
-        <Row style={styles.wrap}>
+      <SettingsBlock description={tr('settingsPages.layoutNote')}>
+        <SettingActions>
           <Button
             title={tr('settingsPages.resetSplit')}
             small
@@ -26,8 +22,8 @@ export function LayoutSettings({ model }: { model: SettingsModel }) {
             variant="ghost"
             onPress={() => void dispatchRegistered('settings:reset-packet-dock')}
           />
-        </Row>
-      </Card>
+        </SettingActions>
+      </SettingsBlock>
     </>
   );
 }

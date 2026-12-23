@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import type { AutomationEvent, AutomationRun } from '@mibbeacon/core/client';
-import { Button, Chip, Label, Mono, Row, Text, useTheme } from '@mibbeacon/ui';
+import { Button, Label, Mono, Row, Select, Text, useTheme } from '@mibbeacon/ui';
 import { useEngine } from '../engine-context';
 import { useTranslate } from '../i18n/context';
 import { filterRuns, RUN_STATES, type RunFilter } from '../automation/run-status';
@@ -87,72 +87,64 @@ export function AutomationRunHistory({
     void engine.automation.runs.events(id).then(setEvents).catch(report);
   };
   const shown = filterRuns(runs, filter);
-  const chips = <T extends string>(
+  const filterSelect = <T extends string>(
     label: string,
     values: readonly T[],
     selected: T | undefined,
     text: (value: T) => string,
     select: (value: T | undefined) => void,
   ) => (
-    <View style={styles.filter}>
-      <Label tone="dim" size={11}>
-        {label}
-      </Label>
-      <Row style={styles.wrap}>
-        <Chip
-          label={translate('trapsUi.filterAll')}
-          active={!selected}
-          onPress={() => select(undefined)}
-        />
-        {values.map((value) => (
-          <Chip
-            key={value}
-            label={text(value)}
-            active={selected === value}
-            onPress={() => select(value)}
-          />
-        ))}
-      </Row>
-    </View>
+    <Select
+      label={label}
+      style={styles.select}
+      value={selected ?? ''}
+      onChange={(value) => select(value === '' ? undefined : (value as T))}
+      options={[
+        { value: '', label: translate('trapsUi.filterAll') },
+        ...values.map((value) => ({ value: value as string, label: text(value) })),
+      ]}
+    />
   );
 
   return (
     <View style={styles.root}>
       <Label size={11}>{translate('trapsUi.historyTitle')}</Label>
-      {chips(
-        translate('trapsUi.filterState'),
-        RUN_STATES,
-        filter.state,
-        (state) => translate(`trapsUi.state_${state}`),
-        (state) => setFilter((current) => ({ ...current, state })),
-      )}
-      {chips(
-        translate('trapsUi.filterKind'),
-        KINDS,
-        filter.kind,
-        (kind) => translate(`trapsUi.kind_${kind}`),
-        (kind) => setFilter((current) => ({ ...current, kind })),
-      )}
-      {chips(
-        translate('trapsUi.filterTrigger'),
-        ['trap-rule', 'watch-transition'] as const,
-        filter.trigger,
-        (value) =>
-          translate(value === 'trap-rule' ? 'trapsUi.triggerTrap' : 'trapsUi.triggerWatch'),
-        (trigger) => setFilter((current) => ({ ...current, trigger })),
-      )}
+      <View style={styles.filters}>
+        {filterSelect(
+          translate('trapsUi.filterState'),
+          RUN_STATES,
+          filter.state,
+          (state) => translate(`trapsUi.state_${state}`),
+          (state) => setFilter((current) => ({ ...current, state })),
+        )}
+        {filterSelect(
+          translate('trapsUi.filterKind'),
+          KINDS,
+          filter.kind,
+          (kind) => translate(`trapsUi.kind_${kind}`),
+          (kind) => setFilter((current) => ({ ...current, kind })),
+        )}
+        {filterSelect(
+          translate('trapsUi.filterTrigger'),
+          ['trap-rule', 'watch-transition'] as const,
+          filter.trigger,
+          (value) =>
+            translate(value === 'trap-rule' ? 'trapsUi.triggerTrap' : 'trapsUi.triggerWatch'),
+          (trigger) => setFilter((current) => ({ ...current, trigger })),
+        )}
+      </View>
       <Row style={styles.wrap}>
         <Button
           title={translate('trapsUi.historyRefresh')}
           small
-          variant="ghost"
+          variant="text"
           onPress={() => run(refresh)}
         />
         {onExport ? (
           <Button
             title={translate('trapsUi.historyExport')}
             small
-            variant="ghost"
+            variant="text"
             onPress={() => run(async () => onExport(await engine.automation.runs.export()))}
           />
         ) : null}
@@ -193,7 +185,7 @@ export function AutomationRunHistory({
               <Button
                 title={translate(openId === item.id ? 'trapsUi.close' : 'trapsUi.details')}
                 small
-                variant="ghost"
+                variant="text"
                 onPress={() => toggle(item.id)}
               />
               {item.state === 'queued' ? (
@@ -208,7 +200,7 @@ export function AutomationRunHistory({
                 <Button
                   title={translate('trapsUi.retry')}
                   small
-                  variant="ghost"
+                  variant="text"
                   onPress={() => setConfirmingId(item.id)}
                 />
               ) : null}
@@ -230,7 +222,7 @@ export function AutomationRunHistory({
                   <Button
                     title={translate('trapsUi.cancelRun')}
                     small
-                    variant="ghost"
+                    variant="text"
                     onPress={() => setConfirmingId(null)}
                   />
                 </Row>
@@ -259,6 +251,8 @@ export function AutomationRunHistory({
 const styles = StyleSheet.create({
   root: { gap: 8, minWidth: 0 },
   filter: { gap: 4 },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  select: { flexGrow: 1, flexBasis: 150, minWidth: 0 },
   wrap: { flexWrap: 'wrap' },
   list: { maxHeight: 420 },
   item: { gap: 3, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth },

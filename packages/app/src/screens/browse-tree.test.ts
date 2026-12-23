@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BrowseTreeNode } from '../store';
-import { flattenVisibleTree, getTreeDisclosureVisual, getTreeRowBackground } from './browse-tree';
+import { flattenVisibleTree, getTreeDisclosureIcon, shortOid } from './browse-tree';
 
 function node(oid: string, name: string, hasChildren = false): BrowseTreeNode {
   return {
@@ -50,31 +50,20 @@ describe('flattenVisibleTree', () => {
   });
 });
 
-describe('getTreeRowBackground', () => {
-  it('assigns different subtle hues to adjacent roots', () => {
-    expect(getTreeRowBackground('dark', 0, 0)).toBe('hsl(210, 22%, 17%)');
-    expect(getTreeRowBackground('dark', 1, 0)).toBe('hsl(265, 22%, 17%)');
-  });
-
-  it('darkens descendant levels in both themes', () => {
-    expect(getTreeRowBackground('dark', 0, 2)).toBe('hsl(210, 22%, 13%)');
-    expect(getTreeRowBackground('light', 0, 2)).toBe('hsl(210, 30%, 93%)');
-  });
-
-  it('cycles root hues and caps darkening for deeply nested rows', () => {
-    expect(getTreeRowBackground('dark', 6, 0)).toBe(getTreeRowBackground('dark', 0, 0));
-    expect(getTreeRowBackground('dark', 0, 99)).toBe('hsl(210, 22%, 9%)');
-    expect(getTreeRowBackground('light', 0, 99)).toBe('hsl(210, 30%, 88%)');
+describe('shortOid', () => {
+  it('keeps short OIDs whole and keeps the last arcs of long ones', () => {
+    expect(shortOid('1.3.6.1.2.1')).toBe('1.3.6.1.2.1');
+    expect(shortOid('1.3.6.1.2.1.2.2')).toBe('…2.1.2.2');
   });
 });
 
-describe('getTreeDisclosureVisual', () => {
-  it('uses distinct, prominent indicators for collapsed and expanded branches', () => {
-    expect(getTreeDisclosureVisual(true, false)).toEqual({ glyph: '▶', tone: 'collapsed' });
-    expect(getTreeDisclosureVisual(true, true)).toEqual({ glyph: '▼', tone: 'expanded' });
+describe('getTreeDisclosureIcon', () => {
+  it('points collapsed branches sideways and expanded ones down', () => {
+    expect(getTreeDisclosureIcon(true, false)).toBe('chevron-right');
+    expect(getTreeDisclosureIcon(true, true)).toBe('chevron-down');
   });
 
-  it('keeps leaf indicators neutral', () => {
-    expect(getTreeDisclosureVisual(false, false)).toEqual({ glyph: '·', tone: 'neutral' });
+  it('shows nothing for leaves', () => {
+    expect(getTreeDisclosureIcon(false, false)).toBeNull();
   });
 });

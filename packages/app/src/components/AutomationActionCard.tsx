@@ -7,7 +7,6 @@ import {
   Chip,
   Field,
   Label,
-  Mono,
   Row,
   SectionTitle,
   Text,
@@ -89,20 +88,33 @@ export interface AutomationActionCardProps {
   onOpenSettings?: (settingsTarget: string) => void;
 }
 
-function summarize(action: AutomationAction): string {
+/** Names what an action points at; internal identifiers are never shown. */
+function summarize(
+  action: AutomationAction,
+  profiles: readonly AutomationProfileOption[],
+  agents: readonly AutomationAgentOption[],
+): string {
+  const profile = (id: string, missing: string) =>
+    id
+      ? (profiles.find((item) => item.id === id)?.name ?? translateNow('toolsUi.unknownProfile'))
+      : translateNow(missing as 'automationUi.noTemplate');
+  const agent = (id: string) =>
+    id
+      ? (agents.find((item) => item.id === id)?.name ?? translateNow('toolsUi.unknownAgent'))
+      : translateNow('automationUi.noAgent');
   switch (action.kind) {
     case 'notify':
       return action.titleTemplate || translateNow('automationUi.untitledNotification');
     case 'sound':
       return `${action.soundId || translateNow('automationUi.noSound')} · ${translateNow('automationUi.repeats', { count: action.repeat })}`;
     case 'email':
-      return `${action.profileId || translateNow('automationUi.noSmtpShort')} · ${translateNow('automationUi.recipientCount', { count: action.to.length })}`;
+      return `${profile(action.profileId, 'automationUi.noSmtpShort')} · ${translateNow('automationUi.recipientCount', { count: action.to.length })}`;
     case 'forward-trap':
-      return `${action.agentId || translateNow('automationUi.noAgent')} · ${forwardModeLabel(action.mode)}`;
+      return `${agent(action.agentId)} · ${forwardModeLabel(action.mode)}`;
     case 'command':
-      return action.templateId || translateNow('automationUi.noTemplate');
+      return profile(action.templateId, 'automationUi.noTemplate');
     case 'shell':
-      return action.scriptId || translateNow('automationUi.noScript');
+      return profile(action.scriptId, 'automationUi.noScript');
   }
 }
 
@@ -207,7 +219,7 @@ function GateMessage({
         <Button
           title={tr('automationUi.openSettings')}
           small
-          variant="ghost"
+          variant="text"
           onPress={() => onOpenSettings(settingsTarget)}
         />
       ) : null}
@@ -355,7 +367,7 @@ export function AutomationActionCard({
                   <Button
                     title={tr('automationUi.createSmtp')}
                     small
-                    variant="ghost"
+                    variant="text"
                     loading={creatingProfile}
                     loadingTitle={tr('automationUi.creating')}
                     onPress={() => void createSmtpProfile()}
@@ -468,16 +480,13 @@ export function AutomationActionCard({
   };
 
   return (
-    <Card style={[styles.card, { borderColor: errors.length ? t.error : t.border }]}>
+    <Card style={[styles.card, { borderColor: errors.length ? t.error : t.components.divider }]}>
       <View style={styles.header}>
         <View style={styles.headerText}>
           <SectionTitle>{`${index + 1}. ${actionKindLabel(action.kind)}`}</SectionTitle>
           <Text numberOfLines={collapsed ? 1 : undefined} style={{ color: t.text }}>
-            {summarize(action)}
+            {summarize(action, profiles, agents ?? [])}
           </Text>
-          <Mono dim size={10}>
-            {action.id}
-          </Mono>
         </View>
         <ThemedSwitch
           value={action.enabled !== false}
@@ -492,42 +501,47 @@ export function AutomationActionCard({
         <Button
           title={collapsed ? tr('automationUi.expand') : tr('automationUi.collapse')}
           small
-          variant="ghost"
+          variant="text"
           onPress={onToggleCollapsed ?? (() => undefined)}
         />
         <Button
+          icon="sort-up"
           title={tr('automationUi.moveUp')}
           small
-          variant="ghost"
+          variant="text"
           disabled={index === 0 || disabled}
           onPress={() => onMove(index - 1)}
         />
         <Button
+          icon="sort-down"
           title={tr('automationUi.moveDown')}
           small
-          variant="ghost"
+          variant="text"
           disabled={index === total - 1 || disabled}
           onPress={() => onMove(index + 1)}
         />
         {onPreview ? (
           <Button
+            icon="eye"
             title={tr('automationUi.preview')}
             small
-            variant="ghost"
+            variant="text"
             disabled={disabled}
             onPress={onPreview}
           />
         ) : null}
         {onTest ? (
           <Button
+            icon="play"
             title={tr('automationUi.manualTest')}
             small
-            variant="ghost"
+            variant="text"
             disabled={operationBlocked || action.enabled === false}
             onPress={() => void onTest()}
           />
         ) : null}
         <Button
+          icon="delete"
           title={tr('automationUi.remove')}
           small
           variant="danger"

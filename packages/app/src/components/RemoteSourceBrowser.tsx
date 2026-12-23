@@ -4,7 +4,6 @@ import type { SourceConfig } from '@mibbeacon/core/client';
 import {
   a11yState,
   Button,
-  Card,
   EmptyState,
   Label,
   Mono,
@@ -12,7 +11,7 @@ import {
   SectionTitle,
   Text,
   useTheme,
-  directionalGlyph,
+  Icon,
 } from '@mibbeacon/ui';
 import { useTranslate } from '../i18n/context';
 import { usePublishedCommands } from '../use-published-commands';
@@ -222,8 +221,17 @@ export function RemoteSourceBrowser({
   const [reloadToken, setReloadToken] = useState(0);
   const requestRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  // Every listing refreshes the sources it came from, and parents pass new arrays and functions on
+  // each render. Only a change of the source's own configuration or of the path may list again.
+  const browseRef = useRef(onBrowse);
+  browseRef.current = onBrowse;
+  const canBrowse = Boolean(onBrowse);
 
   const selectedSource = remoteSources.find((source) => source.id === sourceId) ?? null;
+  const selectedId = selectedSource?.id;
+  const sourceRevision = JSON.stringify(selectedSource, (key, value) =>
+    key === 'stats' ? undefined : (value as unknown),
+  );
 
   useEffect(() => {
     const preferred =
@@ -237,13 +245,13 @@ export function RemoteSourceBrowser({
   }, [initialSourceId, remoteSources, rootPath, sourceId]);
 
   const browse = useCallback(async () => {
-    const selected = remoteSources.find((source) => source.id === sourceId);
-    if (!selected) {
+    const list = browseRef.current;
+    if (!selectedId) {
       setState('idle');
       setEntries([]);
       return;
     }
-    if (!onBrowse) {
+    if (!canBrowse || !list) {
       setState('unavailable');
       setEntries([]);
       return;
@@ -256,7 +264,7 @@ export function RemoteSourceBrowser({
     setState('loading');
     setError(null);
     try {
-      const result = await onBrowse(selected.id, currentPath, controller.signal);
+      const result = await list(selectedId, currentPath, controller.signal);
       if (controller.signal.aborted || requestId !== requestRef.current) return;
       const returnedPath = normalizeRemotePath(result.currentPath ?? currentPath);
       if (!isWithinRoot(rootPath, returnedPath)) {
@@ -281,14 +289,14 @@ export function RemoteSourceBrowser({
       setState('error');
       setError(caught instanceof Error ? caught.message : String(caught));
     }
-  }, [currentPath, onBrowse, remoteSources, rootPath, sourceId, tr]);
+  }, [canBrowse, currentPath, rootPath, selectedId, tr]);
 
   useEffect(() => {
     void browse();
     return () => {
       abortRef.current?.abort();
     };
-  }, [browse, reloadToken]);
+  }, [browse, reloadToken, sourceRevision]);
 
   // A selection belongs to one listing of one source.
   const selectedFile =
@@ -370,13 +378,11 @@ export function RemoteSourceBrowser({
 
   if (!remoteSources.length) {
     return (
-      <Card>
-        <View accessibilityLiveRegion="polite" style={styles.gate}>
-          <SectionTitle>{title}</SectionTitle>
-          <Label>{tr('sourcesUi.noRemoteSource')}</Label>
-          <Button title={configureLabel} small onPress={onConfigureSources} />
-        </View>
-      </Card>
+      <View accessibilityLiveRegion="polite" style={styles.gate}>
+        <SectionTitle>{title}</SectionTitle>
+        <Label>{tr('sourcesUi.noRemoteSource')}</Label>
+        <Button title={configureLabel} small variant="ghost" onPress={onConfigureSources} />
+      </View>
     );
   }
 
@@ -421,18 +427,24 @@ export function RemoteSourceBrowser({
                 style={({ pressed }) => [
                   styles.sourceChoice,
                   {
-                    backgroundColor: selected || pressed ? t.accentSoft : t.surface,
-                    borderColor: selected ? t.accent : t.border,
+                    backgroundColor: selected
+                      ? t.components.selected.background
+                      : pressed
+                        ? t.components.hover.background
+                        : t.surface,
+                    borderColor: selected ? t.components.selected.border : t.border,
                   },
                 ]}
               >
-                <Text style={{ color: selected ? t.accent : t.text, fontWeight: '700' }}>
+                <Text
+                  style={{
+                    color: selected ? t.components.selected.foreground : t.text,
+                    fontWeight: '700',
+                  }}
+                >
                   {source.name}
                 </Text>
-                <Pill
-                  text={remoteSourceKindLabel(source.kind)}
-                  color={selected ? t.accent : undefined}
-                />
+                <Pill text={remoteSourceKindLabel(source.kind)} />
               </Pressable>
             );
           })}
@@ -440,16 +452,14 @@ export function RemoteSourceBrowser({
       </View>
 
       {!onBrowse ? (
-        <Card>
-          <View accessibilityLiveRegion="polite" style={styles.gate}>
-            <SectionTitle>{tr('sourcesUi.browseUnavailable')}</SectionTitle>
-            <Label>{tr('sourcesUi.browseUnavailableNote')}</Label>
-            <Button title={configureLabel} small onPress={onConfigureSources} />
-          </View>
-        </Card>
+        <View accessibilityLiveRegion="polite" style={styles.gate}>
+          <SectionTitle>{tr('sourcesUi.browseUnavailable')}</SectionTitle>
+          <Label>{tr('sourcesUi.browseUnavailableNote')}</Label>
+          <Button title={configureLabel} small variant="ghost" onPress={onConfigureSources} />
+        </View>
       ) : (
         <View style={styles.browser}>
-          <View style={[styles.pathBar, { borderColor: t.border }]}>
+          <View style={[styles.pathBar, { borderColor: t.components.divider }]}>
             <View style={styles.pathCopy}>
               <Label tone="dim" size={10}>
                 {tr('sourcesUi.path')}
@@ -556,12 +566,13 @@ export function RemoteSourceBrowser({
                     style={({ pressed }) => [
                       styles.entry,
                       {
-                        borderColor: t.border,
-                        backgroundColor: pressed ? t.accentSoft : t.surface,
+                        borderBottomColor: t.components.divider,
+                        borderStartColor: 'transparent',
+                        backgroundColor: pressed ? t.components.hover.background : 'transparent',
                       },
                     ]}
                   >
-                    <Text style={styles.entryGlyph}>{directionalGlyph('▸')}</Text>
+                    <Icon name="folder" color={t.textDim} />
                     <View style={styles.entryCopy}>
                       <Text style={{ color: t.text, fontWeight: '700' }}>{entry.name}</Text>
                       <Label tone="dim" size={10}>
@@ -582,13 +593,21 @@ export function RemoteSourceBrowser({
                     style={({ pressed }) => [
                       styles.entry,
                       {
-                        borderColor: entry.path === selectedPath ? t.accent : t.border,
+                        borderBottomColor: t.components.divider,
+                        borderStartColor:
+                          entry.path === selectedPath
+                            ? t.components.selected.border
+                            : 'transparent',
                         backgroundColor:
-                          entry.path === selectedPath || pressed ? t.accentSoft : t.surface,
+                          entry.path === selectedPath
+                            ? t.components.selected.background
+                            : pressed
+                              ? t.components.hover.background
+                              : 'transparent',
                       },
                     ]}
                   >
-                    <Text style={styles.entryGlyph}>•</Text>
+                    <Icon name="file" color={t.textDim} />
                     <View style={styles.entryCopy}>
                       <Text style={{ color: t.text, fontWeight: '700' }}>{entry.name}</Text>
                       <Label tone="dim" size={10}>
@@ -631,7 +650,7 @@ const styles = StyleSheet.create({
     gap: 8,
     padding: 8,
     borderWidth: 1,
-    borderRadius: 9,
+    borderRadius: 8,
   },
   pathCopy: { flex: 1, minWidth: 0, gap: 2 },
   selection: { gap: 6 },
@@ -639,7 +658,7 @@ const styles = StyleSheet.create({
   status: { gap: 8, padding: 10, alignItems: 'flex-start' },
   gate: { gap: 8, alignItems: 'flex-start' },
   entries: { minHeight: 0, flex: 1 },
-  entriesContent: { gap: 6, paddingBottom: 16 },
+  entriesContent: { paddingBottom: 16 },
   entry: {
     minHeight: 52,
     flexDirection: 'row',
@@ -647,9 +666,8 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,
-    borderWidth: 1,
-    borderRadius: 8,
+    borderBottomWidth: 1,
+    borderStartWidth: 3,
   },
-  entryGlyph: { width: 18, textAlign: 'center', fontSize: 16 },
   entryCopy: { flex: 1, minWidth: 0, gap: 2 },
 });

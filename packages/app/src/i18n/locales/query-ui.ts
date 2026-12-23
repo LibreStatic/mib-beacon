@@ -1,4 +1,7 @@
 export interface QueryUiMessages {
+  backToTree: string;
+  oidCopied: string;
+  oidCopyFailed: string;
   showAllModules: string;
   browse: string;
   allShown: string;
@@ -248,6 +251,9 @@ export interface QueryUiMessages {
 }
 
 export const queryUiEn: QueryUiMessages = {
+  backToTree: 'Back to tree',
+  oidCopied: 'Copied {{oid}}',
+  oidCopyFailed: 'Could not copy {{oid}}',
   showAllModules: 'Show all MIB modules',
   browse: 'Browse',
   allShown: 'Browse is already showing every loaded MIB.',
@@ -289,7 +295,7 @@ export const queryUiEn: QueryUiMessages = {
   heroWide: 'EXPLORE THE OID TREE · INSPECT DEFINITIONS · LAUNCH OPERATIONS',
   liveData: 'Live data',
   openControls: 'Open operation controls',
-  runShort: '⇄ Run',
+  runShort: 'Run',
   operationControls: 'Operation controls',
   close: 'Close',
   openTreeDrawer: 'Open MIB tree drawer',
@@ -497,6 +503,9 @@ export const queryUiEn: QueryUiMessages = {
 };
 
 export const queryUiEs: QueryUiMessages = {
+  backToTree: 'Volver al árbol',
+  oidCopied: 'Se copió {{oid}}',
+  oidCopyFailed: 'No se pudo copiar {{oid}}',
   showAllModules: 'Mostrar todos los módulos MIB',
   browse: 'Explorar',
   allShown: 'Explorar ya muestra todos los MIB cargados.',
@@ -538,7 +547,7 @@ export const queryUiEs: QueryUiMessages = {
   heroWide: 'EXPLORÁ EL ÁRBOL OID · INSPECCIONÁ DEFINICIONES · LANZÁ OPERACIONES',
   liveData: 'Datos en vivo',
   openControls: 'Abrir los controles de operación',
-  runShort: '⇄ Ejecutar',
+  runShort: 'Ejecutar',
   operationControls: 'Controles de operación',
   close: 'Cerrar',
   openTreeDrawer: 'Abrir el panel del árbol MIB',
@@ -746,6 +755,9 @@ export const queryUiEs: QueryUiMessages = {
 };
 
 export const queryUiPt: QueryUiMessages = {
+  backToTree: 'Voltar à árvore',
+  oidCopied: '{{oid}} copiado',
+  oidCopyFailed: 'Não foi possível copiar {{oid}}',
   showAllModules: 'Mostrar todos os módulos MIB',
   browse: 'Procurar',
   allShown: 'A exploração já mostra todos os MIBs carregados.',
@@ -787,7 +799,7 @@ export const queryUiPt: QueryUiMessages = {
   heroWide: 'EXPLORE A ÁRVORE OID · INSPECIONE DEFINIÇÕES · INICIE OPERAÇÕES',
   liveData: 'Dados ao vivo',
   openControls: 'Abrir os controles de operação',
-  runShort: '⇄ Executar',
+  runShort: 'Executar',
   operationControls: 'Controles de operação',
   close: 'Fechar',
   openTreeDrawer: 'Abrir o painel da árvore MIB',
@@ -995,6 +1007,9 @@ export const queryUiPt: QueryUiMessages = {
 };
 
 export const queryUiFr: QueryUiMessages = {
+  backToTree: 'Retour à l’arborescence',
+  oidCopied: '{{oid}} copié',
+  oidCopyFailed: 'Impossible de copier {{oid}}',
   showAllModules: 'Afficher tous les modules MIB',
   browse: 'Parcourir',
   allShown: 'La navigation affiche déjà tous les MIB chargés.',
@@ -1036,7 +1051,7 @@ export const queryUiFr: QueryUiMessages = {
   heroWide: 'EXPLOREZ L’ARBRE OID · INSPECTEZ LES DÉFINITIONS · LANCEZ DES OPÉRATIONS',
   liveData: 'Données en direct',
   openControls: 'Ouvrir les commandes d’opération',
-  runShort: '⇄ Exécuter',
+  runShort: 'Exécuter',
   operationControls: 'Commandes d’opération',
   close: 'Fermer',
   openTreeDrawer: 'Ouvrir le volet de l’arbre MIB',
@@ -1244,6 +1259,9 @@ export const queryUiFr: QueryUiMessages = {
 };
 
 export const queryUiAr: QueryUiMessages = {
+  backToTree: 'العودة إلى الشجرة',
+  oidCopied: 'تم نسخ {{oid}}',
+  oidCopyFailed: 'تعذر نسخ {{oid}}',
   showAllModules: 'عرض كل وحدات MIB',
   browse: 'استعراض',
   allShown: 'يعرض الاستعراض بالفعل كل ملفات MIB المحمّلة.',
@@ -1285,7 +1303,7 @@ export const queryUiAr: QueryUiMessages = {
   heroWide: 'استكشف شجرة OID · افحص التعريفات · شغّل العمليات',
   liveData: 'البيانات المباشرة',
   openControls: 'فتح عناصر التحكم في العمليات',
-  runShort: '⇄ تنفيذ',
+  runShort: 'تنفيذ',
   operationControls: 'عناصر التحكم في العمليات',
   close: 'إغلاق',
   openTreeDrawer: 'فتح درج شجرة MIB',

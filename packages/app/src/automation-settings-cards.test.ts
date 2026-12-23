@@ -22,9 +22,16 @@ vi.mock('@mibbeacon/ui', () => ({
   Label: 'Label',
   Mono: 'Mono',
   Row: 'Row',
+  Select: 'Select',
   SectionTitle: 'SectionTitle',
   Text: 'Text',
-  useTheme: () => ({ border: '#667085', text: '#ffffff', textDim: '#cccccc' }),
+  ThemedSwitch: 'ThemedSwitch',
+  useTheme: () => ({
+    border: '#667085',
+    text: '#ffffff',
+    textDim: '#cccccc',
+    components: { divider: '#667085' },
+  }),
 }));
 
 const engine = vi.hoisted(() => ({ current: null as unknown }));

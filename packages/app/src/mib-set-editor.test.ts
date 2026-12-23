@@ -12,7 +12,11 @@ import { setActiveI18n } from './i18n/runtime';
 describe('MIB-aware Set editor helpers', () => {
   it('validates numeric values against a retained MIB range', () => {
     const node = {
-      oid: '1.3.6.1', name: 'level', kind: 'scalar', hasChildren: false, childCount: 0,
+      oid: '1.3.6.1',
+      name: 'level',
+      kind: 'scalar',
+      hasChildren: false,
+      childCount: 0,
       syntax: 'INTEGER (1..5)',
     } as const;
     expect(mibRangeError(node, '7')).toMatch(/1\.\.5/);
@@ -79,7 +83,9 @@ describe('wire validation messages', () => {
 
   it('translates every message the core validator can produce', async () => {
     const english = invalid.map((input) => varbindInputError(input));
-    setActiveI18n(await createI18n({ preference: { mode: 'explicit', locale: 'es' }, systemLocales: [] }));
+    setActiveI18n(
+      await createI18n({ preference: { mode: 'explicit', locale: 'es' }, systemLocales: [] }),
+    );
     invalid.forEach((input, index) => {
       expect(english[index]).toBeTruthy();
       expect(varbindInputError(input)).not.toBe(english[index]);

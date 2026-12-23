@@ -23,13 +23,16 @@ import type { SwitchMapPreferences } from '../store';
 import {
   Button,
   Card,
-  Chip,
-  Field,
+  DataTable,
+  EmptyState,
   Label,
   Mono,
-  Pill,
   Row,
-  SectionTitle,
+  SearchField,
+  Select,
+  StatusPill,
+  Text,
+  Toolbar,
   useTheme,
 } from '@mibbeacon/ui';
 import { useTranslate } from '../i18n/context';
@@ -221,175 +224,205 @@ export const SwitchPortMapper = forwardRef<
   if (agents.length === 0) {
     return (
       <Card>
-        <SectionTitle>{translate('toolExports.switchTitle')}</SectionTitle>
-        <Label>{translate('toolExports.switchNoAgent')}</Label>
-        <Button title={translate('toolExports.addSnmpTarget')} onPress={onAddTarget} />
+        <EmptyState
+          icon="server"
+          title={translate('toolExports.switchTitle')}
+          hint={translate('toolExports.switchNoAgent')}
+          action={{
+            label: translate('toolExports.addSnmpTarget'),
+            icon: 'add',
+            onPress: onAddTarget,
+          }}
+        />
       </Card>
     );
   }
 
+  const busy = status?.state === 'running' || status?.state === 'queued';
   return (
-    <Card>
-      <Row style={styles.between}>
-        <View style={styles.copy}>
-          <SectionTitle>{translate('toolExports.switchTitle')}</SectionTitle>
-          <Label tone="dim" size={10}>
-            {translate('toolExports.switchHint')}
-          </Label>
-        </View>
-        <Button
-          title={translate('toolExports.addTarget')}
-          small
-          variant="ghost"
-          onPress={onAddTarget}
-        />
-      </Row>
-      <Row style={styles.wrap}>
-        {agents.map((agent) => (
-          <Chip
-            key={agent.id}
-            label={agent.name}
-            active={agent.id === agentId}
-            onPress={() => onSelectedAgentIdChange(agent.id)}
+    <View style={styles.root}>
+      <Card style={styles.surface}>
+        <Text accessibilityRole="header" style={[styles.heading, { color: theme.text }]}>
+          {translate('toolExports.switchTitle')}
+        </Text>
+        <Text style={[styles.hint, { color: theme.textDim }]}>
+          {translate('toolExports.switchHint')}
+        </Text>
+        <Row style={styles.fields}>
+          <Select
+            label={translate('toolsUi.target')}
+            value={agentId || undefined}
+            onChange={onSelectedAgentIdChange}
+            style={styles.select}
+            options={agents.map((agent) => ({ value: agent.id, label: agent.name }))}
           />
-        ))}
-      </Row>
-      {selectedAgent ? (
-        <Mono dim size={10}>
-          {selectedAgent.name} — {selectedAgent.host}:{selectedAgent.port} · SNMP{' '}
-          {selectedAgent.version}
-        </Mono>
-      ) : null}
-      <Row style={styles.wrap}>
-        <Button
-          title={translate('toolExports.probe')}
-          small
-          onPress={() => void runProbe()}
-          disabled={!agentId}
-        />
-        <Button
-          title={
-            status?.state === 'running' || status?.state === 'queued'
-              ? translate('toolExports.running')
-              : translate('toolExports.runAndSave')
-          }
-          small
-          onPress={() => void run()}
-          disabled={!agentId || status?.state === 'running' || status?.state === 'queued'}
-        />
-        <Button
-          title={translate('toolExports.cancel')}
-          small
-          variant="ghost"
-          onPress={() => void cancel()}
-          disabled={status?.state !== 'running' && status?.state !== 'queued'}
-        />
-        <Button
-          title={translate('toolExports.compareLatest')}
-          small
-          variant="ghost"
-          onPress={() => void compare()}
-          disabled={snapshots.length < 2}
-        />
-        <Button
-          title={translate('toolExports.exportCsv')}
-          small
-          variant="ghost"
-          onPress={() => void exportLatest()}
-          disabled={!snapshots.length}
-        />
-      </Row>
-      {probe ? (
-        <Card style={styles.innerCard}>
-          <SectionTitle>{translate('toolExports.capabilityProbe')}</SectionTitle>
-          <View style={styles.wrap}>
-            {Object.entries(probe.roots).map(([root, capability]) => (
-              <Pill
-                key={root}
-                text={`${root}: ${toolStateLabel(translate, capability.state)}`}
-                color={
-                  capability.state === 'supported'
-                    ? theme.semantic.diff.added
-                    : theme.semantic.diff.changed
-                }
-              />
-            ))}
+          <Button
+            icon="add"
+            title={translate('toolExports.addTarget')}
+            variant="quiet"
+            onPress={onAddTarget}
+          />
+        </Row>
+        {selectedAgent ? (
+          <Mono dim size={11}>
+            {selectedAgent.name} — {selectedAgent.host}:{selectedAgent.port} · SNMP{' '}
+            {selectedAgent.version}
+          </Mono>
+        ) : null}
+        <Toolbar>
+          <Button
+            icon="play"
+            title={busy ? translate('toolExports.running') : translate('toolExports.runAndSave')}
+            onPress={() => void run()}
+            disabled={!agentId || busy}
+          />
+          <Button
+            icon="search"
+            title={translate('toolExports.probe')}
+            variant="quiet"
+            onPress={() => void runProbe()}
+            disabled={!agentId}
+          />
+          <Button
+            icon="stop"
+            title={translate('toolExports.cancel')}
+            variant="quiet"
+            onPress={() => void cancel()}
+            disabled={!busy}
+          />
+          <Button
+            icon="history"
+            title={translate('toolExports.compareLatest')}
+            variant="quiet"
+            onPress={() => void compare()}
+            disabled={snapshots.length < 2}
+          />
+          <Button
+            icon="export"
+            title={translate('toolExports.exportCsv')}
+            variant="quiet"
+            onPress={() => void exportLatest()}
+            disabled={!snapshots.length}
+          />
+        </Toolbar>
+        {probe ? (
+          <View style={styles.probe}>
+            <Text accessibilityRole="header" style={[styles.subheading, { color: theme.text }]}>
+              {translate('toolExports.capabilityProbe')}
+            </Text>
+            <View style={styles.wrap}>
+              {Object.entries(probe.roots).map(([root, capability]) => (
+                <StatusPill
+                  key={root}
+                  tone={capability.state === 'supported' ? 'success' : 'warning'}
+                  label={`${root}: ${toolStateLabel(translate, capability.state)}`}
+                />
+              ))}
+            </View>
           </View>
-        </Card>
-      ) : (
-        <Label tone="dim" size={10}>
-          {translate('toolExports.noProbe')}
-        </Label>
-      )}
-      {status ? (
-        <Label tone="dim" size={10}>
-          {translate('toolExports.switchOperation', {
-            state: toolStateLabel(translate, status.state),
-            rows: status.rowsCollected,
-          })}
-          {status.truncated ? ` · ${translate('toolExports.truncated')}` : ''}
-          {status.error ? ` · ${status.error}` : ''}
-        </Label>
-      ) : null}
-      {error ? (
-        <Label tone="error" size={10}>
-          {error}
-        </Label>
-      ) : null}
-      <Field
+        ) : (
+          <Label tone="dim" size={12}>
+            {translate('toolExports.noProbe')}
+          </Label>
+        )}
+        {status ? (
+          <Label tone="dim" size={12}>
+            {translate('toolExports.switchOperation', {
+              state: toolStateLabel(translate, status.state),
+              rows: status.rowsCollected,
+            })}
+            {status.truncated ? ` · ${translate('toolExports.truncated')}` : ''}
+            {status.error ? ` · ${status.error}` : ''}
+          </Label>
+        ) : null}
+        {error ? (
+          <Label tone="error" size={12}>
+            {error}
+          </Label>
+        ) : null}
+      </Card>
+      <SearchField
         ref={filterRef}
         label={translate('toolExports.filterEndpoints')}
+        placeholder={translate('toolExports.filterEndpoints')}
         value={filter}
         onChangeText={setFilter}
       />
       <ScrollView style={styles.results} nestedScrollEnabled>
         {rows.length ? (
-          rows.map((endpoint) => (
-            <View
-              key={`${endpoint.vlanId ?? endpoint.vlanCandidates?.join('-') ?? '?'}:${endpoint.mac}`}
-              style={[styles.endpoint, { borderBottomColor: theme.border }]}
-            >
-              <Row style={styles.between}>
-                <Mono size={10}>{endpoint.mac}</Mono>
-                <Pill
-                  text={toolStateLabel(translate, endpoint.confidence)}
-                  color={
-                    endpoint.confidence === 'high'
-                      ? theme.semantic.diff.added
-                      : theme.semantic.diff.changed
-                  }
-                />
-              </Row>
-              <Label size={10}>
-                {translate('toolExports.endpointLine', {
-                  vlan:
-                    endpoint.vlanId ??
-                    (endpoint.vlanCandidates?.length
-                      ? `? (${endpoint.vlanCandidates.join(', ')})`
-                      : translate('toolExports.unknown')),
-                  port:
-                    endpoint.interfaceName ??
-                    translate('toolExports.bridgePort', {
-                      port: endpoint.bridgePort ?? translate('toolExports.unknown'),
-                    }),
-                  ips: endpoint.ipAddresses.join(', ') || '—',
-                })}
-              </Label>
-              <Mono dim size={9}>
-                {translate('toolExports.evidence', { evidence: endpoint.evidence.join(', ') })}
-                {endpoint.neighbor
-                  ? ` · ${translate('toolExports.neighbor', { name: endpoint.neighbor.systemName ?? endpoint.neighbor.chassisId ?? endpoint.neighbor.portId ?? translate('toolExports.identified') })}`
-                  : ''}
-              </Mono>
-              {endpoint.warnings?.map((warning) => (
-                <Label key={warning} tone="warn" size={9}>
-                  {warning}
-                </Label>
-              ))}
-            </View>
-          ))
+          <DataTable
+            label={translate('toolExports.switchTitle')}
+            rows={rows}
+            rowKey={(endpoint) =>
+              `${endpoint.vlanId ?? endpoint.vlanCandidates?.join('-') ?? '?'}:${endpoint.mac}`
+            }
+            virtualized={false}
+            compactBelow={720}
+            columns={[
+              {
+                key: 'mac',
+                title: translate('toolsUi.mac'),
+                flex: 1.4,
+                mono: true,
+                compact: 'title',
+                text: (endpoint) => endpoint.mac,
+              },
+              {
+                key: 'detail',
+                title: translate('toolsUi.port'),
+                flex: 3,
+                compact: 'meta',
+                text: (endpoint) => endpoint.interfaceName ?? '',
+                render: (endpoint) => (
+                  <View style={styles.cell}>
+                    <Label size={12}>
+                      {translate('toolExports.endpointLine', {
+                        vlan:
+                          endpoint.vlanId ??
+                          (endpoint.vlanCandidates?.length
+                            ? `? (${endpoint.vlanCandidates.join(', ')})`
+                            : translate('toolExports.unknown')),
+                        port:
+                          endpoint.interfaceName ??
+                          translate('toolExports.bridgePort', {
+                            port: endpoint.bridgePort ?? translate('toolExports.unknown'),
+                          }),
+                        ips: endpoint.ipAddresses.join(', ') || '—',
+                      })}
+                    </Label>
+                    <Mono dim size={11}>
+                      {translate('toolExports.evidence', {
+                        evidence: endpoint.evidence.join(', '),
+                      })}
+                      {endpoint.neighbor
+                        ? ` · ${translate('toolExports.neighbor', { name: endpoint.neighbor.systemName ?? endpoint.neighbor.chassisId ?? endpoint.neighbor.portId ?? translate('toolExports.identified') })}`
+                        : ''}
+                    </Mono>
+                    {endpoint.warnings?.map((warning) => (
+                      <Label key={warning} tone="warn" size={11}>
+                        {warning}
+                      </Label>
+                    ))}
+                  </View>
+                ),
+              },
+              {
+                key: 'confidence',
+                title: translate('toolsUi.confidence'),
+                width: 110,
+                compact: 'trailing',
+                text: (endpoint) => toolStateLabel(translate, endpoint.confidence),
+                render: (endpoint) => (
+                  <StatusPill
+                    tone={endpoint.confidence === 'high' ? 'success' : 'warning'}
+                    label={toolStateLabel(translate, endpoint.confidence)}
+                  />
+                ),
+              },
+            ]}
+          />
         ) : (
-          <Label tone="dim" size={10}>
+          <Label tone="dim" size={12}>
             {status?.result
               ? translate('toolExports.noEndpointMatch')
               : translate('toolExports.runToSee')}
@@ -397,7 +430,7 @@ export const SwitchPortMapper = forwardRef<
         )}
       </ScrollView>
       {snapshots.length ? (
-        <Label tone="dim" size={10}>
+        <Label tone="dim" size={12}>
           {translate('toolExports.snapshots', {
             list: snapshots
               .slice(0, 5)
@@ -410,26 +443,31 @@ export const SwitchPortMapper = forwardRef<
         </Label>
       ) : null}
       {diff.length ? (
-        <Card style={styles.innerCard}>
-          <SectionTitle>
+        <Card style={styles.surface}>
+          <Text accessibilityRole="header" style={[styles.subheading, { color: theme.text }]}>
             {translate('toolExports.structuralDiff', { count: diff.length })}
-          </SectionTitle>
+          </Text>
           {diff.slice(0, 100).map((item, index) => (
-            <Mono key={`${item.key}-${item.kind}-${index}`} size={9}>
+            <Mono key={`${item.key}-${item.kind}-${index}`} size={11}>
               {toolStateLabel(translate, item.kind)}: {item.key}
             </Mono>
           ))}
         </Card>
       ) : null}
-    </Card>
+    </View>
   );
 });
 
 const styles = StyleSheet.create({
-  between: { justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  root: { gap: 12, minWidth: 0 },
+  surface: { gap: 12 },
+  heading: { fontSize: 16, fontWeight: '600' },
+  subheading: { fontSize: 15, fontWeight: '600' },
+  hint: { fontSize: 13 },
+  fields: { flexWrap: 'wrap', alignItems: 'flex-end', gap: 8 },
+  select: { flexGrow: 1, flexShrink: 1, flexBasis: 200, maxWidth: 360 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  copy: { flex: 1, minWidth: 0, gap: 3 },
-  innerCard: { gap: 6 },
-  results: { maxHeight: 420, minHeight: 120 },
-  endpoint: { paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, gap: 3 },
+  probe: { gap: 6 },
+  results: { maxHeight: 460 },
+  cell: { minWidth: 0, gap: 2 },
 });

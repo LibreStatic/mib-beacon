@@ -42,9 +42,7 @@ export const DEFAULT_LIVE_MIB_SETTINGS: LiveMibSettings = {
 const clamp = (value: number, min: number, max: number) =>
   Math.max(min, Math.min(max, Math.round(value)));
 
-export function normalizeLiveMibSettings(
-  patch: Partial<LiveMibSettings> = {},
-): LiveMibSettings {
+export function normalizeLiveMibSettings(patch: Partial<LiveMibSettings> = {}): LiveMibSettings {
   const merged = { ...DEFAULT_LIVE_MIB_SETTINGS, ...patch };
   return {
     ...merged,
@@ -66,22 +64,11 @@ export function resolveLiveMibSettings(
 }
 
 export type LiveMibEditorKind =
-  | 'boolean'
-  | 'select'
-  | 'bits'
-  | 'number'
-  | 'ip'
-  | 'oid'
-  | 'binary'
-  | 'text';
+  'boolean' | 'select' | 'bits' | 'number' | 'ip' | 'oid' | 'binary' | 'text';
 
 type EditorMetadata = Pick<
   MibNodeDetail,
-  | 'syntax'
-  | 'textualConventionChain'
-  | 'enumValues'
-  | 'numericRanges'
-  | 'sizeRanges'
+  'syntax' | 'textualConventionChain' | 'enumValues' | 'numericRanges' | 'sizeRanges'
 >;
 
 export function inferLiveMibEditor(metadata: EditorMetadata): LiveMibEditorKind {
@@ -165,10 +152,14 @@ export function mergeLiveCellRemote(
   };
 }
 
-export function beginLiveCellWrite(
-  cell: LiveMibCellState,
-  requestId: number,
-): LiveMibCellState {
+/** Keeps the draft of a conflicted cell and takes the device's value as the confirmed one. */
+export function rebaseLiveCellDraft(cell: LiveMibCellState): LiveMibCellState {
+  if (cell.remoteValue === undefined) return cell;
+  const { remoteValue, ...rest } = cell;
+  return { ...rest, confirmedValue: remoteValue, phase: 'dirty', error: undefined };
+}
+
+export function beginLiveCellWrite(cell: LiveMibCellState, requestId: number): LiveMibCellState {
   return { ...cell, phase: 'updating', requestId, error: undefined };
 }
 

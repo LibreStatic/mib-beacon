@@ -1,10 +1,11 @@
 import { View } from 'react-native';
-import { Button, Card, Label, Pill, Row, SectionTitle, Text } from '@mibbeacon/ui';
+import { Button, Label, Pill } from '@mibbeacon/ui';
 import { CapabilityGate } from '../../../components/CapabilityGate';
 import { DiagnosticsExport } from '../../../components/DiagnosticsExport';
 import { AutomationSettingsCards } from '../../../components/AutomationSettingsCards';
 import { resolverSettingsStatusText } from '../../../resolver-settings-transaction';
 import { SettingToggle, styles } from '../shared';
+import { SettingActions, SettingRow, SettingsBlock } from '../setting-row';
 import type { SettingsModel } from '../model';
 import { settingsSectionFor } from '../../../settings-target';
 import { useTranslate } from '../../../i18n/context';
@@ -29,20 +30,10 @@ export function PrivacySettings({ model }: { model: SettingsModel }) {
   } = model;
   return (
     <>
-      <View style={styles.hero}>
-        <View style={styles.heroCopy}>
-          <Text style={[styles.heroTitle, { color: t.text }]}>
-            {tr('settingsPages.resolverRoom')}
-          </Text>
-          <Text style={{ color: t.textDim, fontSize: 12 }}>
-            {tr('settingsPages.resolverRoomSubtitle')}
-          </Text>
-        </View>
-        <Pill text={resolverAvailability.text} color={resolverAvailability.color} />
-      </View>
-
-      <Card>
-        <SectionTitle>{tr('settingsPages.privacyHeading')}</SectionTitle>
+      <SettingsBlock
+        description={tr('settingsPages.resolverRoomSubtitle')}
+        actions={<Pill text={resolverAvailability.text} color={resolverAvailability.color} />}
+      >
         {resolverReadiness.phase === 'loading' || resolverReadiness.phase === 'unloaded' ? (
           <Label tone="dim" size={11}>
             {tr('settingsPages.resolverSettingsLoading')}
@@ -82,15 +73,11 @@ export function PrivacySettings({ model }: { model: SettingsModel }) {
               }
               onChange={(autoResolveImports) => resolverController.edit({ autoResolveImports })}
             />
-            <View style={styles.settingRow}>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={{ color: t.text, fontSize: 13, fontWeight: '700' }}>
-                  {tr('settingsPages.externalConsent')}
-                </Text>
-                <Text style={{ color: t.textDim, fontSize: 11, lineHeight: 16 }}>
-                  {tr('settingsPages.consentNote')}
-                </Text>
-              </View>
+            <SettingRow
+              label={tr('settingsPages.externalConsent')}
+              hint={tr('settingsPages.consentNote')}
+              inline
+            >
               {resolverDraft.externalConsentRemembered ? (
                 <Button
                   title={tr('settingsPages.revoke')}
@@ -102,7 +89,7 @@ export function PrivacySettings({ model }: { model: SettingsModel }) {
               ) : (
                 <Pill text={tr('settingsPages.askEveryTime')} color={t.textDim} />
               )}
-            </View>
+            </SettingRow>
             <Label
               tone={
                 resolverState.phase === 'error-reverted' ||
@@ -115,7 +102,7 @@ export function PrivacySettings({ model }: { model: SettingsModel }) {
             >
               {resolverSettingsStatusText(resolverState)}
             </Label>
-            <Row style={styles.wrap}>
+            <SettingActions>
               <Button
                 title={tr('settingsPages.saveChanges')}
                 small
@@ -153,10 +140,10 @@ export function PrivacySettings({ model }: { model: SettingsModel }) {
                   onPress={() => void dispatchRegistered('settings:reconcile-resolver')}
                 />
               ) : null}
-            </Row>
+            </SettingActions>
           </>
         )}
-      </Card>
+      </SettingsBlock>
       <View
         style={styles.sectionGroup}
         onLayout={(event) => {

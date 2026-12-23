@@ -1,7 +1,8 @@
-import { Button, Card, Label, Pill, Row, SectionTitle } from '@mibbeacon/ui';
+import { Button, Label, Pill } from '@mibbeacon/ui';
 import { RELEASE_INFO } from '../../../generated/release-info';
 import { updatePreferenceStatusText } from '../../../update-preference-transaction';
-import { toUpdatePreferenceSnapshot, SettingToggle, styles } from '../shared';
+import { toUpdatePreferenceSnapshot, SettingToggle } from '../shared';
+import { SettingActions, SettingsBlock } from '../setting-row';
 import type { SettingsModel } from '../model';
 import { useTranslate } from '../../../i18n/context';
 
@@ -21,8 +22,7 @@ export function UpdatesSettings({ model }: { model: SettingsModel }) {
   } = model;
   return (
     <>
-      <Card>
-        <SectionTitle>{tr('settingsPages.desktopUpdates')}</SectionTitle>
+      <SettingsBlock title={tr('settingsPages.desktopUpdates')}>
         {host?.updates ? (
           <>
             {updatePreferenceReadiness.phase === 'loading' ||
@@ -78,7 +78,7 @@ export function UpdatesSettings({ model }: { model: SettingsModel }) {
                 >
                   {updatePreferenceStatusText(updatePreferenceState)}
                 </Label>
-                <Row style={styles.wrap}>
+                <SettingActions>
                   <Button
                     title={tr('settingsPages.savePreference')}
                     small
@@ -120,10 +120,10 @@ export function UpdatesSettings({ model }: { model: SettingsModel }) {
                       }
                     />
                   ) : null}
-                </Row>
+                </SettingActions>
               </>
             )}
-            <Row style={styles.wrap}>
+            <SettingActions>
               <Pill
                 text={(updateStatus?.phase ?? 'idle').replace('-', ' ').toUpperCase()}
                 color={
@@ -159,7 +159,7 @@ export function UpdatesSettings({ model }: { model: SettingsModel }) {
                   onPress={() => void host.updates?.install()}
                 />
               ) : null}
-            </Row>
+            </SettingActions>
             <Label tone="dim" size={11}>
               {tr('settingsPages.currentVersion', {
                 version: updateStatus?.currentVersion ?? RELEASE_INFO.version,
@@ -185,7 +185,7 @@ export function UpdatesSettings({ model }: { model: SettingsModel }) {
             {tr('settingsPages.platformUpdates')}
           </Label>
         )}
-      </Card>
+      </SettingsBlock>
     </>
   );
 }

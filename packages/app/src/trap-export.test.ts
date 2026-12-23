@@ -28,9 +28,7 @@ describe('trap export and replay', () => {
     expect(trapToNotificationPayload(record)).toEqual({
       kind: 'trap',
       trapOid: record.trapOid,
-      varbinds: [
-        { oid: '1.3.6.1.2.1.2.2.1.8.7', type: 'Integer', value: '2' },
-      ],
+      varbinds: [{ oid: '1.3.6.1.2.1.2.2.1.8.7', type: 'Integer', value: '2' }],
     });
   });
 });

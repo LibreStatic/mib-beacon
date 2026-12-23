@@ -421,6 +421,7 @@ export interface ShellUiMessages {
     toolsSaveChartAs: string;
     toolsDeleteChart: string;
     toolsStartDiscovery: string;
+    toolsEditSetup: string;
     toolsStartCompare: string;
     toolsStartPorts: string;
     toolsStartSwitchMap: string;
@@ -973,6 +974,7 @@ export const shellUiEn: ShellUiMessages = {
     toolsSaveChartAs: 'Save chart as',
     toolsDeleteChart: 'Delete chart',
     toolsStartDiscovery: 'Start discovery',
+    toolsEditSetup: 'Edit tool setup',
     toolsStartCompare: 'Start compare',
     toolsStartPorts: 'Start ports',
     toolsStartSwitchMap: 'Start switch map',
@@ -1530,6 +1532,7 @@ export const shellUiEs: ShellUiMessages = {
     toolsSaveChartAs: 'Guardar gráfico como',
     toolsDeleteChart: 'Eliminar gráfico',
     toolsStartDiscovery: 'Iniciar descubrimiento',
+    toolsEditSetup: 'Editar la configuración de la herramienta',
     toolsStartCompare: 'Iniciar comparación',
     toolsStartPorts: 'Iniciar puertos',
     toolsStartSwitchMap: 'Iniciar mapa de switch',
@@ -2085,6 +2088,7 @@ export const shellUiPt: ShellUiMessages = {
     toolsSaveChartAs: 'Salvar gráfico como',
     toolsDeleteChart: 'Excluir gráfico',
     toolsStartDiscovery: 'Iniciar descoberta',
+    toolsEditSetup: 'Editar a configuração da ferramenta',
     toolsStartCompare: 'Iniciar comparação',
     toolsStartPorts: 'Iniciar portas',
     toolsStartSwitchMap: 'Iniciar mapa do switch',
@@ -2644,6 +2648,7 @@ export const shellUiFr: ShellUiMessages = {
     toolsSaveChartAs: 'Enregistrer le graphique sous',
     toolsDeleteChart: 'Supprimer le graphique',
     toolsStartDiscovery: 'Démarrer la découverte',
+    toolsEditSetup: 'Modifier la configuration de l’outil',
     toolsStartCompare: 'Démarrer la comparaison',
     toolsStartPorts: 'Démarrer les ports',
     toolsStartSwitchMap: 'Démarrer la carte du switch',
@@ -3188,6 +3193,7 @@ export const shellUiAr: ShellUiMessages = {
     toolsSaveChartAs: 'حفظ الرسم باسم',
     toolsDeleteChart: 'حذف الرسم',
     toolsStartDiscovery: 'بدء الاكتشاف',
+    toolsEditSetup: 'تعديل إعداد الأداة',
     toolsStartCompare: 'بدء المقارنة',
     toolsStartPorts: 'بدء المنافذ',
     toolsStartSwitchMap: 'بدء خريطة المبدّل',

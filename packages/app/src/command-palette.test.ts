@@ -109,9 +109,7 @@ describe('command palette inventory and filtering', () => {
         .map(({ id }) => id)
         .slice(0, 3),
     ).toEqual(['navigate:traps', 'traps:receive', 'traps:send']);
-    expect(filterPaletteCommands(commands, 'color theme')[0]?.id).toBe(
-      'preferences:color-theme',
-    );
+    expect(filterPaletteCommands(commands, 'color theme')[0]?.id).toBe('preferences:color-theme');
   });
 
   it('uses @ as the explicit OID mode', () => {

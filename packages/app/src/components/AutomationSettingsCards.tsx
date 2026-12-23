@@ -5,11 +5,12 @@ import type {
   AutomationSettings,
   EngineCapabilities,
 } from '@mibbeacon/core/client';
-import { Button, Card, Chip, Field, Label, Row, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
+import { Button, Field, Label, Row, ThemedSwitch } from '@mibbeacon/ui';
 import { useAutomationUiCommands } from '../automation-ui-commands';
 import { useEngine } from '../engine-context';
 import { useTranslate } from '../i18n/context';
 import { shareText } from '../share-text';
+import { SettingActions, SettingRow, SettingsBlock } from '../screens/settings/setting-row';
 import { AutomationRunHistory } from './AutomationRunHistory';
 import { AutomationSmtpProfileForm } from './AutomationSmtpProfileForm';
 
@@ -18,11 +19,11 @@ type ScriptKind = 'command-template' | 'shell-script';
 
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 const wrap = { flexWrap: 'wrap' as const };
+const rowActions = { flexWrap: 'wrap' as const, justifyContent: 'flex-end' as const };
 
 /** SMTP and command profiles, execution switches, limits and run history. */
 export function AutomationSettingsCards() {
   const engine = useEngine();
-  const t = useTheme();
   const translate = useTranslate();
   const [profiles, setProfiles] = useState<AutomationProfile[]>([]);
   const [capabilities, setCapabilities] = useState<EngineCapabilities | null>(null);
@@ -171,41 +172,42 @@ export function AutomationSettingsCards() {
     });
 
   const profileRow = (profile: AutomationProfile) => (
-    <View key={profile.id} style={{ gap: 4 }}>
-      <Row style={wrap}>
-        <View style={{ flexGrow: 1, flexShrink: 1, minWidth: 120 }}>
-          <Text style={{ color: t.text, fontSize: 13, fontWeight: '700' }}>{profile.name}</Text>
-          <Text style={{ color: t.textDim, fontSize: 11 }}>
-            {profile.kind === 'smtp'
-              ? String(profile.config.host ?? '')
-              : String(profile.config.executable ?? translate('trapsUi.kind_shell'))}
-          </Text>
-        </View>
-        {profile.kind === 'smtp' ? (
+    <View key={profile.id}>
+      <SettingRow
+        label={profile.name}
+        hint={
+          profile.kind === 'smtp'
+            ? String(profile.config.host ?? '')
+            : String(profile.config.executable ?? translate('trapsUi.kind_shell'))
+        }
+      >
+        <Row style={rowActions}>
+          {profile.kind === 'smtp' ? (
+            <Button
+              title={translate('trapsUi.test')}
+              small
+              variant="ghost"
+              onPress={() => void test(profile.id)}
+            />
+          ) : null}
           <Button
-            title={translate('trapsUi.test')}
+            title={translate('trapsUi.edit')}
             small
             variant="ghost"
-            onPress={() => void test(profile.id)}
+            onPress={() =>
+              profile.kind === 'smtp'
+                ? setSmtpEditor(profile)
+                : openScript(profile.kind as ScriptKind, profile)
+            }
           />
-        ) : null}
-        <Button
-          title={translate('trapsUi.edit')}
-          small
-          variant="ghost"
-          onPress={() =>
-            profile.kind === 'smtp'
-              ? setSmtpEditor(profile)
-              : openScript(profile.kind as ScriptKind, profile)
-          }
-        />
-        <Button
-          title={translate('trapsUi.remove')}
-          small
-          variant="ghost"
-          onPress={() => setRemovingId(profile.id)}
-        />
-      </Row>
+          <Button
+            title={translate('trapsUi.remove')}
+            small
+            variant="danger"
+            onPress={() => setRemovingId(profile.id)}
+          />
+        </Row>
+      </SettingRow>
       {removingId === profile.id ? (
         <Row style={wrap}>
           <Label size={11}>{translate('trapsUi.confirmRemove', { name: profile.name })}</Label>
@@ -226,26 +228,33 @@ export function AutomationSettingsCards() {
     </View>
   );
 
-  const switchChip = (
+  const switchRow = (
     key: 'commandActionsEnabled' | 'shellActionsEnabled',
     label: 'trapsUi.commandSwitch' | 'trapsUi.shellSwitch',
   ) => (
-    <Chip
-      label={translate(label)}
-      active={confirmed?.[key] ?? false}
-      onPress={() => {
-        if (confirmed && !saving) void update({ [key]: !confirmed[key] });
-      }}
-    />
+    <SettingRow label={translate(label)} inline>
+      <ThemedSwitch
+        accessibilityLabel={translate(label)}
+        value={confirmed?.[key] ?? false}
+        disabled={!confirmed || saving}
+        onValueChange={(value) => {
+          if (confirmed && !saving) void update({ [key]: value });
+        }}
+      />
+    </SettingRow>
   );
 
   const limitField = (key: Limit, label: 'trapsUi.rateLimit' | 'trapsUi.retention') => (
-    <Field
-      label={translate(label)}
-      value={drafts[key] ?? String(confirmed?.[key] ?? '')}
-      keyboardType="numeric"
-      onChangeText={(value) => setDrafts((current) => ({ ...current, [key]: value }))}
-    />
+    <SettingRow label={translate(label)}>
+      <View style={{ flexDirection: 'row' }}>
+        <Field
+          accessibilityLabel={translate(label)}
+          value={drafts[key] ?? String(confirmed?.[key] ?? '')}
+          keyboardType="numeric"
+          onChangeText={(value) => setDrafts((current) => ({ ...current, [key]: value }))}
+        />
+      </View>
+    </SettingRow>
   );
 
   const commandsSupported = capabilities && capabilities.commandDirect.state !== 'unavailable';
@@ -253,8 +262,7 @@ export function AutomationSettingsCards() {
 
   return (
     <>
-      <Card>
-        <SectionTitle>{translate('trapsUi.smtpProfiles')}</SectionTitle>
+      <SettingsBlock title={translate('trapsUi.smtpProfiles')}>
         {smtp.map(profileRow)}
         {smtpEditor ? (
           <AutomationSmtpProfileForm
@@ -269,28 +277,29 @@ export function AutomationSettingsCards() {
             }}
           />
         ) : (
-          <Row style={wrap}>
+          <SettingActions>
             <Button
+              icon="add"
               title={translate('trapsUi.createSmtp')}
               small
+              variant="ghost"
               onPress={() => setSmtpEditor('new')}
             />
-          </Row>
+          </SettingActions>
         )}
         {notice ? (
           <Label tone={notice.error ? 'error' : 'dim'} size={11}>
             {notice.text}
           </Label>
         ) : null}
-      </Card>
-      <Card>
-        <SectionTitle>{translate('trapsUi.limitsTitle')}</SectionTitle>
-        <Label tone="dim" size={11}>
-          {translate('trapsUi.limitsHelp')}
-        </Label>
+      </SettingsBlock>
+      <SettingsBlock
+        title={translate('trapsUi.limitsTitle')}
+        description={translate('trapsUi.limitsHelp')}
+      >
         {limitField('rateLimitPerMinute', 'trapsUi.rateLimit')}
         {limitField('retentionDays', 'trapsUi.retention')}
-        <Row style={wrap}>
+        <SettingActions>
           <Button
             title={translate('trapsUi.apply')}
             small
@@ -303,20 +312,15 @@ export function AutomationSettingsCards() {
               )
             }
           />
-        </Row>
-      </Card>
+        </SettingActions>
+      </SettingsBlock>
       {commandsSupported || shellSupported ? (
-        <Card>
-          <SectionTitle>{translate('trapsUi.commandProfiles')}</SectionTitle>
-          <Label tone="dim" size={11}>
-            {translate('trapsUi.commandHelp')}
-          </Label>
-          <Row style={wrap}>
-            {commandsSupported
-              ? switchChip('commandActionsEnabled', 'trapsUi.commandSwitch')
-              : null}
-            {shellSupported ? switchChip('shellActionsEnabled', 'trapsUi.shellSwitch') : null}
-          </Row>
+        <SettingsBlock
+          title={translate('trapsUi.commandProfiles')}
+          description={translate('trapsUi.commandHelp')}
+        >
+          {commandsSupported ? switchRow('commandActionsEnabled', 'trapsUi.commandSwitch') : null}
+          {shellSupported ? switchRow('shellActionsEnabled', 'trapsUi.shellSwitch') : null}
           {scripts.map(profileRow)}
           {scriptEditor ? (
             <View style={{ gap: 8 }}>
@@ -378,30 +382,30 @@ export function AutomationSettingsCards() {
               ) : null}
             </Row>
           )}
-        </Card>
+        </SettingsBlock>
       ) : null}
-      <Card>
+      <SettingsBlock>
         {confirmed ? (
-          <Row style={wrap}>
-            <Chip
-              label={translate('trapsUi.queuePause')}
-              active={confirmed.queuePaused}
-              onPress={() => {
-                if (!saving) void update({ queuePaused: !confirmed.queuePaused });
+          <SettingRow
+            label={translate('trapsUi.queuePause')}
+            hint={confirmed.queuePaused ? translate('trapsUi.queuePausedNote') : undefined}
+            inline
+          >
+            <ThemedSwitch
+              accessibilityLabel={translate('trapsUi.queuePause')}
+              value={confirmed.queuePaused}
+              disabled={saving}
+              onValueChange={(queuePaused) => {
+                if (!saving) void update({ queuePaused });
               }}
             />
-            {confirmed.queuePaused ? (
-              <Label tone="warn" size={11}>
-                {translate('trapsUi.queuePausedNote')}
-              </Label>
-            ) : null}
-          </Row>
+          </SettingRow>
         ) : null}
         <AutomationRunHistory
           request={runRequest}
           onExport={(content) => shareText(content, 'mibbeacon-automation-runs.json')}
         />
-      </Card>
+      </SettingsBlock>
     </>
   );
 }

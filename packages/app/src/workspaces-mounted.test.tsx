@@ -28,6 +28,7 @@ vi.mock('react-native-svg', () => {
     Defs: Shape,
     G: Shape,
     Line: Shape,
+    Path: Shape,
     Polyline: Shape,
     Rect: Shape,
     Text: Shape,

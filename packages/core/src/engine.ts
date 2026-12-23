@@ -27,6 +27,7 @@ import { formatVarbindWithMib } from './snmp/varbind-format';
 import { QueryArtifactStore } from './db/query-artifact-store';
 import { createRowWithFallback } from './ops/row-status';
 import { TrapStore } from './db/trap-store';
+import { genericTrapName } from './traps/generic-names';
 import { buildTrapAutomationRuns, evaluateTrapRules } from './traps/rules';
 import { AutomationSettingsStore } from './automation/settings';
 import { createCommandEffect, createTrapForwarder } from './automation/effects';
@@ -508,6 +509,7 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
     named(record.varbinds);
     if (record.trapOid) {
       const definition = mibStore.index.node(record.trapOid);
+      if (!definition) record.trapName ??= genericTrapName(record.trapOid);
       if (definition) {
         record.trapName = definition.name;
         record.trapDescription = definition.description;

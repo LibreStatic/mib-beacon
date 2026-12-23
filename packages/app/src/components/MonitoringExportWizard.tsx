@@ -14,12 +14,16 @@ import {
   Button,
   Card,
   Chip,
+  DataTable,
   Field,
   Label,
+  ListRow,
   Mono,
-  Pill,
   Row,
-  SectionTitle,
+  Section,
+  StatusPill,
+  Text,
+  Toolbar,
   useTheme,
   directionalGlyph,
 } from '@mibbeacon/ui';
@@ -338,38 +342,39 @@ export function MonitoringExportWizard({
   useRegisteredActions(actions);
 
   const candidates = lookupCandidates(selection);
+  const edited = selection.find((item) => item.node.oid === editing) ?? null;
+  const heading = (text: string) => (
+    <Text accessibilityRole="header" style={[styles.heading, { color: t.text }]}>
+      {text}
+    </Text>
+  );
 
   return (
     <View style={styles.root}>
-      <Card>
-        <View style={styles.stack}>
-          <Row style={[styles.wrap, styles.between]}>
-            <SectionTitle>{tr('monitoring.title')}</SectionTitle>
-            <Pill
-              text={TARGET_LABELS[format === 'prometheus' ? 'prometheus' : 'zabbix']}
-              color={t.accent}
-            />
-          </Row>
-          <Label tone="dim" size={11}>
-            {tr('monitoring.description')}
-          </Label>
-          <Row style={styles.wrap}>
-            {(['prometheus', 'zabbix'] as const).map((value) => (
-              <Chip
-                key={value}
-                label={value}
-                active={format === value}
-                onPress={() => setFormat(value)}
-                disabled={busy}
-              />
-            ))}
+      <Card style={styles.surface}>
+        <Row style={[styles.wrap, styles.between]}>
+          {heading(tr('monitoring.title'))}
+          <StatusPill tone="info" label={TARGET_LABELS[format]} />
+        </Row>
+        <Text style={[styles.hint, { color: t.textDim }]}>{tr('monitoring.description')}</Text>
+        <Row style={styles.wrap}>
+          {(['prometheus', 'zabbix'] as const).map((value) => (
             <Chip
-              label={tr('monitoring.includeDescriptions')}
-              active={includeDescriptions}
-              onPress={() => setIncludeDescriptions((value) => !value)}
+              key={value}
+              label={value}
+              active={format === value}
+              onPress={() => setFormat(value)}
               disabled={busy}
             />
-          </Row>
+          ))}
+          <Chip
+            label={tr('monitoring.includeDescriptions')}
+            active={includeDescriptions}
+            onPress={() => setIncludeDescriptions((value) => !value)}
+            disabled={busy}
+          />
+        </Row>
+        <Row style={styles.fields}>
           <Field label={tr('monitoring.exportName')} value={name} onChangeText={setName} />
           <Field
             label={tr('monitoring.interval')}
@@ -378,271 +383,301 @@ export function MonitoringExportWizard({
             keyboardType="numeric"
           />
           <Field label={tr('monitoring.labels')} value={labelText} onChangeText={setLabelText} />
-          {labels.invalid.length ? (
-            <Label tone="error" size={11}>
-              {`${tr('monitoring.invalidLabels')}: ${labels.invalid.join(', ')}`}
-            </Label>
-          ) : null}
-          <Field
-            label={tr('monitoring.oid')}
-            value={oid}
-            onChangeText={setOid}
-            onSubmitEditing={() => void addObject()}
-            autoCapitalize="none"
+        </Row>
+        {labels.invalid.length ? (
+          <Label tone="error" size={12}>
+            {`${tr('monitoring.invalidLabels')}: ${labels.invalid.join(', ')}`}
+          </Label>
+        ) : null}
+        <Field
+          label={tr('monitoring.oid')}
+          value={oid}
+          onChangeText={setOid}
+          onSubmitEditing={() => void addObject()}
+          autoCapitalize="none"
+        />
+        <Toolbar>
+          <Button
+            icon="add"
+            title={tr('monitoring.add')}
+            variant={selection.length ? 'quiet' : 'primary'}
+            onPress={() => void addObject()}
+            disabled={busy}
           />
-          <Row style={styles.wrap}>
-            <Button
-              title={tr('monitoring.add')}
-              small
-              onPress={() => void addObject()}
-              disabled={busy}
-            />
-            <Button
-              title={tr('monitoring.import')}
-              small
-              variant="ghost"
-              onPress={() => useAppStore.getState().setTab('browse')}
-            />
-            {selection.length ? (
-              <Button title={tr('monitoring.clear')} small variant="ghost" onPress={reset} />
-            ) : null}
-          </Row>
+          <Button
+            icon="browse"
+            title={tr('monitoring.import')}
+            variant="quiet"
+            onPress={() => useAppStore.getState().setTab('browse')}
+          />
           {selection.length ? (
-            <>
-              <Label size={11}>{`${tr('monitoring.selected')} (${selection.length})`}</Label>
-              <ScrollView nestedScrollEnabled style={styles.list}>
-                {selection.map((item) => (
-                  <View key={item.node.oid} style={[styles.item, { borderColor: t.border }]}>
-                    <Label tone="ok" size={11}>
-                      {item.node.name} · {item.node.kind}
-                    </Label>
-                    <Mono dim size={10}>
-                      {item.node.oid}
-                      {item.node.indexes?.length ? ` · [${item.node.indexes.join(', ')}]` : ''}
-                    </Mono>
-                    <Row style={styles.wrap}>
-                      <Chip
-                        label={tr('monitoring.override')}
-                        active={editing === item.node.oid || Boolean(item.override)}
-                        onPress={() =>
-                          setEditing((value) => (value === item.node.oid ? null : item.node.oid))
-                        }
-                      />
-                      <Chip
-                        label={tr('monitoring.remove')}
-                        onPress={() =>
-                          setSelection((value) => value.filter((other) => other !== item))
-                        }
-                      />
-                    </Row>
-                    {editing === item.node.oid ? (
-                      <>
-                        <Row style={styles.wrap}>
-                          {OVERRIDE_TYPES.map((type) => (
-                            <Chip
-                              key={type}
-                              label={type || tr('monitoring.typeAuto')}
-                              active={(item.override?.type ?? '') === type}
-                              onPress={() =>
-                                setSelection((value) =>
-                                  value.map((other) =>
-                                    other === item ? withOverride(other, { type }) : other,
-                                  ),
-                                )
-                              }
-                            />
-                          ))}
-                        </Row>
-                        {(['scale', 'help'] as const).map((key) => (
-                          <Field
-                            key={key}
-                            label={tr(`monitoring.${key}`)}
-                            value={String(item.override?.[key] ?? '')}
-                            onChangeText={(text: string) =>
-                              setSelection((value) =>
-                                value.map((other) => {
-                                  if (other.node.oid !== item.node.oid) return other;
-                                  return withOverride(other, { [key]: text });
-                                }),
-                              )
-                            }
-                            {...(key === 'scale' ? { keyboardType: 'numeric' as const } : {})}
-                          />
-                        ))}
-                      </>
-                    ) : null}
-                  </View>
-                ))}
-              </ScrollView>
-            </>
-          ) : (
-            <Label tone="warn" size={11}>
-              {tr('monitoring.empty')}
-            </Label>
-          )}
-          {candidates.length ? (
-            <>
-              <Label size={11}>{tr('monitoring.lookups')}</Label>
+            <Button title={tr('monitoring.clear')} variant="text" onPress={reset} />
+          ) : null}
+        </Toolbar>
+        {selection.length ? null : (
+          <Label tone="warn" size={12}>
+            {tr('monitoring.empty')}
+          </Label>
+        )}
+      </Card>
+
+      {selection.length ? (
+        <Section framed title={`${tr('monitoring.selected')} (${selection.length})`}>
+          <DataTable
+            label={tr('monitoring.selected')}
+            rows={selection}
+            rowKey={(item) => item.node.oid}
+            virtualized={false}
+            style={styles.flush}
+            rowActions={(item) => [
+              {
+                key: 'override',
+                icon: 'edit',
+                label: tr('monitoring.override'),
+                onPress: () =>
+                  setEditing((value) => (value === item.node.oid ? null : item.node.oid)),
+              },
+              {
+                key: 'remove',
+                icon: 'delete',
+                danger: true,
+                label: tr('monitoring.remove'),
+                onPress: () => setSelection((value) => value.filter((other) => other !== item)),
+              },
+            ]}
+            columns={[
+              {
+                key: 'name',
+                title: tr('toolScreens.name'),
+                flex: 1.5,
+                compact: 'title',
+                text: (item) => item.node.name,
+              },
+              {
+                key: 'kind',
+                title: tr('toolsUi.kind'),
+                width: 90,
+                compact: 'trailing',
+                text: (item) => item.node.kind,
+              },
+              {
+                key: 'oid',
+                title: tr('toolsUi.oid'),
+                flex: 2,
+                mono: true,
+                compact: 'meta',
+                text: (item) =>
+                  `${item.node.oid}${item.node.indexes?.length ? ` · [${item.node.indexes.join(', ')}]` : ''}`,
+              },
+            ]}
+          />
+          {edited ? (
+            <View style={styles.override}>
+              {heading(`${tr('monitoring.override')}: ${edited.node.name}`)}
               <Row style={styles.wrap}>
-                {candidates.map(({ node }) => (
+                {OVERRIDE_TYPES.map((type) => (
                   <Chip
-                    key={node.oid}
-                    label={node.name}
-                    active={lookupTargets.includes(node.oid)}
+                    key={type}
+                    label={type || tr('monitoring.typeAuto')}
+                    active={(edited.override?.type ?? '') === type}
                     onPress={() =>
-                      setLookupTargets((value) =>
-                        value.includes(node.oid)
-                          ? value.filter((target) => target !== node.oid)
-                          : [...value, node.oid],
+                      setSelection((value) =>
+                        value.map((other) =>
+                          other === edited ? withOverride(other, { type }) : other,
+                        ),
                       )
                     }
                   />
                 ))}
               </Row>
-            </>
+              {(['scale', 'help'] as const).map((key) => (
+                <Field
+                  key={key}
+                  label={tr(`monitoring.${key}`)}
+                  value={String(edited.override?.[key] ?? '')}
+                  onChangeText={(text: string) =>
+                    setSelection((value) =>
+                      value.map((other) => {
+                        if (other.node.oid !== edited.node.oid) return other;
+                        return withOverride(other, { [key]: text });
+                      }),
+                    )
+                  }
+                  {...(key === 'scale' ? { keyboardType: 'numeric' as const } : {})}
+                />
+              ))}
+            </View>
           ) : null}
-          <Row style={styles.wrap}>
+        </Section>
+      ) : null}
+
+      <Card style={styles.surface}>
+        {candidates.length ? (
+          <>
+            <Label size={13}>{tr('monitoring.lookups')}</Label>
+            <Row style={styles.wrap}>
+              {candidates.map(({ node }) => (
+                <Chip
+                  key={node.oid}
+                  label={node.name}
+                  active={lookupTargets.includes(node.oid)}
+                  onPress={() =>
+                    setLookupTargets((value) =>
+                      value.includes(node.oid)
+                        ? value.filter((target) => target !== node.oid)
+                        : [...value, node.oid],
+                    )
+                  }
+                />
+              ))}
+            </Row>
+          </>
+        ) : null}
+        <Toolbar>
+          <Button
+            icon="eye"
+            title={tr('monitoring.preview')}
+            variant="quiet"
+            onPress={() => void showPreview()}
+            disabled={!hasDraft}
+          />
+          <Button
+            icon="check"
+            title={tr('monitoring.validate')}
+            variant="quiet"
+            onPress={() => void validate()}
+            disabled={!hasDraft}
+          />
+          <Button
+            icon="save"
+            title={tr('monitoring.save')}
+            variant={renderable ? 'quiet' : 'primary'}
+            onPress={() => void save()}
+            disabled={!hasDraft || validation.errors.length > 0}
+          />
+          <Button
+            icon="file"
+            title={tr('monitoring.render')}
+            variant={renderable && !artifact ? 'primary' : 'quiet'}
+            onPress={() => void render()}
+            disabled={!renderable}
+            loading={phase === 'updating' && Boolean(current)}
+          />
+          {artifact ? (
             <Button
-              title={tr('monitoring.preview')}
-              small
-              variant="ghost"
-              onPress={() => void showPreview()}
-              disabled={!hasDraft}
+              icon="download"
+              title={tr('monitoring.download')}
+              onPress={() => void download()}
             />
-            <Button
-              title={tr('monitoring.validate')}
-              small
-              variant="ghost"
-              onPress={() => void validate()}
-              disabled={!hasDraft}
-            />
-            <Button
-              title={tr('monitoring.save')}
-              small
-              onPress={() => void save()}
-              disabled={!hasDraft || validation.errors.length > 0}
-            />
-            <Button
-              title={tr('monitoring.render')}
-              small
-              onPress={() => void render()}
-              disabled={!renderable}
-              loading={phase === 'updating' && Boolean(current)}
-            />
-            {artifact ? (
-              <Button
-                title={tr('monitoring.download')}
-                small
-                variant="ghost"
-                onPress={() => void download()}
-              />
-            ) : null}
-            {current ? (
-              <Button
-                title={tr('monitoring.delete')}
-                small
-                variant="danger"
-                onPress={() => void remove()}
-                disabled={busy}
-              />
-            ) : null}
-          </Row>
-          {current && dirty ? (
-            <Label tone="warn" size={11}>
-              {tr('monitoring.unsaved')}
-            </Label>
           ) : null}
-          {validation.errors.map((item) => (
-            <Label key={item} tone="error" size={11}>
-              {item}
-            </Label>
-          ))}
-          {(validation.warnings.length
-            ? validation.warnings
-            : dirty
-              ? []
-              : (current?.validation.warnings ?? [])
-          ).map((item) => (
-            <Label key={item} tone="warn" size={11}>
-              {item}
-            </Label>
-          ))}
-          {!dirty && current?.validation.warnings.length ? (
-            <Chip
-              label={tr('monitoring.acknowledge')}
-              active={acknowledgeWarnings}
-              onPress={() => setAcknowledgeWarnings((value) => !value)}
+          {current ? (
+            <Button
+              icon="delete"
+              title={tr('monitoring.delete')}
+              variant="danger"
+              onPress={() => void remove()}
               disabled={busy}
             />
           ) : null}
-          {preview?.files.map((file) => (
-            <View key={file.name} style={styles.stack}>
-              <Label size={11}>{file.name}</Label>
-              <ScrollView
-                nestedScrollEnabled
-                style={[styles.viewer, { borderColor: t.border }]}
-                contentContainerStyle={styles.viewerContent}
-                accessibilityLabel={file.name}
-              >
-                <Mono size={11}>{file.content}</Mono>
-              </ScrollView>
-            </View>
-          ))}
-          <Label
-            tone={
-              phase === 'error'
-                ? 'error'
-                : phase === 'uncertain'
-                  ? 'warn'
-                  : phase === 'success'
-                    ? 'ok'
-                    : 'dim'
-            }
-            size={11}
-          >
-            {error ??
-              (busy
-                ? tr('monitoring.working')
-                : artifact
-                  ? `${tr('monitoring.ready')}: ${artifact.fileName}`
-                  : current
-                    ? `${tr('monitoring.revision')} ${current.revision}`
-                    : '')}
+        </Toolbar>
+        {current && dirty ? (
+          <Label tone="warn" size={12}>
+            {tr('monitoring.unsaved')}
           </Label>
-          {artifact ? (
-            <Mono dim size={10}>
-              {artifact.files.map(({ name: fileName }) => fileName).join(' · ')}
-            </Mono>
-          ) : null}
-        </View>
+        ) : null}
+        {validation.errors.map((item) => (
+          <Label key={item} tone="error" size={12}>
+            {item}
+          </Label>
+        ))}
+        {(validation.warnings.length
+          ? validation.warnings
+          : dirty
+            ? []
+            : (current?.validation.warnings ?? [])
+        ).map((item) => (
+          <Label key={item} tone="warn" size={12}>
+            {item}
+          </Label>
+        ))}
+        {!dirty && current?.validation.warnings.length ? (
+          <Chip
+            label={tr('monitoring.acknowledge')}
+            active={acknowledgeWarnings}
+            onPress={() => setAcknowledgeWarnings((value) => !value)}
+            disabled={busy}
+          />
+        ) : null}
+        {preview?.files.map((file) => (
+          <View key={file.name} style={styles.file}>
+            <Label size={12}>{file.name}</Label>
+            <ScrollView
+              nestedScrollEnabled
+              style={[styles.viewer, { borderColor: t.components.divider }]}
+              contentContainerStyle={styles.viewerContent}
+              accessibilityLabel={file.name}
+            >
+              <Mono size={11}>{file.content}</Mono>
+            </ScrollView>
+          </View>
+        ))}
+        <Label
+          tone={
+            phase === 'error'
+              ? 'error'
+              : phase === 'uncertain'
+                ? 'warn'
+                : phase === 'success'
+                  ? 'ok'
+                  : 'dim'
+          }
+          size={12}
+        >
+          {error ??
+            (busy
+              ? tr('monitoring.working')
+              : artifact
+                ? `${tr('monitoring.ready')}: ${artifact.fileName}`
+                : current
+                  ? `${tr('monitoring.revision')} ${current.revision}`
+                  : '')}
+        </Label>
+        {artifact ? (
+          <Mono dim size={11}>
+            {artifact.files.map(({ name: fileName }) => fileName).join(' · ')}
+          </Mono>
+        ) : null}
       </Card>
+
       {records.length ? (
-        <Card>
-          <SectionTitle>{tr('monitoring.saved')}</SectionTitle>
-          <Row style={styles.wrap}>
-            {records.map((record) => (
-              <Chip
-                key={record.id}
-                label={`${record.name} · r${record.revision}`}
-                active={current?.id === record.id}
-                onPress={() => loadRecord(record)}
-                disabled={busy}
-              />
-            ))}
-          </Row>
-        </Card>
+        <Section framed title={tr('monitoring.saved')}>
+          {records.map((record) => (
+            <ListRow
+              key={record.id}
+              icon="file"
+              title={`${record.name} · r${record.revision}`}
+              selected={current?.id === record.id}
+              disabled={busy}
+              onPress={() => loadRecord(record)}
+            />
+          ))}
+        </Section>
       ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { gap: 10 },
-  stack: { gap: 8 },
-  wrap: { flexWrap: 'wrap', alignItems: 'center' },
+  root: { gap: 12 },
+  surface: { gap: 12 },
+  heading: { fontSize: 16, fontWeight: '600' },
+  hint: { fontSize: 13 },
+  wrap: { flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  fields: { flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 },
   between: { justifyContent: 'space-between', gap: 8 },
-  list: { maxHeight: 360 },
-  item: { borderWidth: 1, borderRadius: 8, padding: 8, gap: 4, marginBottom: 6 },
+  flush: { borderWidth: 0, borderRadius: 0 },
+  override: { gap: 8, paddingVertical: 8 },
+  file: { gap: 8 },
   viewer: { maxHeight: 280, borderWidth: 1, borderRadius: 8 },
   viewerContent: { padding: 8 },
 });

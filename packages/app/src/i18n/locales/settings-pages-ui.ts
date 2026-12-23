@@ -407,6 +407,9 @@ export interface SettingsPagesMessages {
   saveSource: string;
   working: string;
   deleteSource: string;
+  deleteSourceConfirm: string;
+  confirmDelete: string;
+  keepSource: string;
   authentication: string;
   noAuth: string;
   basicAuth: string;
@@ -503,7 +506,8 @@ export const settingsPagesEn: SettingsPagesMessages = {
   retentionStatus_queued: 'Retention save queued.',
   retentionStatus_updating: 'Saving retention…',
   retentionStatus_success: 'Retention saved successfully.',
-  'retentionStatus_error-reverted': 'Retention rejected; restored the last confirmed value. {{reason}}',
+  'retentionStatus_error-reverted':
+    'Retention rejected; restored the last confirmed value. {{reason}}',
   retentionStatus_uncertain: 'Retention outcome uncertain; check the engine status. {{reason}}',
   retentionStatus_conflict: 'Engine retention differs from the submitted value. {{reason}}',
   retentionDiffers: 'The engine returned a different retention value.',
@@ -515,7 +519,8 @@ export const settingsPagesEn: SettingsPagesMessages = {
   'cacheStatus_error-reverted': 'Clear rejected; restored the last confirmed cache. {{reason}}',
   cacheStatus_uncertain: 'Clear outcome uncertain; check the engine cache. {{reason}}',
   cacheStatus_conflict: 'Engine cache conflicts with the clear request. {{reason}}',
-  cacheDiffers: 'The engine cache differs from both the submitted clear and the last confirmed state.',
+  cacheDiffers:
+    'The engine cache differs from both the submitted clear and the last confirmed state.',
   cacheStillFull: 'The engine accepted the clear but still reports cached entries.',
   engineDestination: 'Connected engine',
   desktopDestination: 'Desktop engine on this computer',
@@ -641,7 +646,7 @@ export const settingsPagesEn: SettingsPagesMessages = {
   consentNote:
     'Consent can only be remembered from the disclosure prompt. Revoke it here at any time.',
   revoke: 'Revoke',
-  askEveryTime: 'ASK EVERY TIME',
+  askEveryTime: 'Ask every time',
   capsLoading: 'Engine capability information is still loading.',
   runtimeCaps: 'Runtime capabilities',
   runtimeCapsNote:
@@ -842,7 +847,8 @@ export const settingsPagesEn: SettingsPagesMessages = {
   edit: 'Edit',
   previewJsonOnly: 'Preview is available for JSON catalogs only.',
   editSource: 'Edit custom source',
-  moveNeedsCredentials: 'Changing the server, port, or protocol requires entering the stored credentials again.',
+  moveNeedsCredentials:
+    'Changing the server, port, or protocol requires entering the stored credentials again.',
   newSource: 'New custom source',
   connectCatalog: 'Connect a catalog',
   sourceType: 'Source type',
@@ -906,6 +912,9 @@ export const settingsPagesEn: SettingsPagesMessages = {
   saveSource: 'Save source',
   working: 'Working…',
   deleteSource: 'Delete source',
+  deleteSourceConfirm: 'Delete {name}? This cannot be undone.',
+  confirmDelete: 'Delete permanently',
+  keepSource: 'Keep source',
   authentication: 'Authentication',
   noAuth: 'No authentication',
   basicAuth: 'Basic authentication',
@@ -981,30 +990,37 @@ export const settingsPagesEs: SettingsPagesMessages = {
   liveStatus_queued: 'Guardado en cola.',
   liveStatus_updating: 'Guardando…',
   liveStatus_success: 'Se guardó correctamente.',
-  'liveStatus_error-reverted': 'Se rechazó el guardado; se restauraron los últimos valores confirmados. {{reason}}',
-  liveStatus_uncertain: 'Resultado del guardado incierto; comprobando los ajustes remotos. {{reason}}',
+  'liveStatus_error-reverted':
+    'Se rechazó el guardado; se restauraron los últimos valores confirmados. {{reason}}',
+  liveStatus_uncertain:
+    'Resultado del guardado incierto; comprobando los ajustes remotos. {{reason}}',
   liveStatus_conflict: 'Los ajustes remotos difieren de los valores enviados. {{reason}}',
   liveBoolean_auto: 'automático',
   liveBoolean_switch: 'interruptor',
   liveBoolean_select: 'lista',
-  resolverStatus_uncertain: 'Resultado del guardado incierto; revisá los ajustes remotos. {{reason}}',
+  resolverStatus_uncertain:
+    'Resultado del guardado incierto; revisá los ajustes remotos. {{reason}}',
   prefStatus_confirmed: 'Guardado y confirmado.',
   prefStatus_dirty: 'Hay un cambio de preferencia sin guardar.',
   prefStatus_queued: 'Guardado de la preferencia en cola.',
   prefStatus_updating: 'Guardando la preferencia…',
   prefStatus_success: 'La preferencia se guardó correctamente.',
-  'prefStatus_error-reverted': 'Se rechazó la preferencia; se restauró el último valor confirmado. {{reason}}',
+  'prefStatus_error-reverted':
+    'Se rechazó la preferencia; se restauró el último valor confirmado. {{reason}}',
   prefStatus_uncertain: 'Resultado de la preferencia incierto; revisá el valor remoto. {{reason}}',
   prefStatus_conflict: 'La preferencia remota difiere del valor enviado. {{reason}}',
-  prefNoAuthority: 'La aplicación de escritorio no devolvió una preferencia de actualización confiable.',
+  prefNoAuthority:
+    'La aplicación de escritorio no devolvió una preferencia de actualización confiable.',
   prefHostRejected: 'La aplicación de escritorio rechazó el cambio de preferencia.',
   retentionStatus_confirmed: 'Guardado y confirmado.',
   retentionStatus_dirty: 'Hay un cambio de retención sin guardar.',
   retentionStatus_queued: 'Guardado de la retención en cola.',
   retentionStatus_updating: 'Guardando la retención…',
   retentionStatus_success: 'La retención se guardó correctamente.',
-  'retentionStatus_error-reverted': 'Se rechazó la retención; se restauró el último valor confirmado. {{reason}}',
-  retentionStatus_uncertain: 'Resultado de la retención incierto; revisá el estado del motor. {{reason}}',
+  'retentionStatus_error-reverted':
+    'Se rechazó la retención; se restauró el último valor confirmado. {{reason}}',
+  retentionStatus_uncertain:
+    'Resultado de la retención incierto; revisá el estado del motor. {{reason}}',
   retentionStatus_conflict: 'La retención del motor difiere del valor enviado. {{reason}}',
   retentionDiffers: 'El motor devolvió un valor de retención distinto.',
   retentionDegraded: 'La persistencia de paquetes sigue degradada.',
@@ -1012,10 +1028,12 @@ export const settingsPagesEs: SettingsPagesMessages = {
   cacheStatus_queued: 'Vaciado de la caché en cola.',
   cacheStatus_updating: 'Vaciando la caché de dependencias…',
   cacheStatus_success: 'La caché de dependencias se vació correctamente.',
-  'cacheStatus_error-reverted': 'Se rechazó el vaciado; se restauró la última caché confirmada. {{reason}}',
+  'cacheStatus_error-reverted':
+    'Se rechazó el vaciado; se restauró la última caché confirmada. {{reason}}',
   cacheStatus_uncertain: 'Resultado del vaciado incierto; revisá la caché del motor. {{reason}}',
   cacheStatus_conflict: 'La caché del motor no coincide con el pedido de vaciado. {{reason}}',
-  cacheDiffers: 'La caché del motor difiere tanto del vaciado enviado como del último estado confirmado.',
+  cacheDiffers:
+    'La caché del motor difiere tanto del vaciado enviado como del último estado confirmado.',
   cacheStillFull: 'El motor aceptó el vaciado, pero todavía informa entradas en caché.',
   engineDestination: 'Motor conectado',
   desktopDestination: 'Motor de escritorio en esta computadora',
@@ -1147,7 +1165,7 @@ export const settingsPagesEs: SettingsPagesMessages = {
   consentNote:
     'El consentimiento solo puede recordarse desde el aviso de divulgación. Revocalo acá cuando quieras.',
   revoke: 'Revocar',
-  askEveryTime: 'PREGUNTAR SIEMPRE',
+  askEveryTime: 'Preguntar siempre',
   capsLoading: 'La información de capacidades del motor todavía se está cargando.',
   runtimeCaps: 'Capacidades de ejecución',
   runtimeCapsNote:
@@ -1351,7 +1369,8 @@ export const settingsPagesEs: SettingsPagesMessages = {
   edit: 'Editar',
   previewJsonOnly: 'La vista previa solo está disponible para catálogos JSON.',
   editSource: 'Editar fuente personalizada',
-  moveNeedsCredentials: 'Al cambiar el servidor, el puerto o el protocolo hay que volver a ingresar las credenciales guardadas.',
+  moveNeedsCredentials:
+    'Al cambiar el servidor, el puerto o el protocolo hay que volver a ingresar las credenciales guardadas.',
   newSource: 'Nueva fuente personalizada',
   connectCatalog: 'Conectá un catálogo',
   sourceType: 'Tipo de fuente',
@@ -1415,6 +1434,9 @@ export const settingsPagesEs: SettingsPagesMessages = {
   saveSource: 'Guardar fuente',
   working: 'Procesando…',
   deleteSource: 'Eliminar fuente',
+  deleteSourceConfirm: '¿Eliminar {name}? No se puede deshacer.',
+  confirmDelete: 'Eliminar definitivamente',
+  keepSource: 'Conservar fuente',
   authentication: 'Autenticación',
   noAuth: 'Sin autenticación',
   basicAuth: 'Autenticación básica',
@@ -1491,19 +1513,23 @@ export const settingsPagesPt: SettingsPagesMessages = {
   liveStatus_queued: 'Salvamento na fila.',
   liveStatus_updating: 'Salvando…',
   liveStatus_success: 'Salvo com sucesso.',
-  'liveStatus_error-reverted': 'Salvamento rejeitado; os últimos valores confirmados foram restaurados. {{reason}}',
-  liveStatus_uncertain: 'Resultado do salvamento incerto; verificando as configurações remotas. {{reason}}',
+  'liveStatus_error-reverted':
+    'Salvamento rejeitado; os últimos valores confirmados foram restaurados. {{reason}}',
+  liveStatus_uncertain:
+    'Resultado do salvamento incerto; verificando as configurações remotas. {{reason}}',
   liveStatus_conflict: 'As configurações remotas diferem dos valores enviados. {{reason}}',
   liveBoolean_auto: 'automático',
   liveBoolean_switch: 'chave',
   liveBoolean_select: 'lista',
-  resolverStatus_uncertain: 'Resultado do salvamento incerto; verifique as configurações remotas. {{reason}}',
+  resolverStatus_uncertain:
+    'Resultado do salvamento incerto; verifique as configurações remotas. {{reason}}',
   prefStatus_confirmed: 'Salvo e confirmado.',
   prefStatus_dirty: 'Há uma alteração de preferência não salva.',
   prefStatus_queued: 'Salvamento da preferência na fila.',
   prefStatus_updating: 'Salvando a preferência…',
   prefStatus_success: 'Preferência salva com sucesso.',
-  'prefStatus_error-reverted': 'Preferência rejeitada; o último valor confirmado foi restaurado. {{reason}}',
+  'prefStatus_error-reverted':
+    'Preferência rejeitada; o último valor confirmado foi restaurado. {{reason}}',
   prefStatus_uncertain: 'Resultado da preferência incerto; verifique o valor remoto. {{reason}}',
   prefStatus_conflict: 'A preferência remota difere do valor enviado. {{reason}}',
   prefNoAuthority: 'O aplicativo de desktop não retornou uma preferência de atualização confiável.',
@@ -1513,8 +1539,10 @@ export const settingsPagesPt: SettingsPagesMessages = {
   retentionStatus_queued: 'Salvamento da retenção na fila.',
   retentionStatus_updating: 'Salvando a retenção…',
   retentionStatus_success: 'Retenção salva com sucesso.',
-  'retentionStatus_error-reverted': 'Retenção rejeitada; o último valor confirmado foi restaurado. {{reason}}',
-  retentionStatus_uncertain: 'Resultado da retenção incerto; verifique o estado do motor. {{reason}}',
+  'retentionStatus_error-reverted':
+    'Retenção rejeitada; o último valor confirmado foi restaurado. {{reason}}',
+  retentionStatus_uncertain:
+    'Resultado da retenção incerto; verifique o estado do motor. {{reason}}',
   retentionStatus_conflict: 'A retenção do motor difere do valor enviado. {{reason}}',
   retentionDiffers: 'O motor retornou um valor de retenção diferente.',
   retentionDegraded: 'A persistência de pacotes continua degradada.',
@@ -1522,9 +1550,11 @@ export const settingsPagesPt: SettingsPagesMessages = {
   cacheStatus_queued: 'Limpeza do cache na fila.',
   cacheStatus_updating: 'Limpando o cache de dependências…',
   cacheStatus_success: 'Cache de dependências limpo com sucesso.',
-  'cacheStatus_error-reverted': 'Limpeza rejeitada; o último cache confirmado foi restaurado. {{reason}}',
+  'cacheStatus_error-reverted':
+    'Limpeza rejeitada; o último cache confirmado foi restaurado. {{reason}}',
   cacheStatus_uncertain: 'Resultado da limpeza incerto; verifique o cache do motor. {{reason}}',
-  cacheStatus_conflict: 'O cache do motor entra em conflito com a solicitação de limpeza. {{reason}}',
+  cacheStatus_conflict:
+    'O cache do motor entra em conflito com a solicitação de limpeza. {{reason}}',
   cacheDiffers: 'O cache do motor difere da limpeza enviada e do último estado confirmado.',
   cacheStillFull: 'O motor aceitou a limpeza, mas ainda informa entradas em cache.',
   engineDestination: 'Motor conectado',
@@ -1655,7 +1685,7 @@ export const settingsPagesPt: SettingsPagesMessages = {
   consentNote:
     'O consentimento só pode ser lembrado a partir do aviso de divulgação. Revogue-o aqui quando quiser.',
   revoke: 'Revogar',
-  askEveryTime: 'PERGUNTAR SEMPRE',
+  askEveryTime: 'Perguntar sempre',
   capsLoading: 'As informações de recursos do mecanismo ainda estão carregando.',
   runtimeCaps: 'Recursos de execução',
   runtimeCapsNote:
@@ -1857,7 +1887,8 @@ export const settingsPagesPt: SettingsPagesMessages = {
   edit: 'Editar',
   previewJsonOnly: 'A prévia está disponível apenas para catálogos JSON.',
   editSource: 'Editar fonte personalizada',
-  moveNeedsCredentials: 'Ao alterar o servidor, a porta ou o protocolo é necessário introduzir novamente as credenciais guardadas.',
+  moveNeedsCredentials:
+    'Ao alterar o servidor, a porta ou o protocolo é necessário introduzir novamente as credenciais guardadas.',
   newSource: 'Nova fonte personalizada',
   connectCatalog: 'Conectar um catálogo',
   sourceType: 'Tipo de fonte',
@@ -1921,6 +1952,9 @@ export const settingsPagesPt: SettingsPagesMessages = {
   saveSource: 'Salvar fonte',
   working: 'Processando…',
   deleteSource: 'Excluir fonte',
+  deleteSourceConfirm: 'Excluir {name}? Não é possível desfazer.',
+  confirmDelete: 'Excluir definitivamente',
+  keepSource: 'Manter fonte',
   authentication: 'Autenticação',
   noAuth: 'Sem autenticação',
   basicAuth: 'Autenticação básica',
@@ -1999,20 +2033,25 @@ export const settingsPagesFr: SettingsPagesMessages = {
   liveStatus_queued: 'Enregistrement en file d’attente.',
   liveStatus_updating: 'Enregistrement…',
   liveStatus_success: 'Enregistrement réussi.',
-  'liveStatus_error-reverted': 'Enregistrement refusé ; les dernières valeurs confirmées ont été rétablies. {{reason}}',
-  liveStatus_uncertain: 'Résultat de l’enregistrement incertain ; vérification des paramètres distants. {{reason}}',
+  'liveStatus_error-reverted':
+    'Enregistrement refusé ; les dernières valeurs confirmées ont été rétablies. {{reason}}',
+  liveStatus_uncertain:
+    'Résultat de l’enregistrement incertain ; vérification des paramètres distants. {{reason}}',
   liveStatus_conflict: 'Les paramètres distants diffèrent des valeurs envoyées. {{reason}}',
   liveBoolean_auto: 'automatique',
   liveBoolean_switch: 'interrupteur',
   liveBoolean_select: 'liste',
-  resolverStatus_uncertain: 'Résultat de l’enregistrement incertain ; vérifiez les paramètres distants. {{reason}}',
+  resolverStatus_uncertain:
+    'Résultat de l’enregistrement incertain ; vérifiez les paramètres distants. {{reason}}',
   prefStatus_confirmed: 'Enregistré et confirmé.',
   prefStatus_dirty: 'Modification de préférence non enregistrée.',
   prefStatus_queued: 'Enregistrement de la préférence en file d’attente.',
   prefStatus_updating: 'Enregistrement de la préférence…',
   prefStatus_success: 'Préférence enregistrée.',
-  'prefStatus_error-reverted': 'Préférence refusée ; la dernière valeur confirmée a été rétablie. {{reason}}',
-  prefStatus_uncertain: 'Résultat de la préférence incertain ; vérifiez la valeur distante. {{reason}}',
+  'prefStatus_error-reverted':
+    'Préférence refusée ; la dernière valeur confirmée a été rétablie. {{reason}}',
+  prefStatus_uncertain:
+    'Résultat de la préférence incertain ; vérifiez la valeur distante. {{reason}}',
   prefStatus_conflict: 'La préférence distante diffère de la valeur envoyée. {{reason}}',
   prefNoAuthority: 'L’application de bureau n’a pas renvoyé de préférence de mise à jour fiable.',
   prefHostRejected: 'L’application de bureau a refusé la modification de préférence.',
@@ -2021,8 +2060,10 @@ export const settingsPagesFr: SettingsPagesMessages = {
   retentionStatus_queued: 'Enregistrement de la conservation en file d’attente.',
   retentionStatus_updating: 'Enregistrement de la conservation…',
   retentionStatus_success: 'Conservation enregistrée.',
-  'retentionStatus_error-reverted': 'Conservation refusée ; la dernière valeur confirmée a été rétablie. {{reason}}',
-  retentionStatus_uncertain: 'Résultat de la conservation incertain ; vérifiez l’état du moteur. {{reason}}',
+  'retentionStatus_error-reverted':
+    'Conservation refusée ; la dernière valeur confirmée a été rétablie. {{reason}}',
+  retentionStatus_uncertain:
+    'Résultat de la conservation incertain ; vérifiez l’état du moteur. {{reason}}',
   retentionStatus_conflict: 'La conservation du moteur diffère de la valeur envoyée. {{reason}}',
   retentionDiffers: 'Le moteur a renvoyé une autre valeur de conservation.',
   retentionDegraded: 'La persistance des paquets reste dégradée.',
@@ -2030,10 +2071,12 @@ export const settingsPagesFr: SettingsPagesMessages = {
   cacheStatus_queued: 'Vidage du cache en file d’attente.',
   cacheStatus_updating: 'Vidage du cache des dépendances…',
   cacheStatus_success: 'Cache des dépendances vidé.',
-  'cacheStatus_error-reverted': 'Vidage refusé ; le dernier cache confirmé a été rétabli. {{reason}}',
+  'cacheStatus_error-reverted':
+    'Vidage refusé ; le dernier cache confirmé a été rétabli. {{reason}}',
   cacheStatus_uncertain: 'Résultat du vidage incertain ; vérifiez le cache du moteur. {{reason}}',
   cacheStatus_conflict: 'Le cache du moteur est en conflit avec la demande de vidage. {{reason}}',
-  cacheDiffers: 'Le cache du moteur diffère à la fois du vidage envoyé et du dernier état confirmé.',
+  cacheDiffers:
+    'Le cache du moteur diffère à la fois du vidage envoyé et du dernier état confirmé.',
   cacheStillFull: 'Le moteur a accepté le vidage mais signale encore des entrées en cache.',
   engineDestination: 'Moteur connecté',
   desktopDestination: 'Moteur de bureau sur cet ordinateur',
@@ -2164,7 +2207,7 @@ export const settingsPagesFr: SettingsPagesMessages = {
   consentNote:
     'Le consentement ne peut être mémorisé que depuis l’invite d’information. Révoquez-le ici à tout moment.',
   revoke: 'Révoquer',
-  askEveryTime: 'DEMANDER À CHAQUE FOIS',
+  askEveryTime: 'Demander à chaque fois',
   capsLoading: 'Les informations sur les capacités du moteur sont encore en cours de chargement.',
   runtimeCaps: 'Capacités d’exécution',
   runtimeCapsNote:
@@ -2367,7 +2410,8 @@ export const settingsPagesFr: SettingsPagesMessages = {
   edit: 'Modifier',
   previewJsonOnly: 'L’aperçu n’est disponible que pour les catalogues JSON.',
   editSource: 'Modifier la source personnalisée',
-  moveNeedsCredentials: 'Si vous changez le serveur, le port ou le protocole, saisissez à nouveau les identifiants enregistrés.',
+  moveNeedsCredentials:
+    'Si vous changez le serveur, le port ou le protocole, saisissez à nouveau les identifiants enregistrés.',
   newSource: 'Nouvelle source personnalisée',
   connectCatalog: 'Connecter un catalogue',
   sourceType: 'Type de source',
@@ -2431,6 +2475,9 @@ export const settingsPagesFr: SettingsPagesMessages = {
   saveSource: 'Enregistrer la source',
   working: 'Traitement…',
   deleteSource: 'Supprimer la source',
+  deleteSourceConfirm: 'Supprimer {name} ? Cette action est irréversible.',
+  confirmDelete: 'Supprimer définitivement',
+  keepSource: 'Conserver la source',
   authentication: 'Authentification',
   noAuth: 'Aucune authentification',
   basicAuth: 'Authentification basique',
@@ -2867,7 +2914,8 @@ export const settingsPagesAr: SettingsPagesMessages = {
   edit: 'تعديل',
   previewJsonOnly: 'المعاينة متاحة لكتالوجات JSON فقط.',
   editSource: 'تعديل المصدر المخصص',
-  moveNeedsCredentials: 'عند تغيير الخادم أو المنفذ أو البروتوكول يجب إدخال بيانات الاعتماد المحفوظة من جديد.',
+  moveNeedsCredentials:
+    'عند تغيير الخادم أو المنفذ أو البروتوكول يجب إدخال بيانات الاعتماد المحفوظة من جديد.',
   newSource: 'مصدر مخصص جديد',
   connectCatalog: 'ربط كتالوج',
   sourceType: 'نوع المصدر',
@@ -2931,6 +2979,9 @@ export const settingsPagesAr: SettingsPagesMessages = {
   saveSource: 'حفظ المصدر',
   working: 'جارٍ العمل…',
   deleteSource: 'حذف المصدر',
+  deleteSourceConfirm: 'هل تريد حذف {name}؟ لا يمكن التراجع عن ذلك.',
+  confirmDelete: 'حذف نهائي',
+  keepSource: 'الاحتفاظ بالمصدر',
   authentication: 'المصادقة',
   noAuth: 'دون مصادقة',
   basicAuth: 'المصادقة الأساسية',

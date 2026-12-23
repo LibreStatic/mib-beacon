@@ -251,7 +251,7 @@ describe('AutomaticUpdatePreferenceController', () => {
     const source = settingsSource();
     const index = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
     const section = source
-      .split('<SectionTitle>Desktop updates</SectionTitle>')[1]
+      .split('title="Desktop updates"')[1]
       ?.split("captureSection('privacy')")[0];
     expect(source).toContain('new AutomaticUpdatePreferenceController(');
     expect(source).toContain('[updates],');

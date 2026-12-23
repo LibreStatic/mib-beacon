@@ -77,6 +77,7 @@ export interface SettingsUiMessages {
   motionSystemFull: string;
   patternColor: string;
   hexColor: string;
+  hexInvalid: string;
   patternColorPreview: string;
   reset: string;
   patternNote: string;
@@ -114,7 +115,8 @@ export const settingsUiEn: SettingsUiMessages = {
   runtimeTitle: 'Runtime and capabilities',
   runtimeKeywords: 'platform, capabilities, background, shell, sockets',
   liveMibsTitle: 'Live MIBs',
-  liveMibsKeywords: 'polling, refresh, scan, write, set, adaptive, file transfer',
+  liveMibsKeywords:
+    'polling, refresh, scan, write, set, adaptive, file transfer, walk limit, result limit',
   toolsTitle: 'Tools and exports',
   toolsKeywords:
     'export, prometheus, zabbix, switch map, cisco snapshot, editor, autosave, diff, graphs, graph time range',
@@ -124,7 +126,8 @@ export const settingsUiEn: SettingsUiMessages = {
   cacheTitle: 'Dependency cache',
   cacheKeywords: 'clear cache, offline, stored modules',
   privacyTitle: 'Privacy and automation',
-  privacyKeywords: 'consent, external access, resolver, automation, webhooks',
+  privacyKeywords:
+    'consent, external access, resolver, automation, webhooks, SMTP, email, diagnostics',
   transferTitle: 'Import and export',
   transferKeywords: 'configuration, backup, json',
   activityTitle: 'Activity and packet capture',
@@ -171,6 +174,7 @@ export const settingsUiEn: SettingsUiMessages = {
   motionSystemFull: 'System follows the device setting. The device allows motion.',
   patternColor: 'Pattern tracer marker color',
   hexColor: 'Hex color',
+  hexInvalid: 'Enter a color as #RRGGBB. The previous color was kept.',
   patternColorPreview: 'Pattern tracer color {{color}}',
   reset: 'Reset',
   patternNote:
@@ -211,7 +215,7 @@ export const settingsUiEs: SettingsUiMessages = {
   runtimeKeywords: 'plataforma, capacidades, segundo plano, shell, sockets',
   liveMibsTitle: 'MIB en vivo',
   liveMibsKeywords:
-    'sondeo, actualización, escaneo, escritura, set, adaptativo, transferencia de archivos',
+    'sondeo, actualización, escaneo, escritura, set, adaptativo, transferencia de archivos, límite de recorrido, límite de resultados',
   toolsTitle: 'Herramientas y exportaciones',
   toolsKeywords:
     'exportación, prometheus, zabbix, mapa de switch, instantánea cisco, editor, autoguardado, diferencias, gráficos, rango de tiempo',
@@ -221,7 +225,8 @@ export const settingsUiEs: SettingsUiMessages = {
   cacheTitle: 'Caché de dependencias',
   cacheKeywords: 'vaciar caché, sin conexión, módulos guardados',
   privacyTitle: 'Privacidad y automatización',
-  privacyKeywords: 'consentimiento, acceso externo, resolutor, automatización, webhooks',
+  privacyKeywords:
+    'consentimiento, acceso externo, resolutor, automatización, webhooks, SMTP, correo, diagnóstico',
   transferTitle: 'Importar y exportar',
   transferKeywords: 'configuración, copia de seguridad, json',
   activityTitle: 'Actividad y captura de paquetes',
@@ -270,6 +275,7 @@ export const settingsUiEs: SettingsUiMessages = {
     'Sistema sigue el ajuste del dispositivo. El dispositivo permite el movimiento.',
   patternColor: 'Color del marcador del trazador de patrones',
   hexColor: 'Color hexadecimal',
+  hexInvalid: 'Ingresá un color como #RRGGBB. Se conservó el color anterior.',
   patternColorPreview: 'Color del trazador {{color}}',
   reset: 'Restablecer',
   patternNote:
@@ -310,7 +316,7 @@ export const settingsUiPt: SettingsUiMessages = {
   runtimeKeywords: 'plataforma, recursos, segundo plano, shell, sockets',
   liveMibsTitle: 'MIBs ao vivo',
   liveMibsKeywords:
-    'consulta, atualização, varredura, escrita, set, adaptativo, transferência de arquivos',
+    'consulta, atualização, varredura, escrita, set, adaptativo, transferência de arquivos, limite de walk, limite de resultados',
   toolsTitle: 'Ferramentas e exportações',
   toolsKeywords:
     'exportação, prometheus, zabbix, mapa de switch, snapshot cisco, editor, salvamento automático, diferenças, gráficos, intervalo de tempo',
@@ -320,7 +326,8 @@ export const settingsUiPt: SettingsUiMessages = {
   cacheTitle: 'Cache de dependências',
   cacheKeywords: 'limpar cache, offline, módulos armazenados',
   privacyTitle: 'Privacidade e automação',
-  privacyKeywords: 'consentimento, acesso externo, resolvedor, automação, webhooks',
+  privacyKeywords:
+    'consentimento, acesso externo, resolvedor, automação, webhooks, SMTP, e-mail, diagnóstico',
   transferTitle: 'Importar e exportar',
   transferKeywords: 'configuração, backup, json',
   activityTitle: 'Atividade e captura de pacotes',
@@ -368,6 +375,7 @@ export const settingsUiPt: SettingsUiMessages = {
   motionSystemFull: 'Sistema segue o ajuste do dispositivo. O dispositivo permite movimento.',
   patternColor: 'Cor do marcador do rastreador de padrões',
   hexColor: 'Cor hexadecimal',
+  hexInvalid: 'Informe uma cor como #RRGGBB. A cor anterior foi mantida.',
   patternColorPreview: 'Cor do rastreador {{color}}',
   reset: 'Redefinir',
   patternNote:
@@ -408,7 +416,7 @@ export const settingsUiFr: SettingsUiMessages = {
   runtimeKeywords: 'plateforme, capacités, arrière-plan, shell, sockets',
   liveMibsTitle: 'MIB en direct',
   liveMibsKeywords:
-    'interrogation, actualisation, balayage, écriture, set, adaptatif, transfert de fichiers',
+    'interrogation, actualisation, balayage, écriture, set, adaptatif, transfert de fichiers, limite de parcours, limite de résultats',
   toolsTitle: 'Outils et exportations',
   toolsKeywords:
     'exportation, prometheus, zabbix, carte de commutateur, instantané cisco, éditeur, enregistrement automatique, différences, graphiques, plage de temps',
@@ -418,7 +426,8 @@ export const settingsUiFr: SettingsUiMessages = {
   cacheTitle: 'Cache des dépendances',
   cacheKeywords: 'vider le cache, hors ligne, modules enregistrés',
   privacyTitle: 'Confidentialité et automatisation',
-  privacyKeywords: 'consentement, accès externe, résolveur, automatisation, webhooks',
+  privacyKeywords:
+    'consentement, accès externe, résolveur, automatisation, webhooks, SMTP, e-mail, diagnostic',
   transferTitle: 'Importation et exportation',
   transferKeywords: 'configuration, sauvegarde, json',
   activityTitle: 'Activité et capture de paquets',
@@ -466,6 +475,7 @@ export const settingsUiFr: SettingsUiMessages = {
   motionSystemFull: 'Système suit le réglage de l’appareil. L’appareil autorise les animations.',
   patternColor: 'Couleur du marqueur du traceur de motifs',
   hexColor: 'Couleur hexadécimale',
+  hexInvalid: 'Saisissez une couleur au format #RRGGBB. La couleur précédente est conservée.',
   patternColorPreview: 'Couleur du traceur {{color}}',
   reset: 'Réinitialiser',
   patternNote:
@@ -505,7 +515,8 @@ export const settingsUiAr: SettingsUiMessages = {
   runtimeTitle: 'بيئة التشغيل والإمكانات',
   runtimeKeywords: 'المنصة، الإمكانات، الخلفية، الصدفة، المقابس',
   liveMibsTitle: 'MIB المباشرة',
-  liveMibsKeywords: 'الاستطلاع، التحديث، المسح، الكتابة، الضبط، التكيفي، نقل الملفات',
+  liveMibsKeywords:
+    'الاستطلاع، التحديث، المسح، الكتابة، الضبط، التكيفي، نقل الملفات، حد المسح، حد النتائج',
   toolsTitle: 'الأدوات والتصدير',
   toolsKeywords:
     'التصدير، prometheus، zabbix، خريطة المبدل، لقطة cisco، المحرر، الحفظ التلقائي، الفروق, الرسوم البيانية، النطاق الزمني',
@@ -515,7 +526,7 @@ export const settingsUiAr: SettingsUiMessages = {
   cacheTitle: 'ذاكرة التبعيات المؤقتة',
   cacheKeywords: 'مسح الذاكرة المؤقتة، دون اتصال، الوحدات المحفوظة',
   privacyTitle: 'الخصوصية والأتمتة',
-  privacyKeywords: 'الموافقة، الوصول الخارجي، المحلل، الأتمتة، خطافات الويب',
+  privacyKeywords: 'الموافقة، الوصول الخارجي، المحلل، الأتمتة، خطافات الويب، SMTP، البريد، التشخيص',
   transferTitle: 'الاستيراد والتصدير',
   transferKeywords: 'الإعدادات، النسخ الاحتياطي، json',
   activityTitle: 'النشاط والتقاط الحزم',
@@ -563,6 +574,7 @@ export const settingsUiAr: SettingsUiMessages = {
   motionSystemFull: 'يتبع وضع النظام إعداد الجهاز. يسمح الجهاز بالحركة.',
   patternColor: 'لون علامة متتبع الأنماط',
   hexColor: 'لون سداسي عشري',
+  hexInvalid: 'أدخل اللون بالصيغة ‎#RRGGBB. تم الاحتفاظ باللون السابق.',
   patternColorPreview: 'لون المتتبع {{color}}',
   reset: 'إعادة الضبط',
   patternNote:

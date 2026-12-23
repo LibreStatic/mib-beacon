@@ -51,6 +51,7 @@ export const KEYBOARD_ACTION_IDS = {
     'tools:save-chart-as',
     'tools:delete-chart',
     'tools:start-discovery',
+    'tools:edit-setup',
     'tools:start-compare',
     'tools:start-ports',
     'tools:start-switch-map',

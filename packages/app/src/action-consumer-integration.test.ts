@@ -42,7 +42,7 @@ describe('registered Query action lifecycle', () => {
 
   it('routes operation chips, run/stop buttons, and shortcuts through registry action IDs', () => {
     expect(queryScreen).toContain(
-      'dispatchQueryAction(`query:prepare-${QUERY_OPERATION_SLUGS[item.key]}`)',
+      'dispatchQueryAction(`query:prepare-${QUERY_OPERATION_SLUGS[key]}`)',
     );
     expect(queryScreen).toContain("dispatchQueryAction('query:run-current')");
     expect(queryScreen).toContain("dispatchQueryAction('query:stop')");

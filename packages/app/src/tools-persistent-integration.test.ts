@@ -33,9 +33,7 @@ describe('persistent Tools collection integration', () => {
 
   it('makes blocked mutation chips truly disabled and accessibility-visible', () => {
     expect(toolsSource).toContain('disabled={persistentBlocked}');
-    expect(primitivesSource).toContain(
-      'a11yState({ selected: Boolean(active), disabled }',
-    );
+    expect(primitivesSource).toContain('a11yState({ selected: Boolean(active), disabled }');
   });
 
   it('reports initial graph authority failure without enqueueing a write', async () => {

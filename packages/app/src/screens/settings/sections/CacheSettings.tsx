@@ -1,7 +1,8 @@
 import { View } from 'react-native';
-import { Button, Card, Label, Row, SectionTitle, Text } from '@mibbeacon/ui';
+import { Button, Text } from '@mibbeacon/ui';
 import { resolverCacheClearStatusText } from '../../../resolver-cache-transaction';
-import { formatBytes, styles } from '../shared';
+import { formatBytes } from '../shared';
+import { SettingActions, SettingRow, SettingsBlock } from '../setting-row';
 import type { SettingsModel } from '../model';
 import { useTranslate } from '../../../i18n/context';
 
@@ -10,17 +11,12 @@ export function CacheSettings({ model }: { model: SettingsModel }) {
   const { executeAction, ownsEngine, t, cache, cacheClearController, cacheClearState } = model;
   return (
     <>
-      <Card>
-        <View style={styles.sectionHead}>
-          <View style={styles.sectionHeadCopy}>
-            <SectionTitle>{tr('settingsUi.cacheTitle')}</SectionTitle>
-            <Text style={{ color: t.text, fontSize: 20, fontWeight: '800' }}>
-              {tr('settingsPages.cacheModules', { count: cache?.entries ?? 0 })}
-            </Text>
-            <Label tone="dim" size={11}>
-              {tr('settingsPages.cacheBytes', { bytes: formatBytes(cache?.bytes ?? 0) })}
-            </Label>
-          </View>
+      <SettingsBlock>
+        <SettingRow
+          label={tr('settingsPages.cacheModules', { count: cache?.entries ?? 0 })}
+          hint={tr('settingsPages.cacheBytes', { bytes: formatBytes(cache?.bytes ?? 0) })}
+          inline
+        >
           <Button
             title={tr('settingsPages.clearCache')}
             small
@@ -32,7 +28,7 @@ export function CacheSettings({ model }: { model: SettingsModel }) {
               void executeAction('settings:clear-resolver-cache').catch(() => undefined)
             }
           />
-        </View>
+        </SettingRow>
         <View role="status" accessibilityLiveRegion="polite">
           <Text
             style={{
@@ -49,7 +45,7 @@ export function CacheSettings({ model }: { model: SettingsModel }) {
           </Text>
         </View>
         {cacheClearState.phase === 'error-reverted' || cacheClearState.phase === 'conflict' ? (
-          <Row>
+          <SettingActions>
             <Button
               title={tr('settingsPages.retryClear')}
               small
@@ -61,7 +57,7 @@ export function CacheSettings({ model }: { model: SettingsModel }) {
               variant="ghost"
               onPress={() => cacheClearController.acknowledge()}
             />
-          </Row>
+          </SettingActions>
         ) : null}
         {cacheClearState.phase === 'uncertain' ? (
           <Button
@@ -71,7 +67,7 @@ export function CacheSettings({ model }: { model: SettingsModel }) {
             onPress={() => void cacheClearController.reconcile(ownsEngine).catch(() => undefined)}
           />
         ) : null}
-      </Card>
+      </SettingsBlock>
     </>
   );
 }

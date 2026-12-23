@@ -38,12 +38,7 @@ describe('trap rule action draft helpers', () => {
   it('uses the authoritative update timestamp as the edit guard', () => {
     const draft = rule({ actions: { ...rule().actions, actions: trapRuleActions(rule()) } });
     expect(trapRulePatchMatchesDraft(rule(), draft)).toBe(true);
-    expect(
-      trapRulePatchMatchesDraft(
-        rule({ updatedAt: 3 }),
-        draft,
-      ),
-    ).toBe(false);
+    expect(trapRulePatchMatchesDraft(rule({ updatedAt: 3 }), draft)).toBe(false);
     expect(
       trapRulePatchMatchesDraft(
         rule(),

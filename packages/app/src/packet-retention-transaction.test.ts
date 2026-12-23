@@ -558,8 +558,8 @@ describe('PacketRetentionController', () => {
   it('wires Settings to a per-engine controller with staged and recovery actions', () => {
     const source = settingsSource();
     const section = source
-      .split('<SectionTitle>Packet capture storage</SectionTitle>')[1]
-      ?.split('<SectionTitle>Recent resolver activity</SectionTitle>')[0];
+      .split('title="Packet capture storage"')[1]
+      ?.split('title="Recent resolver activity"')[0];
     expect(source).toContain('new PacketRetentionController(');
     expect(source).toContain('packetRetentionController.dispose()');
     expect(source).not.toContain('const [packetRetention, setPacketRetention]');

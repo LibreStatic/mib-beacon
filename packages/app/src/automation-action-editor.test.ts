@@ -29,6 +29,7 @@ vi.mock('@mibbeacon/ui', () => ({
   ThemedSwitch: 'ThemedSwitch',
   useTheme: () => ({
     border: '#667085',
+    components: { divider: '#344054' },
     error: '#ff6677',
     text: '#ffffff',
   }),

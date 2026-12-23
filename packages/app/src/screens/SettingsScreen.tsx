@@ -1,7 +1,7 @@
 import type { EngineInfoStatus } from '../capabilities';
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
-import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Field, Label, Pill, Text, directionalGlyph, useTheme } from '@mibbeacon/ui';
+import { BackHandler, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Label, PageHeader, Pill, SearchField, Text, useTheme } from '@mibbeacon/ui';
 import type { EngineInfo } from '@mibbeacon/core/client';
 import type { AppHostAdapter } from '../AppRoot';
 import type { I18nInstance } from '../i18n';
@@ -10,7 +10,6 @@ import { useAutomationUiCommands } from '../automation-ui-commands';
 import { useResolverUiCommands } from '../resolver-ui-commands';
 import type { SettingsSectionId } from '../settings-navigation';
 import { useResponsiveLayout } from '../responsive-context';
-import { WorkspaceHeader } from '../components/WorkspaceHeader';
 import { settingsSectionFor, useSettingsTarget } from '../settings-target';
 import { useAppStore } from '../store';
 import { CategoryList } from './settings/category-list';
@@ -83,40 +82,49 @@ export function SettingsScreen(props: {
   }, [compact, detailOpen]);
 
   const search = (
-    <View style={[styles.search, { borderBottomColor: t.border }]}>
-      <Field
-        accessibilityLabel={translate('settingsUi.search')}
+    <View style={[styles.search, { borderBottomColor: t.components.divider }]}>
+      <SearchField
+        label={translate('settingsUi.search')}
         placeholder={translate('settingsUi.search')}
         value={query}
         onChangeText={setQuery}
         autoCorrect={false}
+        style={styles.searchField}
       />
     </View>
   );
+  // On a phone an open category is a page of its own, titled by the header.
+  const phoneDetail = compact && showDetail;
   const Section: ComponentType<{ model: SettingsModel }> = SECTION_COMPONENTS[section];
   const { editing, closeEditor, error, resolverAvailability } = model;
 
   return (
     <View style={styles.workspace}>
-      {supportsSplitView ? (
-        <WorkspaceHeader
-          title={translate('settingsUi.title')}
-          subtitle={translate(`settingsUi.${section}Title`)}
-          actions={
-            section === 'sources' || section === 'privacy' || section === 'cache' ? (
-              <Pill text={resolverAvailability.text} color={resolverAvailability.color} />
-            ) : null
-          }
-        />
-      ) : null}
-      {!compact || !detailOpen || query ? search : null}
+      <PageHeader
+        title={translate(phoneDetail ? `settingsUi.${section}Title` : 'settingsUi.title')}
+        back={
+          phoneDetail
+            ? { label: translate('settingsUi.back'), onPress: () => setDetailOpen(false) }
+            : undefined
+        }
+        actions={
+          showDetail && (section === 'sources' || section === 'cache') ? (
+            <Pill text={resolverAvailability.text} color={resolverAvailability.color} />
+          ) : null
+        }
+      />
+      {!phoneDetail ? search : null}
       <View style={styles.body}>
         {!compact || !showDetail ? (
           <ScrollView
             style={
               compact
                 ? styles.phoneList
-                : [styles.index, { backgroundColor: t.surface, borderEndColor: t.border }]
+                : [
+                    styles.index,
+                    mode === 'expanded' ? styles.indexWide : null,
+                    { borderEndColor: t.components.divider },
+                  ]
             }
             keyboardShouldPersistTaps="handled"
           >
@@ -137,25 +145,16 @@ export function SettingsScreen(props: {
             keyboardShouldPersistTaps="handled"
             contentInsetAdjustmentBehavior="automatic"
           >
-            {compact ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={translate('settingsUi.back')}
-                onPress={() => setDetailOpen(false)}
-                style={[styles.back, { minHeight: t.density.controlMinHeight }]}
+            {compact ? null : (
+              <Text
+                accessibilityRole="header"
+                aria-level={2}
+                style={[styles.heading, { color: t.text, borderBottomColor: t.components.divider }]}
               >
-                <Text style={{ color: t.text, fontWeight: '700' }}>
-                  {directionalGlyph('‹')} {translate('settingsUi.back')}
-                </Text>
-              </Pressable>
-            ) : null}
-            <Text
-              accessibilityRole="header"
-              style={[styles.heading, { color: t.text, borderBottomColor: t.border }]}
-            >
-              {translate(`settingsUi.${section}Title`)}
-            </Text>
-            <View style={styles.section}>
+                {translate(`settingsUi.${section}Title`)}
+              </Text>
+            )}
+            <View style={[styles.section, section === 'appearance' ? null : styles.reading]}>
               <Section key={section} model={model} />
             </View>
             {error ? <Label tone="error">{error}</Label> : null}
@@ -185,19 +184,16 @@ export function SettingsScreen(props: {
 
 const styles = StyleSheet.create({
   workspace: { flex: 1, minHeight: 0 },
-  search: { padding: 10, borderBottomWidth: StyleSheet.hairlineWidth, flexDirection: 'row' },
+  search: { paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1 },
+  searchField: { width: '100%' },
   body: { flex: 1, flexDirection: 'row', minHeight: 0 },
   phoneList: { flex: 1 },
-  index: { width: 210, flexGrow: 0, flexShrink: 0, borderEndWidth: 1 },
+  index: { width: 220, flexGrow: 0, flexShrink: 0, borderEndWidth: 1 },
+  indexWide: { width: 260 },
   detail: { flex: 1, minWidth: 0 },
   content: { padding: 12, paddingBottom: 40, gap: 12 },
-  wide: { paddingHorizontal: 20 },
-  back: { alignSelf: 'flex-start', justifyContent: 'center', paddingEnd: 12 },
-  heading: {
-    fontSize: 20,
-    fontWeight: '800',
-    paddingBottom: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  section: { gap: 12 },
+  wide: { paddingHorizontal: 24, paddingTop: 16 },
+  heading: { fontSize: 22, fontWeight: '700', paddingBottom: 10, borderBottomWidth: 1 },
+  section: { gap: 24 },
+  reading: { maxWidth: 760, width: '100%' },
 });

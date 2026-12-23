@@ -46,10 +46,12 @@ export function BrowseSplitWorkspace({
     <ContainerAwareSplitWorkspace
       workspace="browse"
       {...BROWSE_NAVIGATOR_SPLIT_MINIMUMS}
+      // Keeps the detail beside the tree on a square foldable (about 600 px of content).
+      {...(expanded ? {} : { minPrimary: 290, minSecondary: 280 })}
       inactivePane={selected ? 'secondary' : 'primary'}
       inactiveSecondaryHeader={
         selected ? (
-          <View style={[styles.drawerBar, { borderBottomColor: t.border }]}>
+          <View style={[styles.drawerBar, { borderBottomColor: t.components.divider }]}>
             <Button
               title={treeDrawer.openLabel}
               small
@@ -81,7 +83,7 @@ export function BrowseSplitWorkspace({
       splitEnabled={expanded}
       inactivePane="secondary"
       inactiveSecondaryHeader={
-        <View style={[styles.drawerBar, { borderBottomColor: t.border }]}>
+        <View style={[styles.drawerBar, { borderBottomColor: t.components.divider }]}>
           <Button
             title={catalogDrawer.openLabel}
             small
@@ -109,7 +111,8 @@ const styles = StyleSheet.create({
   drawerBar: {
     minHeight: 48,
     borderBottomWidth: 1,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     justifyContent: 'center',
+    alignItems: 'flex-start',
   },
 });

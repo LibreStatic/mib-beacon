@@ -7,9 +7,7 @@ import { describe, expect, it } from 'vitest';
 describe('Live MIB source guards', () => {
   it('keeps the Live MIB entry reachable in the compact Browse branch', () => {
     const browse = readFileSync(join(__dirname, 'screens', 'BrowseScreen.tsx'), 'utf-8');
-    const compactBranch = browse
-      .split('if (!supportsSplitView) {')[1]
-      ?.split('const inspector =')[0];
+    const compactBranch = browse.split('if (stacked) {')[1]?.split('const inspector =')[0];
     expect(compactBranch).toContain('{browseHeader}');
   });
 
@@ -38,12 +36,12 @@ describe('Live MIB source guards', () => {
     expect(liveMibs).toContain('compactGridPane: { flex: 1, minHeight: 0 }');
   });
 
-  it('renders live values as an editable document tree instead of a pivot grid', () => {
+  it('renders live values as an editable grouped table instead of a pivot grid', () => {
     const liveMibs = inlineEnglish(
       readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8'),
     );
     expect(liveMibs).toContain('function LiveMibDocumentTree');
-    expect(liveMibs).toContain('{`"${propertyKey}"`}');
+    expect(liveMibs).toContain('.${propertyKey}');
     expect(liveMibs).not.toContain('function LiveMibPivot');
   });
 
@@ -63,15 +61,13 @@ describe('Live MIB source guards', () => {
     const liveMibs = inlineEnglish(
       readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8'),
     );
-    const agentStrip = liveMibs.split('style={styles.agentStrip}')[1]?.split('</ScrollView>')[0];
-    expect(liveMibs).toContain('adHocHost ? (');
+    expect(liveMibs).toContain("adHocHost ? [{ value: '', label: 'Ad hoc' }] : []");
     expect(liveMibs).toContain(
       'No target configured. Create a saved agent here to start scanning.',
     );
     expect(liveMibs).toContain('title="New profile"');
     expect(liveMibs).toContain('<AgentProfileDialog');
     expect(liveMibs).toContain('style={[styles.agentBar');
-    expect(agentStrip).not.toContain('title="New profile"');
   });
 
   it('auto-selects newly created profiles without exposing saved credentials', () => {

@@ -1,11 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { PollSample, PollSeries, PortViewRow } from '@mibbeacon/core/client';
-import { Button, Card, Chip, Label, Mono, Pill, Row, SectionTitle, useTheme } from '@mibbeacon/ui';
+import {
+  Button,
+  DataTable,
+  Label,
+  Mono,
+  Row,
+  SegmentedControl,
+  Select,
+  StatusPill,
+  Text,
+  Toolbar,
+  useTheme,
+} from '@mibbeacon/ui';
 import { ToolSparkline } from '../../components/ToolLineChart';
 import { useTranslate } from '../../i18n/context';
 import { activeLocale } from '../../i18n/runtime';
-import { styles, ToolTargetSelector, type RunToolStart, type ToolContext } from './shared';
+import { styles, Surface, ToolTargetSelector, type RunToolStart, type ToolContext } from './shared';
 
 export function usePortsTool({ engine, ownsEngine }: ToolContext, runToolStart: RunToolStart) {
   const [agentId, setAgentId] = useState('');
@@ -117,6 +129,11 @@ export function portSeries(series: PollSeries[], agentId: string, index: string 
     : series.filter((item) => item.agentId === agentId && item.name.startsWith(`if${index} `));
 }
 
+const adminLabel = (status: number | undefined) =>
+  status === 1 ? 'UP' : status === 2 ? 'DOWN' : '?';
+const statusTone = (status: number | undefined) =>
+  status === 1 ? 'success' : status === 2 ? 'danger' : 'neutral';
+
 export function PortsTool({
   tool,
   context,
@@ -138,59 +155,70 @@ export function PortsTool({
 }) {
   const t = useTheme();
   const translate = useTranslate();
+  // One interface is always shown in detail, so its actions are on screen once.
+  const detail =
+    tool.visibleRows.find((port) => port.index === tool.detail) ?? tool.visibleRows[0] ?? null;
+  const rate = (value: number | undefined, octets: number | string | undefined, percent?: number) =>
+    `${value ?? octets ?? '—'} ${
+      value === undefined ? translate('toolScreens.octets') : 'bps'
+    }${percentSuffix(percent)}`;
   return (
     <>
-      <ToolTargetSelector
-        agents={context.agents}
-        description={translate('toolScreens.portsPickAgent')}
-        emptyTitle={translate('toolScreens.startPortView')}
-        onAddTarget={onAddTarget}
-        onToggle={tool.selectAgent}
-        selected={[tool.agentId]}
-        title={translate('toolScreens.stepPortTarget')}
-      />
-      <Card>
-        <SectionTitle>{translate('toolScreens.stepInterfaceData')}</SectionTitle>
+      <Surface>
+        <ToolTargetSelector
+          agents={context.agents}
+          description={translate('toolScreens.portsPickAgent')}
+          emptyTitle={translate('toolScreens.startPortView')}
+          onAddTarget={onAddTarget}
+          selects={[
+            { label: translate('toolsUi.target'), value: tool.agentId, onChange: tool.selectAgent },
+          ]}
+          title={translate('toolScreens.stepPortTarget')}
+        />
         {tool.agentId ? (
-          <>
-            <Row>
-              <Button
-                title={
-                  tool.handle
-                    ? translate('toolScreens.loading')
-                    : translate('toolScreens.loadIfTable')
-                }
-                disabled={Boolean(tool.handle)}
-                onPress={onStart}
+          <Toolbar
+            end={
+              <Select
+                label={translate('toolsUi.sort')}
+                hideLabel
+                value={tool.sort}
+                onChange={tool.setSort}
+                options={(['index', 'name', 'speed'] as const).map((value) => ({
+                  value,
+                  label: translate('toolScreens.sortBy', {
+                    value: translate(SORT_LABELS[value]),
+                  }),
+                }))}
               />
-              <Button
-                title={translate('toolScreens.cancel')}
-                variant="ghost"
-                disabled={!tool.handle}
-                onPress={onCancel}
-              />
-            </Row>
-            <Row style={styles.wrap}>
-              {(['all', 'up', 'down'] as const).map((value) => (
-                <Chip
-                  key={value}
-                  label={translate('toolScreens.statusFilter', {
-                    value: translate(STATUS_FILTER_LABELS[value]),
-                  })}
-                  active={tool.filter === value}
-                  onPress={() => tool.setFilter(value)}
-                />
-              ))}
-              {(['index', 'name', 'speed'] as const).map((value) => (
-                <Chip
-                  key={value}
-                  label={translate('toolScreens.sortBy', { value: translate(SORT_LABELS[value]) })}
-                  active={tool.sort === value}
-                  onPress={() => tool.setSort(value)}
-                />
-              ))}
-            </Row>
-          </>
+            }
+          >
+            <Button
+              icon="download"
+              title={
+                tool.handle
+                  ? translate('toolScreens.loading')
+                  : translate('toolScreens.loadIfTable')
+              }
+              disabled={Boolean(tool.handle)}
+              onPress={onStart}
+            />
+            <Button
+              icon="stop"
+              title={translate('toolScreens.cancel')}
+              variant="quiet"
+              disabled={!tool.handle}
+              onPress={onCancel}
+            />
+            <SegmentedControl
+              label={translate('toolsUi.statusFilter')}
+              options={(['all', 'up', 'down'] as const).map((value) => ({
+                value,
+                label: translate(STATUS_FILTER_LABELS[value]),
+              }))}
+              value={tool.filter}
+              onChange={tool.setFilter}
+            />
+          </Toolbar>
         ) : (
           <Label tone="dim">{translate('toolScreens.portsPickAbove')}</Label>
         )}
@@ -204,113 +232,144 @@ export function PortsTool({
             </Label>
           </View>
         ) : null}
-      </Card>
-      {tool.visibleRows.map((port) => (
-        <Card key={port.index}>
-          <Row style={styles.between}>
-            <View>
-              <SectionTitle>{port.name}</SectionTitle>
-              <Label tone="dim" size={10}>
-                {translate('toolScreens.ifIndex', { index: port.index })}
-                {port.alias ? ` · ${port.alias}` : ''}
-              </Label>
-            </View>
-            <Row>
-              <Pill
-                text={translate('toolScreens.adminPill', {
-                  status: port.adminStatus === 1 ? 'UP' : port.adminStatus === 2 ? 'DOWN' : '?',
-                })}
-                color={
-                  port.adminStatus === 1
-                    ? t.semantic.status.up
-                    : port.adminStatus === 2
-                      ? t.semantic.status.down
-                      : t.semantic.status.unknown
-                }
-              />
-              <Pill
-                text={translate('toolScreens.operPill', {
-                  status: port.operStatus === 1 ? 'UP' : port.operStatus === 2 ? 'DOWN' : '?',
-                })}
-                color={
-                  port.operStatus === 1
-                    ? t.semantic.status.up
-                    : port.operStatus === 2
-                      ? t.semantic.status.down
-                      : t.semantic.status.unknown
-                }
+      </Surface>
+      {detail ? (
+        <>
+          <Surface>
+            <Text accessibilityRole="header" style={[styles.heading, { color: t.text }]}>
+              {detail.name}
+            </Text>
+            <Label tone="dim" size={12}>
+              {translate('toolScreens.ifIndex', { index: detail.index })}
+              {detail.alias ? ` · ${detail.alias}` : ''}
+            </Label>
+            <Label size={12}>
+              {translate('toolScreens.portSummary', {
+                admin: translate(
+                  detail.adminStatus === 1
+                    ? 'toolScreens.adminUp'
+                    : detail.adminStatus === 2
+                      ? 'toolScreens.adminDown'
+                      : 'toolScreens.unknownState',
+                ),
+                speed: detail.speedBitsPerSecond
+                  ? translate('toolScreens.speedBps', { speed: detail.speedBitsPerSecond })
+                  : translate('toolScreens.speedUnknown'),
+                counters: translate(
+                  detail.highCapacity ? 'toolScreens.hcCounters' : 'toolScreens.fallback32',
+                ),
+              })}
+            </Label>
+            <Mono dim size={11}>
+              {translate('toolScreens.portTraffic', {
+                in: detail.inBitsPerSecond ?? detail.inOctets ?? '—',
+                inUnit:
+                  (detail.inBitsPerSecond === undefined ? translate('toolScreens.octets') : 'bps') +
+                  percentSuffix(detail.inUtilizationPercent),
+                out: detail.outBitsPerSecond ?? detail.outOctets ?? '—',
+                outUnit:
+                  (detail.outBitsPerSecond === undefined
+                    ? translate('toolScreens.octets')
+                    : 'bps') + percentSuffix(detail.outUtilizationPercent),
+                errors: `${detail.inErrorRate ?? '—'}/${detail.outErrorRate ?? '—'}`,
+              })}
+            </Mono>
+            <Row style={styles.wrap}>
+              <Button
+                icon="graph"
+                title={translate('toolScreens.monitorGraph')}
+                onPress={() => onMonitor(detail)}
               />
             </Row>
-          </Row>
-          <Label size={10}>
-            {translate('toolScreens.portSummary', {
-              admin: translate(
-                port.adminStatus === 1
-                  ? 'toolScreens.adminUp'
-                  : port.adminStatus === 2
-                    ? 'toolScreens.adminDown'
-                    : 'toolScreens.unknownState',
-              ),
-              speed: port.speedBitsPerSecond
-                ? translate('toolScreens.speedBps', { speed: port.speedBitsPerSecond })
-                : translate('toolScreens.speedUnknown'),
-              counters: translate(
-                port.highCapacity ? 'toolScreens.hcCounters' : 'toolScreens.fallback32',
-              ),
+            {portSeries(series, tool.agentId, detail.index).map((item, index) => {
+              const latest = samples[item.id]?.filter((sample) => sample.value !== null).at(-1);
+              return (
+                <View key={item.id}>
+                  <Label tone="dim" size={11}>
+                    {item.name}
+                    {latest
+                      ? ` · ${translate('toolsUi.latestValue', { value: latest.value!.toLocaleString(activeLocale()) })}`
+                      : ''}
+                  </Label>
+                  <ToolSparkline
+                    samples={samples[item.id] ?? []}
+                    intervalMs={item.intervalMs}
+                    color={t.chart.series[index % t.chart.series.length]!}
+                  />
+                </View>
+              );
             })}
-          </Label>
-          <Mono dim size={9}>
-            {translate('toolScreens.portTraffic', {
-              in: port.inBitsPerSecond ?? port.inOctets ?? '—',
-              inUnit:
-                (port.inBitsPerSecond === undefined ? translate('toolScreens.octets') : 'bps') +
-                percentSuffix(port.inUtilizationPercent),
-              out: port.outBitsPerSecond ?? port.outOctets ?? '—',
-              outUnit:
-                (port.outBitsPerSecond === undefined ? translate('toolScreens.octets') : 'bps') +
-                percentSuffix(port.outUtilizationPercent),
-              errors: `${port.inErrorRate ?? '—'}/${port.outErrorRate ?? '—'}`,
-            })}
-          </Mono>
-          <Row>
-            <Button
-              title={translate(
-                tool.detail === port.index ? 'toolScreens.hideDetails' : 'toolScreens.details',
-              )}
-              small
-              variant="ghost"
-              onPress={() => tool.setDetail(tool.detail === port.index ? null : port.index)}
-            />
-            <Button
-              title={translate('toolScreens.monitorGraph')}
-              small
-              onPress={() => onMonitor(port)}
-            />
-          </Row>
-          {tool.detail === port.index ? (
-            <View>
-              {portSeries(series, tool.agentId, port.index).map((item, index) => {
-                const latest = samples[item.id]?.filter((sample) => sample.value !== null).at(-1);
-                return (
-                  <View key={item.id}>
-                    <Label tone="dim" size={9}>
-                      {item.name}
-                      {latest
-                        ? ` · ${translate('toolsUi.latestValue', { value: latest.value!.toLocaleString(activeLocale()) })}`
-                        : ''}
-                    </Label>
-                    <ToolSparkline
-                      samples={samples[item.id] ?? []}
-                      intervalMs={item.intervalMs}
-                      color={t.chart.series[index % t.chart.series.length]!}
-                    />
-                  </View>
-                );
-              })}
-            </View>
-          ) : null}
-        </Card>
-      ))}
+          </Surface>
+          <DataTable
+            label={translate('toolScreens.stepInterfaceData')}
+            rows={tool.visibleRows}
+            rowKey={(port) => port.index}
+            selectedKey={detail.index}
+            onSelect={tool.setDetail}
+            virtualized={false}
+            compactBelow={680}
+            columns={[
+              {
+                key: 'name',
+                title: translate('toolsUi.interfaceName'),
+                flex: 2,
+                compact: 'title',
+                text: (port) => port.name,
+              },
+              {
+                key: 'admin',
+                title: translate('toolsUi.admin'),
+                width: 120,
+                compact: 'meta',
+                text: (port) =>
+                  translate('toolScreens.adminPill', { status: adminLabel(port.adminStatus) }),
+                render: (port) => (
+                  <StatusPill
+                    tone={statusTone(port.adminStatus)}
+                    label={translate('toolScreens.adminPill', {
+                      status: adminLabel(port.adminStatus),
+                    })}
+                  />
+                ),
+              },
+              {
+                key: 'oper',
+                title: translate('toolsUi.oper'),
+                width: 120,
+                compact: 'trailing',
+                text: (port) =>
+                  translate('toolScreens.operPill', { status: adminLabel(port.operStatus) }),
+                render: (port) => (
+                  <StatusPill
+                    tone={statusTone(port.operStatus)}
+                    label={translate('toolScreens.operPill', {
+                      status: adminLabel(port.operStatus),
+                    })}
+                  />
+                ),
+              },
+              {
+                key: 'in',
+                title: translate('toolsUi.inbound'),
+                flex: 1.5,
+                compact: 'meta',
+                hideBelow: 800,
+                text: (port) =>
+                  rate(port.inBitsPerSecond, port.inOctets, port.inUtilizationPercent),
+              },
+              {
+                key: 'out',
+                title: translate('toolsUi.outbound'),
+                flex: 1.5,
+                compact: 'meta',
+                hideBelow: 800,
+                text: (port) =>
+                  rate(port.outBitsPerSecond, port.outOctets, port.outUtilizationPercent),
+              },
+            ]}
+          />
+        </>
+      ) : null}
     </>
   );
 }

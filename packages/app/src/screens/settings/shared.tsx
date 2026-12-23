@@ -5,16 +5,16 @@ import {
   Modal,
   PanResponder,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
 import {
-  a11yState,
   Button,
   Card,
   Field,
+  Icon,
+  IconButton,
   Label,
   Mono,
   Pill,
@@ -57,6 +57,7 @@ import {
   resolverSourceCollectionStatusText,
   resolverSourceEditorRecovery,
 } from '../../resolver-source-collection';
+import { SettingRow } from './setting-row';
 import { useTranslate, type Translate } from '../../i18n/context';
 import { activeLocale, translateNow } from '../../i18n/runtime';
 
@@ -150,20 +151,15 @@ export function SettingToggle({
   disabled?: boolean;
   onChange: (value: boolean) => void;
 }) {
-  const t = useTheme();
   return (
-    <View style={styles.settingRow}>
-      <View style={{ flex: 1 }}>
-        <Text style={{ color: t.text, fontSize: 13, fontWeight: '700' }}>{label}</Text>
-        <Text style={{ color: t.textDim, fontSize: 11, lineHeight: 16 }}>{hint}</Text>
-      </View>
+    <SettingRow label={label} hint={hint} inline>
       <ThemedSwitch
         accessibilityLabel={label}
         value={value}
         disabled={disabled}
         onValueChange={onChange}
       />
-    </View>
+    </SettingRow>
   );
 }
 
@@ -218,10 +214,10 @@ export function SourceRow({
     [blocked, count, engine, fixedCache, index, ownsEngine, source.id],
   );
   return (
-    <View style={[styles.sourceRow, { borderTopColor: t.border }]}>
+    <View style={[styles.sourceRow, { borderTopColor: t.components.divider }]}>
       <View style={styles.sourceOrder}>
         {fixedCache ? (
-          <Text style={{ color: t.ok, fontSize: 15 }}>●</Text>
+          <Icon name="check" size={18} color={t.ok} />
         ) : (
           <>
             <View
@@ -231,36 +227,28 @@ export function SourceRow({
               accessibilityHint={tr('settingsPages.dragSourceHint')}
               style={styles.dragHandle}
             >
-              <Text style={{ color: t.textDim, fontSize: 14 }}>↕</Text>
+              <Icon name="more-vertical" size={16} color={t.textDim} />
             </View>
-            <Pressable
+            <IconButton
+              icon="sort-up"
+              label={tr('settingsPages.moveEarlier', { name: source.name })}
               disabled={first || blocked}
-              accessibilityRole="button"
-              accessibilityLabel={tr('settingsPages.moveEarlier', { name: source.name })}
-              {...a11yState({ disabled: first || blocked })}
               onPress={() =>
                 void moveResolverSource(engine, source.id, -1, ownsEngine).catch(() => undefined)
               }
-              style={styles.reorderButton}
-            >
-              <Text style={{ color: first ? t.border : t.accent, fontSize: 18 }}>↑</Text>
-            </Pressable>
-            <Pressable
+            />
+            <IconButton
+              icon="sort-down"
+              label={tr('settingsPages.moveLater', { name: source.name })}
               disabled={last || blocked}
-              accessibilityRole="button"
-              accessibilityLabel={tr('settingsPages.moveLater', { name: source.name })}
-              {...a11yState({ disabled: last || blocked })}
               onPress={() =>
                 void moveResolverSource(engine, source.id, 1, ownsEngine).catch(() => undefined)
               }
-              style={styles.reorderButton}
-            >
-              <Text style={{ color: last ? t.border : t.accent, fontSize: 18 }}>↓</Text>
-            </Pressable>
+            />
           </>
         )}
       </View>
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <View style={styles.sourceCopy}>
         <Row style={styles.wrap}>
           <Text style={{ color: t.text, fontSize: 13, fontWeight: '800' }}>{source.name}</Text>
           <Pill text={sourceKindLabel(tr, source.kind)} />
@@ -447,6 +435,7 @@ export function SourceEditorBody({
     () => sourceController.snapshot(),
   );
   const editorBlocked = ['error-reverted', 'uncertain', 'conflict'].includes(sourceState.phase);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [form, setForm] = useState<FormState>(() => sourceToForm(source));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -534,9 +523,7 @@ export function SourceEditorBody({
         <Button title={tr('settingsUi.close')} small variant="ghost" onPress={onClose} />
       </View>
       <ScrollView contentContainerStyle={styles.editorContent} keyboardShouldPersistTaps="handled">
-        {source ? (
-          <Label tone="dim">{tr('settingsPages.moveNeedsCredentials')}</Label>
-        ) : null}
+        {source ? <Label tone="dim">{tr('settingsPages.moveNeedsCredentials')}</Label> : null}
         {!source ? (
           <SegmentedControl
             label={tr('settingsPages.sourceType')}
@@ -1016,13 +1003,34 @@ export function SourceEditorBody({
           disabled={saving || editorBlocked || unavailable}
           onPress={() => void save()}
         />
-        {source && !source.builtIn ? (
+        {source && !source.builtIn && !confirmingDelete ? (
           <Button
             title={saving ? tr('settingsPages.working') : tr('settingsPages.deleteSource')}
             variant="danger"
             disabled={saving || editorBlocked}
-            onPress={() => void remove()}
+            onPress={() => setConfirmingDelete(true)}
           />
+        ) : null}
+        {source && confirmingDelete ? (
+          <View accessibilityLiveRegion="polite" style={styles.editorChoices}>
+            <Label tone="warn">
+              {tr('settingsPages.deleteSourceConfirm', { name: source.name })}
+            </Label>
+            <Row style={styles.wrap}>
+              <Button
+                title={saving ? tr('settingsPages.working') : tr('settingsPages.confirmDelete')}
+                variant="danger"
+                disabled={saving || editorBlocked}
+                onPress={() => void remove()}
+              />
+              <Button
+                title={tr('settingsPages.keepSource')}
+                variant="ghost"
+                disabled={saving}
+                onPress={() => setConfirmingDelete(false)}
+              />
+            </Row>
+          </View>
         ) : null}
         <View style={{ height: 28 }} />
       </ScrollView>
@@ -1423,7 +1431,7 @@ export const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { padding: 12, gap: 12 },
   patternColorRow: { alignItems: 'center' },
-  patternColorPreview: { width: 32, height: 32, borderRadius: 16, borderWidth: 1 },
+  patternColorPreview: { width: 40, height: 40, borderRadius: 6, borderWidth: 1 },
   desktopContent: {
     width: '100%',
     maxWidth: 980,
@@ -1439,10 +1447,10 @@ export const styles = StyleSheet.create({
   },
   heroCopy: { flex: 1, minWidth: 0 },
   heroTitle: { fontSize: 21, fontWeight: '900', letterSpacing: -0.4 },
-  sectionGroup: { gap: 12 },
+  sectionGroup: { gap: 24 },
   mibWorkspaceSettings: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12, gap: 8 },
   capabilityList: { gap: 8 },
-  capabilityRow: { gap: 4 },
+  trailing: { alignItems: 'flex-end' },
   settingRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   sectionHead: {
     flexDirection: 'row',
@@ -1488,9 +1496,10 @@ export const styles = StyleSheet.create({
     paddingVertical: 10,
     overflow: 'hidden',
   },
-  sourceOrder: { width: 44, alignItems: 'center' },
+  sourceOrder: { flexDirection: 'row', alignItems: 'center', minWidth: 44 },
   dragHandle: { paddingHorizontal: 5, paddingVertical: 2 },
   reorderButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  sourceCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 200, minWidth: 0 },
   sourceActions: { flexDirection: 'row', gap: 5, marginStart: 30 },
   historyRow: {
     flexDirection: 'row',

@@ -34,7 +34,9 @@ describe('file import quality boundaries', () => {
     expect(new Set(review.files.map((file) => file.id)).size).toBe(2);
     const selected = createInitialFileSelection(review);
     expect(selected).toEqual(new Set(['picker-a', 'picker-b']));
-    expect(validateFileImportSelection(review, selected, new Set()).files.map((file) => file.name)).toEqual(['same.mib', 'same.mib']);
+    expect(
+      validateFileImportSelection(review, selected, new Set()).files.map((file) => file.name),
+    ).toEqual(['same.mib', 'same.mib']);
   });
 
   it('ignores multiline/doubled-quote and comment lookalikes while scanning real declarations', () => {
@@ -46,10 +48,13 @@ describe('file import quality boundaries', () => {
   });
 
   it('reports local structural errors without semantic engine parsing', () => {
-    expect(structuralMibDiagnostics('BAD-MIB DEFINITIONS ::= BEGIN\nIMPORTS x FROM X-MIB\nbad OBJECT IDENTIFIER { iso 3 }')).toEqual(expect.arrayContaining([
-      expect.stringContaining('IMPORTS'),
-      expect.stringContaining('END'),
-    ]));
+    expect(
+      structuralMibDiagnostics(
+        'BAD-MIB DEFINITIONS ::= BEGIN\nIMPORTS x FROM X-MIB\nbad OBJECT IDENTIFIER { iso 3 }',
+      ),
+    ).toEqual(
+      expect.arrayContaining([expect.stringContaining('IMPORTS'), expect.stringContaining('END')]),
+    );
   });
 
   it('does not treat imported macros as declarations and accepts the existing TOY_MIB', async () => {
@@ -59,59 +64,110 @@ describe('file import quality boundaries', () => {
   });
 
   it('rejects the exact header-junk-END fixture with an explicit declaration guard', async () => {
-    const prepared = await prepareFileImport([{ name: 'broken.mib', bytes: strToU8('TOY-MIB DEFINITIONS ::= BEGIN broken END') }]);
+    const prepared = await prepareFileImport([
+      { name: 'broken.mib', bytes: strToU8('TOY-MIB DEFINITIONS ::= BEGIN broken END') },
+    ]);
     const errors = await semanticMibDiagnostics(prepared.candidates);
-    expect(errors.get(prepared.candidates[0]!.id)).toContain('Semantic SMI parse failed: MIB module contains no real declaration assignment');
+    expect(errors.get(prepared.candidates[0]!.id)).toContain(
+      'Semantic SMI parse failed: MIB module contains no real declaration assignment',
+    );
   });
 
   it('blocks a structurally balanced declaration rejected by the semantic parser', async () => {
-    const prepared = await prepareFileImport([{ name: 'broken.mib', bytes: strToU8(mib('BROKEN-MIB', 'broken OBJECT IDENTIFIER ::= { iso }')) }]);
+    const prepared = await prepareFileImport([
+      {
+        name: 'broken.mib',
+        bytes: strToU8(mib('BROKEN-MIB', 'broken OBJECT IDENTIFIER ::= { iso }')),
+      },
+    ]);
     expect(structuralMibDiagnostics(prepared.candidates[0]!.text)).toEqual([]);
     const diagnostics = await semanticMibDiagnostics(prepared.candidates);
     expect(diagnostics.get(prepared.candidates[0]!.id)?.[0]).toContain('Semantic SMI parse failed');
   });
 
   it('semantically validates normal missing imports with local stubs', async () => {
-    const prepared = await prepareFileImport([{ name: 'child.mib', bytes: strToU8(mib('CHILD-MIB', 'IMPORTS parent FROM DEP-MIB;\nchild OBJECT IDENTIFIER ::= { parent 1 }')) }]);
+    const prepared = await prepareFileImport([
+      {
+        name: 'child.mib',
+        bytes: strToU8(
+          mib(
+            'CHILD-MIB',
+            'IMPORTS parent FROM DEP-MIB;\nchild OBJECT IDENTIFIER ::= { parent 1 }',
+          ),
+        ),
+      },
+    ]);
     await expect(semanticMibDiagnostics(prepared.candidates)).resolves.toEqual(new Map());
   });
 
   it('classifies a DOCS-like imported syntax symbol as a textual-convention stub', async () => {
-    const docs = mib('DOCS-LIKE-MIB', `IMPORTS VendorCertificate FROM VENDOR-TC-MIB, enterprises FROM SNMPv2-SMI;
+    const docs = mib(
+      'DOCS-LIKE-MIB',
+      `IMPORTS VendorCertificate FROM VENDOR-TC-MIB, enterprises FROM SNMPv2-SMI;
 docsRoot OBJECT IDENTIFIER ::= { enterprises 55555 }
 docsCertificate OBJECT-TYPE
  SYNTAX VendorCertificate
  MAX-ACCESS read-only
  STATUS current
  DESCRIPTION "certificate"
- ::= { docsRoot 1 }`);
+ ::= { docsRoot 1 }`,
+    );
     const prepared = await prepareFileImport([{ name: 'docs.mib', bytes: strToU8(docs) }]);
     await expect(semanticMibDiagnostics(prepared.candidates)).resolves.toEqual(new Map());
   });
 
   it('validates reverse-order cyclic batches in an isolated client parser', async () => {
     const prepared = await prepareFileImport([
-      { name: 'b.mib', bytes: strToU8(mib('B-MIB', 'IMPORTS a FROM A-MIB;\nb OBJECT IDENTIFIER ::= { a 1 }')) },
-      { name: 'a.mib', bytes: strToU8(mib('A-MIB', 'IMPORTS b FROM B-MIB;\na OBJECT IDENTIFIER ::= { b 1 }')) },
+      {
+        name: 'b.mib',
+        bytes: strToU8(mib('B-MIB', 'IMPORTS a FROM A-MIB;\nb OBJECT IDENTIFIER ::= { a 1 }')),
+      },
+      {
+        name: 'a.mib',
+        bytes: strToU8(mib('A-MIB', 'IMPORTS b FROM B-MIB;\na OBJECT IDENTIFIER ::= { b 1 }')),
+      },
     ]);
     await expect(semanticMibDiagnostics(prepared.candidates)).resolves.toEqual(new Map());
-    const bundled = await prepareFileImport([{
-      name: 'cycle-bundle.mib',
-      bytes: strToU8(`${mib('B-MIB', 'IMPORTS a FROM A-MIB;\nb OBJECT IDENTIFIER ::= { a 1 }')}\n${mib('A-MIB', 'IMPORTS b FROM B-MIB;\na OBJECT IDENTIFIER ::= { b 1 }')}`),
-    }]);
+    const bundled = await prepareFileImport([
+      {
+        name: 'cycle-bundle.mib',
+        bytes: strToU8(
+          `${mib('B-MIB', 'IMPORTS a FROM A-MIB;\nb OBJECT IDENTIFIER ::= { a 1 }')}\n${mib('A-MIB', 'IMPORTS b FROM B-MIB;\na OBJECT IDENTIFIER ::= { b 1 }')}`,
+        ),
+      },
+    ]);
     await expect(semanticMibDiagnostics(bundled.candidates)).resolves.toEqual(new Map());
   });
 
   it('turns picker exceptions into visible review rejections', async () => {
-    const result = await acquireWithVisibleFailure(async () => { throw new Error('permission denied'); }, 'File picker');
+    const result = await acquireWithVisibleFailure(async () => {
+      throw new Error('permission denied');
+    }, 'File picker');
     expect(result.status).toBe('selected');
-    expect(result.rejections).toContainEqual(expect.objectContaining({ path: 'File picker', message: expect.stringContaining('permission denied') }));
+    expect(result.rejections).toContainEqual(
+      expect.objectContaining({
+        path: 'File picker',
+        message: expect.stringContaining('permission denied'),
+      }),
+    );
   });
 
   it('extracts a large ZIP asynchronously and yields before completion', async () => {
-    const archive = zipSync(Object.fromEntries(Array.from({ length: 80 }, (_, index) => [`mibs/${index}.mib`, strToU8(mib(`M${index}-MIB`))])));
+    const archive = zipSync(
+      Object.fromEntries(
+        Array.from({ length: 80 }, (_, index) => [
+          `mibs/${index}.mib`,
+          strToU8(mib(`M${index}-MIB`)),
+        ]),
+      ),
+    );
     let timerRan = false;
-    const timer = new Promise<void>((resolve) => setTimeout(() => { timerRan = true; resolve(); }, 0));
+    const timer = new Promise<void>((resolve) =>
+      setTimeout(() => {
+        timerRan = true;
+        resolve();
+      }, 0),
+    );
     const pending = prepareFileImport([{ id: 'zip-1', name: 'many.zip', bytes: archive }]);
     await timer;
     expect(timerRan).toBe(true);
@@ -129,7 +185,12 @@ docsCertificate OBJECT-TYPE
     globals.Worker = undefined;
     try {
       let yielded = false;
-      const timer = new Promise<void>((resolve) => setTimeout(() => { yielded = true; resolve(); }, 0));
+      const timer = new Promise<void>((resolve) =>
+        setTimeout(() => {
+          yielded = true;
+          resolve();
+        }, 0),
+      );
       const pending = unzipForRuntime(archive, 'react-native');
       await timer;
       expect(yielded).toBe(true);

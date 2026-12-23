@@ -35,8 +35,20 @@ describe('multi-varbind Set staging', () => {
     state.updateSetDraft({ oid: '1.3.6.1.2.1.1.6.0', value: 'lab' });
     state.addSetDraftToStaging();
     const get = vi.fn().mockResolvedValue([
-      { oid: '1.3.6.1.2.1.1.5.0', type: 4, typeName: 'OctetString', value: 'old-name', isError: false },
-      { oid: '1.3.6.1.2.1.1.6.0', type: 4, typeName: 'OctetString', value: 'old-place', isError: false },
+      {
+        oid: '1.3.6.1.2.1.1.5.0',
+        type: 4,
+        typeName: 'OctetString',
+        value: 'old-name',
+        isError: false,
+      },
+      {
+        oid: '1.3.6.1.2.1.1.6.0',
+        type: 4,
+        typeName: 'OctetString',
+        value: 'old-place',
+        isError: false,
+      },
     ]);
 
     await prepareSetReview({ ops: { get } } as unknown as EngineAPI);

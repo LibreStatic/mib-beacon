@@ -164,7 +164,7 @@ with sync_playwright() as playwright:
     catalog = page.get_by_role("switch", name="Open VSX theme catalog", exact=True)
 
     def open_picker():
-        page.get_by_role("button", name="⌘", exact=True).click()
+        page.get_by_role("button", name="Browse color themes in Command Palette", exact=True).click()
         page.wait_for_timeout(700)
 
     def close_picker():

@@ -1564,6 +1564,10 @@ export const useAppStore = create<AppState>((set) => ({
       searchError: null,
       agentOperationStatuses: {},
       operationPduLog: [],
+      // Saved result tabs hold rows of the previous session: keeping them would show
+      // empty tabs and carry data across tenants.
+      queryTabs: [],
+      activeQueryTabId: null,
       results: [],
       resultsGap: null,
       stats: { count: 0, batches: 0, ms: 0 },

@@ -76,6 +76,48 @@ export interface ToolsUiMessages {
   keyColumn: string;
   keyColumnHint: string;
   unrecognized: string;
+  editSetup: string;
+  noFoldedSetup: string;
+  target: string;
+  chooseAgent: string;
+  unknownAgent: string;
+  unknownProfile: string;
+  compareSource: string;
+  sourceLive: string;
+  sourceSnapshots: string;
+  sourceText: string;
+  agentA: string;
+  agentB: string;
+  chooseSnapshot: string;
+  snapshotA: string;
+  snapshotB: string;
+  series: string;
+  chooseSeries: string;
+  condition: string;
+  value: string;
+  trend: string;
+  status: string;
+  lastChange: string;
+  host: string;
+  address: string;
+  version: string;
+  credential: string;
+  latency: string;
+  sort: string;
+  statusFilter: string;
+  interfaceName: string;
+  admin: string;
+  oper: string;
+  inbound: string;
+  outbound: string;
+  object: string;
+  valueA: string;
+  valueB: string;
+  mac: string;
+  port: string;
+  confidence: string;
+  kind: string;
+  oid: string;
   latestValue: string;
 }
 
@@ -158,6 +200,48 @@ export const toolsUiEn: ToolsUiMessages = {
   keyColumnHint:
     'Aligns table rows by the values of this column, for example ifDescr 1.3.6.1.2.1.2.2.1.2.',
   unrecognized: 'Lines not recognized: {{a}} in walk A, {{b}} in walk B.',
+  editSetup: 'Edit tool setup',
+  noFoldedSetup: 'No finished setup is folded on this tool.',
+  target: 'Target',
+  chooseAgent: 'Choose an agent',
+  unknownAgent: 'Unknown agent',
+  unknownProfile: 'Unknown profile',
+  compareSource: 'Compare source',
+  sourceLive: 'Live agents',
+  sourceSnapshots: 'Snapshots',
+  sourceText: 'Walk text',
+  agentA: 'Agent A',
+  agentB: 'Agent B',
+  chooseSnapshot: 'Choose a snapshot',
+  snapshotA: 'Snapshot A',
+  snapshotB: 'Snapshot B',
+  series: 'Series',
+  chooseSeries: 'Choose a series',
+  condition: 'Condition',
+  value: 'Value',
+  trend: 'Trend',
+  status: 'Status',
+  lastChange: 'Last change',
+  host: 'Host',
+  address: 'Address',
+  version: 'Version',
+  credential: 'Credential',
+  latency: 'Latency',
+  sort: 'Sort interfaces',
+  statusFilter: 'Interface status',
+  interfaceName: 'Interface',
+  admin: 'Admin',
+  oper: 'Operational',
+  inbound: 'In',
+  outbound: 'Out',
+  object: 'Object',
+  valueA: 'Value A',
+  valueB: 'Value B',
+  mac: 'MAC address',
+  port: 'Port',
+  confidence: 'Confidence',
+  kind: 'Kind',
+  oid: 'OID',
   latestValue: 'latest {{value}}',
 };
 
@@ -240,6 +324,48 @@ export const toolsUiEs: ToolsUiMessages = {
   keyColumnHint:
     'Alinea las filas por los valores de esta columna, por ejemplo ifDescr 1.3.6.1.2.1.2.2.1.2.',
   unrecognized: 'Líneas no reconocidas: {{a}} en A, {{b}} en B.',
+  editSetup: 'Editar la configuración de la herramienta',
+  noFoldedSetup: 'Esta herramienta no tiene una configuración contraída.',
+  target: 'Destino',
+  chooseAgent: 'Elegir un agente',
+  unknownAgent: 'Agente desconocido',
+  unknownProfile: 'Perfil desconocido',
+  compareSource: 'Origen de la comparación',
+  sourceLive: 'Agentes en vivo',
+  sourceSnapshots: 'Capturas',
+  sourceText: 'Texto de walk',
+  agentA: 'Agente A',
+  agentB: 'Agente B',
+  chooseSnapshot: 'Elegir una captura',
+  snapshotA: 'Captura A',
+  snapshotB: 'Captura B',
+  series: 'Serie',
+  chooseSeries: 'Elegir una serie',
+  condition: 'Condición',
+  value: 'Valor',
+  trend: 'Tendencia',
+  status: 'Estado',
+  lastChange: 'Último cambio',
+  host: 'Equipo',
+  address: 'Dirección',
+  version: 'Versión',
+  credential: 'Credencial',
+  latency: 'Latencia',
+  sort: 'Ordenar interfaces',
+  statusFilter: 'Estado de interfaz',
+  interfaceName: 'Interfaz',
+  admin: 'Administrativo',
+  oper: 'Operativo',
+  inbound: 'Entrada',
+  outbound: 'Salida',
+  object: 'Objeto',
+  valueA: 'Valor A',
+  valueB: 'Valor B',
+  mac: 'Dirección MAC',
+  port: 'Puerto',
+  confidence: 'Confianza',
+  kind: 'Tipo',
+  oid: 'OID',
   latestValue: 'último {{value}}',
 };
 
@@ -321,6 +447,48 @@ export const toolsUiPt: ToolsUiMessages = {
   keyColumnHint:
     'Alinha as linhas pelos valores desta coluna, por exemplo ifDescr 1.3.6.1.2.1.2.2.1.2.',
   unrecognized: 'Linhas não reconhecidas: {{a}} em A, {{b}} em B.',
+  editSetup: 'Editar a configuração da ferramenta',
+  noFoldedSetup: 'Esta ferramenta não tem uma configuração recolhida.',
+  target: 'Destino',
+  chooseAgent: 'Escolher um agente',
+  unknownAgent: 'Agente desconhecido',
+  unknownProfile: 'Perfil desconhecido',
+  compareSource: 'Origem da comparação',
+  sourceLive: 'Agentes em tempo real',
+  sourceSnapshots: 'Capturas',
+  sourceText: 'Texto de walk',
+  agentA: 'Agente A',
+  agentB: 'Agente B',
+  chooseSnapshot: 'Escolher uma captura',
+  snapshotA: 'Captura A',
+  snapshotB: 'Captura B',
+  series: 'Série',
+  chooseSeries: 'Escolher uma série',
+  condition: 'Condição',
+  value: 'Valor',
+  trend: 'Tendência',
+  status: 'Estado',
+  lastChange: 'Última alteração',
+  host: 'Host',
+  address: 'Endereço',
+  version: 'Versão',
+  credential: 'Credencial',
+  latency: 'Latência',
+  sort: 'Ordenar interfaces',
+  statusFilter: 'Estado da interface',
+  interfaceName: 'Nome da interface',
+  admin: 'Administrativo',
+  oper: 'Operacional',
+  inbound: 'Entrada',
+  outbound: 'Saída',
+  object: 'Objeto',
+  valueA: 'Valor A',
+  valueB: 'Valor B',
+  mac: 'Endereço MAC',
+  port: 'Porta',
+  confidence: 'Confiança',
+  kind: 'Tipo',
+  oid: 'OID',
   latestValue: 'último {{value}}',
 };
 
@@ -403,6 +571,48 @@ export const toolsUiFr: ToolsUiMessages = {
   keyColumnHint:
     'Aligne les lignes selon les valeurs de cette colonne, par exemple ifDescr 1.3.6.1.2.1.2.2.1.2.',
   unrecognized: 'Lignes non reconnues : {{a}} dans A, {{b}} dans B.',
+  editSetup: 'Modifier la configuration de l’outil',
+  noFoldedSetup: 'Aucune configuration repliée pour cet outil.',
+  target: 'Cible',
+  chooseAgent: 'Choisir un agent',
+  unknownAgent: 'Agent inconnu',
+  unknownProfile: 'Profil inconnu',
+  compareSource: 'Source de la comparaison',
+  sourceLive: 'Agents en direct',
+  sourceSnapshots: 'Instantanés',
+  sourceText: 'Texte de walk',
+  agentA: 'Agent A',
+  agentB: 'Agent B',
+  chooseSnapshot: 'Choisir un instantané',
+  snapshotA: 'Instantané A',
+  snapshotB: 'Instantané B',
+  series: 'Série',
+  chooseSeries: 'Choisir une série',
+  condition: 'Condition',
+  value: 'Valeur',
+  trend: 'Tendance',
+  status: 'État',
+  lastChange: 'Dernier changement',
+  host: 'Hôte',
+  address: 'Adresse',
+  version: 'Version',
+  credential: 'Identifiant',
+  latency: 'Latence',
+  sort: 'Trier les interfaces',
+  statusFilter: 'État de l’interface',
+  interfaceName: 'Nom de l’interface',
+  admin: 'Administratif',
+  oper: 'Opérationnel',
+  inbound: 'Entrée',
+  outbound: 'Sortie',
+  object: 'Objet',
+  valueA: 'Valeur A',
+  valueB: 'Valeur B',
+  mac: 'Adresse MAC',
+  port: 'Port',
+  confidence: 'Confiance',
+  kind: 'Type',
+  oid: 'OID',
   latestValue: 'dernier {{value}}',
 };
 
@@ -483,5 +693,47 @@ export const toolsUiAr: ToolsUiMessages = {
   keyColumn: 'معرّف OID لعمود المفتاح (اختياري)',
   keyColumnHint: 'يحاذي صفوف الجدول حسب قيم هذا العمود، مثل ifDescr 1.3.6.1.2.1.2.2.1.2.',
   unrecognized: 'أسطر غير معروفة: {{a}} في A و{{b}} في B.',
+  editSetup: 'تعديل إعداد الأداة',
+  noFoldedSetup: 'لا يوجد إعداد مطوي في هذه الأداة.',
+  target: 'الهدف',
+  chooseAgent: 'اختر عميلًا',
+  unknownAgent: 'عميل غير معروف',
+  unknownProfile: 'ملف تعريف غير معروف',
+  compareSource: 'مصدر المقارنة',
+  sourceLive: 'عملاء مباشرون',
+  sourceSnapshots: 'لقطات',
+  sourceText: 'نص المسح',
+  agentA: 'العميل A',
+  agentB: 'العميل B',
+  chooseSnapshot: 'اختر لقطة',
+  snapshotA: 'اللقطة A',
+  snapshotB: 'اللقطة B',
+  series: 'السلسلة',
+  chooseSeries: 'اختر سلسلة',
+  condition: 'الشرط',
+  value: 'القيمة',
+  trend: 'الاتجاه',
+  status: 'الحالة',
+  lastChange: 'آخر تغيير',
+  host: 'المضيف',
+  address: 'العنوان',
+  version: 'الإصدار',
+  credential: 'بيانات الاعتماد',
+  latency: 'زمن الاستجابة',
+  sort: 'فرز الواجهات',
+  statusFilter: 'حالة الواجهة',
+  interfaceName: 'الواجهة',
+  admin: 'الإدارية',
+  oper: 'التشغيلية',
+  inbound: 'الوارد',
+  outbound: 'الصادر',
+  object: 'الكائن',
+  valueA: 'القيمة A',
+  valueB: 'القيمة B',
+  mac: 'عنوان MAC',
+  port: 'المنفذ',
+  confidence: 'الثقة',
+  kind: 'النوع',
+  oid: 'OID',
   latestValue: 'الأحدث {{value}}',
 };

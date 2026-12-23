@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import { Button, Card, Chip, Field, Label, Mono, Row, SectionTitle, useTheme } from '@mibbeacon/ui';
+import {
+  Button,
+  Field,
+  Label,
+  Mono,
+  Row,
+  SegmentedControl,
+  Text,
+  Toolbar,
+  useTheme,
+} from '@mibbeacon/ui';
 import { useTranslate } from '../../i18n/context';
 import { toolErrorText } from '../../tool-error-text';
-import type { RunToolStart, ToolContext } from './shared';
+import { styles as shared, Surface, type RunToolStart, type ToolContext } from './shared';
 
 interface PingSummary {
   transmitted: number;
@@ -97,95 +107,105 @@ export function ReachabilityTool({
   const t = useTheme();
   const translate = useTranslate();
   return (
-    <Card>
-      <SectionTitle>{translate('toolScreens.desktopReach')}</SectionTitle>
-      <Row>
-        {(['ping', 'traceroute'] as const).map((value) => (
-          <Chip
-            key={value}
-            label={value}
-            active={tool.kind === value}
-            onPress={() => tool.setKind(value)}
-          />
-        ))}
-      </Row>
-      <Field
-        label={translate('toolScreens.hostOrAddress')}
-        value={tool.target}
-        onChangeText={tool.setTarget}
-      />
-      {tool.kind === 'ping' ? (
-        <Row>
+    <>
+      <Surface>
+        <Text accessibilityRole="header" style={[shared.heading, { color: t.text }]}>
+          {translate('toolScreens.desktopReach')}
+        </Text>
+        <SegmentedControl
+          label={translate('toolScreens.desktopReach')}
+          options={(['ping', 'traceroute'] as const).map((value) => ({ value, label: value }))}
+          value={tool.kind}
+          onChange={tool.setKind}
+        />
+        <Row style={shared.fields}>
           <Field
-            label={translate('toolScreens.pingCount')}
-            value={tool.count}
-            onChangeText={tool.setCount}
+            label={translate('toolScreens.hostOrAddress')}
+            value={tool.target}
+            onChangeText={tool.setTarget}
           />
-          <Field
-            label={translate('toolScreens.pingInterval')}
-            value={tool.interval}
-            onChangeText={tool.setIntervalText}
-          />
+          {tool.kind === 'ping' ? (
+            <>
+              <Field
+                label={translate('toolScreens.pingCount')}
+                value={tool.count}
+                onChangeText={tool.setCount}
+              />
+              <Field
+                label={translate('toolScreens.pingInterval')}
+                value={tool.interval}
+                onChangeText={tool.setIntervalText}
+              />
+            </>
+          ) : null}
         </Row>
+        <Label tone="dim" size={12}>
+          {Platform.OS === 'web'
+            ? translate('toolScreens.reachDesktopHint')
+            : translate('toolScreens.reachMobileHint')}
+        </Label>
+        <Toolbar>
+          <Button
+            icon="play"
+            title={tool.handle ? translate('toolScreens.running') : translate('toolScreens.run')}
+            disabled={Boolean(tool.handle)}
+            onPress={onStart}
+          />
+          <Button
+            icon="stop"
+            title={translate('toolScreens.cancel')}
+            variant="quiet"
+            disabled={!tool.handle}
+            onPress={onCancel}
+          />
+        </Toolbar>
+        {tool.error ? (
+          <View accessibilityRole="alert">
+            <Label tone="error">
+              {translate('toolsUi.toolFailed', {
+                tool: translate('toolsUi.toolReach'),
+                message: toolErrorText(tool.error),
+              })}
+            </Label>
+          </View>
+        ) : null}
+      </Surface>
+      {tool.summary || tool.lines.length ? (
+        <Surface>
+          {tool.summary ? (
+            <>
+              <Text accessibilityRole="header" style={[shared.heading, { color: t.text }]}>
+                {translate('toolScreens.pingStats')}
+              </Text>
+              <Label>
+                {translate('toolScreens.received', {
+                  received: tool.summary.received,
+                  sent: tool.summary.transmitted,
+                  loss: tool.summary.lossPercent,
+                })}
+                {tool.summary.avgMs === undefined
+                  ? ''
+                  : ` · ${translate('toolScreens.rtt', {
+                      min: tool.summary.minMs ?? '—',
+                      avg: tool.summary.avgMs,
+                      max: tool.summary.maxMs ?? '—',
+                    })}`}
+              </Label>
+            </>
+          ) : null}
+          <View style={styles.console}>
+            {tool.lines.map((line, index) => (
+              <Mono key={`${index}-${line}`} size={11}>
+                {line}
+              </Mono>
+            ))}
+          </View>
+        </Surface>
       ) : null}
-      <Label tone="dim" size={10}>
-        {Platform.OS === 'web'
-          ? translate('toolScreens.reachDesktopHint')
-          : translate('toolScreens.reachMobileHint')}
-      </Label>
-      <Row>
-        <Button
-          title={tool.handle ? translate('toolScreens.running') : translate('toolScreens.run')}
-          disabled={Boolean(tool.handle)}
-          onPress={onStart}
-        />
-        <Button
-          title={translate('toolScreens.cancel')}
-          variant="ghost"
-          disabled={!tool.handle}
-          onPress={onCancel}
-        />
-      </Row>
-      {tool.error ? (
-        <View accessibilityRole="alert">
-          <Label tone="error">
-            {translate('toolsUi.toolFailed', {
-              tool: translate('toolsUi.toolReach'),
-              message: toolErrorText(tool.error),
-            })}
-          </Label>
-        </View>
-      ) : null}
-      {tool.summary ? (
-        <Card>
-          <SectionTitle>{translate('toolScreens.pingStats')}</SectionTitle>
-          <Label>
-            {translate('toolScreens.received', {
-              received: tool.summary.received,
-              sent: tool.summary.transmitted,
-              loss: tool.summary.lossPercent,
-            })}
-            {tool.summary.avgMs === undefined
-              ? ''
-              : ` · ${translate('toolScreens.rtt', {
-                  min: tool.summary.minMs ?? '—',
-                  avg: tool.summary.avgMs,
-                  max: tool.summary.maxMs ?? '—',
-                })}`}
-          </Label>
-        </Card>
-      ) : null}
-      <View style={[styles.console, { backgroundColor: t.bg }]}>
-        {tool.lines.map((line, index) => (
-          <Mono key={`${index}-${line}`} size={9}>
-            {line}
-          </Mono>
-        ))}
-      </View>
-    </Card>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  console: { minHeight: 180, maxHeight: 420, padding: 10, borderRadius: 8 },
+  console: { minHeight: 180, maxHeight: 420, overflow: 'scroll' },
 });

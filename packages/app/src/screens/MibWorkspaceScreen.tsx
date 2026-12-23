@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Alert, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import {
-  a11yState,
   Button,
   Card,
   EmptyState,
   Field,
   Label,
+  ListRow,
   Mono,
-  Pill,
+  PageHeader,
   SectionTitle,
+  Select,
+  StatusPill,
   Text,
   useTheme,
   directionalGlyph,
@@ -45,6 +47,7 @@ import {
 } from '../action-registry-react';
 
 const EMPTY_SOURCE = '';
+const PILL_TONES = { accent: 'info', error: 'danger', ok: 'success', warn: 'warning' } as const;
 const DIFF_ROW_LIMIT = 80;
 const DIFF_VALUE_LIMIT = 160;
 const DIFF_KIND_KEYS = {
@@ -84,6 +87,7 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [uploadText, setUploadText] = useState('');
+  const [pasteOpen, setPasteOpen] = useState(false);
   /** An activation whose response was lost; nothing else is offered until it is reconciled. */
   const [pendingActivation, setPendingActivation] = useState<{
     documentId: string;
@@ -936,152 +940,186 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
   useRegisteredCatalogActions('mibWorkspace', workspaceActions);
   const dispatchWorkspaceAction = useRegisteredActionDispatcher(setMessage);
 
+  const notices = (
+    <>
+      {busy ? <Label tone="dim">{busy}</Label> : null}
+      {message ? <Label tone="dim">{message}</Label> : null}
+    </>
+  );
+  const header = (
+    <PageHeader
+      title={t('mibEditor.sourceWorkspace')}
+      subtitle={t('mibEditor.documentCount', { count: documents.length })}
+      back={onClose ? { label: t('mibEditor.backToCatalog'), onPress: onClose } : undefined}
+    />
+  );
+
   if (!documents.length) {
     return (
-      <ScrollView contentContainerStyle={styles.emptyContent}>
-        <Card>
-          <SectionTitle>{t('mibEditor.sourceWorkspace')}</SectionTitle>
-          <Text style={styles.heading}>{t('mibEditor.safelyEdit')}</Text>
-          <Label tone="dim">{t('mibEditor.startHint')}</Label>
-          <View style={styles.actions}>
-            <Button title={t('mibEditor.newBlank')} small onPress={() => void createBlank()} />
+      <View style={styles.screen}>
+        {header}
+        <ScrollView contentContainerStyle={styles.content}>
+          {notices}
+          <Card>
+            <SectionTitle>{t('mibEditor.safelyEdit')}</SectionTitle>
+            <Label tone="dim">{t('mibEditor.startHint')}</Label>
+            <View style={styles.actions}>
+              <Button
+                title={t('mibEditor.newBlank')}
+                icon="add"
+                small
+                onPress={() => void createBlank()}
+              />
+              <Button
+                title={t('mibEditor.uploadMib')}
+                icon="upload"
+                small
+                variant="ghost"
+                onPress={() => void upload()}
+              />
+            </View>
+            <Field
+              label={t('mibEditor.pasteSource')}
+              value={uploadText}
+              onChangeText={setUploadText}
+              multiline
+            />
             <Button
-              title={t('mibEditor.uploadMib')}
+              title={t('mibEditor.createFromPaste')}
               small
               variant="ghost"
-              onPress={() => void upload()}
+              disabled={!uploadText.trim()}
+              onPress={() => void createFromPastedUpload()}
             />
-          </View>
-          <Field
-            label={t('mibEditor.pasteSource')}
-            value={uploadText}
-            onChangeText={setUploadText}
-            multiline
-          />
-          <Button
-            title={t('mibEditor.createFromPaste')}
-            small
-            variant="ghost"
-            disabled={!uploadText.trim()}
-            onPress={() => void createFromPastedUpload()}
-          />
-        </Card>
-        {busy ? <Label tone="dim">{busy}</Label> : null}
-        {message ? <Label tone="warn">{message}</Label> : null}
-        {onClose ? (
-          <Button title={t('mibEditor.backToCatalog')} small variant="ghost" onPress={onClose} />
-        ) : null}
-      </ScrollView>
+          </Card>
+        </ScrollView>
+      </View>
     );
   }
 
-  return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-    >
-      <View style={styles.header}>
-        <View style={styles.headerCopy}>
-          <SectionTitle>{t('mibEditor.sourceWorkspace')}</SectionTitle>
-          <Text style={styles.heading}>{t('mibEditor.flowSummary')}</Text>
-          <Label tone="dim">{t('mibEditor.draftIsolated')}</Label>
-        </View>
-        <View style={styles.headerActions}>
-          {onClose ? (
-            <Button title={t('mibEditor.backToCatalog')} small variant="ghost" onPress={onClose} />
-          ) : null}
-          <Pill
-            text={t('mibEditor.documentCount', { count: documents.length })}
-            color={theme.kind.module}
-          />
-        </View>
-      </View>
+  const canActivate = Boolean(
+    !pendingActivation &&
+    snapshot &&
+    preview?.activationToken &&
+    preview.state === 'success' &&
+    previewBinding &&
+    previewBinding.documentId === selectedId &&
+    previewBinding.revision === snapshot.draftRevision &&
+    previewBinding.text === snapshot.draftText &&
+    ['confirmed', 'success'].includes(snapshot.state),
+  );
+  const userModules = loadedModules.filter((module) => !module.isBase);
 
-      <View style={[styles.columns, mode === 'compact' ? styles.compactColumns : null]}>
-        <Card style={styles.documentPane}>
-          <View style={styles.rowBetween}>
+  return (
+    <View style={styles.screen}>
+      {header}
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        {notices}
+        <View style={[styles.columns, mode === 'compact' ? styles.compactColumns : null]}>
+          <View style={mode === 'compact' ? styles.documentStack : styles.documentPane}>
             <SectionTitle>{t('mibEditor.documents')}</SectionTitle>
-            <Button title={t('mibEditor.new')} small onPress={() => void createBlank()} />
-          </View>
-          <View style={styles.actions}>
-            <Button
-              title={t('mibEditor.upload')}
-              small
-              variant="ghost"
-              onPress={() => void upload()}
-            />
-            <Button
-              title={t('mibEditor.paste')}
-              small
-              variant="ghost"
-              onPress={() => setUploadText((current) => current || '')}
-            />
-          </View>
-          {documents.map((document) => (
-            <Pressable
-              key={document.id}
-              accessibilityRole="button"
-              accessibilityLabel={t('mibEditor.selectDocument', { title: document.title })}
-              {...a11yState({ selected: document.id === selectedId })}
-              onPress={() => setSelectedId(document.id)}
-              style={({ pressed }) => [
-                styles.documentRow,
-                {
-                  borderColor: theme.border,
-                  backgroundColor:
-                    document.id === selectedId || pressed ? theme.accentSoft : 'transparent',
-                },
-              ]}
-            >
-              <View style={styles.documentCopy}>
-                <Text style={{ color: theme.text, fontWeight: '800' }}>{document.title}</Text>
-                <Mono dim size={10}>
-                  {t('mibEditor.documentMeta', {
+            <Label tone="dim" size={12}>
+              {t('mibEditor.draftIsolated')}
+            </Label>
+            <View style={styles.actions}>
+              <Button
+                title={t('mibEditor.new')}
+                icon="add"
+                small
+                variant="ghost"
+                onPress={() => void createBlank()}
+              />
+              <Button
+                title={t('mibEditor.upload')}
+                icon="upload"
+                small
+                variant="ghost"
+                onPress={() => void upload()}
+              />
+              <Button
+                title={t('mibEditor.paste')}
+                icon="copy"
+                small
+                variant="ghost"
+                onPress={() => setPasteOpen((open) => !open)}
+              />
+            </View>
+            {pasteOpen || uploadText !== '' ? (
+              <View style={styles.paste}>
+                <Field
+                  label={t('mibEditor.pasteToAdd')}
+                  value={uploadText}
+                  onChangeText={setUploadText}
+                  multiline
+                />
+                <Button
+                  title={t('mibEditor.createPasted')}
+                  small
+                  variant="ghost"
+                  disabled={!uploadText.trim()}
+                  onPress={() => {
+                    setPasteOpen(false);
+                    void createFromPastedUpload();
+                  }}
+                />
+              </View>
+            ) : null}
+            <View>
+              {documents.map((document) => (
+                <ListRow
+                  key={document.id}
+                  title={document.title}
+                  subtitle={t('mibEditor.documentMeta', {
                     source: document.moduleName ?? document.source,
                     revision: document.draftRevision,
                   })}
-                </Mono>
-              </View>
-              {document.dirty ? (
-                <Pill text={t('mibEditor.draftPill')} color={theme.warn} />
-              ) : (
-                <Pill text={t('mibEditor.state_confirmed')} color={theme.ok} />
-              )}
-            </Pressable>
-          ))}
-          {loadedModules.length > 0 ? (
-            <View style={styles.cloneSection}>
-              <SectionTitle>{t('mibEditor.cloneLoaded')}</SectionTitle>
-              <Label tone="dim" size={11}>
-                {t('mibEditor.cloneHint')}
-              </Label>
-              <View style={styles.actions}>
-                {loadedModules
-                  .filter((module) => !module.isBase)
-                  .slice(0, 6)
-                  .map((module) => (
-                    <Button
-                      key={module.name}
-                      title={module.name}
-                      small
-                      variant="ghost"
-                      onPress={() => void cloneModule(module.name)}
+                  accessibilityLabel={t('mibEditor.selectDocument', { title: document.title })}
+                  selected={document.id === selectedId}
+                  onPress={() => setSelectedId(document.id)}
+                  divider
+                  trailing={
+                    <StatusPill
+                      tone={document.dirty ? 'warning' : 'success'}
+                      label={t(
+                        document.dirty ? 'mibEditor.draftPill' : 'mibEditor.state_confirmed',
+                      )}
                     />
-                  ))}
-              </View>
+                  }
+                />
+              ))}
             </View>
-          ) : null}
-        </Card>
+            {userModules.length > 0 ? (
+              <View style={styles.paste}>
+                <Select
+                  label={t('mibEditor.cloneLoaded')}
+                  placeholder={t('mibEditor.chooseModule')}
+                  searchable={userModules.length > 8}
+                  searchLabel={t('mibEditor.searchModules')}
+                  value=""
+                  onChange={(name: string) => void cloneModule(name)}
+                  options={userModules.map((module) => ({
+                    value: module.name,
+                    label: module.name,
+                  }))}
+                />
+                <Label tone="dim" size={12}>
+                  {t('mibEditor.cloneHint')}
+                </Label>
+              </View>
+            ) : null}
+          </View>
 
-        <View style={styles.editorPane}>
-          {record && snapshot ? (
-            <>
-              <Card>
+          <View style={styles.editorPane}>
+            {record && snapshot ? (
+              <>
                 <View style={styles.rowBetween}>
                   <View style={styles.headerCopy}>
                     <SectionTitle>{record.document.title}</SectionTitle>
-                    <Mono dim size={10}>
+                    <Mono dim size={12}>
                       {t('mibEditor.recordMeta', {
                         confirmed: snapshot.confirmedRevision,
                         draft: snapshot.draftRevision,
@@ -1089,38 +1127,27 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
                       })}
                     </Mono>
                   </View>
-                  <Pill
-                    text={t(`mibEditor.state_${snapshot.state}`)}
-                    color={theme[mibEditorStateTone(snapshot.state)]}
+                  <StatusPill
+                    tone={PILL_TONES[mibEditorStateTone(snapshot.state)]}
+                    label={t(`mibEditor.state_${snapshot.state}`)}
                   />
                 </View>
-              </Card>
-              <MibSourceEditor
-                key={record.document.id}
-                lineWrapping={mibWorkspacePreferences.lineWrapping}
-                tabIndents={mibWorkspacePreferences.tabIndents}
-                searchRequest={searchRequest}
-                text={snapshot.draftText}
-                onChangeText={handleEditorChange}
-                syncState={snapshot.state}
-                byteLength={utf8ByteLength(snapshot.draftText)}
-                nativeLimitBytes={mibWorkspacePreferences.nativeEditorLimitBytes}
-                disabled={editorDisabled}
-                diagnostics={preview?.diagnostics.map(formatDiagnostic) ?? []}
-                onUndo={undoLocal}
-                onDiscard={discardDraft}
-                onExport={() => void exportSource()}
-                onOpenDesktop={openOnDesktop}
-              />
-              <Card>
-                <SectionTitle>{t('mibEditor.actions')}</SectionTitle>
                 <View style={styles.actions}>
                   <Button
                     title={t('mibEditor.validateDraft')}
+                    icon="check"
                     small
+                    variant={canActivate ? 'ghost' : 'primary'}
                     loading={busy === 'Validating draft…'}
                     disabled={editorBusy || editorDisabled}
                     onPress={() => void dispatchWorkspaceAction('mib-workspace:validate')}
+                  />
+                  <Button
+                    title={t('mibEditor.activate')}
+                    small
+                    variant={canActivate ? 'primary' : 'ghost'}
+                    disabled={!canActivate}
+                    onPress={() => void dispatchWorkspaceAction('mib-workspace:activate')}
                   />
                   <Button
                     title={t('mibEditor.compareActive')}
@@ -1130,40 +1157,12 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
                     onPress={() => void dispatchWorkspaceAction('mib-workspace:compare-active')}
                   />
                   <Button
-                    title={t('mibEditor.activate')}
-                    small
-                    disabled={
-                      Boolean(pendingActivation) ||
-                      !preview?.activationToken ||
-                      preview.state !== 'success' ||
-                      !previewBinding ||
-                      previewBinding.documentId !== selectedId ||
-                      previewBinding.revision !== snapshot.draftRevision ||
-                      previewBinding.text !== snapshot.draftText ||
-                      !['confirmed', 'success'].includes(snapshot.state)
-                    }
-                    onPress={() => void dispatchWorkspaceAction('mib-workspace:activate')}
-                  />
-                  <Button
                     title={t('mibEditor.export')}
+                    icon="export"
                     small
                     variant="ghost"
                     disabled={editorBusy || editorDisabled}
                     onPress={() => void dispatchWorkspaceAction('mib-workspace:export')}
-                  />
-                  <Button
-                    title={t('mibEditor.undoLocal')}
-                    small
-                    variant="ghost"
-                    disabled={editorDisabled}
-                    onPress={undoLocal}
-                  />
-                  <Button
-                    title={t('mibEditor.discardDraft')}
-                    small
-                    variant="ghost"
-                    disabled={editorDisabled}
-                    onPress={discardDraft}
                   />
                   {snapshot.state === 'uncertain' ? (
                     <Button
@@ -1189,72 +1188,81 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
                       onPress={() => void reloadSelected()}
                     />
                   ) : null}
-                  <Button
-                    title={t('mibEditor.delete')}
-                    small
-                    variant="danger"
-                    onPress={() => void dispatchWorkspaceAction('mib-workspace:delete')}
-                  />
+                  <View style={styles.destructive}>
+                    <Button
+                      title={t('mibEditor.delete')}
+                      icon="delete"
+                      small
+                      variant="danger"
+                      onPress={() => void dispatchWorkspaceAction('mib-workspace:delete')}
+                    />
+                  </View>
                 </View>
                 {snapshot.state === 'uncertain' ? (
-                  <Label tone="warn" size={11}>
+                  <Label tone="warn" size={12}>
                     {t('mibEditor.saveUncertain')}
                   </Label>
                 ) : null}
                 {snapshot.state === 'conflict' ? (
-                  <Label tone="error" size={11}>
+                  <Label tone="error" size={12}>
                     {t('mibEditor.newerRemote')}
                   </Label>
                 ) : null}
-              </Card>
-              {uploadText !== '' ? (
-                <Card>
-                  <Field
-                    label={t('mibEditor.pasteToAdd')}
-                    value={uploadText}
-                    onChangeText={setUploadText}
-                    multiline
-                  />
-                  <Button
-                    title={t('mibEditor.createPasted')}
-                    small
-                    onPress={() => void createFromPastedUpload()}
-                  />
-                </Card>
-              ) : null}
-              <PreviewCard
-                preview={preview}
-                t={t}
-                theme={theme}
-                includeDescriptions={mibWorkspacePreferences.includeDescriptions}
-              />
-              <HistoryCard
-                history={history.slice(-mibWorkspacePreferences.revisionRetention)}
-                currentRevision={record.document.draftRevision}
-                onRestore={(revision) => void restore(revision)}
-              />
-              <Card>
-                <SectionTitle>{t('mibEditor.sourceState')}</SectionTitle>
-                <Label tone="dim" size={11}>
+                <Label tone="dim" size={12}>
                   {activeModule
                     ? t('mibEditor.loadedInCatalog', { name: activeModule.name })
                     : t('mibEditor.notAssociated')}
                 </Label>
                 {snapshot.error ? (
-                  <Label tone={snapshot.state === 'error' ? 'error' : 'warn'} size={11}>
+                  <Label tone={snapshot.state === 'error' ? 'error' : 'warn'} size={12}>
                     {snapshot.error}
                   </Label>
                 ) : null}
-              </Card>
-            </>
-          ) : (
-            <EmptyState title={t('mibEditor.loadingWorkspace')} />
-          )}
+                <MibSourceEditor
+                  key={record.document.id}
+                  lineWrapping={mibWorkspacePreferences.lineWrapping}
+                  tabIndents={mibWorkspacePreferences.tabIndents}
+                  searchRequest={searchRequest}
+                  text={snapshot.draftText}
+                  onChangeText={handleEditorChange}
+                  syncState={snapshot.state}
+                  byteLength={utf8ByteLength(snapshot.draftText)}
+                  nativeLimitBytes={mibWorkspacePreferences.nativeEditorLimitBytes}
+                  disabled={editorDisabled}
+                  // The engine names an edited draft by its internal ID, which means nothing here.
+                  diagnostics={
+                    preview?.diagnostics.map((diagnostic) =>
+                      formatDiagnostic(
+                        diagnostic.file?.includes(record.document.id)
+                          ? { ...diagnostic, file: undefined }
+                          : diagnostic,
+                      ),
+                    ) ?? []
+                  }
+                  onUndo={undoLocal}
+                  onDiscard={discardDraft}
+                  onExport={() => void exportSource()}
+                  onOpenDesktop={openOnDesktop}
+                />
+                <PreviewCard
+                  preview={preview}
+                  t={t}
+                  theme={theme}
+                  includeDescriptions={mibWorkspacePreferences.includeDescriptions}
+                />
+                <HistoryCard
+                  history={history.slice(-mibWorkspacePreferences.revisionRetention)}
+                  currentRevision={record.document.draftRevision}
+                  onRestore={(revision) => void restore(revision)}
+                />
+              </>
+            ) : (
+              <EmptyState icon="file" title={t('mibEditor.loadingWorkspace')} />
+            )}
+          </View>
         </View>
-      </View>
-      {busy ? <Label tone="dim">{busy}</Label> : null}
-      {message ? <Label tone="dim">{message}</Label> : null}
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -1279,9 +1287,10 @@ function PreviewCard({
         <SectionTitle>
           {preview.diff ? translate('mibEditor.semanticDiff') : translate('mibEditor.preview')}
         </SectionTitle>
-        <Pill
-          text={translate(`mibEditor.previewState_${preview.state}`)}
-          color={preview.state === 'success' ? theme.ok : theme.error} />
+        <StatusPill
+          tone={preview.state === 'success' ? 'success' : 'danger'}
+          label={translate(`mibEditor.previewState_${preview.state}`)}
+        />
       </View>
       <Label tone="dim" size={11}>
         {preview.preview.modules.length
@@ -1309,7 +1318,10 @@ function PreviewCard({
               : t('mibWorkspaceUi.noChanges')}
           </Label>
           {symbols.slice(0, DIFF_ROW_LIMIT).map((symbol) => (
-            <View key={symbol.key} style={[styles.diffRow, { borderColor: theme.border }]}>
+            <View
+              key={symbol.key}
+              style={[styles.diffRow, { borderColor: theme.components.divider }]}
+            >
               <View style={styles.diffHeading}>
                 <Mono dim size={10}>
                   {t(DIFF_KIND_KEYS[symbol.kind])}
@@ -1452,15 +1464,13 @@ function errorMessage(cause: unknown): string {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 12, paddingBottom: 30, gap: 12 },
-  emptyContent: { padding: 16, gap: 12 },
-  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  headerCopy: { flex: 1, minWidth: 0, gap: 3 },
-  headerActions: { alignItems: 'flex-end', gap: 6, maxWidth: '48%' },
-  heading: { fontSize: 19, fontWeight: '800' },
-  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  compactColumns: { flexDirection: 'column' },
-  documentPane: { flex: 0.34, minWidth: 250, gap: 10 },
+  content: { padding: 12, paddingBottom: 32, gap: 12 },
+  headerCopy: { flex: 1, minWidth: 0, gap: 4 },
+  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+  compactColumns: { flexDirection: 'column', alignItems: 'stretch' },
+  documentPane: { flex: 0.34, minWidth: 250, gap: 8 },
+  documentStack: { gap: 8 },
+  paste: { gap: 8 },
   editorPane: { flex: 1, minWidth: 0, gap: 12 },
   rowBetween: {
     flexDirection: 'row',
@@ -1469,32 +1479,24 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
-  documentRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 9,
-    minHeight: 54,
-  },
-  documentCopy: { flex: 1, minWidth: 0, gap: 2 },
-  cloneSection: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, gap: 6 },
+  // Kept away from the primary action.
+  destructive: { marginStart: 16 },
+  documentCopy: { flex: 1, minWidth: 0, gap: 4 },
   diffRow: {
-    gap: 2,
+    gap: 4,
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 7,
+    paddingVertical: 8,
     minWidth: 0,
   },
   diffHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
   diffKey: { flex: 1, minWidth: 0, flexShrink: 1 },
   history: { maxHeight: 240 },
-  historyContent: { gap: 6, paddingTop: 6 },
+  historyContent: { gap: 8, paddingTop: 8 },
   historyRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 6,
+    paddingVertical: 4,
   },
 });

@@ -1,5 +1,27 @@
 /** MIBs list, MIB workspace, source editor and file import. */
 export interface MibEditorUiMessages {
+  filterUser: string;
+  filterBase: string;
+  filterAll: string;
+  originFilter: string;
+  searchModules: string;
+  noModuleMatches: string;
+  columnModule: string;
+  columnDefinitions: string;
+  columnRevision: string;
+  columnOrigin: string;
+  selectModule: string;
+  importSource: string;
+  tabFiles: string;
+  tabUrl: string;
+  tabPaste: string;
+  moduleSelector: string;
+  chooseModule: string;
+  actionsFor: string;
+  unloadQuestion: string;
+  unloadHint: string;
+  unloadModule: string;
+  viewImport: string;
   importMib: string;
   handledByEngine: string;
   fromUrl: string;
@@ -352,6 +374,28 @@ export interface MibEditorUiMessages {
 }
 
 export const mibEditorUiEn: MibEditorUiMessages = {
+  filterUser: 'User',
+  filterBase: 'Base',
+  filterAll: 'All',
+  originFilter: 'Origin',
+  searchModules: 'Search modules',
+  noModuleMatches: 'No modules match',
+  columnModule: 'Module',
+  columnDefinitions: 'Definitions',
+  columnRevision: 'Revision',
+  columnOrigin: 'Origin',
+  selectModule: 'Select a module',
+  importSource: 'Import source',
+  tabFiles: 'Files',
+  tabUrl: 'URL',
+  tabPaste: 'Paste text',
+  moduleSelector: 'Module',
+  chooseModule: 'Choose a module',
+  actionsFor: 'Actions for {{name}}',
+  unloadQuestion: 'Unload {{name}}?',
+  unloadHint: 'Its definitions leave the catalog until you import it again.',
+  unloadModule: 'Unload module',
+  viewImport: 'Open import',
   importMib: 'Import MIB',
   handledByEngine: 'handled by engine',
   fromUrl: 'From URL',
@@ -549,12 +593,12 @@ export const mibEditorUiEn: MibEditorUiMessages = {
   exportReady: 'Export ready: {{name}} ({{bytes}} bytes).',
   nativeLimit:
     'Native editing is limited to {{bytes}} bytes; export or open this source on desktop.',
-  documentCount_zero: '{{count}} DOCUMENTS',
-  documentCount_one: '{{count}} DOCUMENT',
-  documentCount_two: '{{count}} DOCUMENTS',
-  documentCount_few: '{{count}} DOCUMENTS',
-  documentCount_many: '{{count}} DOCUMENTS',
-  documentCount_other: '{{count}} DOCUMENTS',
+  documentCount_zero: '{{count}} documents',
+  documentCount_one: '{{count}} document',
+  documentCount_two: '{{count}} documents',
+  documentCount_few: '{{count}} documents',
+  documentCount_many: '{{count}} documents',
+  documentCount_other: '{{count}} documents',
   selectDocument: 'Select {{title}}',
   documentMeta: '{{source}} · draft r{{revision}}',
   draftPill: 'draft',
@@ -715,6 +759,28 @@ export const mibEditorUiEn: MibEditorUiMessages = {
 };
 
 export const mibEditorUiEs: MibEditorUiMessages = {
+  filterUser: 'Usuario',
+  filterBase: 'De base',
+  filterAll: 'Todos',
+  originFilter: 'Origen',
+  searchModules: 'Buscar módulos',
+  noModuleMatches: 'Ningún módulo coincide',
+  columnModule: 'Módulo',
+  columnDefinitions: 'Definiciones',
+  columnRevision: 'Revisión',
+  columnOrigin: 'Origen',
+  selectModule: 'Seleccioná un módulo',
+  importSource: 'Origen de la importación',
+  tabFiles: 'Archivos',
+  tabUrl: 'URL',
+  tabPaste: 'Pegar texto',
+  moduleSelector: 'Módulo',
+  chooseModule: 'Elegí un módulo',
+  actionsFor: 'Acciones de {{name}}',
+  unloadQuestion: '¿Descargar {{name}} de la memoria?',
+  unloadHint: 'Sus definiciones salen del catálogo hasta que lo importes de nuevo.',
+  unloadModule: 'Descargar módulo',
+  viewImport: 'Abrir importación',
   importMib: 'Importar MIB',
   handledByEngine: 'lo procesa el motor',
   fromUrl: 'Desde URL',
@@ -918,12 +984,12 @@ export const mibEditorUiEs: MibEditorUiMessages = {
   exportReady: 'Exportación lista: {{name}} ({{bytes}} bytes).',
   nativeLimit:
     'La edición nativa está limitada a {{bytes}} bytes; exportá esta fuente o abrila en el escritorio.',
-  documentCount_zero: '{{count}} DOCUMENTOS',
-  documentCount_one: '{{count}} DOCUMENTO',
-  documentCount_two: '{{count}} DOCUMENTOS',
-  documentCount_few: '{{count}} DOCUMENTOS',
-  documentCount_many: '{{count}} DOCUMENTOS',
-  documentCount_other: '{{count}} DOCUMENTOS',
+  documentCount_zero: '{{count}} documentos',
+  documentCount_one: '{{count}} documento',
+  documentCount_two: '{{count}} documentos',
+  documentCount_few: '{{count}} documentos',
+  documentCount_many: '{{count}} documentos',
+  documentCount_other: '{{count}} documentos',
   selectDocument: 'Seleccionar {{title}}',
   documentMeta: '{{source}} · borrador r{{revision}}',
   draftPill: 'borrador',
@@ -1085,6 +1151,28 @@ export const mibEditorUiEs: MibEditorUiMessages = {
 };
 
 export const mibEditorUiPt: MibEditorUiMessages = {
+  filterUser: 'Usuário',
+  filterBase: 'De base',
+  filterAll: 'Todos',
+  originFilter: 'Origem',
+  searchModules: 'Buscar módulos',
+  noModuleMatches: 'Nenhum módulo corresponde',
+  columnModule: 'Módulo',
+  columnDefinitions: 'Definições',
+  columnRevision: 'Revisão',
+  columnOrigin: 'Origem',
+  selectModule: 'Selecione um módulo',
+  importSource: 'Origem da importação',
+  tabFiles: 'Arquivos',
+  tabUrl: 'URL',
+  tabPaste: 'Colar texto',
+  moduleSelector: 'Módulo',
+  chooseModule: 'Escolha um módulo',
+  actionsFor: 'Ações de {{name}}',
+  unloadQuestion: 'Descarregar {{name}}?',
+  unloadHint: 'Suas definições saem do catálogo até você importá-lo novamente.',
+  unloadModule: 'Descarregar módulo',
+  viewImport: 'Abrir importação',
   importMib: 'Importar MIB',
   handledByEngine: 'processado pelo mecanismo',
   fromUrl: 'De uma URL',
@@ -1286,12 +1374,12 @@ export const mibEditorUiPt: MibEditorUiMessages = {
   exportReady: 'Exportação pronta: {{name}} ({{bytes}} bytes).',
   nativeLimit:
     'A edição nativa é limitada a {{bytes}} bytes; exporte ou abra esta fonte no desktop.',
-  documentCount_zero: '{{count}} DOCUMENTOS',
-  documentCount_one: '{{count}} DOCUMENTO',
-  documentCount_two: '{{count}} DOCUMENTOS',
-  documentCount_few: '{{count}} DOCUMENTOS',
-  documentCount_many: '{{count}} DOCUMENTOS',
-  documentCount_other: '{{count}} DOCUMENTOS',
+  documentCount_zero: '{{count}} documentos',
+  documentCount_one: '{{count}} documento',
+  documentCount_two: '{{count}} documentos',
+  documentCount_few: '{{count}} documentos',
+  documentCount_many: '{{count}} documentos',
+  documentCount_other: '{{count}} documentos',
   selectDocument: 'Selecionar {{title}}',
   documentMeta: '{{source}} · rascunho r{{revision}}',
   draftPill: 'rascunho',
@@ -1452,6 +1540,28 @@ export const mibEditorUiPt: MibEditorUiMessages = {
 };
 
 export const mibEditorUiFr: MibEditorUiMessages = {
+  filterUser: 'Utilisateur',
+  filterBase: 'De base',
+  filterAll: 'Tous',
+  originFilter: 'Origine',
+  searchModules: 'Rechercher des modules',
+  noModuleMatches: 'Aucun module ne correspond',
+  columnModule: 'Module',
+  columnDefinitions: 'Définitions',
+  columnRevision: 'Révision',
+  columnOrigin: 'Origine',
+  selectModule: 'Sélectionnez un module',
+  importSource: 'Source de l’import',
+  tabFiles: 'Fichiers',
+  tabUrl: 'URL',
+  tabPaste: 'Coller du texte',
+  moduleSelector: 'Module',
+  chooseModule: 'Choisissez un module',
+  actionsFor: 'Actions pour {{name}}',
+  unloadQuestion: 'Décharger {{name}} ?',
+  unloadHint: 'Ses définitions quittent le catalogue jusqu’à un nouvel import.',
+  unloadModule: 'Décharger le module',
+  viewImport: 'Ouvrir l’import',
   importMib: 'Importer une MIB',
   handledByEngine: 'traité par le moteur',
   fromUrl: 'Depuis une URL',
@@ -1658,12 +1768,12 @@ export const mibEditorUiFr: MibEditorUiMessages = {
   exportReady: 'Export prêt : {{name}} ({{bytes}} octets).',
   nativeLimit:
     'L’édition native est limitée à {{bytes}} octets ; exportez cette source ou ouvrez-la sur le bureau.',
-  documentCount_zero: '{{count}} DOCUMENTS',
-  documentCount_one: '{{count}} DOCUMENT',
-  documentCount_two: '{{count}} DOCUMENTS',
-  documentCount_few: '{{count}} DOCUMENTS',
-  documentCount_many: '{{count}} DOCUMENTS',
-  documentCount_other: '{{count}} DOCUMENTS',
+  documentCount_zero: '{{count}} documents',
+  documentCount_one: '{{count}} document',
+  documentCount_two: '{{count}} documents',
+  documentCount_few: '{{count}} documents',
+  documentCount_many: '{{count}} documents',
+  documentCount_other: '{{count}} documents',
   selectDocument: 'Sélectionner {{title}}',
   documentMeta: '{{source}} · brouillon r{{revision}}',
   draftPill: 'brouillon',
@@ -1826,6 +1936,28 @@ export const mibEditorUiFr: MibEditorUiMessages = {
 };
 
 export const mibEditorUiAr: MibEditorUiMessages = {
+  filterUser: 'المستخدم',
+  filterBase: 'أساسية',
+  filterAll: 'الكل',
+  originFilter: 'المصدر',
+  searchModules: 'البحث في الوحدات',
+  noModuleMatches: 'لا توجد وحدات مطابقة',
+  columnModule: 'الوحدة',
+  columnDefinitions: 'التعريفات',
+  columnRevision: 'المراجعة',
+  columnOrigin: 'المصدر',
+  selectModule: 'اختر وحدة',
+  importSource: 'مصدر الاستيراد',
+  tabFiles: 'ملفات',
+  tabUrl: 'عنوان URL',
+  tabPaste: 'لصق نص',
+  moduleSelector: 'الوحدة',
+  chooseModule: 'اختر وحدة',
+  actionsFor: 'إجراءات {{name}}',
+  unloadQuestion: 'هل تريد إلغاء تحميل {{name}}؟',
+  unloadHint: 'تُزال تعريفاتها من الفهرس حتى تستوردها مجددًا.',
+  unloadModule: 'إلغاء تحميل الوحدة',
+  viewImport: 'فتح الاستيراد',
   importMib: 'استيراد MIB',
   handledByEngine: 'يعالجها المحرك',
   fromUrl: 'من عنوان URL',

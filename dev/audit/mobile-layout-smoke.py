@@ -104,7 +104,7 @@ def run_query_states(context: BrowserContext, width: int) -> None:
     page = open_route(context, "results")
     page.get_by_label("Host").fill("127.0.0.1")
     page.get_by_label("OID").first.fill("1.3.6.1.2.1.1.4.0")
-    page.get_by_role("button", name="Set", exact=True).click()
+    page.get_by_role("radio", name="Set", exact=True).click()
     page.get_by_label("Value").fill("mobile-layout-audit")
     page.get_by_role("button", name="Review Set request").click()
     try:
@@ -116,7 +116,7 @@ def run_query_states(context: BrowserContext, width: int) -> None:
 
     page = open_route(context, "results")
     page.get_by_label("Host").fill("192.0.2.1")
-    page.get_by_role("button", name="Walk").click()
+    page.get_by_role("radio", name="Walk").click()
     page.get_by_role("button", name="Run Walk").click()
     page.wait_for_timeout(100)
     assert_mobile_bounds(page, width, "running or completed walk")
@@ -145,6 +145,7 @@ def run_tool_outputs(context: BrowserContext, width: int) -> None:
 
     page = open_route(context, "tools")
     page.get_by_role("button", name="Compare").click()
+    page.get_by_role("radio", name="Walk text").click()
     page.get_by_label("Walk A (-On numeric output)").fill(
         '.1.3.6.1 = INTEGER: 1\n.1.3.6.2 = STRING: "a"'
     )

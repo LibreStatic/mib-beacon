@@ -42,13 +42,15 @@ describe('app parser progress contract', () => {
     expect(handle.publish({ stage: 'parsing', completed: 1, total: 2 })).toBe(true);
     expect(handle.publish({ stage: 'applying', completed: 2, total: 2 })).toBe(true);
     expect(handle.publish({ stage: 'parsing', completed: 2, total: 2 })).toBe(false);
-    expect(acceptParserProgressEvent({
-      handleId: 'parser-import-stale',
-      sequence: 100,
-      stage: 'completed',
-      completed: 2,
-      total: 2,
-    })).toBe(false);
+    expect(
+      acceptParserProgressEvent({
+        handleId: 'parser-import-stale',
+        sequence: 100,
+        stage: 'completed',
+        completed: 2,
+        total: 2,
+      }),
+    ).toBe(false);
     expect(handle.complete()).toBe(true);
     expect(getParserProgressSnapshot()).toMatchObject({
       stage: 'completed',
@@ -86,7 +88,9 @@ describe('app parser progress contract', () => {
         }),
       }),
     };
-    const unsubscribe = subscribeParserProgress(() => stages.push(getParserProgressSnapshot().stage ?? 'idle'));
+    const unsubscribe = subscribeParserProgress(() =>
+      stages.push(getParserProgressSnapshot().stage ?? 'idle'),
+    );
     const review = await stageAcquiredFileImport(
       { status: 'selected', files: [source] },
       [],

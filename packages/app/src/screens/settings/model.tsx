@@ -711,6 +711,8 @@ export function useSettingsModel(props: SettingsModelProps) {
   }, [layoutDirectionAdapter, tr]);
 
   const reportActionError = useCallback((message: string) => {
+    // Cancelling a confirmation is a choice, not a failure to report.
+    if (/ requires explicit confirmation\.$/.test(message)) return;
     useAppStore.getState().pushToast({ tone: 'error', message });
   }, []);
   const dispatchRegistered = useRegisteredActionDispatcher(reportActionError);

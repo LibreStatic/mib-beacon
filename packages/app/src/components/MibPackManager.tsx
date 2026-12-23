@@ -11,7 +11,6 @@ import type {
 import {
   a11yState,
   Button,
-  Card,
   Chip,
   Dialog,
   Field,
@@ -284,7 +283,7 @@ export function MibPackManager() {
   const trusted = publishers.filter((publisher) => publisher.state === 'trusted');
 
   return (
-    <Card>
+    <View style={{ gap: 8 }}>
       <SectionTitle>{translate('resolverUi.packsTitle')}</SectionTitle>
       <Label tone="dim" size={11}>
         {translate('resolverUi.packsIntro')}
@@ -295,7 +294,12 @@ export function MibPackManager() {
           <Label tone="error">
             {translate('resolverUi.packsUnavailable', { reason: loadError })}
           </Label>
-          <Button title={translate('resolverUi.retry')} small onPress={() => void load()} />
+          <Button
+            variant="ghost"
+            title={translate('resolverUi.retry')}
+            small
+            onPress={() => void load()}
+          />
         </View>
       ) : null}
       {message ? (
@@ -349,7 +353,7 @@ export function MibPackManager() {
       {publishers.map((publisher) => (
         <View
           key={`${publisher.publisher}/${publisher.keyId}`}
-          style={[styles.item, { borderColor: t.border }]}
+          style={[styles.item, { borderColor: t.components.divider }]}
         >
           <Row style={styles.wrap}>
             <Text style={{ color: t.text, fontWeight: '700' }}>{publisher.publisher}</Text>
@@ -401,6 +405,7 @@ export function MibPackManager() {
         />
         {trusted.length ? (
           <Button
+            variant="ghost"
             title={translate('resolverUi.checkPublishers')}
             small
             disabled={busy}
@@ -415,7 +420,10 @@ export function MibPackManager() {
       {packs.map((pack) => (
         <View
           key={pack.id}
-          style={[styles.item, { borderColor: pack.id === selectedId ? t.accent : t.border }]}
+          style={[
+            styles.item,
+            { borderColor: pack.id === selectedId ? t.accent : t.components.divider },
+          ]}
         >
           <Pressable
             accessibilityRole="radio"
@@ -461,6 +469,7 @@ export function MibPackManager() {
           <Row style={styles.wrap}>
             {pack.version && !pack.installedVersion ? (
               <Button
+                variant="ghost"
                 title={translate('resolverUi.install')}
                 small
                 disabled={busy || pack.expired}
@@ -556,6 +565,7 @@ export function MibPackManager() {
               </View>
             ) : (
               <Button
+                variant="ghost"
                 title={translate('resolverUi.reviewKey')}
                 small
                 disabled={
@@ -670,7 +680,7 @@ export function MibPackManager() {
           </View>
         ) : null}
       </Dialog>
-    </Card>
+    </View>
   );
 }
 
@@ -680,5 +690,5 @@ const styles = StyleSheet.create({
   dialog: { gap: 8, minWidth: 0 },
   wrap: { flexWrap: 'wrap', gap: 8 },
   heading: { fontSize: 13, fontWeight: '700' },
-  item: { borderWidth: 1, borderRadius: 9, padding: 10, gap: 6, minWidth: 0 },
+  item: { borderTopWidth: 1, paddingVertical: 10, gap: 6, minWidth: 0 },
 });

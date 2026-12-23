@@ -166,7 +166,9 @@ describe('openTableView', () => {
     const engine = {
       mibs: {
         tree: vi.fn(async () => [ifIndex]),
-        node: vi.fn(async (id: string) => (id === ifIndex.oid ? ifIndex : { ...ifIndex, name: id })),
+        node: vi.fn(async (id: string) =>
+          id === ifIndex.oid ? ifIndex : { ...ifIndex, name: id },
+        ),
       },
       ops: { start: vi.fn(start), cancel },
     } as unknown as EngineAPI;

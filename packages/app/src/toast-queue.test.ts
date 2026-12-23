@@ -15,9 +15,7 @@ const item = (id: string, tone: ToastItem['tone'], message: string): ToastItem =
 
 describe('toast queue helpers', () => {
   it('defaults duration by tone and lets callers override', () => {
-    expect(toastDuration({ tone: 'success', message: 'ok' })).toBe(
-      DEFAULT_TOAST_DURATIONS.success,
-    );
+    expect(toastDuration({ tone: 'success', message: 'ok' })).toBe(DEFAULT_TOAST_DURATIONS.success);
     expect(toastDuration({ tone: 'error', message: 'bad' })).toBe(DEFAULT_TOAST_DURATIONS.error);
     expect(toastDuration({ tone: 'success', message: 'ok', durationMs: 0 })).toBe(0);
   });

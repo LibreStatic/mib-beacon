@@ -8,6 +8,6 @@ describe('trap composer responsive envelope rows', () => {
     expect(source).toContain('styles.v1EnvelopeRow');
     expect(source).toContain('styles.v1EnvelopeField');
     expect(source).toContain('v1EnvelopeRow:');
-    expect(source).toContain('flexWrap: \'wrap\'');
+    expect(source).toContain("flexWrap: 'wrap'");
   });
 });

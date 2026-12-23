@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DecodedVarbind, MibNodeDetail } from '@mibbeacon/core/client';
 import { createFrameBatcher } from './frame-batcher';
-import { attachLiveMibMetadata, createLiveMibMetadataLoader, mergeLiveMibRows } from './live-mibs-grid';
+import {
+  attachLiveMibMetadata,
+  createLiveMibMetadataLoader,
+  mergeLiveMibRows,
+} from './live-mibs-grid';
 import { filterResults, resultsLayout, wireTypeOfVarbind } from './query-result-view';
 import { parseQueryResultLimit } from './query-results';
 import { useAppStore } from './store';

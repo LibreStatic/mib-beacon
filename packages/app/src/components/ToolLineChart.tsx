@@ -354,74 +354,79 @@ export function ToolLineChart({
 
   return (
     <View style={styles.root} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      <Text accessibilityRole="header" style={{ color: t.text, fontWeight: '800', fontSize: 15 }}>
-        {heading}
-      </Text>
-      <Row style={styles.legend}>
-        {series.map((item) => {
-          const isHidden = hiddenSeriesIds.includes(item.id);
-          return (
-            <Pressable
-              key={item.id}
-              accessibilityRole="button"
-              accessibilityLabel={translate(
-                isHidden ? 'toolsUi.showSeries' : 'toolsUi.hideSeries',
-                { name: item.name },
-              )}
-              {...a11yState({ selected: !isHidden })}
-              onPress={() => onToggleSeries?.(item.id)}
-              style={[
-                styles.legendItem,
-                { backgroundColor: isHidden ? t.components.disabled.background : 'transparent' },
-              ]}
-            >
-              <LegendStroke
-                color={isHidden ? t.components.disabled.border : item.color}
-                dash={item.dash}
-              />
-              <Text
-                style={{
-                  color: isHidden ? t.components.disabled.foreground : t.text,
-                  fontSize: 12,
-                }}
+      <View style={styles.head}>
+        <Text accessibilityRole="header" style={[styles.heading, { color: t.text }]}>
+          {heading}
+        </Text>
+        <Row style={styles.legend}>
+          {series.map((item) => {
+            const isHidden = hiddenSeriesIds.includes(item.id);
+            return (
+              <Pressable
+                key={item.id}
+                accessibilityRole="button"
+                accessibilityLabel={translate(
+                  isHidden ? 'toolsUi.showSeries' : 'toolsUi.hideSeries',
+                  { name: item.name },
+                )}
+                {...a11yState({ selected: !isHidden })}
+                onPress={() => onToggleSeries?.(item.id)}
+                style={[
+                  styles.legendItem,
+                  { backgroundColor: isHidden ? t.components.disabled.background : 'transparent' },
+                ]}
               >
-                {item.name}
-              </Text>
-            </Pressable>
-          );
-        })}
-        {patternSessions.map((session) => {
-          const isHidden = hiddenPatternSessionIds.includes(session.id);
-          return (
-            <Pressable
-              key={session.id}
-              accessibilityRole="button"
-              accessibilityLabel={translate(isHidden ? 'toolsUi.showTrace' : 'toolsUi.hideTrace', {
-                name: session.name,
-              })}
-              {...a11yState({ selected: !isHidden })}
-              onPress={() => onTogglePatternSession?.(session.id)}
-              style={[
-                styles.legendItem,
-                { backgroundColor: isHidden ? t.components.disabled.background : 'transparent' },
-              ]}
-            >
-              <LegendStroke
-                color={isHidden ? t.components.disabled.border : session.color}
-                dash="5 3"
-              />
-              <Text
-                style={{
-                  color: isHidden ? t.components.disabled.foreground : t.text,
-                  fontSize: 12,
-                }}
+                <LegendStroke
+                  color={isHidden ? t.components.disabled.border : item.color}
+                  dash={item.dash}
+                />
+                <Text
+                  style={{
+                    color: isHidden ? t.components.disabled.foreground : t.text,
+                    fontSize: 12,
+                  }}
+                >
+                  {item.name}
+                </Text>
+              </Pressable>
+            );
+          })}
+          {patternSessions.map((session) => {
+            const isHidden = hiddenPatternSessionIds.includes(session.id);
+            return (
+              <Pressable
+                key={session.id}
+                accessibilityRole="button"
+                accessibilityLabel={translate(
+                  isHidden ? 'toolsUi.showTrace' : 'toolsUi.hideTrace',
+                  {
+                    name: session.name,
+                  },
+                )}
+                {...a11yState({ selected: !isHidden })}
+                onPress={() => onTogglePatternSession?.(session.id)}
+                style={[
+                  styles.legendItem,
+                  { backgroundColor: isHidden ? t.components.disabled.background : 'transparent' },
+                ]}
               >
-                {translate('toolsUi.traceName', { name: session.name })}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </Row>
+                <LegendStroke
+                  color={isHidden ? t.components.disabled.border : session.color}
+                  dash="5 3"
+                />
+                <Text
+                  style={{
+                    color: isHidden ? t.components.disabled.foreground : t.text,
+                    fontSize: 12,
+                  }}
+                >
+                  {translate('toolsUi.traceName', { name: session.name })}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </Row>
+      </View>
       <View
         tabIndex={0}
         accessible
@@ -483,15 +488,14 @@ export function ToolLineChart({
                     y1={PLOT_TOP + yOf(tick)}
                     x2={PLOT_LEFT + plotWidth}
                     y2={PLOT_TOP + yOf(tick)}
-                    stroke={t.border}
-                    strokeOpacity={0.35}
+                    stroke={t.components.divider}
                   />
                   <SvgText
                     x={PLOT_LEFT - 6}
                     y={PLOT_TOP + yOf(tick) + 3}
                     textAnchor="end"
                     fill={t.textDim}
-                    fontSize={10}
+                    fontSize={11}
                   >
                     {formatCompact(tick)}
                   </SvgText>
@@ -504,7 +508,7 @@ export function ToolLineChart({
                   y={PLOT_TOP + plotHeight / 2}
                   textAnchor="middle"
                   fill={t.textDim}
-                  fontSize={10}
+                  fontSize={11}
                 >
                   {unit}
                 </SvgText>
@@ -516,8 +520,7 @@ export function ToolLineChart({
                     y1={PLOT_TOP}
                     x2={PLOT_LEFT + xOf(time)}
                     y2={PLOT_TOP + plotHeight}
-                    stroke={t.border}
-                    strokeOpacity={0.35}
+                    stroke={t.components.divider}
                   />
                   <SvgText
                     x={PLOT_LEFT + xOf(time)}
@@ -526,7 +529,7 @@ export function ToolLineChart({
                       index === 0 ? 'start' : index === xTicks.length - 1 ? 'end' : 'middle'
                     }
                     fill={t.textDim}
-                    fontSize={10}
+                    fontSize={11}
                   >
                     {formatAxisTime(time, span)}
                   </SvgText>
@@ -537,7 +540,7 @@ export function ToolLineChart({
                 y={PLOT_TOP + plotHeight + 29}
                 textAnchor="middle"
                 fill={t.textDim}
-                fontSize={10}
+                fontSize={11}
               >
                 {`${translate('toolsUi.time')} (${new Date(maxTime).toLocaleDateString(activeLocale())})`}
               </SvgText>
@@ -745,7 +748,15 @@ const styles = StyleSheet.create({
   root: { gap: 5, minWidth: 0 },
   plot: { borderWidth: 2, borderRadius: 6, marginHorizontal: -2 },
   readout: { minHeight: 18 },
-  legend: { flexWrap: 'wrap', gap: 8 },
+  head: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  heading: { fontSize: 16, fontWeight: '600' },
+  legend: { flexWrap: 'wrap', gap: 12 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 3 },
   dot: { width: 8, height: 8, borderRadius: 4 },
 });

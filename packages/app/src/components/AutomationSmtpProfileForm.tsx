@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import type { AutomationProfile, EngineAPI } from '@mibbeacon/core/client';
-import { Button, Chip, Field, Label, Row } from '@mibbeacon/ui';
+import { Button, Field, Label, Row, SegmentedControl } from '@mibbeacon/ui';
 import {
   buildSmtpProfileDraft,
   EMPTY_SMTP_FORM,
@@ -61,21 +61,22 @@ export function AutomationSmtpProfileForm({
         keyboardType="number-pad"
         onChangeText={(port) => patch({ port })}
       />
-      <Label tone="dim" size={11}>
+      <Label tone="dim" size={12}>
         {translate('trapsUi.smtpTls')}
       </Label>
-      <Row style={{ flexWrap: 'wrap' }}>
-        <Chip
-          label={translate('trapsUi.smtpStartTls')}
-          active={!form.secure}
-          onPress={() => patch({ secure: false, port: form.port === '465' ? '587' : form.port })}
-        />
-        <Chip
-          label={translate('trapsUi.smtpImplicit')}
-          active={form.secure}
-          onPress={() => patch({ secure: true, port: form.port === '587' ? '465' : form.port })}
-        />
-      </Row>
+      <SegmentedControl
+        label={translate('trapsUi.smtpTls')}
+        value={form.secure ? 'implicit' : 'starttls'}
+        options={[
+          { value: 'starttls', label: translate('trapsUi.smtpStartTls') },
+          { value: 'implicit', label: translate('trapsUi.smtpImplicit') },
+        ]}
+        onChange={(mode) => {
+          const secure = mode === 'implicit';
+          const other = secure ? '587' : '465';
+          patch({ secure, port: form.port === other ? (secure ? '465' : '587') : form.port });
+        }}
+      />
       <Field
         label={translate('trapsUi.smtpUser')}
         value={form.username}

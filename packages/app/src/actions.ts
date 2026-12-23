@@ -685,6 +685,22 @@ export function performTrapRecordMutation(
   return mutation;
 }
 
+/** Deletions change how many traps are stored, which no receiver event reports. */
+export async function refreshTrapStoredCount(
+  engine: EngineAPI,
+  owns: StoreWriteOwnership = alwaysOwnsStoreWrite,
+): Promise<void> {
+  try {
+    const { count } = await engine.traps.status();
+    if (owns()) {
+      const { receiver, setReceiver } = useAppStore.getState();
+      setReceiver({ ...receiver, count });
+    }
+  } catch {
+    // The deletion itself succeeded; the next status event or reload corrects the count.
+  }
+}
+
 export async function refreshTrapReceiverStatus(
   engine: EngineAPI,
   owns: StoreWriteOwnership = alwaysOwnsStoreWrite,
@@ -834,7 +850,7 @@ export async function deleteTrap(
     () => engine.traps.delete([id]),
     () => useAppStore.getState().removeTrap(id),
     owns,
-  );
+  ).then(() => refreshTrapStoredCount(engine, owns));
 }
 
 export async function sendNotification(
