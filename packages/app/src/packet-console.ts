@@ -5,14 +5,19 @@ export const MOBILE_PACKET_CONSOLE_COLLAPSED_SIZE = 24;
 /** The web has no hit slop, so the dock tab itself has to be a 44 px target. */
 export const WEB_PACKET_CONSOLE_COLLAPSED_SIZE = 44;
 
-export function packetDockHeight(platform: string): number {
-  return platform === 'web'
-    ? WEB_PACKET_CONSOLE_COLLAPSED_SIZE
-    : MOBILE_PACKET_CONSOLE_COLLAPSED_SIZE;
+/** Pointer-driven wide layouts get a slimmer bar; web touch layouts need the full target. */
+export const DESKTOP_PACKET_CONSOLE_COLLAPSED_SIZE = 32;
+
+export function packetDockHeight(platform: string, mode?: ResponsiveMode): number {
+  if (platform !== 'web') return MOBILE_PACKET_CONSOLE_COLLAPSED_SIZE;
+  return mode === 'expanded'
+    ? DESKTOP_PACKET_CONSOLE_COLLAPSED_SIZE
+    : WEB_PACKET_CONSOLE_COLLAPSED_SIZE;
 }
 
 export interface PacketConsoleLayout {
-  edge: 'top' | 'bottom';
+  /** Every layout docks at the bottom; phones float it over the content. */
+  edge: 'bottom';
   overlay: boolean;
   collapsedSize: number;
   minSize: number;
@@ -30,7 +35,7 @@ export function getPacketConsoleLayout(
   const minSize = compact ? 180 : 160;
   const maxSize = Math.max(minSize, Math.floor(viewportHeight * (compact ? 0.72 : 0.55)));
   return {
-    edge: compact ? 'top' : 'bottom',
+    edge: 'bottom',
     overlay: compact,
     collapsedSize,
     minSize,

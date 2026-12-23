@@ -156,8 +156,8 @@ export function VerticalDockWorkspace({
           { backgroundColor: pressed ? t.accentSoft : 'transparent' },
         ]}
       >
-        <View style={[styles.divider, { backgroundColor: t.border }]} />
-        <View style={[styles.grip, { backgroundColor: t.accent }]} />
+        <View style={[styles.divider, { backgroundColor: t.components.divider }]} />
+        <View style={[styles.grip, { backgroundColor: t.border }]} />
       </Pressable>
       <View style={[styles.pane, styles.dock]}>{dock}</View>
     </View>

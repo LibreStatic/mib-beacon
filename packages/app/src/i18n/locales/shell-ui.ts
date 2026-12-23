@@ -29,6 +29,8 @@ export interface ShellUiMessages {
     continue: string;
     close: string;
     closeNamed: string;
+    clearSearch: string;
+    showMore: string;
     openFileReviewFailed: string;
     walkFailed: string;
     openPalette: string;
@@ -566,6 +568,8 @@ export const shellUiEn: ShellUiMessages = {
     continue: 'Continue',
     close: 'Close',
     closeNamed: 'Close {{name}}',
+    clearSearch: 'Clear search',
+    showMore: 'Show more',
     openFileReviewFailed: 'Could not review the file opened by the operating system: {{reason}}',
     walkFailed: 'walk failed',
     openPalette: 'Open command palette',
@@ -1116,6 +1120,8 @@ export const shellUiEs: ShellUiMessages = {
     continue: 'Continuar',
     close: 'Cerrar',
     closeNamed: 'Cerrar {{name}}',
+    clearSearch: 'Borrar búsqueda',
+    showMore: 'Mostrar más',
     openFileReviewFailed:
       'No se pudo revisar el archivo abierto por el sistema operativo: {{reason}}',
     walkFailed: 'el recorrido falló',
@@ -1671,6 +1677,8 @@ export const shellUiPt: ShellUiMessages = {
     continue: 'Continuar',
     close: 'Fechar',
     closeNamed: 'Fechar {{name}}',
+    clearSearch: 'Limpar pesquisa',
+    showMore: 'Mostrar mais',
     openFileReviewFailed:
       'Não foi possível revisar o arquivo aberto pelo sistema operacional: {{reason}}',
     walkFailed: 'a varredura falhou',
@@ -2226,6 +2234,8 @@ export const shellUiFr: ShellUiMessages = {
     continue: 'Continuer',
     close: 'Fermer',
     closeNamed: 'Fermer {{name}}',
+    clearSearch: 'Effacer la recherche',
+    showMore: 'Afficher plus',
     openFileReviewFailed:
       'Impossible d’examiner le fichier ouvert par le système d’exploitation : {{reason}}',
     walkFailed: 'le parcours a échoué',
@@ -2781,6 +2791,8 @@ export const shellUiAr: ShellUiMessages = {
     continue: 'متابعة',
     close: 'إغلاق',
     closeNamed: 'إغلاق {{name}}',
+    clearSearch: 'مسح البحث',
+    showMore: 'عرض المزيد',
     openFileReviewFailed: 'تعذّرت مراجعة الملف الذي فتحه نظام التشغيل: {{reason}}',
     walkFailed: 'فشل المسح',
     openPalette: 'فتح لوحة الأوامر',

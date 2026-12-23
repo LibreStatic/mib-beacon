@@ -486,7 +486,9 @@ export function SplitWorkspace({
         <Pressable
           key="drawer-backdrop"
           accessibilityRole="button"
-          accessibilityLabel={translate('queryUi.closeNamed', { name: primaryDrawer.accessibilityLabel })}
+          accessibilityLabel={translate('queryUi.closeNamed', {
+            name: primaryDrawer.accessibilityLabel,
+          })}
           onPress={primaryDrawer.onClose}
           style={styles.drawerBackdrop}
         />
@@ -517,7 +519,9 @@ export function SplitWorkspace({
           key="divider"
           ref={dividerRef}
           accessibilityRole="adjustable"
-          accessibilityLabel={accessibilityLabel ?? translate('queryUi.resizeWorkspace', { workspace: workspace })}
+          accessibilityLabel={
+            accessibilityLabel ?? translate('queryUi.resizeWorkspace', { workspace: workspace })
+          }
           accessibilityValue={{ min: 0, max: 100, now: dividerValue }}
           {...webDividerValueProps}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
@@ -544,7 +548,7 @@ export function SplitWorkspace({
             { backgroundColor: pressed ? t.accentSoft : 'transparent' },
           ]}
         >
-          <View style={[styles.divider, { backgroundColor: t.border }]} />
+          <View style={[styles.divider, { backgroundColor: t.components.divider }]} />
         </Pressable>
       ) : null}
       <View

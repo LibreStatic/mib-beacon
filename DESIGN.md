@@ -128,6 +128,29 @@ Visual polish cannot obscure operational truth.
 - Uncertain outcomes reconcile with the remote system.
 - Stale responses must never overwrite newer user intent.
 
+## Visual language
+
+- **Hierarchy:** one `PageHeader` per screen (25 px expanded, 22 medium, 20 compact), no all-caps
+  slogans or micro-labels. Section titles are sentence case, semibold, 16 px.
+- **Accent carries meaning:** the active tab or segment has the accent fill; the selected row or
+  navigation item has an accent tint plus a 3 px accent bar. Selection always keeps a cue besides
+  hue (fill, bar, weight) and its accessibility state.
+- **Tables:** `DataTable` with a tinted semibold header, soft row rules, hover and a tinted selected
+  row; monospace only for OIDs and raw values. Narrow tables become two-line cards.
+- **Fewer boxes:** one surface per region. No card inside a card. Rules between rows and regions use
+  `components.divider`; control boundaries keep the 3:1 `border`.
+- **Status:** `StatusPill` with text and tint (info, success, warning, danger, critical, neutral).
+- **Icons:** the line set of `Icon` (SVG, same on web, Electron and native). No emoji and no
+  font-dependent glyphs.
+- **Buttons:** one primary action per region; others quiet or text. Destructive actions are quiet red
+  and set apart. Row actions appear once, for the selection or in an overflow `Menu`.
+- **Forms** that are complete collapse to a `SummaryLine`.
+- **Spacing** 4/8/12/16/24, radius 6 to 8, compact density on desktop and 44-point targets on touch.
+- **Empty states:** icon, one sentence, one action.
+- **Shell:** the server account lives in the navigation (tenant switcher under the logo, account menu
+  at the bottom) or in the phone header; there is no separate server bar. Phones have one header, and
+  the packet console sits at the bottom, above the navigation.
+
 ## Theme architecture
 
 ### Theme selection
@@ -217,6 +240,9 @@ Core token groups:
 - chart series colors;
 - `workbench.*` for activity bar, sidebar, panels, title bar, status bar, inputs,
   selection, and hover;
+- derived component tokens: `components.selected` (accent tint and bar), `components.table` (header
+  band), `components.divider` (decorative rule) and `components.status` (pill tints), all repaired for
+  contrast from the theme's own colors;
 - density, spacing, and type ramps.
 
 Use the narrowest semantic token that matches the role. For example, selection

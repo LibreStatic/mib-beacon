@@ -299,22 +299,17 @@ describe('the tenant bar', () => {
     return { client, reload };
   }
 
-  it('collapses into the tenant and one menu on a phone', async () => {
-    const { client } = await mountRoot(390);
-    expect(button('Alpha ▾')).toBeDefined();
-    expect(button('Sign out')).toBeUndefined();
-    expect(button('New tenant')).toBeUndefined();
-    await press('Server menu');
-    expect(button('New tenant')).toBeDefined();
-    expect(button('Administration')).toBeDefined();
-    await press('Sign out');
-    expect(client.logout).toHaveBeenCalled();
-  });
-
-  it('keeps every action in the bar on a wide screen', async () => {
-    await mountRoot(1366);
-    expect(button('Server menu')).toBeUndefined();
-    for (const label of ['New tenant', 'Administration', 'Sign out'])
-      expect(button(label), label).toBeDefined();
-  });
+  it.each([390, 1366])(
+    'keeps tenants, administration and sign-out behind one account button at %ipx',
+    async (width) => {
+      const { client } = await mountRoot(width);
+      expect(button('Sign out')).toBeUndefined();
+      expect(button('New tenant')).toBeUndefined();
+      await press('Server menu');
+      for (const label of ['Alpha', 'New tenant', 'Administration', 'Sign out'])
+        expect(button(label), label).toBeDefined();
+      await press('Sign out');
+      expect(client.logout).toHaveBeenCalled();
+    },
+  );
 });

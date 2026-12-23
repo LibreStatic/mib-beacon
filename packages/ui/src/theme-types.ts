@@ -11,7 +11,16 @@ export interface ThemeDensity {
   fontScale: number;
 }
 
+export type StatusTone = 'info' | 'success' | 'warning' | 'danger' | 'critical' | 'neutral';
+
 export interface ThemeComponentStates {
+  /** Header band of tables and grouped lists. */
+  table: { headerBackground: string; headerForeground: string };
+  /** Decorative rule between rows and regions. Never the boundary of a control. */
+  divider: string;
+  /** Tinted status pills; the foreground is readable on its own background. */
+  status: Record<StatusTone, { background: string; foreground: string }>;
+  /** Accent tint of a selected row or navigation item; `border` is its accent bar. */
   selected: {
     background: string;
     foreground: string;

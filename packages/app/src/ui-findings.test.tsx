@@ -55,7 +55,7 @@ describe('accessible state in the web DOM', () => {
     );
     const chip = document.querySelector('[aria-label="v2c"]')!;
     expect(chip.getAttribute('aria-pressed')).toBe('true');
-    expect(chip.textContent).toContain('✓');
+    expect(chip.textContent).toBe('v2c');
     const radios = [...document.querySelectorAll('[role="radio"]')];
     expect(radios.map((radio) => radio.getAttribute('aria-checked'))).toEqual(['true', 'false']);
     expect(document.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe(

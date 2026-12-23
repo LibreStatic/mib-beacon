@@ -1,5 +1,6 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Chip, Label, Text, useTheme } from '@mibbeacon/ui';
+import { Button, Label, PageHeader, Tabs, useTheme } from '@mibbeacon/ui';
+import { AccountMenu } from '../components/AccountMenu';
 import { adminSections, type AdminSection } from '../appliance-admin-state';
 import type { BackupIntent } from '../appliance-context';
 import { AccountSection } from './appliance-admin/AccountSection';
@@ -45,22 +46,22 @@ export function ApplianceAdminScreen({
       style={[styles.screen, { backgroundColor: theme.bg }]}
       keyboardShouldPersistTaps="handled"
     >
-      <View style={styles.header}>
-        <Text accessibilityRole="header" style={[styles.title, { color: theme.text }]}>
-          {context.t('open')}
-        </Text>
-        <Button small variant="ghost" title={context.t('close')} onPress={onClose} />
-      </View>
-      <View style={[styles.nav, { borderColor: theme.border }]} accessibilityRole="tablist">
-        {sections.map((item) => (
-          <Chip
-            key={item}
-            label={context.t(item)}
-            active={item === active}
-            onPress={() => onSection(item)}
-          />
-        ))}
-      </View>
+      <PageHeader
+        title={context.t('open')}
+        actions={
+          <>
+            <Button small variant="quiet" title={context.t('close')} onPress={onClose} />
+            <AccountMenu variant="icon" all />
+          </>
+        }
+      >
+        <Tabs
+          label={context.t('open')}
+          value={active}
+          tabs={sections.map((item) => ({ key: item, label: context.t(item) }))}
+          onChange={onSection}
+        />
+      </PageHeader>
       <View style={styles.content}>
         <View style={styles.column}>
           {!context.session.identity.applianceAdmin ? (
@@ -68,9 +69,7 @@ export function ApplianceAdminScreen({
           ) : null}
           {active === 'account' ? <AccountSection context={context} /> : null}
           {active === 'status' ? <StatusSection context={context} /> : null}
-          {active === 'backups' ? (
-            <BackupsSection context={context} intent={backupIntent} />
-          ) : null}
+          {active === 'backups' ? <BackupsSection context={context} intent={backupIntent} /> : null}
           {active === 'tenants' ? <TenantsSection context={context} /> : null}
           {active === 'users' ? <UsersSection context={context} /> : null}
           {active === 'members' ? <MembersSection context={context} /> : null}
@@ -87,17 +86,6 @@ export function ApplianceAdminScreen({
 
 const styles = StyleSheet.create({
   screen: { flex: 1, minHeight: 0 },
-  header: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingTop: 8,
-  },
-  title: { fontSize: 18, fontWeight: '700' },
-  nav: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, padding: 12, borderBottomWidth: 1 },
   content: { alignItems: 'center', padding: 12 },
   column: { width: '100%', maxWidth: 860, gap: 12 },
 });

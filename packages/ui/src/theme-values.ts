@@ -452,9 +452,40 @@ export function normalizeThemePaletteContrast(palette: ThemePalette): ThemePalet
   };
 }
 
-function createComponentStates(palette: ThemePalette, themeAccent: string): ThemeComponentStates {
-  const selectedBackground = opaqueColor(palette.workbench.selectionBackground, palette.surfaceAlt);
+/** `amount` of `color` painted over the opaque `under`. */
+function blend(color: string, under: string, amount: number): string {
+  const top = opaqueColor(color, under);
+  const channels = [1, 3, 5].map((start) => {
+    const a = Number.parseInt(top.slice(start, start + 2), 16);
+    const b = Number.parseInt(under.slice(start, start + 2), 16);
+    return Math.round(b + (a - b) * amount)
+      .toString(16)
+      .padStart(2, '0');
+  });
+  return `#${channels.join('')}`;
+}
+
+function createComponentStates(
+  palette: ThemePalette,
+  themeAccent: string,
+  highContrast: boolean,
+): ThemeComponentStates {
+  const dark = palette.scheme === 'dark';
+  const surface = opaqueColor(palette.surface, THEME_PALETTES[palette.scheme].surface);
+  const selectedBackground = blend(palette.accent, surface, dark ? 0.26 : 0.16);
   const selectedForeground = readableOn(palette.text, [selectedBackground], palette.text, 4.5);
+  const headerBackground = blend(
+    palette.accent,
+    opaqueColor(palette.surfaceAlt, surface),
+    dark ? 0.08 : 0.05,
+  );
+  // High-contrast themes keep their strong rules; elsewhere the rule is only a hint.
+  let divider = highContrast ? palette.border : blend(palette.border, surface, 0.34);
+  if (colorContrast(divider, surface) < 1.15) divider = blend(palette.text, surface, 0.18);
+  const status = (color: string) => {
+    const background = blend(color, surface, dark ? 0.22 : 0.15);
+    return { background, foreground: readableOn(color, [background], palette.text, 4.5) };
+  };
   // Buttons keep the theme's own accent fill; `palette.accent` is the shade readable as text.
   const primaryBackground = opaqueColor(themeAccent, palette.surfaceAlt);
   const primaryForeground = readableOn(
@@ -491,12 +522,25 @@ function createComponentStates(palette: ThemePalette, themeAccent: string): Them
     4.5,
   );
   return {
+    table: {
+      headerBackground,
+      headerForeground: readableOn(palette.text, [headerBackground], palette.text, 4.5),
+    },
+    divider,
+    status: {
+      info: status(palette.semantic.severity.info),
+      success: status(palette.ok),
+      warning: status(palette.warn),
+      danger: status(palette.error),
+      critical: status(palette.semantic.severity.critical),
+      neutral: status(palette.textDim),
+    },
     selected: {
       background: selectedBackground,
       foreground: selectedForeground,
       mutedForeground: readableOn(palette.textDim, [selectedBackground], selectedForeground, 4.5),
       icon: readableOn(palette.accent, [selectedBackground], selectedForeground, 4.5),
-      border: readableOn(palette.accent, [selectedBackground], selectedForeground, 3),
+      border: readableOn(palette.accent, [selectedBackground, surface], selectedForeground, 3),
     },
     primaryButton: {
       background: primaryBackground,
@@ -579,6 +623,7 @@ export function createTheme(
     components: createComponentStates(
       palette,
       selected?.palette.accent ?? THEME_PALETTES[scheme].accent,
+      selected?.highContrast ?? false,
     ),
   };
 }

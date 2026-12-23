@@ -37,9 +37,7 @@ export function LoginScreen({
   const [factor, setFactor] = useState(ssoFactor);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(() =>
-    locationHas('signin_error=')
-      ? 'appliance.admin.ssoFailed'
-      : null,
+    locationHas('signin_error=') ? 'appliance.admin.ssoFailed' : null,
   );
   const [providers, setProviders] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => {
@@ -211,7 +209,7 @@ export function LoginScreen({
         ? providers.map((provider) => (
             <Button
               key={provider.id}
-              variant="ghost"
+              variant="quiet"
               title={`${translate('appliance.admin.ssoWith')} ${provider.name}`}
               onPress={() =>
                 window.location.assign(
@@ -222,11 +220,7 @@ export function LoginScreen({
           ))
         : null}
       {factor ? (
-        <Button
-          variant="ghost"
-          title={translate('appliance.cancel')}
-          onPress={leaveFactor}
-        />
+        <Button variant="text" title={translate('appliance.cancel')} onPress={leaveFactor} />
       ) : null}
     </AppliancePanel>
   );

@@ -6,7 +6,6 @@
   "packages/app/src/appliance-context.tsx": 7,
   "packages/app/src/command-palette.ts": 9,
   "packages/app/src/components/CatalogDownloadHosts.tsx": 1,
-  "packages/app/src/components/CommandPalette.tsx": 1,
   "packages/app/src/components/PacketConsole.tsx": 7,
   "packages/app/src/components/SshHostKeyProbe.tsx": 1,
   "packages/app/src/engine-context.tsx": 2,

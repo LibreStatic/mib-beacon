@@ -1,6 +1,7 @@
 import type { Theme } from './theme-types';
 
-export type ButtonVisualVariant = 'primary' | 'ghost' | 'danger';
+/** `ghost` is the older name of `quiet`. */
+export type ButtonVisualVariant = 'primary' | 'quiet' | 'ghost' | 'danger' | 'text';
 
 export interface ComponentInteractionState {
   pressed?: boolean;
@@ -23,9 +24,9 @@ export function resolveButtonVisualState(
 ): ButtonVisualState {
   if (state.disabled) {
     return {
-      background: theme.components.disabled.background,
+      background: variant === 'text' ? 'transparent' : theme.components.disabled.background,
       foreground: theme.components.disabled.foreground,
-      border: theme.components.disabled.border,
+      border: variant === 'text' ? 'transparent' : theme.components.disabled.border,
       focusInner: 'transparent',
       focusOuter: 'transparent',
     };
@@ -63,10 +64,11 @@ export function resolveButtonVisualState(
     };
   }
 
+  const rest = variant === 'text' ? 'transparent' : theme.border;
   return {
     background: state.pressed ? theme.components.hover.background : 'transparent',
     foreground: state.pressed ? theme.components.hover.foreground : theme.accent,
-    border: state.pressed ? theme.components.hover.border : theme.border,
+    border: state.pressed && variant !== 'text' ? theme.components.hover.border : rest,
     focusInner: state.focused
       ? state.pressed
         ? theme.components.hover.focusInner
@@ -88,9 +90,13 @@ export function resolveChipVisualState(
   { active, focused }: { active: boolean; focused: boolean },
 ): ChipVisualState {
   return {
-    background: active ? theme.components.selected.background : theme.surfaceAlt,
-    foreground: active ? theme.components.selected.foreground : theme.textDim,
-    border: active ? theme.components.selected.border : theme.border,
+    background: active ? theme.components.primaryButton.background : theme.surface,
+    foreground: active ? theme.components.primaryButton.foreground : theme.text,
+    border: active
+      ? theme.components.primaryButton.border === 'transparent'
+        ? theme.components.primaryButton.background
+        : theme.components.primaryButton.border
+      : theme.border,
     focusOuter: focused ? theme.components.primaryButton.focusOuter : 'transparent',
   };
 }

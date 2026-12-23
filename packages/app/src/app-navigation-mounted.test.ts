@@ -36,7 +36,12 @@ vi.mock('@mibbeacon/ui', () => ({
   useMotionResolution: () => 'full',
   useModalAnimation: (animation: string) => animation,
   Text: 'Text',
+  Icon: 'Icon',
   useTheme: () => theme,
+}));
+vi.mock('./components/AccountMenu', () => ({
+  AccountMenu: () => null,
+  TenantSwitcher: () => null,
 }));
 vi.mock('./components/MibBeaconMark', () => ({ MibBeaconMark: 'MibBeaconMark' }));
 vi.mock('./components/PacketConsole', () => ({ PacketActivityLights: 'PacketActivityLights' }));
@@ -50,13 +55,13 @@ import {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const tabs = [
-  { key: 'browse' as const, glyph: 'B', label: 'Browse' },
-  { key: 'liveMibs' as const, glyph: 'L', label: 'Live MIBs' },
-  { key: 'query' as const, glyph: 'Q', label: 'Query' },
-  { key: 'agents' as const, glyph: 'A', label: 'Agents' },
-  { key: 'traps' as const, glyph: 'T', label: 'Traps' },
-  { key: 'tools' as const, glyph: 'O', label: 'Tools' },
-  { key: 'settings' as const, glyph: 'S', label: 'Settings' },
+  { key: 'browse' as const, glyph: 'B', icon: 'browse' as const, label: 'Browse' },
+  { key: 'liveMibs' as const, glyph: 'L', icon: 'live' as const, label: 'Live MIBs' },
+  { key: 'query' as const, glyph: 'Q', icon: 'query' as const, label: 'Query' },
+  { key: 'agents' as const, glyph: 'A', icon: 'agents' as const, label: 'Agents' },
+  { key: 'traps' as const, glyph: 'T', icon: 'flag' as const, label: 'Traps' },
+  { key: 'tools' as const, glyph: 'O', icon: 'tools' as const, label: 'Tools' },
+  { key: 'settings' as const, glyph: 'S', icon: 'settings' as const, label: 'Settings' },
 ];
 
 function flattenStyle(style: unknown): Record<string, unknown> {

@@ -4,11 +4,17 @@ import { createContext, useContext, type ReactNode } from 'react';
 export interface UiStrings {
   close: string;
   closeNamed: (name: string) => string;
+  /** Empties a search field. */
+  clearSearch: string;
+  /** Reveals the next rows of a bounded list. */
+  showMore: string;
 }
 
 const ENGLISH: UiStrings = {
   close: 'Close',
   closeNamed: (name) => `Close ${name}`,
+  clearSearch: 'Clear search',
+  showMore: 'Show more',
 };
 
 const UiStringsContext = createContext<UiStrings>(ENGLISH);

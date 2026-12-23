@@ -149,7 +149,7 @@ export function Item({
 }) {
   const theme = useTheme();
   return (
-    <View style={[styles.item, { borderColor: theme.border }]}>
+    <View style={[styles.item, { borderColor: theme.components.divider }]}>
       <View style={styles.row}>
         <View style={styles.itemText}>
           <Text style={[styles.itemTitle, { color: theme.text }]}>{title}</Text>
@@ -271,13 +271,13 @@ export const formatTime = (value: number | null | undefined) =>
   value ? new Date(value).toLocaleString() : '';
 
 export const styles = StyleSheet.create({
-  panel: { gap: 10, padding: 14 },
+  panel: { gap: 12, padding: 16 },
   title: { fontSize: 16, fontWeight: '700' },
   item: { gap: 8, borderTopWidth: 1, paddingTop: 10 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8 },
   itemText: { flexGrow: 1, flexShrink: 1, flexBasis: 200, minWidth: 0 },
   itemTitle: { fontSize: 14, fontWeight: '600' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   field: { gap: 4 },
   form: { gap: 8 },
   secret: { fontFamily: 'monospace', fontSize: 13 },

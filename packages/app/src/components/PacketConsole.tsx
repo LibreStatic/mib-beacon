@@ -14,6 +14,8 @@ import {
   Button,
   Chip,
   consolePalette,
+  ThemeProvider,
+  useTheme,
   LtrText,
   Text,
   useMotionResolution,
@@ -46,8 +48,6 @@ const CONSOLE_TEXT = consolePalette.text;
 const CONSOLE_DIM = consolePalette.dim;
 const CONSOLE_OK = consolePalette.ok;
 const CONSOLE_ERROR = consolePalette.error;
-
-const PACKET_DOCK_HEIGHT = packetDockHeight(Platform.OS);
 
 export function PacketActivityLights({
   compact = false,
@@ -148,16 +148,13 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
   const ownsEngine = useEngineOwnership();
   const exportAttempt = useRef(0);
   const { mode, height } = useResponsiveLayout();
+  const dockHeight = packetDockHeight(Platform.OS, mode);
+  const density = useTheme().density.mode;
   const open = useAppStore((state) => state.packetConsoleOpen);
   const paused = useAppStore((state) => state.packetFeedPaused);
   const packets = useAppStore((state) => state.packetEvents);
   const status = useAppStore((state) => state.packetStatus);
-  const layout = getPacketConsoleLayout(
-    mode,
-    height,
-    mode === 'compact' ? 0.68 : 0.42,
-    PACKET_DOCK_HEIGHT,
-  );
+  const layout = getPacketConsoleLayout(mode, height, mode === 'compact' ? 0.68 : 0.42, dockHeight);
   const [size, setSize] = useState(layout.size);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [direction, setDirection] = useState<'all' | 'tx' | 'rx'>('all');
@@ -193,14 +190,14 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
         },
         onPanResponderMove: (_event, gesture) => {
           if (!open) return;
-          const delta = layout.edge === 'top' ? gesture.dy : -gesture.dy;
+          const delta = -gesture.dy;
           setSize(Math.max(layout.minSize, Math.min(layout.maxSize, dragStart.current + delta)));
         },
         onPanResponderRelease: (_event, gesture) => {
           if (!open && Math.abs(gesture.dy) > 12) useAppStore.getState().setPacketConsoleOpen(true);
         },
       }),
-    [layout.edge, layout.maxSize, layout.minSize, open, size],
+    [layout.maxSize, layout.minSize, open, size],
   );
 
   const clear = useCallback(async () => {
@@ -300,22 +297,24 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
   useRegisteredCatalogActions('packets', packetActions);
 
   const shellStyle = layout.overlay
-    ? [styles.mobileShell, { height: open ? size : layout.collapsedSize }]
+    ? [
+        styles.mobileShell,
+        // The collapsed bar casts no shadow over the content above it.
+        open ? styles.mobileShellOpen : null,
+        { height: open ? size : layout.collapsedSize },
+      ]
     : // One more pixel for the top border, so the collapsed tab is not clipped.
       [styles.desktopShell, { height: open ? size : layout.collapsedSize + 1 }];
   return (
     <View nativeID="packet-console" style={shellStyle} pointerEvents="box-none">
-      <View
-        {...pan.panHandlers}
-        style={[styles.dragZone, layout.edge === 'top' ? styles.dragTop : styles.dragBottom]}
-      >
+      <View {...pan.panHandlers} style={[styles.dragZone, { height: dockHeight }]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={translate(open ? 'shellUi.packet.collapse' : 'shellUi.packet.open')}
           {...a11yState({ expanded: open })}
           onPress={() => void dispatchAction('packets:toggle-console')}
           hitSlop={{ top: 10, bottom: 10, left: 0, right: 0 }}
-          style={styles.pullTab}
+          style={[styles.pullTab, { height: dockHeight }]}
         >
           <View style={styles.grip} />
           <Text style={styles.pullLabel}>{translate('shellUi.packet.tab')}</Text>
@@ -324,156 +323,161 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
         </Pressable>
       </View>
       {open ? (
-        <View style={styles.consoleBody}>
-          <View style={[styles.toolbar, mode === 'compact' ? styles.toolbarMobile : null]}>
-            <View style={styles.consoleTitleWrap}>
-              <Text numberOfLines={1} style={styles.consolePrompt}>
-                mibbeacon://wire
-              </Text>
-              {mode !== 'compact' ? (
-                <Text style={styles.consoleMeta}>{translate('shellUi.packet.inspector')}</Text>
+        // The console is dark in every theme, so its controls take dark tokens too.
+        <ThemeProvider mode="dark" density={density}>
+          <View style={[styles.consoleBody, { paddingTop: dockHeight }]}>
+            <View style={[styles.toolbar, mode === 'compact' ? styles.toolbarMobile : null]}>
+              <View style={styles.consoleTitleWrap}>
+                <Text numberOfLines={1} style={styles.consolePrompt}>
+                  mibbeacon://wire
+                </Text>
+                {mode !== 'compact' ? (
+                  <Text style={styles.consoleMeta}>{translate('shellUi.packet.inspector')}</Text>
+                ) : null}
+              </View>
+              <View
+                style={[
+                  styles.toolbarActions,
+                  mode === 'compact' ? styles.toolbarActionsMobile : null,
+                ]}
+              >
+                <Button
+                  title={translate(paused ? 'shellUi.packet.resume' : 'shellUi.packet.pause')}
+                  small
+                  variant="ghost"
+                  onPress={() => void dispatchAction('packets:toggle-pause')}
+                />
+                <Button
+                  title={translate('shellUi.packet.clear')}
+                  small
+                  variant="ghost"
+                  onPress={() => void dispatchAction('packets:clear')}
+                />
+                <Button
+                  title={exporting ? translate('shellUi.packet.exporting') : 'PCAPNG'}
+                  small
+                  disabled={exporting || packets.length === 0}
+                  onPress={() => void dispatchAction('packets:export-pcapng')}
+                />
+              </View>
+            </View>
+            <View style={[styles.filters, mode === 'compact' ? styles.filtersMobile : null]}>
+              <View style={styles.filterGroup}>
+                {(['all', 'tx', 'rx'] as const).map((value) => (
+                  <Chip
+                    key={value}
+                    label={value === 'all' ? translate('shellUi.packet.all') : value.toUpperCase()}
+                    active={direction === value}
+                    onPress={() => setDirection(value)}
+                  />
+                ))}
+              </View>
+              <View style={styles.filterGroup}>
+                {(['all', 'valid', 'invalid'] as const).map((value) => (
+                  <Chip
+                    key={`validity-${value}`}
+                    label={translate(
+                      value === 'all'
+                        ? 'shellUi.packet.any'
+                        : value === 'valid'
+                          ? 'shellUi.packet.ok'
+                          : 'shellUi.packet.errors',
+                    )}
+                    active={validity === value}
+                    onPress={() => setValidity(value)}
+                  />
+                ))}
+              </View>
+              {paused ? (
+                <Text style={styles.paused}>{translate('shellUi.packet.paused')}</Text>
               ) : null}
             </View>
-            <View
-              style={[
-                styles.toolbarActions,
-                mode === 'compact' ? styles.toolbarActionsMobile : null,
-              ]}
-            >
-              <Button
-                title={translate(paused ? 'shellUi.packet.resume' : 'shellUi.packet.pause')}
-                small
-                variant="ghost"
-                onPress={() => void dispatchAction('packets:toggle-pause')}
-              />
-              <Button
-                title={translate('shellUi.packet.clear')}
-                small
-                variant="ghost"
-                onPress={() => void dispatchAction('packets:clear')}
-              />
-              <Button
-                title={exporting ? translate('shellUi.packet.exporting') : 'PCAPNG'}
-                small
-                disabled={exporting || packets.length === 0}
-                onPress={() => void dispatchAction('packets:export-pcapng')}
-              />
-            </View>
-          </View>
-          <View style={[styles.filters, mode === 'compact' ? styles.filtersMobile : null]}>
-            <View style={styles.filterGroup}>
-              {(['all', 'tx', 'rx'] as const).map((value) => (
-                <Chip
-                  key={value}
-                  label={value === 'all' ? translate('shellUi.packet.all') : value.toUpperCase()}
-                  active={direction === value}
-                  onPress={() => setDirection(value)}
-                />
-              ))}
-            </View>
-            <View style={styles.filterGroup}>
-              {(['all', 'valid', 'invalid'] as const).map((value) => (
-                <Chip
-                  key={`validity-${value}`}
-                  label={translate(
-                    value === 'all'
-                      ? 'shellUi.packet.any'
-                      : value === 'valid'
-                        ? 'shellUi.packet.ok'
-                        : 'shellUi.packet.errors',
-                  )}
-                  active={validity === value}
-                  onPress={() => setValidity(value)}
-                />
-              ))}
-            </View>
-            {paused ? (
-              <Text style={styles.paused}>{translate('shellUi.packet.paused')}</Text>
+            {status?.warning ? <Text style={styles.warning}>{status.warning}</Text> : null}
+            {message ? (
+              <Text
+                style={{
+                  color: message.ok ? CONSOLE_OK : CONSOLE_ERROR,
+                  fontSize: 10,
+                  paddingHorizontal: 10,
+                }}
+              >
+                {message.text}
+              </Text>
             ) : null}
-          </View>
-          {status?.warning ? <Text style={styles.warning}>{status.warning}</Text> : null}
-          {message ? (
-            <Text
-              style={{
-                color: message.ok ? CONSOLE_OK : CONSOLE_ERROR,
-                fontSize: 10,
-                paddingHorizontal: 10,
-              }}
-            >
-              {message.text}
-            </Text>
-          ) : null}
-          <View style={[styles.workspace, mode === 'compact' ? styles.workspaceMobile : null]}>
-            <FlatList
-              style={[styles.packetList, mode === 'compact' ? styles.packetListMobile : null]}
-              data={[...filtered].reverse()}
-              keyExtractor={({ id }) => id}
-              ListEmptyComponent={
-                <Text style={styles.empty}>{translate('shellUi.packet.waiting')}</Text>
-              }
-              renderItem={({ item }) => (
-                <PacketRow
-                  packet={item}
-                  selected={item.id === selected?.id}
-                  onPress={() => setSelectedId(item.id)}
-                />
-              )}
-            />
-            <View style={[styles.hexPane, mode === 'compact' ? styles.hexPaneMobile : null]}>
-              {selected ? (
-                <>
-                  <View style={styles.hexHead}>
-                    <Text style={styles.hexTitle}>
-                      {selected.direction.toUpperCase()} · {selected.operation.toUpperCase()} ·{' '}
-                      {translate('shellUi.packet.bytes', { count: selected.byteLength })}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.hexStatus,
-                        {
-                          color:
-                            selected.status === 'invalid'
-                              ? CONSOLE_ERROR
-                              : selected.status === 'valid'
-                                ? CONSOLE_OK
-                                : consolePalette.pending,
-                        },
-                      ]}
-                    >
-                      {translate(`shellUi.packet.status_${selected.status}`)}
-                    </Text>
-                  </View>
-                  <ScrollView
-                    style={styles.hexViewport}
-                    contentContainerStyle={styles.hexViewportContent}
-                    nestedScrollEnabled
-                  >
+            <View style={[styles.workspace, mode === 'compact' ? styles.workspaceMobile : null]}>
+              <FlatList
+                style={[styles.packetList, mode === 'compact' ? styles.packetListMobile : null]}
+                data={[...filtered].reverse()}
+                keyExtractor={({ id }) => id}
+                ListEmptyComponent={
+                  <Text style={styles.empty}>{translate('shellUi.packet.waiting')}</Text>
+                }
+                renderItem={({ item }) => (
+                  <PacketRow
+                    packet={item}
+                    selected={item.id === selected?.id}
+                    onPress={() => setSelectedId(item.id)}
+                  />
+                )}
+              />
+              <View style={[styles.hexPane, mode === 'compact' ? styles.hexPaneMobile : null]}>
+                {selected ? (
+                  <>
+                    <View style={styles.hexHead}>
+                      <Text style={styles.hexTitle}>
+                        {selected.direction.toUpperCase()} · {selected.operation.toUpperCase()} ·{' '}
+                        {translate('shellUi.packet.bytes', { count: selected.byteLength })}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.hexStatus,
+                          {
+                            color:
+                              selected.status === 'invalid'
+                                ? CONSOLE_ERROR
+                                : selected.status === 'valid'
+                                  ? CONSOLE_OK
+                                  : consolePalette.pending,
+                          },
+                        ]}
+                      >
+                        {translate(`shellUi.packet.status_${selected.status}`)}
+                      </Text>
+                    </View>
                     <ScrollView
-                      horizontal
-                      contentContainerStyle={styles.hexScroll}
+                      style={styles.hexViewport}
+                      contentContainerStyle={styles.hexViewportContent}
                       nestedScrollEnabled
                     >
-                      <LtrText style={styles.hexDump}>
-                        {formatPacketHexDump(selected.rawHex)}
-                      </LtrText>
+                      <ScrollView
+                        horizontal
+                        contentContainerStyle={styles.hexScroll}
+                        nestedScrollEnabled
+                      >
+                        <LtrText style={styles.hexDump}>
+                          {formatPacketHexDump(selected.rawHex)}
+                        </LtrText>
+                      </ScrollView>
                     </ScrollView>
-                  </ScrollView>
-                  {selected.error ? <Text style={styles.packetError}>{selected.error}</Text> : null}
-                </>
-              ) : (
-                <Text style={styles.empty}>{translate('shellUi.packet.select')}</Text>
-              )}
+                    {selected.error ? (
+                      <Text style={styles.packetError}>{selected.error}</Text>
+                    ) : null}
+                  </>
+                ) : (
+                  <Text style={styles.empty}>{translate('shellUi.packet.select')}</Text>
+                )}
+              </View>
+            </View>
+            <View style={[styles.footer, mode === 'compact' ? styles.footerMobile : null]}>
+              <Text style={styles.footerText}>
+                {translate('shellUi.packet.footer', {
+                  mode: translate(`shellUi.packet.persistence_${status?.persistence ?? 'loading'}`),
+                  size: status?.retentionMiB ?? 32,
+                })}
+              </Text>
             </View>
           </View>
-          <View style={[styles.footer, mode === 'compact' ? styles.footerMobile : null]}>
-            <Text style={styles.footerText}>
-              {translate('shellUi.packet.footer', {
-                mode: translate(`shellUi.packet.persistence_${status?.persistence ?? 'loading'}`),
-                size: status?.retentionMiB ?? 32,
-              })}
-            </Text>
-          </View>
-        </View>
+        </ThemeProvider>
       ) : null}
     </View>
   );
@@ -551,33 +555,32 @@ const styles = StyleSheet.create({
   },
   mobileShell: {
     position: 'absolute',
-    top: 0,
+    bottom: 0,
     left: 0,
     right: 0,
     zIndex: 90,
     backgroundColor: CONSOLE_BG,
-    borderBottomWidth: 1,
-    borderBottomColor: CONSOLE_LINE,
+    borderTopWidth: 1,
+    borderTopColor: CONSOLE_LINE,
     overflow: 'hidden',
+  },
+  mobileShellOpen: {
     shadowColor: consolePalette.shadow,
     shadowOpacity: 0.45,
     shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
+    shadowOffset: { width: 0, height: -8 },
     elevation: 18,
   },
   dragZone: {
     position: 'absolute',
+    top: 0,
     left: 0,
     right: 0,
-    height: PACKET_DOCK_HEIGHT,
     zIndex: 3,
     alignItems: 'center',
   },
-  dragTop: { top: 0 },
-  dragBottom: { top: 0 },
   pullTab: {
     minWidth: 168,
-    height: PACKET_DOCK_HEIGHT,
     paddingHorizontal: 10,
     backgroundColor: CONSOLE_PANEL,
     borderColor: CONSOLE_LINE,
@@ -603,7 +606,7 @@ const styles = StyleSheet.create({
   lightItem: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   lightDot: { width: 7, height: 7, borderRadius: 4, shadowOpacity: 0.9, shadowRadius: 5 },
   lightLabel: { color: CONSOLE_DIM, fontFamily: 'monospace', fontSize: 11 },
-  consoleBody: { flex: 1, paddingTop: PACKET_DOCK_HEIGHT, backgroundColor: CONSOLE_BG },
+  consoleBody: { flex: 1, backgroundColor: CONSOLE_BG },
   toolbar: {
     minHeight: 44,
     paddingHorizontal: 10,

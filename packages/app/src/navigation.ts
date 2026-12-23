@@ -1,3 +1,4 @@
+import type { IconName } from '@mibbeacon/ui/icon-paths';
 import type { ResponsiveMode } from './responsive-layout';
 import { translateNow } from './i18n/runtime';
 import type { Tab } from './store';
@@ -5,6 +6,7 @@ import type { Tab } from './store';
 export interface NavigationTab {
   key: Tab;
   glyph: string;
+  icon: IconName;
   label: string;
   description?: string;
 }
@@ -12,6 +14,7 @@ export interface NavigationTab {
 export interface CompactNavigationItem {
   key: Tab | 'more';
   glyph: string;
+  icon: IconName;
   label: string;
 }
 
@@ -28,6 +31,17 @@ const GLYPHS: Record<Tab, string> = {
   mibs: '✎',
 };
 
+const ICONS: Record<Tab, IconName> = {
+  browse: 'browse',
+  query: 'query',
+  traps: 'flag',
+  tools: 'tools',
+  liveMibs: 'live',
+  agents: 'agents',
+  settings: 'settings',
+  mibs: 'edit',
+};
+
 const NAME_KEYS = {
   browse: 'browse',
   query: 'query',
@@ -41,7 +55,12 @@ const NAME_KEYS = {
 
 // Labels are resolved on each call: the language can change at runtime.
 function workbenchTab(key: Tab): NavigationTab {
-  return { key, glyph: GLYPHS[key], label: translateNow(`shellUi.nav.${NAME_KEYS[key]}`) };
+  return {
+    key,
+    glyph: GLYPHS[key],
+    icon: ICONS[key],
+    label: translateNow(`shellUi.nav.${NAME_KEYS[key]}`),
+  };
 }
 
 function overflowTab(key: 'liveMibs' | 'agents' | 'settings' | 'mibs'): NavigationTab {
@@ -82,7 +101,7 @@ export function getNavigationTabs(mode: ResponsiveMode): NavigationTab[] {
 export function getCompactBottomNavigationItems(): CompactNavigationItem[] {
   return [
     ...(['browse', 'query', 'traps', 'tools'] as const).map(workbenchTab),
-    { key: 'more', glyph: '⋯', label: translateNow('shellUi.nav.more') },
+    { key: 'more', glyph: '⋯', icon: 'more', label: translateNow('shellUi.nav.more') },
   ];
 }
 

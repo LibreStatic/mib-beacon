@@ -28,7 +28,13 @@ import { a11yState } from './a11y';
 import { useTheme } from './theme';
 import { isRtlLayout, LtrText } from './direction';
 import { resolveButtonState } from './button-state';
-import { resolveButtonVisualState, resolveChipVisualState } from './component-states';
+import {
+  resolveButtonVisualState,
+  resolveChipVisualState,
+  type ButtonVisualVariant,
+} from './component-states';
+import { Icon } from './icon';
+import type { IconName } from './icon-paths';
 import { resolveSwitchColors } from './switch-colors';
 import {
   getMotionTransition,
@@ -134,7 +140,13 @@ export function MotionView({
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const t = useTheme();
   return (
-    <View style={[styles.card, { backgroundColor: t.surface, borderColor: t.border }, style]}>
+    <View
+      style={[
+        styles.card,
+        { backgroundColor: t.surface, borderColor: t.components.divider },
+        style,
+      ]}
+    >
       {children}
     </View>
   );
@@ -185,7 +197,7 @@ export function ThemedSwitch(props: SwitchProps) {
 export function SectionTitle({ children }: { children: ReactNode }) {
   const t = useTheme();
   return (
-    <Text maxFontSizeMultiplier={1.3} style={[styles.sectionTitle, { color: t.textDim }]}>
+    <Text maxFontSizeMultiplier={1.3} style={[styles.sectionTitle, { color: t.text }]}>
       {children}
     </Text>
   );
@@ -200,7 +212,7 @@ export const Field = forwardRef<TextInput, { label?: string } & TextInputProps>(
   return (
     <View style={styles.field}>
       {label ? (
-        <Text maxFontSizeMultiplier={1.3} style={[styles.label, { color: t.textDim }]}>
+        <Text maxFontSizeMultiplier={1.3} style={[styles.label, { color: t.text }]}>
           {label}
         </Text>
       ) : null}
@@ -252,7 +264,10 @@ export function Button({
   small,
   accessibilityLabel,
   testID,
+  icon,
 }: {
+  /** Leading line icon. */
+  icon?: IconName;
   /** Locale-independent handle for browser and device automation. */
   testID?: string;
   title: string;
@@ -263,7 +278,11 @@ export function Button({
   /** Shows a spinner, swaps to `loadingTitle`, and suppresses presses. */
   loading?: boolean;
   loadingTitle?: string;
-  variant?: 'primary' | 'ghost' | 'danger';
+  /**
+   * One `primary` per region. `quiet` (alias `ghost`) has a soft border, `text` none, `danger` is
+   * quiet red.
+   */
+  variant?: ButtonVisualVariant;
   small?: boolean;
 }) {
   const t = useTheme();
@@ -316,6 +335,7 @@ export function Button({
       >
         <View style={styles.buttonContent}>
           {isBusy ? <ActivityIndicator size="small" color={visual.foreground} /> : null}
+          {icon && !isBusy ? <Icon name={icon} size={16} color={visual.foreground} /> : null}
           <Text
             maxFontSizeMultiplier={1.3}
             style={[
@@ -368,22 +388,26 @@ export function Chip({
       >
         <Text
           maxFontSizeMultiplier={1.3}
-          style={{ color: visual.foreground, fontSize: 12, fontWeight: '600' }}
+          style={{ color: visual.foreground, fontSize: 13, fontWeight: active ? '700' : '500' }}
         >
-          {active ? `✓ ${label}` : label}
+          {label}
         </Text>
       </Pressable>
     </View>
   );
 }
 
+/** A short tag. Prefer `StatusPill` for states and severities. */
 export function Pill({ text, color }: { text: string; color?: string }) {
   const t = useTheme();
+  const neutral = t.components.status.neutral;
   return (
-    <View style={[styles.pill, { backgroundColor: t.surfaceAlt, borderColor: t.border }]}>
+    <View style={[styles.pill, { backgroundColor: neutral.background }]}>
+      {color ? <View style={[styles.pillMark, { backgroundColor: color }]} /> : null}
       <Text
         maxFontSizeMultiplier={1.3}
-        style={{ color: color ?? t.textDim, fontSize: 10, fontWeight: '700' }}
+        // A caller's color was chosen against the surfaces, so it marks the tag instead.
+        style={{ color: neutral.foreground, fontSize: 11, fontWeight: '600' }}
       >
         {text}
       </Text>
@@ -442,23 +466,51 @@ export function Label({
   );
 }
 
-export function EmptyState({ title, hint }: { title: string; hint?: string }) {
+/** Icon, one sentence and one action. `hint` adds a second line when it helps. */
+export function EmptyState({
+  title,
+  hint,
+  icon,
+  action,
+  testID,
+}: {
+  title: string;
+  hint?: string;
+  icon?: IconName;
+  action?: { label: string; onPress: () => void; icon?: IconName; testID?: string };
+  testID?: string;
+}) {
   const t = useTheme();
   return (
-    <View style={styles.empty}>
+    <View testID={testID} style={styles.empty}>
+      {icon ? (
+        <View style={[styles.emptyIcon, { backgroundColor: t.components.selected.background }]}>
+          <Icon name={icon} size={24} color={t.components.selected.icon} />
+        </View>
+      ) : null}
       <Text
         maxFontSizeMultiplier={1.3}
-        style={{ color: t.textDim, fontSize: 14, fontWeight: '600' }}
+        style={{ color: t.text, fontSize: 15, fontWeight: '600', textAlign: 'center' }}
       >
         {title}
       </Text>
       {hint ? (
         <Text
           maxFontSizeMultiplier={1.3}
-          style={{ color: t.textDim, fontSize: 12, marginTop: 4, textAlign: 'center' }}
+          style={{ color: t.textDim, fontSize: 13, textAlign: 'center' }}
         >
           {hint}
         </Text>
+      ) : null}
+      {action ? (
+        <View style={styles.emptyAction}>
+          <Button
+            title={action.label}
+            onPress={action.onPress}
+            icon={action.icon}
+            testID={action.testID}
+          />
+        </View>
       ) : null}
     </View>
   );
@@ -484,13 +536,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 999,
   },
-  card: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 8 },
-  sectionTitle: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
+  card: { borderWidth: 1, borderRadius: 8, padding: 12, gap: 8 },
+  sectionTitle: { fontSize: 16, fontWeight: '600' },
   field: { gap: 4, flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0 },
-  label: { fontSize: 11, fontWeight: '600' },
+  label: { fontSize: 12, fontWeight: '600' },
   input: {
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 6,
     paddingHorizontal: 10,
     paddingVertical: 8,
     fontSize: 14,
@@ -503,14 +555,14 @@ const styles = StyleSheet.create({
   },
   button: {
     maxWidth: '100%',
-    borderRadius: 8,
+    borderRadius: 6,
     borderWidth: 1,
     paddingVertical: 10,
     paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  buttonFocusOuter: { borderWidth: 2, borderRadius: 10, margin: -2 },
+  buttonFocusOuter: { borderWidth: 2, borderRadius: 8, margin: -2 },
   buttonSmall: { paddingVertical: 6, paddingHorizontal: 12 },
   buttonContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   // Long translations wrap inside the button instead of running off screen.
@@ -518,14 +570,31 @@ const styles = StyleSheet.create({
   buttonTextSmall: { fontSize: 12 },
   chip: {
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 6,
     paddingVertical: 5,
     paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipFocusOuter: { borderWidth: 2, borderRadius: 10, margin: -2 },
-  pill: { borderWidth: 1, borderRadius: 999, paddingVertical: 2, paddingHorizontal: 8 },
-  empty: { alignItems: 'center', paddingVertical: 32, paddingHorizontal: 16 },
+  chipFocusOuter: { borderWidth: 2, borderRadius: 8, margin: -2 },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: 6,
+    paddingVertical: 2,
+    paddingHorizontal: 8,
+  },
+  pillMark: { width: 6, height: 6, borderRadius: 3 },
+  empty: { alignItems: 'center', paddingVertical: 32, paddingHorizontal: 16, gap: 6 },
+  emptyIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  emptyAction: { marginTop: 8 },
   row: { flexDirection: 'row', gap: 8, alignItems: 'center' },
 });

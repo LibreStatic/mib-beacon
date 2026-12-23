@@ -67,7 +67,7 @@ class Session:
         self.page.get_by_label("Username").fill(username)
         self.page.get_by_label("Password").fill(PASSWORD)
         self.page.get_by_role("button", name="Sign in", exact=True).click()
-        expect(self.page.get_by_role("button", name="Sign out")).to_be_visible(timeout=60_000)
+        expect(self.page.get_by_role("button", name="Server menu")).to_be_visible(timeout=60_000)
 
     def api(self, method: str, path: str, body: object = None) -> tuple[int, dict]:
         csrf = next(
@@ -232,11 +232,12 @@ def scenario(browser: Browser, base: str, web: Path, shots: Path | None) -> None
         capture(session, shots, f"{username}-agents")
 
         session.page.set_viewport_size({"width": 1366, "height": 850})
+        session.page.get_by_role("button", name="Server menu").click()
         session.page.get_by_role("button", name="Administration").click()
         expect(session.page.get_by_role("button", name="Back to workbench")).to_be_visible()
         for section in ("Backups", "Appliance status", "Tenants", "Accounts", "Audit log"):
             check(
-                session.page.get_by_role("button", name=section, exact=True).count() == 0,
+                session.page.get_by_role("tab", name=section, exact=True).count() == 0,
                 f"{username} is not offered {section}",
             )
         capture(session, shots, f"{username}-administration")
@@ -244,15 +245,16 @@ def scenario(browser: Browser, base: str, web: Path, shots: Path | None) -> None
         session.context.close()
 
     session = Session(browser, base, web, "admin")
+    session.page.get_by_role("button", name="Server menu").click()
     session.page.get_by_role("button", name="Administration").click()
-    session.page.get_by_role("button", name="Backups", exact=True).click()
+    session.page.get_by_role("tab", name="Backups", exact=True).click()
     expect(session.page.get_by_text("age-keygen", exact=False).first).to_be_visible()
     capture(session, shots, "admin-backups")
     session.page.set_viewport_size({"width": 390, "height": 844})
     session.page.get_by_role("button", name="Back to workbench").click()
     menu = session.page.get_by_role("button", name="Server menu")
     expect(menu).to_be_visible()
-    check(menu.bounding_box()["y"] < 60, "the phone tenant bar is one row")
+    check(menu.bounding_box()["y"] < 60, "the phone account button is in the only header")
     menu.click()
     for label in ("New tenant", "Administration", "Sign out"):
         expect(session.page.get_by_role("button", name=label)).to_be_visible()

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
-import { Button, Label, MotionView, useTheme, type Theme } from '@mibbeacon/ui';
+import { Button, Icon, Label, MotionView, useTheme, type Theme } from '@mibbeacon/ui';
 import type { MotionResolution } from '@mibbeacon/ui/motion';
 import { useAppStore } from '../store';
 import type { ToastItem, ToastTone } from '../toast-queue';
@@ -88,7 +88,7 @@ function ToastCard({
           styles.card,
           {
             backgroundColor: t.surface,
-            borderColor: t.border,
+            borderColor: t.components.divider,
             borderStartColor: accent,
             gap: t.space.sm,
             paddingVertical: t.space.sm,
@@ -96,6 +96,18 @@ function ToastCard({
           },
         ]}
       >
+        <Icon
+          name={
+            toast.tone === 'success'
+              ? 'success'
+              : toast.tone === 'warn'
+                ? 'warning'
+                : isError
+                  ? 'error'
+                  : 'info'
+          }
+          color={accent}
+        />
         <View style={styles.message}>
           <Label
             tone={
@@ -114,7 +126,7 @@ function ToastCard({
         {toast.actionLabel ? (
           <Button
             title={toast.actionLabel}
-            variant="ghost"
+            variant="text"
             small
             onPress={() => {
               toast.onAction?.();
@@ -146,7 +158,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
     borderStartWidth: 4,
-    borderRadius: 10,
+    borderRadius: 8,
+    shadowColor: '#000000',
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
   },
   message: { flex: 1, flexShrink: 1 },
 });

@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { EngineAPI } from '@mibbeacon/core/client';
 import {
   Button,
-  Chip,
   Dialog,
   Field,
   Label,
@@ -11,7 +10,6 @@ import {
   ThemeProvider,
   UiStringsProvider,
   getCodeOssDefaultTheme,
-  getResponsiveMode,
   useTheme,
 } from '@mibbeacon/ui';
 import { adminSections, type AdminSection } from '../appliance-admin-state';
@@ -30,6 +28,7 @@ import {
 import { localeOptions } from '../i18n/audit';
 import { formatMessage } from '../i18n/runtime';
 import { useAppStore } from '../store';
+import { AccountMenu } from '../components/AccountMenu';
 import { AppliancePanel } from '../components/AppliancePanel';
 import { LoginScreen } from './LoginScreen';
 
@@ -87,6 +86,8 @@ export function ApplianceRoot(props: ApplianceRootProps) {
     () => ({
       close: formatMessage(i18n, 'shellUi.app.close'),
       closeNamed: (name: string) => formatMessage(i18n, 'shellUi.app.closeNamed', { name }),
+      clearSearch: formatMessage(i18n, 'shellUi.app.clearSearch'),
+      showMore: formatMessage(i18n, 'shellUi.app.showMore'),
     }),
     [i18n],
   );
@@ -259,7 +260,6 @@ function ApplianceGate({
       signOut={signOut}
       switchTenant={switchTenant}
       onSignedOut={reload}
-      admin={admin}
       adminScreen={adminScreen}
       openAdmin={openSection}
       runBackupCommand={runBackupCommand}
@@ -320,7 +320,6 @@ function TenantWorkbench({
   signOut,
   switchTenant,
   onSignedOut,
-  admin,
   adminScreen,
   openAdmin,
   runBackupCommand,
@@ -335,7 +334,6 @@ function TenantWorkbench({
   signOut: () => void;
   switchTenant: (tenantId: string) => void;
   onSignedOut: () => void;
-  admin: AdminSection | null;
   adminScreen: ReactNode;
   openAdmin: (section: AdminSection | null) => void;
   runBackupCommand: (command: BackupIntent['kind']) => void;
@@ -346,15 +344,6 @@ function TenantWorkbench({
   const [engine, setEngine] = useState<EngineAPI | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [creating, setCreating] = useState(false);
-  const [menu, setMenu] = useState(false);
-  const { width } = useWindowDimensions();
-  const compact = getResponsiveMode(width) === 'compact';
-  const current = session.tenants.find((item) => item.id === tenantId);
-  /** A menu choice closes the menu before it acts. */
-  const choose = (action: () => void) => () => {
-    setMenu(false);
-    action();
-  };
 
   useEffect(() => {
     let connection: ApplianceConnection | undefined;
@@ -393,10 +382,16 @@ function TenantWorkbench({
     () => ({
       tenants: session.tenants,
       tenantId,
+      accountName: session.identity.displayName,
       labels: {
         switchTenant: translate('appliance.switchTenant'),
         signOut: translate('appliance.signOut'),
+        menu: translate('appliance.menu'),
+        tenant: translate('appliance.tenant'),
+        newTenant: translate('appliance.newTenant'),
+        administration: translate('appliance.admin.open'),
       },
+      newTenant: session.identity.applianceAdmin ? () => setCreating(true) : undefined,
       sections: adminSections({
         applianceAdmin: session.identity.applianceAdmin,
         tenants: session.tenants,
@@ -422,156 +417,56 @@ function TenantWorkbench({
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: t.bg }}>
-      {compact ? (
-        <View style={[styles.bar, { backgroundColor: t.surface, borderColor: t.border }]}>
-          <View style={styles.current}>
-            <Button
-              small
-              variant="ghost"
-              title={`${current?.name ?? ''} ▾`}
-              onPress={() => setMenu(true)}
-            />
+    <ApplianceSessionContext.Provider value={context}>
+      <View style={{ flex: 1, backgroundColor: t.bg }}>
+        {signOutFailed || (engine && state !== 'ready') ? (
+          <View style={[styles.notice, { borderColor: t.border }]} accessibilityRole="alert">
+            <Label tone={signOutFailed ? 'error' : 'warn'}>
+              {translate(signOutFailed ? 'appliance.signOutFailed' : 'appliance.reconnecting')}
+            </Label>
           </View>
-          <Button
-            small
-            testID="server-menu"
-            variant="ghost"
-            title={translate('appliance.menu')}
-            onPress={() => setMenu(true)}
-          />
-        </View>
-      ) : (
-        <View style={[styles.bar, { backgroundColor: t.surface, borderColor: t.border }]}>
-          <ScrollView
-            horizontal
-            style={styles.tenants}
-            contentContainerStyle={styles.tenantList}
-            accessibilityLabel={translate('appliance.tenant')}
-          >
-            {session.tenants.map((item) => (
-              <Chip
-                key={item.id}
-                label={item.name}
-                active={item.id === tenantId}
-                onPress={item.id === tenantId ? undefined : () => switchTenant(item.id)}
-              />
-            ))}
-          </ScrollView>
-          {session.identity.applianceAdmin ? (
-            <Button
-              small
-              variant="ghost"
-              title={translate(creating ? 'appliance.cancel' : 'appliance.newTenant')}
-              onPress={() => setCreating((value) => !value)}
-            />
-          ) : null}
-          {admin ? null : (
-            <Button
-              small
-              testID="open-administration"
-              variant="ghost"
-              title={translate('appliance.admin.open')}
-              onPress={() => openAdmin('account')}
-            />
-          )}
-          <Button small variant="ghost" title={translate('appliance.signOut')} onPress={signOut} />
-        </View>
-      )}
-      <Dialog
-        visible={compact && menu}
-        title={translate('appliance.menu')}
-        onRequestClose={() => setMenu(false)}
-      >
-        <Label tone="dim">{translate('appliance.tenant')}</Label>
-        <View style={styles.menuTenants}>
-          {session.tenants.map((item) => (
-            <Chip
-              key={item.id}
-              label={item.name}
-              active={item.id === tenantId}
-              onPress={choose(() => {
-                if (item.id !== tenantId) switchTenant(item.id);
-              })}
-            />
-          ))}
-        </View>
-        {session.identity.applianceAdmin ? (
-          <Button
-            variant="ghost"
-            title={translate('appliance.newTenant')}
-            onPress={choose(() => setCreating(true))}
-          />
         ) : null}
-        <Button
-          testID="open-administration"
-          variant="ghost"
-          title={translate(admin ? 'appliance.admin.close' : 'appliance.admin.open')}
-          onPress={choose(() => openAdmin(admin ? null : 'account'))}
-        />
-        <Button variant="ghost" title={translate('appliance.signOut')} onPress={choose(signOut)} />
-      </Dialog>
-      {creating ? (
-        <View style={[styles.notice, { borderColor: t.border }]}>
+        <Dialog
+          visible={creating}
+          title={translate('appliance.newTenant')}
+          maxWidth={420}
+          onRequestClose={() => setCreating(false)}
+        >
           <TenantForm client={client} translate={translate} onCreated={switchTenant} />
-          {compact ? (
-            <Button
-              small
-              variant="ghost"
-              title={translate('appliance.cancel')}
-              onPress={() => setCreating(false)}
-            />
-          ) : null}
-        </View>
-      ) : null}
-      {signOutFailed || (engine && state !== 'ready') ? (
-        <View style={[styles.notice, { borderColor: t.border }]} accessibilityRole="alert">
-          <Label tone={signOutFailed ? 'error' : 'warn'}>
-            {translate(signOutFailed ? 'appliance.signOutFailed' : 'appliance.reconnecting')}
-          </Label>
-        </View>
-      ) : null}
-      {adminScreen}
-      {/* Stays mounted while administration is open, so no work in progress is lost. */}
-      <View style={[styles.workbench, adminScreen ? styles.hidden : null]}>
-        {engine ? (
-          <ApplianceSessionContext.Provider value={context}>
+        </Dialog>
+        {adminScreen}
+        {/* Stays mounted while administration is open, so no work in progress is lost. */}
+        <View style={[styles.workbench, adminScreen ? styles.hidden : null]}>
+          {engine ? (
             <EngineProvider engine={engine}>{children}</EngineProvider>
-          </ApplianceSessionContext.Provider>
-        ) : (
-          <View style={styles.pending}>
-            <Text style={{ color: t.textDim }}>
-              {translate(state === 'lost' ? 'appliance.engineUnavailable' : 'appliance.connecting')}
-            </Text>
-            {state === 'lost' ? (
-              <Button
-                title={translate('appliance.retry')}
-                onPress={() => setAttempt((value) => value + 1)}
-              />
-            ) : null}
-          </View>
-        )}
+          ) : (
+            <View style={styles.pending}>
+              <View style={styles.pendingAccount}>
+                <AccountMenu variant="icon" all />
+              </View>
+              <Text style={{ color: t.textDim }}>
+                {translate(
+                  state === 'lost' ? 'appliance.engineUnavailable' : 'appliance.connecting',
+                )}
+              </Text>
+              {state === 'lost' ? (
+                <Button
+                  title={translate('appliance.retry')}
+                  onPress={() => setAttempt((value) => value + 1)}
+                />
+              ) : null}
+            </View>
+          )}
+        </View>
       </View>
-    </View>
+    </ApplianceSessionContext.Provider>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderBottomWidth: 1,
-  },
-  current: { flex: 1, minWidth: 0, alignItems: 'flex-start' },
-  menuTenants: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  tenants: { flexGrow: 1, flexShrink: 1, flexBasis: 240 },
-  tenantList: { gap: 6, alignItems: 'center' },
   notice: { padding: 8, borderBottomWidth: 1 },
   workbench: { flex: 1, minHeight: 0 },
   hidden: { display: 'none' },
   pending: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 16 },
+  pendingAccount: { position: 'absolute', top: 8, end: 8 },
 });

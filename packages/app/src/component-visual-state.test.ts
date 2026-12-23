@@ -81,9 +81,11 @@ describe('component visual state resolution', () => {
     for (const descriptor of CODE_OSS_DEFAULT_THEMES) {
       const theme = createTheme(descriptor.scheme, 'comfortable', descriptor);
       const state = resolveChipVisualState(theme, { active: true, focused: true });
-      expect(state.background).toBe(theme.components.selected.background);
+      expect(state.background).toBe(theme.components.primaryButton.background);
       expect(state.focusOuter).not.toBe('transparent');
-      expect(contrastRatio(state.border, state.background)).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(state.foreground, state.background)).toBeGreaterThanOrEqual(4.5);
+      // The accent fill, or its added boundary, separates the chip from the page.
+      expect(contrastRatio(state.border, theme.surface)).toBeGreaterThanOrEqual(3);
       for (const exterior of exteriors(theme)) {
         expect(contrastRatio(state.focusOuter, exterior)).toBeGreaterThanOrEqual(3);
       }

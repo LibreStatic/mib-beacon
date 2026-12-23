@@ -10,9 +10,9 @@ import {
   type TextInput,
 } from 'react-native';
 import {
+  Icon,
   a11yState,
   Card,
-  directionalGlyph,
   Field,
   KindGlyph,
   LtrText,
@@ -22,6 +22,7 @@ import {
   useTheme,
   useModalAnimation,
 } from '@mibbeacon/ui';
+import { commandIcon } from '../command-icons';
 import type { ThemeDescriptor } from '@mibbeacon/ui/theme-values';
 import type { MibNodeKind, MibSearchHit } from '@mibbeacon/core/client';
 import type { AppAction } from '../action-registry';
@@ -292,7 +293,7 @@ function CommandPaletteCommands({
         />
         <Card style={styles.card}>
           <View style={styles.inputRow}>
-            <Text style={[styles.prompt, { color: t.accent }]}>&gt;</Text>
+            <Icon name="search" size={20} color={t.accent} />
             <Field
               ref={inputRef}
               {...{ 'aria-activedescendant': rowId(activeIndex) }}
@@ -634,7 +635,7 @@ function ThemeCommandPalette({
               accessibilityLabel={translate('shellUi.theme.back')}
               onPress={back}
             >
-              <Text style={[styles.backGlyph, { color: t.textDim }]}>{directionalGlyph('‹')}</Text>
+              <Icon name="chevron-left" size={22} color={t.textDim} />
             </Pressable>
             <Field
               ref={inputRef}
@@ -728,24 +729,22 @@ function ThemeCommandPalette({
                     ]}
                   >
                     <View style={styles.glyph}>
-                      <Text
-                        style={[
-                          styles.commandGlyph,
-                          { color: active ? t.components.selected.icon : t.textDim },
-                        ]}
-                      >
-                        {entry.kind === 'browse'
-                          ? '+'
-                          : entry.kind === 'enable'
-                            ? '◉'
-                            : entry.kind === 'catalog'
-                              ? downloadingId === entry.listing.id
-                                ? '↧'
-                                : '◐'
-                              : entry.current
-                                ? '✓'
-                                : '◐'}
-                      </Text>
+                      <Icon
+                        name={
+                          entry.kind === 'browse'
+                            ? 'add'
+                            : entry.kind === 'enable'
+                              ? 'globe'
+                              : entry.kind === 'catalog'
+                                ? downloadingId === entry.listing.id
+                                  ? 'download'
+                                  : 'theme'
+                                : entry.current
+                                  ? 'check'
+                                  : 'theme'
+                        }
+                        color={active ? t.components.selected.icon : t.textDim}
+                      />
                     </View>
                     <View style={styles.resultCopy}>
                       <Text
@@ -875,9 +874,7 @@ function PaletteRow({
         {entry.kind === 'oid' ? (
           <KindGlyph kind={(entry.item.nodeKind ?? 'node') as MibNodeKind} />
         ) : (
-          <Text style={[styles.commandGlyph, { color: secondaryForeground }]}>
-            {entry.command.glyph}
-          </Text>
+          <Icon name={commandIcon(entry.command.glyph)} color={secondaryForeground} />
         )}
       </View>
       <View style={styles.resultCopy}>
@@ -893,9 +890,7 @@ function PaletteRow({
         ) : null}
       </View>
       {oid?.module ? <Pill text={oid.module} /> : null}
-      {entry.recent ? (
-        <Text style={[styles.recentMark, { color: secondaryForeground }]}>↺</Text>
-      ) : null}
+      {entry.recent ? <Icon name="history" size={15} color={secondaryForeground} /> : null}
     </Pressable>
   );
 }
@@ -911,9 +906,7 @@ const styles = StyleSheet.create({
     paddingTop: '8%',
   },
   card: { width: '100%', maxWidth: 680, maxHeight: '78%', padding: 8, gap: 0 },
-  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 6 },
-  prompt: { fontFamily: 'monospace', fontSize: 22, fontWeight: '900' },
-  backGlyph: { fontSize: 28, lineHeight: 28, width: 28, textAlign: 'center' },
+  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 6, paddingStart: 10 },
   input: { borderWidth: 0, fontSize: 16 },
   results: { minHeight: 120 },
   resultsContent: { paddingBottom: 6 },
@@ -926,12 +919,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  sectionLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase' },
+  sectionLabel: { fontSize: 12, fontWeight: '600' },
   clearText: { fontSize: 11, fontWeight: '700' },
   resultRow: {
     minHeight: 50,
     borderStartWidth: 3,
-    borderRadius: 8,
+    borderRadius: 6,
     paddingHorizontal: 10,
     paddingVertical: 7,
     flexDirection: 'row',
@@ -939,12 +932,10 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   glyph: { width: 25, alignItems: 'center' },
-  commandGlyph: { fontSize: 18, fontWeight: '800' },
   resultCopy: { flex: 1, minWidth: 0, gap: 2 },
   resultTitle: { fontSize: 13, fontWeight: '700' },
   themeMetadata: { fontFamily: 'monospace', fontSize: 10 },
   oidMetadata: { fontFamily: 'monospace', fontSize: 11 },
-  recentMark: { fontSize: 15 },
   empty: { paddingVertical: 28, paddingHorizontal: 12, textAlign: 'center', fontSize: 13 },
   error: { paddingHorizontal: 10, paddingVertical: 7, fontSize: 12 },
   footer: {

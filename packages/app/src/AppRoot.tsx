@@ -17,18 +17,20 @@ import {
   CODE_OSS_DEFAULT_THEMES,
   Card,
   Dialog,
+  Icon,
   Label,
+  ListRow,
   SafeAreaBottomInsetProvider,
   SectionTitle,
   Text,
   ThemeProvider,
   getCodeOssDefaultTheme,
-  directionalGlyph,
   LtrText,
   UiStringsProvider,
   useTheme,
   useModalAnimation,
   MotionProvider,
+  type IconName,
 } from '@mibbeacon/ui';
 import type { ThemeDescriptor } from '@mibbeacon/ui/theme-values';
 import type {
@@ -97,6 +99,7 @@ import { CommandPalette } from './components/CommandPalette';
 import type { CommandPaletteView } from './components/CommandPalette';
 import { ToastHost } from './components/ToastHost';
 import { MibBeaconMark } from './components/MibBeaconMark';
+import { AccountMenu } from './components/AccountMenu';
 import { AppNavigation } from './components/AppNavigation';
 import { PacketConsole } from './components/PacketConsole';
 import { RegisteredQueryActions } from './components/RegisteredQueryActions';
@@ -302,6 +305,8 @@ function ThemedAppRoot({
     () => ({
       close: formatMessage(i18nInstance, 'shellUi.app.close'),
       closeNamed: (name: string) => formatMessage(i18nInstance, 'shellUi.app.closeNamed', { name }),
+      clearSearch: formatMessage(i18nInstance, 'shellUi.app.clearSearch'),
+      showMore: formatMessage(i18nInstance, 'shellUi.app.showMore'),
     }),
     [i18nInstance],
   );
@@ -958,36 +963,26 @@ function ResponsiveAppRoot({
             styles.header,
             {
               backgroundColor: t.workbench.titleBarBackground,
-              borderBottomColor: t.workbench.panelBorder,
+              borderBottomColor: t.components.divider,
             },
           ]}
         >
           <View style={styles.compactBrand}>
-            <MibBeaconMark size={30} />
-            <View style={styles.compactBrandCopy}>
-              <Text
-                accessibilityRole="header"
-                aria-level={1}
-                style={[styles.title, { color: t.workbench.titleBarForeground }]}
-              >
-                {tabs.find((item) => item.key === activeTab)?.label}
-              </Text>
-              <Text style={[styles.sub, { color: t.textDim }]} numberOfLines={1}>
-                MIB Beacon{info ? ` · ${info.platform} · net-snmp ${info.netSnmpVersion}` : ''}
-              </Text>
-            </View>
+            <MibBeaconMark size={28} />
+            <Text
+              numberOfLines={1}
+              style={[styles.title, { color: t.workbench.titleBarForeground }]}
+            >
+              MIB Beacon
+            </Text>
           </View>
           <MobileHeaderAction
-            glyph="⌘"
+            icon="command"
             label={translate('shellUi.app.openPalette')}
             hint={translate('shellUi.app.openPaletteHint')}
             onPress={() => setPaletteOpen(true)}
           />
-          <MobileHeaderAction
-            glyph="?"
-            label={translate('shellUi.nav.shortcuts')}
-            onPress={() => setShortcutsOpen(true)}
-          />
+          <AccountMenu variant="icon" all />
         </View>
       ) : null}
 
@@ -1102,6 +1097,10 @@ function ResponsiveAppRoot({
           setMoreOpen(false);
           selectTab(next);
         }}
+        onShortcuts={() => {
+          setMoreOpen(false);
+          setShortcutsOpen(true);
+        }}
       />
 
       {mode === 'compact' ? (
@@ -1121,12 +1120,12 @@ function ResponsiveAppRoot({
 }
 
 function MobileHeaderAction({
-  glyph,
+  icon,
   label,
   hint,
   onPress,
 }: {
-  glyph: string;
+  icon: IconName;
   label: string;
   hint?: string;
   onPress: () => void;
@@ -1140,13 +1139,10 @@ function MobileHeaderAction({
       onPress={onPress}
       style={({ pressed }) => [
         styles.mobileHeaderAction,
-        {
-          backgroundColor: pressed ? t.accentSoft : 'transparent',
-          borderColor: t.border,
-        },
+        { backgroundColor: pressed ? t.components.hover.background : 'transparent' },
       ]}
     >
-      <Text style={[styles.mobileHeaderActionGlyph, { color: t.accent }]}>{glyph}</Text>
+      <Icon name={icon} size={22} color={t.accent} />
     </Pressable>
   );
 }
@@ -1208,7 +1204,7 @@ function BottomNavigation({
         styles.tabbar,
         {
           backgroundColor: t.workbench.activityBarBackground,
-          borderTopColor: t.workbench.panelBorder,
+          borderTopColor: t.components.divider,
           paddingBottom: TABBAR_BASE_PADDING + safeAreaBottomInset,
         },
       ]}
@@ -1226,20 +1222,20 @@ function BottomNavigation({
             aria-selected={active}
             style={[
               styles.tab,
-              active ? { backgroundColor: t.components.selected.background } : null,
+              active
+                ? {
+                    backgroundColor: t.components.selected.background,
+                    borderTopColor: t.components.selected.border,
+                  }
+                : null,
             ]}
           >
             <View>
-              <Text
-                style={[
-                  styles.tabGlyph,
-                  {
-                    color: active ? t.components.selected.icon : t.workbench.activityBarForeground,
-                  },
-                ]}
-              >
-                {item.glyph}
-              </Text>
+              <Icon
+                name={item.icon}
+                size={22}
+                color={active ? t.components.selected.icon : t.workbench.activityBarForeground}
+              />
               {item.key === 'traps' && trapCount > 0 ? (
                 <View style={[styles.badge, { backgroundColor: t.components.badge.background }]}>
                   <Text style={[styles.badgeText, { color: t.components.badge.foreground }]}>
@@ -1253,6 +1249,7 @@ function BottomNavigation({
               style={[
                 styles.tabLabel,
                 {
+                  fontWeight: active ? '700' : '500',
                   color: active
                     ? t.components.selected.foreground
                     : t.workbench.activityBarForeground,
@@ -1273,11 +1270,13 @@ function CompactMoreDialog({
   destinations,
   onClose,
   onSelect,
+  onShortcuts,
 }: {
   visible: boolean;
   destinations: NavigationTab[];
   onClose: () => void;
   onSelect: (tab: Tab) => void;
+  onShortcuts: () => void;
 }) {
   const t = useTheme();
   const translate = useTranslate();
@@ -1301,27 +1300,27 @@ function CompactMoreDialog({
             style={({ pressed }) => [
               styles.moreMenuItem,
               {
-                backgroundColor: pressed ? t.accentSoft : t.surfaceAlt,
-                borderColor: t.border,
+                backgroundColor: pressed ? t.components.hover.background : 'transparent',
+                borderBottomColor: t.components.divider,
               },
             ]}
           >
-            <View
-              style={[styles.moreMenuGlyph, { backgroundColor: t.surface, borderColor: t.border }]}
-            >
-              <Text style={[styles.moreMenuGlyphText, { color: t.accent }]}>{item.glyph}</Text>
-            </View>
+            <Icon name={item.icon} size={22} color={t.accent} />
             <View style={styles.moreMenuCopy}>
               <Text style={[styles.moreMenuTitle, { color: t.text }]}>{item.label}</Text>
-              <Label tone="dim" size={11}>
+              <Label tone="dim" size={12}>
                 {item.description}
               </Label>
             </View>
-            <Text style={[styles.moreMenuArrow, { color: t.textDim }]}>
-              {directionalGlyph('›')}
-            </Text>
+            <Icon name="chevron-right" size={16} color={t.textDim} />
           </Pressable>
         ))}
+        <ListRow
+          icon="help"
+          title={translate('shellUi.nav.shortcuts')}
+          divider={false}
+          onPress={onShortcuts}
+        />
       </View>
     </Dialog>
   );
@@ -1415,57 +1414,50 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   workbench: { flex: 1, minHeight: 0, flexDirection: 'row' },
   header: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 10,
+    paddingStart: 14,
+    paddingEnd: 6,
+    paddingVertical: 4,
     borderBottomWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 4,
   },
-  title: { fontSize: 18, fontWeight: '800' },
-  sub: { fontSize: 11, marginTop: 2 },
+  title: { fontSize: 17, fontWeight: '700', flexShrink: 1 },
   compactBrand: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  compactBrandCopy: { flex: 1, minWidth: 0 },
   mobileHeaderAction: {
     width: 44,
     height: 44,
-    borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  mobileHeaderActionGlyph: { fontSize: 18, fontWeight: '800' },
   body: { flex: 1, minHeight: 0 },
-  mobileBody: { paddingTop: packetDockHeight(Platform.OS) },
-  tabbar: { flexDirection: 'row', borderTopWidth: 1, paddingTop: 6 },
-  tab: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2, paddingVertical: 4 },
-  tabGlyph: { fontSize: 20, lineHeight: 24 },
+  mobileBody: { paddingBottom: packetDockHeight(Platform.OS) },
+  tabbar: { flexDirection: 'row', borderTopWidth: 1 },
+  tab: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    borderTopWidth: 3,
+    borderTopColor: 'transparent',
+  },
   // Longer translations end in an ellipsis instead of spilling over the neighbour.
-  tabLabel: { fontSize: 11, fontWeight: '600', alignSelf: 'stretch', textAlign: 'center' },
-  moreMenu: { gap: 8 },
+  tabLabel: { fontSize: 11, alignSelf: 'stretch', textAlign: 'center' },
+  moreMenu: {},
   moreMenuItem: {
-    minHeight: 58,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 10,
+    minHeight: 56,
+    borderBottomWidth: 1,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
   },
-  moreMenuGlyph: {
-    width: 38,
-    height: 38,
-    borderWidth: 1,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  moreMenuGlyphText: { fontSize: 20, fontWeight: '800' },
   moreMenuCopy: { flex: 1, minWidth: 0, gap: 2 },
-  moreMenuTitle: { fontSize: 14, fontWeight: '800' },
-  moreMenuArrow: { fontSize: 24, lineHeight: 26 },
+  moreMenuTitle: { fontSize: 15, fontWeight: '600' },
   badge: {
     position: 'absolute',
     top: -4,
@@ -1477,7 +1469,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { color: '#fff', fontSize: 9, fontWeight: '800' },
+  badgeText: { fontSize: 9, fontWeight: '800' },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(5, 9, 16, 0.72)',

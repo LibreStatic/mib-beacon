@@ -26,7 +26,11 @@ vi.mock('@mibbeacon/ui', () => ({
   useMotionResolution: () => 'full',
   useModalAnimation: (animation: string) => animation,
   Button: 'Button',
-  useTheme: () => ({ accentSoft: '#123456', border: '#abcdef' }),
+  useTheme: () => ({
+    accentSoft: '#123456',
+    border: '#abcdef',
+    components: { divider: '#abcdef' },
+  }),
 }));
 
 import {
