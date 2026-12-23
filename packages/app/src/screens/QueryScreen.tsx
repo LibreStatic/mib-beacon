@@ -39,6 +39,7 @@ import {
   Skeleton,
   Text,
   useTheme,
+  rovingProps,
 } from '@mibbeacon/ui';
 import { editableVarbindValue, inferWireType } from '@mibbeacon/core/client';
 import { varbindInputError } from '../mib-set-editor';
@@ -215,6 +216,10 @@ export function QueryScreen({
   const [agentOpen, setAgentOpen] = useState(
     () => !useAppStore.getState().selectedAgentId && !useAppStore.getState().agent.host,
   );
+  // A run proves the target is complete; the form then makes room for the results.
+  useEffect(() => {
+    if (running) setAgentOpen(false);
+  }, [running]);
   const [savedOpen, setSavedOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -746,6 +751,8 @@ export function QueryScreen({
         <ScrollView
           horizontal
           style={styles.resultTabs}
+          accessibilityRole="tablist"
+          accessibilityLabel={translate('queryUi.results')}
           contentContainerStyle={styles.resultTabList}
         >
           {queryTabs.map((tab) => {
@@ -781,6 +788,7 @@ export function QueryScreen({
                 </Pressable>
                 <Pressable
                   accessibilityRole="tab"
+                  {...rovingProps(presentation.selected)}
                   accessibilityLabel={queryResultTabAccessibilityLabel(tab)}
                   {...a11yState({ selected: presentation.selected }, 'tab')}
                   onPress={() => useAppStore.getState().selectQueryResultTab(tab.id)}
@@ -1242,6 +1250,7 @@ export function QueryScreen({
   ) : null;
   const compactPaneSwitcher = !supportsSplitView ? (
     <View
+      accessibilityRole="tablist"
       accessibilityLabel={translate('queryUi.consoleView')}
       style={[styles.compactPaneSwitcher, { borderColor: t.border, backgroundColor: t.surface }]}
     >
@@ -1269,24 +1278,40 @@ export function QueryScreen({
           <Pressable
             key={item.pane}
             accessibilityRole="tab"
+            {...rovingProps(selected)}
             accessibilityLabel={translate('queryUi.showPane', { pane: item.title.toLowerCase() })}
             {...a11yState({ selected }, 'tab')}
             onPress={() => void dispatchQueryAction(`query:show-${item.pane}`)}
             style={({ pressed }) => [
               styles.compactPaneTab,
               {
-                backgroundColor: selected || pressed ? t.accentSoft : 'transparent',
-                borderColor: selected ? t.accent : 'transparent',
+                backgroundColor: selected
+                  ? t.components.primaryButton.background
+                  : pressed
+                    ? t.components.hover.background
+                    : 'transparent',
+                borderColor: 'transparent',
               },
             ]}
           >
-            <Text style={[styles.compactPaneTitle, { color: selected ? t.accent : t.text }]}>
+            <Text
+              style={[
+                styles.compactPaneTitle,
+                { color: selected ? t.components.primaryButton.foreground : t.text },
+              ]}
+            >
               {item.title}
             </Text>
             <Text
               style={[
                 styles.compactPaneDetail,
-                { color: attention ? t.error : selected ? t.text : t.textDim },
+                {
+                  color: selected
+                    ? t.components.primaryButton.foreground
+                    : attention
+                      ? t.error
+                      : t.textDim,
+                },
               ]}
             >
               {item.detail}

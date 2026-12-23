@@ -1,3 +1,4 @@
+import { sentenceCase } from '../../../sentence-case';
 import { Button, Label, Pill } from '@mibbeacon/ui';
 import { RELEASE_INFO } from '../../../generated/release-info';
 import { updatePreferenceStatusText } from '../../../update-preference-transaction';
@@ -125,7 +126,7 @@ export function UpdatesSettings({ model }: { model: SettingsModel }) {
             )}
             <SettingActions>
               <Pill
-                text={(updateStatus?.phase ?? 'idle').replace('-', ' ').toUpperCase()}
+                text={sentenceCase((updateStatus?.phase ?? 'idle').replace('-', ' '))}
                 color={
                   updateStatus?.phase === 'error'
                     ? t.error

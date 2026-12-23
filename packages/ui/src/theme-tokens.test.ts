@@ -48,6 +48,7 @@ describe('derived design tokens', () => {
       [selected.mutedForeground, selected.background],
       [selected.icon, selected.background],
       [table.headerForeground, table.headerBackground],
+      [table.headerAccent, table.headerBackground],
       [primaryButton.foreground, primaryButton.background],
       ...Object.values(status).map((tone) => [tone.foreground, tone.background]),
     ] as const) {

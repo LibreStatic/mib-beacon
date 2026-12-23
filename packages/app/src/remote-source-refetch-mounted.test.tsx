@@ -11,6 +11,7 @@ vi.mock('react-native', () => ({
 
 vi.mock('@mibbeacon/ui', () => ({
   a11yState: (state: object) => ({ accessibilityState: state }),
+  rovingProps: () => ({}),
   Button: 'Button',
   EmptyState: 'EmptyState',
   Icon: 'Icon',

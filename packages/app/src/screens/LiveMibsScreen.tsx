@@ -1,3 +1,4 @@
+import { sentenceCase } from '../sentence-case';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { TextInput } from 'react-native';
@@ -1661,7 +1662,11 @@ function LiveMibRow({
       <View style={[styles.typeCell, wide ? styles.typeColumn : null]}>
         <Row style={styles.wrap}>
           <Pill
-            text={row.metadata?.access?.toUpperCase() ?? translate('liveMibs.accessUnknown')}
+            text={
+              row.metadata?.access
+                ? sentenceCase(row.metadata.access)
+                : translate('liveMibs.accessUnknown')
+            }
             color={writable ? t.ok : t.textDim}
           />
           <StatusPill tone={phaseTone} label={translate(`liveMibs.phase_${phase}`)} />

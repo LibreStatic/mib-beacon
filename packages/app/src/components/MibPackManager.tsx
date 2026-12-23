@@ -21,6 +21,7 @@ import {
   SectionTitle,
   Text,
   useTheme,
+  rovingProps,
 } from '@mibbeacon/ui';
 import { useEngine } from '../engine-context';
 import { useTranslate } from '../i18n/context';
@@ -417,85 +418,95 @@ export function MibPackManager() {
       {!loading && trusted.length > 0 && packs.length === 0 ? (
         <Label tone="dim">{translate('resolverUi.noPacks')}</Label>
       ) : null}
-      {packs.map((pack) => (
-        <View
-          key={pack.id}
-          style={[
-            styles.item,
-            { borderColor: pack.id === selectedId ? t.accent : t.components.divider },
-          ]}
-        >
-          <Pressable
-            accessibilityRole="radio"
-            {...a11yState({ checked: pack.id === selectedId }, 'radio')}
-            accessibilityLabel={`${pack.displayName}, ${pack.publisher}`}
-            onPress={() => setSelectedId(pack.id)}
-            style={styles.block}
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={translate('resolverUi.packsTitle')}
+        style={styles.packs}
+      >
+        {packs.map((pack) => (
+          <View
+            key={pack.id}
+            style={[
+              styles.item,
+              { borderColor: pack.id === selectedId ? t.accent : t.components.divider },
+            ]}
           >
+            <Pressable
+              accessibilityRole="radio"
+              {...rovingProps(
+                pack.id === selectedId ||
+                  (pack === packs[0] && !packs.some((item) => item.id === selectedId)),
+              )}
+              {...a11yState({ checked: pack.id === selectedId }, 'radio')}
+              accessibilityLabel={`${pack.displayName}, ${pack.publisher}`}
+              onPress={() => setSelectedId(pack.id)}
+              style={styles.block}
+            >
+              <Row style={styles.wrap}>
+                <Text style={{ color: t.text, fontWeight: '700' }}>{pack.displayName}</Text>
+                <Pill text={pack.publisher} color={t.textDim} />
+                {pack.installedVersion ? (
+                  <Pill
+                    text={translate('resolverUi.installedVersion', {
+                      version: pack.installedVersion,
+                    })}
+                    color={t.ok}
+                  />
+                ) : null}
+                {pack.updateAvailable ? (
+                  <Pill text={translate('resolverUi.updateAvailable')} color={t.warn} />
+                ) : null}
+              </Row>
+              <Label tone="dim" size={11}>
+                {translate('resolverUi.packMeta', {
+                  version: pack.version ?? pack.installedVersion ?? '',
+                  files: String(pack.fileCount),
+                  download: formatPackBytes(pack.downloadBytes),
+                  installed: formatPackBytes(pack.installedBytes),
+                })}
+              </Label>
+            </Pressable>
+            {pack.expired ? (
+              <Label tone="warn" size={11}>
+                {translate('resolverUi.expired')}
+              </Label>
+            ) : null}
+            {pack.diagnostic ? (
+              <Label tone="warn" size={11}>
+                {pack.diagnostic}
+              </Label>
+            ) : null}
             <Row style={styles.wrap}>
-              <Text style={{ color: t.text, fontWeight: '700' }}>{pack.displayName}</Text>
-              <Pill text={pack.publisher} color={t.textDim} />
-              {pack.installedVersion ? (
-                <Pill
-                  text={translate('resolverUi.installedVersion', {
-                    version: pack.installedVersion,
-                  })}
-                  color={t.ok}
+              {pack.version && !pack.installedVersion ? (
+                <Button
+                  variant="ghost"
+                  title={translate('resolverUi.install')}
+                  small
+                  disabled={busy || pack.expired}
+                  onPress={() => void openConsent(pack.id)}
                 />
               ) : null}
               {pack.updateAvailable ? (
-                <Pill text={translate('resolverUi.updateAvailable')} color={t.warn} />
+                <Button
+                  title={translate('resolverUi.update')}
+                  small
+                  disabled={busy || pack.expired}
+                  onPress={() => void openConsent(pack.id)}
+                />
+              ) : null}
+              {pack.installedVersion ? (
+                <Button
+                  title={translate('resolverUi.removePack')}
+                  small
+                  variant="ghost"
+                  disabled={busy}
+                  onPress={() => setConfirmation({ kind: 'remove-pack', pack })}
+                />
               ) : null}
             </Row>
-            <Label tone="dim" size={11}>
-              {translate('resolverUi.packMeta', {
-                version: pack.version ?? pack.installedVersion ?? '',
-                files: String(pack.fileCount),
-                download: formatPackBytes(pack.downloadBytes),
-                installed: formatPackBytes(pack.installedBytes),
-              })}
-            </Label>
-          </Pressable>
-          {pack.expired ? (
-            <Label tone="warn" size={11}>
-              {translate('resolverUi.expired')}
-            </Label>
-          ) : null}
-          {pack.diagnostic ? (
-            <Label tone="warn" size={11}>
-              {pack.diagnostic}
-            </Label>
-          ) : null}
-          <Row style={styles.wrap}>
-            {pack.version && !pack.installedVersion ? (
-              <Button
-                variant="ghost"
-                title={translate('resolverUi.install')}
-                small
-                disabled={busy || pack.expired}
-                onPress={() => void openConsent(pack.id)}
-              />
-            ) : null}
-            {pack.updateAvailable ? (
-              <Button
-                title={translate('resolverUi.update')}
-                small
-                disabled={busy || pack.expired}
-                onPress={() => void openConsent(pack.id)}
-              />
-            ) : null}
-            {pack.installedVersion ? (
-              <Button
-                title={translate('resolverUi.removePack')}
-                small
-                variant="ghost"
-                disabled={busy}
-                onPress={() => setConfirmation({ kind: 'remove-pack', pack })}
-              />
-            ) : null}
-          </Row>
-        </View>
-      ))}
+          </View>
+        ))}
+      </View>
 
       {settings ? (
         <View style={styles.block}>
@@ -690,5 +701,6 @@ const styles = StyleSheet.create({
   dialog: { gap: 8, minWidth: 0 },
   wrap: { flexWrap: 'wrap', gap: 8 },
   heading: { fontSize: 13, fontWeight: '700' },
+  packs: { gap: 8 },
   item: { borderTopWidth: 1, paddingVertical: 10, gap: 6, minWidth: 0 },
 });

@@ -1,3 +1,4 @@
+import { sentenceCase } from '../../sentence-case';
 import { CapabilityGate } from '../../components/CapabilityGate';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import {
@@ -257,7 +258,7 @@ export function SourceRow({
           ) : null}
           {sourceMutationStatus ? (
             <Pill
-              text={sourceMutationStatus.toUpperCase()}
+              text={sentenceCase(sourceMutationStatus)}
               color={sourceMutationStatus === 'updating' ? t.warn : t.textDim}
             />
           ) : null}

@@ -525,6 +525,7 @@ function createComponentStates(
     table: {
       headerBackground,
       headerForeground: readableOn(palette.text, [headerBackground], palette.text, 4.5),
+      headerAccent: readableOn(palette.accent, [headerBackground], palette.text, 4.5),
     },
     divider,
     status: {

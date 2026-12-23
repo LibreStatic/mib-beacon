@@ -1,3 +1,4 @@
+import { sentenceCase } from '../../../sentence-case';
 import { View } from 'react-native';
 import { Button, Label, Mono, Pill, Row, Text } from '@mibbeacon/ui';
 import { packetRetentionStatusText } from '../../../packet-retention-transaction';
@@ -156,7 +157,7 @@ export function ActivitySettings({ model }: { model: SettingsModel }) {
         )}
         <Row style={styles.wrap}>
           <Pill
-            text={(authoritativePacketStatus?.persistence ?? 'loading').toUpperCase()}
+            text={sentenceCase(authoritativePacketStatus?.persistence ?? 'loading')}
             color={
               authoritativePacketStatus?.persistence === 'degraded'
                 ? t.error

@@ -676,11 +676,20 @@ export function BrowseScreen({
       secondary={inspector}
     />
   );
+  const openCatalogDrawer = () => {
+    setTabletDrawerOpen(false);
+    setCatalogDrawerOpen(true);
+  };
   const browserMain = unified ? (
     <BrowseSplitWorkspace
       expanded={mode === 'expanded'}
       selected={Boolean(selected)}
-      moduleStrip={<MibModuleStrip />}
+      moduleStrip={
+        <MibModuleStrip
+          catalogLabel={translate('queryUi.openCatalogDrawer')}
+          onOpenCatalog={openCatalogDrawer}
+        />
+      }
       catalog={<MibCatalogPane />}
       navigator={navigator}
       inspector={inspector}
@@ -697,10 +706,7 @@ export function BrowseScreen({
       }}
       catalogDrawer={{
         open: catalogDrawerOpen,
-        onOpen: () => {
-          setTabletDrawerOpen(false);
-          setCatalogDrawerOpen(true);
-        },
+        onOpen: openCatalogDrawer,
         onClose: () => setCatalogDrawerOpen(false),
         accessibilityLabel: translate('queryUi.catalogDrawer'),
         openLabel: translate('queryUi.openCatalogDrawer'),

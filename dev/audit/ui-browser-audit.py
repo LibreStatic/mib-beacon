@@ -67,7 +67,7 @@ ROUTES = (
     ("agents", "Agents"),
     ("traps", "Receive"),
     ("tools", "Graphs"),
-    ("mibs", "Loaded modules"),
+    ("mibs", "Import MIBs"),
     ("settings", "Appearance"),
 )
 VIEWPORTS = {
@@ -1171,7 +1171,13 @@ def wait_enabled(page: Page, locator: Any, timeout_ms: int = 5_000) -> Any:
 
 
 def fill_fixture_target(page: Page, fixture: FixtureConfig) -> None:
-    visible(page.get_by_label("Host", exact=True)).fill(fixture.host)
+    host = page.get_by_label("Host", exact=True)
+    # Query folds the target form away after a run; Edit brings it back.
+    edit = page.get_by_role("button", name="Edit", exact=True)
+    host.or_(edit).filter(visible=True).first.wait_for()
+    if not host.filter(visible=True).count():
+        visible(edit).click()
+    visible(host).fill(fixture.host)
     port = page.get_by_label("Port", exact=True)
     if port.count():
         visible(port).fill(fixture.port)
@@ -1285,8 +1291,13 @@ def select_tool(page: Page, base: str, label: str) -> None:
 
 def show_tool_tab(page: Page, label: str) -> None:
     tab = page.get_by_role("tab", name=label, exact=True)
+    page.get_by_role("tab", name="Graphs", exact=True).first.wait_for(timeout=10_000)
     if not tab.filter(visible=True).count():
-        visible(page.get_by_role("tab", name="More ▾", exact=True)).click()
+        # The other tools are listed in the More menu; a chosen one gets its own tab.
+        visible(page.get_by_role("button", name="More", exact=True)).click()
+        visible(page.get_by_role("dialog").get_by_role("button", name=label, exact=True)).click()
+        tab.first.wait_for()
+        return
     visible(tab).click()
 
 
@@ -1478,6 +1489,11 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         shortcut_button = page.get_by_role(
             "button", name="Keyboard shortcuts", exact=True
         ).filter(visible=True)
+        # Phones list the reference in the More menu of the bottom navigation.
+        more = page.get_by_role("tab", name="More", exact=True).filter(visible=True)
+        shortcut_button.or_(more).first.wait_for()
+        if not keyboard and more.count():
+            more.click()
         shortcut_button.wait_for()
         if keyboard:
             page.keyboard.press("?")
@@ -1494,12 +1510,13 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         return {"closedWithEscape": True}
 
     def pane_resize(page: Page, keyboard: bool) -> dict[str, object]:
-        routes = ("browse", "results", "traps", "mibs")
+        # Query is one column by design (setup collapses above the results), so it has no divider.
+        routes = ("browse", "traps", "mibs")
         changed: dict[str, list[tuple[str | None, str | None]]] = {}
         size = page.viewport_size
         assert size is not None
         for route in routes:
-            page.set_viewport_size({"width": size["width"], "height": 540} if route == "results" else size)
+            page.set_viewport_size(size)
             open_route(page, base, route)
             page.wait_for_timeout(250)
             dividers = page.locator("[role=slider]")
@@ -1627,7 +1644,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         show_read_only = visible(
             page.get_by_role("switch", name=re.compile(r"Show read-only objects", re.I))
         )
-        if show_read_only.get_attribute("aria-checked") != "true":
+        if not show_read_only.is_checked():
             show_read_only.click()
             visible(page.get_by_text("Unsaved changes.", exact=True)).wait_for()
             save = visible(page.get_by_role("button", name="Save changes", exact=True))
@@ -1637,7 +1654,9 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
                 timeout=15_000
             )
         open_route(page, base, "live-mibs")
-        visible(page.get_by_role("button", name=profile, exact=True)).click()
+        # The target is one select, not a row of profile chips.
+        visible(page.get_by_role("button", name=re.compile(r"^Agent: "))).click()
+        visible(page.get_by_role("dialog").get_by_role("button", name=profile, exact=True)).click()
         search = visible(page.get_by_label("Search MIB catalog"))
         search.fill("sysDescr")
         visible(
@@ -1672,7 +1691,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
 
     def query_failure(page: Page) -> dict[str, object]:
         open_route(page, base, "results")
-        visible(page.get_by_label("Host")).fill("127.0.0.1")
+        visible(page.get_by_label("Host", exact=True)).fill("127.0.0.1")
         visible(page.get_by_label("Port")).fill("1")
         visible(page.get_by_label("Community")).fill(fixture.community)
         visible(page.get_by_label("OID")).fill("1.3.6.1.2.1.1.1.0")
@@ -1701,7 +1720,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         fill_fixture_target(page, fixture)
         visible(page.get_by_role("radio", name="Set", exact=True)).click()
         visible(page.get_by_label("OID")).fill("invalid")
-        visible(page.get_by_label("Value")).fill("")
+        visible(page.get_by_label("Value", exact=True)).fill("")
         assert_disabled(
             page.get_by_role("button", name="Review Set request", exact=True),
             "invalid Set draft left Review enabled",
@@ -1716,8 +1735,9 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         visible(page.get_by_label("OID")).fill(
             os.environ.get("MIB_BEACON_AUDIT_WRITABLE_OID", "1.3.6.1.4.1.55555.1.0")
         )
-        visible(page.get_by_role("button", name="Integer", exact=True)).click()
-        visible(page.get_by_label("Value")).fill("7")
+        visible(page.get_by_role("button", name=re.compile(r"^Wire type: "))).click()
+        visible(page.get_by_role("dialog").get_by_role("button", name="Integer", exact=True)).click()
+        visible(page.get_by_label("Value", exact=True)).fill("7")
         page.wait_for_timeout(1_000)
         visible(page.get_by_role("button", name="Review Set request", exact=True)).click()
         page.get_by_text("Confirm Set request", exact=True).wait_for()
@@ -1844,7 +1864,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         open_route(page, base, "agents")
         visible(page.get_by_role("button", name="New profile", exact=True)).click()
         visible(page.get_by_label("Name")).fill("Invalid audit target")
-        visible(page.get_by_label("Host")).fill("")
+        visible(page.get_by_label("Host", exact=True)).fill("")
         visible(page.get_by_label("Port")).fill("70000")
         visible(page.get_by_role("button", name="Create profile", exact=True)).click()
         page.get_by_text(re.compile(r"host|port|required|range|invalid", re.I)).last.wait_for()
@@ -1946,7 +1966,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         page.get_by_text("Compose notification", exact=True).wait_for()
 
     def fill_trap(page: Page, *, valid: bool = True) -> None:
-        visible(page.get_by_label("Host")).fill(fixture.host)
+        visible(page.get_by_label("Host", exact=True)).fill(fixture.host)
         visible(page.get_by_label("Port")).fill(fixture.trap_port)
         if page.get_by_label("Community").count():
             visible(page.get_by_label("Community")).fill(fixture.community)
@@ -2375,7 +2395,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
         open_mib_import(page)
         visible(page.get_by_label("Or paste MIB text")).fill("not a mib")
         visible(page.get_by_role("button", name="Import pasted text", exact=True)).click()
-        page.get_by_text(re.compile(r"error|diagnostic|failed|invalid", re.I)).last.wait_for(
+        page.get_by_role("alert").filter(has_text="no MIB module definition").first.wait_for(
             timeout=15_000
         )
         return {"invalidSourceRejected": True}

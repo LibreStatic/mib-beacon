@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { a11yState } from './a11y';
 import { Icon } from './icon';
 import type { IconName } from './icon-paths';
+import { rovingProps } from './roving';
 import { Text } from './text';
 import { useTheme } from './theme';
 
@@ -42,7 +43,7 @@ export function SegmentedControl<T extends string | number>({
       accessibilityLabel={label}
       style={[styles.group, stretch ? styles.stretch : null]}
     >
-      {options.map((option) => {
+      {options.map((option, index) => {
         const active = option.value === value;
         const inactive = disabled || option.disabled === true;
         const fill = active && !inactive ? t.components.primaryButton : null;
@@ -53,6 +54,9 @@ export function SegmentedControl<T extends string | number>({
           <Pressable
             key={option.value}
             accessibilityRole="radio"
+            {...rovingProps(
+              active || (index === 0 && !options.some((item) => item.value === value)),
+            )}
             accessibilityLabel={option.label}
             {...a11yState({ checked: active, disabled: inactive }, 'radio')}
             disabled={inactive}

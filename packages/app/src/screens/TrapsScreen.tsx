@@ -1,3 +1,4 @@
+import { sentenceCase } from '../sentence-case';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import {
@@ -1351,23 +1352,25 @@ function ReceiveWorkspace({
           }).catch(() => undefined)
         }
       />
-      <IconButton
-        icon="filter"
-        variant="quiet"
-        label={translate('trapsUi.filters')}
-        expanded={filtersOpen}
-        onPress={() => setFiltersOpen((open) => !open)}
-      />
-      <Menu
-        label={translate('trapsUi.export')}
-        icon="export"
-        items={(['csv', 'json'] as const).map((format) => ({
-          key: format,
-          label: translate(format === 'csv' ? 'trapsUi.exportCsv' : 'trapsUi.exportJson'),
-          disabled: !records.length,
-          onPress: () => void executeAction(`traps:export-${format}`),
-        }))}
-      />
+      <View style={styles.listButtons}>
+        <IconButton
+          icon="filter"
+          variant="quiet"
+          label={translate('trapsUi.filters')}
+          expanded={filtersOpen}
+          onPress={() => setFiltersOpen((open) => !open)}
+        />
+        <Menu
+          label={translate('trapsUi.export')}
+          icon="export"
+          items={(['csv', 'json'] as const).map((format) => ({
+            key: format,
+            label: translate(format === 'csv' ? 'trapsUi.exportCsv' : 'trapsUi.exportJson'),
+            disabled: !records.length,
+            onPress: () => void executeAction(`traps:export-${format}`),
+          }))}
+        />
+      </View>
     </View>
   );
   const bars = (
@@ -1928,14 +1931,11 @@ function TrapDetail({
                 ]}
               >
                 <Text style={[styles.varbindIndex, headCell]}>#</Text>
-                {(['oid', 'name', 'type', 'value'] as const).map((key) => (
-                  <Text
-                    key={key}
-                    style={[key === 'type' ? styles.varbindType : styles.varbindCell, headCell]}
-                  >
-                    {translate(`trapsUi.${key}`)}
-                  </Text>
-                ))}
+                <Text style={[styles.varbindObject, headCell]}>
+                  {translate('trapsUi.name')} / {translate('trapsUi.oid')}
+                </Text>
+                <Text style={[styles.varbindType, headCell]}>{translate('trapsUi.type')}</Text>
+                <Text style={[styles.varbindCell, headCell]}>{translate('trapsUi.value')}</Text>
               </View>
             ) : null}
           </View>
@@ -1959,15 +1959,14 @@ function TrapDetail({
               <Text style={[styles.varbindIndex, styles.cellText, { color: t.textDim }]}>
                 {index + 1}
               </Text>
-              <View style={styles.varbindCell}>
-                <Mono size={12}>{item.oid}</Mono>
-              </View>
-              <View style={styles.varbindCell}>
+              <View style={styles.varbindObject}>
                 {item.name ? (
                   <LtrText style={[styles.cellText, { color: t.text }]}>{item.name}</LtrText>
-                ) : (
-                  <OidLookupPanel oid={item.oid} compact />
-                )}
+                ) : null}
+                <Mono dim={Boolean(item.name)} size={12}>
+                  {item.oid}
+                </Mono>
+                {item.name ? null : <OidLookupPanel oid={item.oid} compact />}
               </View>
               <Text style={[styles.varbindType, styles.rowMeta, { color: t.textDim }]}>
                 {item.typeName}
@@ -2035,7 +2034,7 @@ function SendWorkspace({
         <>
           <Section
             title={translate('trapsUi.craft')}
-            actions={<StatusPill tone="info" label={form.kind.toUpperCase()} />}
+            actions={<StatusPill tone="info" label={sentenceCase(form.kind)} />}
             framed
             style={styles.card}
           >
@@ -2296,6 +2295,7 @@ const styles = StyleSheet.create({
     minWidth: 120,
   },
   listTools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, minWidth: 0 },
+  listButtons: { flexDirection: 'row', gap: 8 },
   listToolsGrow: { flexGrow: 1, flexBasis: 320 },
   listToolsShort: { flexGrow: 1, flexBasis: 300 },
   dot: { width: 10, height: 10, borderRadius: 5 },
@@ -2303,7 +2303,7 @@ const styles = StyleSheet.create({
   statusCount: { fontSize: 13 },
   options: { maxHeight: 220, borderWidth: 1, borderRadius: 8 },
   optionsContent: { gap: 8, padding: 8 },
-  search: { flexGrow: 1, flexBasis: 96, minWidth: 0 },
+  search: { flexGrow: 1, flexBasis: 150, minWidth: 0 },
   fill: { flex: 1, minHeight: 0 },
   panes: { flex: 1, minHeight: 0, paddingHorizontal: 8, paddingBottom: 8 },
   shortPanes: { flex: 1, minHeight: 0, flexDirection: 'row', gap: 8 },
@@ -2397,7 +2397,7 @@ const styles = StyleSheet.create({
   trapDetailContent: { padding: 12, paddingBottom: 24 },
   trapMeta: { gap: 8 },
   metaGrid: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: 1, borderBottomWidth: 1 },
-  metaCell: { flexGrow: 1, flexBasis: 100, paddingVertical: 8, paddingEnd: 8, gap: 2 },
+  metaCell: { flexGrow: 1, flexBasis: 120, paddingVertical: 8, paddingEnd: 8, gap: 2 },
   metaValue: { fontSize: 14, fontWeight: '600' },
   varbindRow: {
     flexDirection: 'row',
@@ -2407,7 +2407,8 @@ const styles = StyleSheet.create({
   },
   varbindIndex: { width: 22 },
   varbindCell: { flex: 1, minWidth: 0 },
-  varbindType: { width: 80 },
+  varbindObject: { flex: 2, minWidth: 0 },
+  varbindType: { width: 72 },
   varbindValue: { marginTop: 3 },
   trapVarbind: { borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 10 },
   rawPdu: { marginTop: 12 },

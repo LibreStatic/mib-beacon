@@ -88,7 +88,7 @@ function NavigationItem({
                   : t.workbench.activityBarForeground
           }
         />
-        {badgeCount ? (
+        {badgeCount && !expanded ? (
           <View style={[styles.badge, { backgroundColor: t.components.badge.background }]}>
             <Text style={[styles.badgeText, { color: t.components.badge.foreground }]}>
               {badgeCount > 99 ? '99+' : badgeCount}
@@ -112,6 +112,19 @@ function NavigationItem({
         >
           {item.label}
         </Text>
+      ) : null}
+      {badgeCount && expanded ? (
+        <View
+          style={[
+            styles.badge,
+            styles.badgeTrailing,
+            { backgroundColor: t.components.badge.background },
+          ]}
+        >
+          <Text style={[styles.badgeText, { color: t.components.badge.foreground }]}>
+            {badgeCount > 99 ? '99+' : badgeCount}
+          </Text>
+        </View>
       ) : null}
     </Pressable>
   );
@@ -434,5 +447,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  badgeTrailing: { position: 'relative', top: 0, end: 0, marginStart: 'auto' },
   badgeText: { fontSize: 9, fontWeight: '800' },
 });

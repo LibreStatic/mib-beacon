@@ -82,15 +82,18 @@ export function BrowseSplitWorkspace({
       {...BROWSE_CATALOG_SPLIT_MINIMUMS}
       splitEnabled={expanded}
       inactivePane="secondary"
+      // Below the expanded breakpoint the module strip opens the catalog drawer instead.
       inactiveSecondaryHeader={
-        <View style={[styles.drawerBar, { borderBottomColor: t.components.divider }]}>
-          <Button
-            title={catalogDrawer.openLabel}
-            small
-            variant="ghost"
-            onPress={catalogDrawer.onOpen}
-          />
-        </View>
+        expanded ? (
+          <View style={[styles.drawerBar, { borderBottomColor: t.components.divider }]}>
+            <Button
+              title={catalogDrawer.openLabel}
+              small
+              variant="ghost"
+              onPress={catalogDrawer.onOpen}
+            />
+          </View>
+        ) : undefined
       }
       primaryDrawer={{
         open: catalogDrawer.open,

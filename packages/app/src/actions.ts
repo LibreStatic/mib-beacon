@@ -1248,6 +1248,8 @@ async function syncResolverOperation(
   engine: EngineAPI,
   handleId: string,
   owns: StoreWriteOwnership = alwaysOwnsStoreWrite,
+  /** The handle is the running import, which may be replaced or cancelled while waiting. */
+  importing = false,
 ): Promise<void> {
   const status = await engine.resolver.status(handleId);
   if (!owns()) return;
@@ -1259,7 +1261,7 @@ async function syncResolverOperation(
     dismissFileImportReviewForOperation(handleId);
     await waitForFileImportReviewDismissal();
     if (!owns()) return;
-    if (useAppStore.getState().importHandle !== handleId) return;
+    if (importing && useAppStore.getState().importHandle !== handleId) return;
     s.enqueueConsent({
       handleId,
       missingModules: status.missingModules,
@@ -1290,7 +1292,7 @@ async function syncImportOrCancel(
   owns: StoreWriteOwnership = alwaysOwnsStoreWrite,
 ): Promise<void> {
   try {
-    await syncResolverOperation(engine, handleId, owns);
+    await syncResolverOperation(engine, handleId, owns, true);
   } catch (error) {
     try {
       await engine.resolver.cancel(handleId);
@@ -1866,7 +1868,7 @@ export async function loadLookupCandidate(
       : await engine.resolver.resolveModules([module], { preferredSourceId });
     if (!owns()) return;
     state.beginImport(handleId);
-    await syncResolverOperation(engine, handleId, owns);
+    await syncResolverOperation(engine, handleId, owns, true);
   } catch (error) {
     if (owns()) state.setResolverError(describeError(error));
   } finally {

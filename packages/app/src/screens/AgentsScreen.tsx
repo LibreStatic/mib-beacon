@@ -421,7 +421,6 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
       >
         <Tabs
           label={translate('agentsUi.section')}
-          variant="underline"
           value={managementSection}
           tabs={[
             {

@@ -72,6 +72,32 @@ describe('mounted container-aware split transitions', () => {
     expect(divider.props['aria-valuenow']).toBe(50);
   });
 
+  it('keeps a split pane at its basis so that native layouts cannot collapse it', () => {
+    const renderer = createRoot();
+    act(() =>
+      renderer.render(
+        createElement(ContainerAwareSplitWorkspace, {
+          workspace: 'browse',
+          primary: createElement(View, { testID: 'primary' }),
+          secondary: createElement(View, { testID: 'secondary' }),
+        }),
+      ),
+    );
+    const measure = renderer.container.queryAll(
+      (node) => typeof node.props.onLayout === 'function',
+    )[0]!;
+
+    act(() => measure.props.onLayout({ nativeEvent: { layout: { width: 900 } } }));
+
+    const sized = renderer.container.queryAll((node) =>
+      [node.props.style].flat().some((style) => style?.flexBasis !== undefined),
+    );
+    expect(sized).toHaveLength(1);
+    expect([sized[0]!.props.style].flat()).toContainEqual(
+      expect.objectContaining({ flexGrow: 0, flexShrink: 0 }),
+    );
+  });
+
   it('skips a disabled first focus candidate when moving focus into a pane', () => {
     const disabled = {
       disabled: true,

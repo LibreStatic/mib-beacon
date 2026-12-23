@@ -115,7 +115,7 @@ export function VarbindEditor({
       ) : null}
       {binary ? (
         <Segmented
-          label={translate('queryUi.value')}
+          label={translate('queryUi.valueEncoding')}
           value={value.encoding ?? 'text'}
           options={[
             { value: 'text' as const, label: translate('queryUi.text') },

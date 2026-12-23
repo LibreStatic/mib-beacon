@@ -213,7 +213,13 @@ export function MibModuleSelect() {
   );
 }
 
-export function MibModuleStrip() {
+export function MibModuleStrip({
+  catalogLabel,
+  onOpenCatalog,
+}: {
+  catalogLabel: string;
+  onOpenCatalog: () => void;
+}) {
   const translate = useTranslate();
   const t = useTheme();
   return (
@@ -221,6 +227,7 @@ export function MibModuleStrip() {
       <View style={styles.select}>
         <MibModuleSelect />
       </View>
+      <IconButton icon="list" variant="quiet" label={catalogLabel} onPress={onOpenCatalog} />
       <Button
         title={translate('mibEditor.import')}
         icon="import"
@@ -321,10 +328,12 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderBottomWidth: 1,
     flexDirection: 'row',
+    // A narrow catalog moves Import below the title instead of breaking the title.
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
   },
-  headerCopy: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  headerCopy: { flexGrow: 1, flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   moduleRow: {
     flexDirection: 'row',
     alignItems: 'center',

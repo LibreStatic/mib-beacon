@@ -374,7 +374,8 @@ export function SplitWorkspace({
   const inactiveMode = inactivePane ?? (stackWhenInactive ? 'stack' : 'primary');
   const drawerOpen = !active && inactiveMode === 'secondary' && Boolean(primaryDrawer?.open);
   const primaryStyle = active
-    ? { flexBasis: primaryBasis }
+    ? // Explicit grow and shrink: native collapses a pane that only states its basis.
+      { flexGrow: 0, flexShrink: 0, flexBasis: primaryBasis }
     : inactiveMode === 'primary' || inactiveMode === 'stack'
       ? styles.unsplitPane
       : drawerOpen

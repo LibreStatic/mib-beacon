@@ -1,3 +1,4 @@
+import { sentenceCase } from '../../../sentence-case';
 import { Button, Label, Pill, StatusPill } from '@mibbeacon/ui';
 import { SettingToggle } from '../shared';
 import { SettingActions, SettingsBlock } from '../setting-row';
@@ -28,7 +29,7 @@ export function NotificationsSettings({ model }: { model: SettingsModel }) {
                   ? 'danger'
                   : 'neutral'
             }
-            label={notificationPermission.toUpperCase()}
+            label={sentenceCase(notificationPermission)}
           />
         }
       >
@@ -71,7 +72,7 @@ export function NotificationsSettings({ model }: { model: SettingsModel }) {
                 disabled={notificationPermission === 'granted'}
                 onPress={() => void dispatchRegistered('settings:request-notification-permission')}
               />
-              <Pill text={notificationAdapter.label.toUpperCase()} color={t.textDim} />
+              <Pill text={notificationAdapter.label} color={t.textDim} />
               <Button
                 title={tr('settingsPages.testNotification')}
                 small

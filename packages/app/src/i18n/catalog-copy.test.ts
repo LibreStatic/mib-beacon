@@ -10,7 +10,8 @@ const SHARED_WORDS: Record<string, readonly string[]> = {
   fr: (
     'Action Actions Documents DOCUMENT DOCUMENTS Active Administration Agent Agents Application Auto Description Destination Index ' +
     'Info Navigation Notification Notifications Options Pause Ping Port Ports Source Sessions ' +
-    'Transport Type Version configuration validation active direct min secrets sources trace agents'
+    'Transport Type Version Module Condition configuration validation active direct document documents min ' +
+    'secrets sources trace agents'
   ).split(' '),
   ar: [],
 };

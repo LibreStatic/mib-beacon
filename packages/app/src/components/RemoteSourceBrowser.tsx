@@ -12,6 +12,7 @@ import {
   Text,
   useTheme,
   Icon,
+  rovingProps,
 } from '@mibbeacon/ui';
 import { useTranslate } from '../i18n/context';
 import { usePublishedCommands } from '../use-published-commands';
@@ -421,6 +422,7 @@ export function RemoteSourceBrowser({
               <Pressable
                 key={source.id}
                 accessibilityRole="radio"
+                {...rovingProps(selected || (!selectedSource && source === remoteSources[0]))}
                 accessibilityLabel={`${source.name}, ${remoteSourceKindLabel(source.kind)}`}
                 {...a11yState({ checked: selected }, 'radio')}
                 onPress={() => selectSource(source.id)}
@@ -551,6 +553,7 @@ export function RemoteSourceBrowser({
             <ScrollView
               style={styles.entries}
               contentContainerStyle={styles.entriesContent}
+              accessibilityRole="radiogroup"
               accessibilityLabel={tr('sourcesUi.entries')}
             >
               {entries.map((entry) => {
@@ -584,6 +587,7 @@ export function RemoteSourceBrowser({
                   <Pressable
                     key={`${entry.kind}:${entry.path}`}
                     accessibilityRole="radio"
+                    {...rovingProps(entry.path === selectedPath || !selectedPath)}
                     accessibilityLabel={entry.name}
                     {...a11yState({ checked: entry.path === selectedPath }, 'radio')}
                     onPress={() => {

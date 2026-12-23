@@ -31,6 +31,7 @@ import {
   useModalAnimation,
   MotionProvider,
   type IconName,
+  rovingProps,
 } from '@mibbeacon/ui';
 import type { ThemeDescriptor } from '@mibbeacon/ui/theme-values';
 import type {
@@ -1217,6 +1218,7 @@ function BottomNavigation({
             key={item.key}
             onPress={destination ? () => onSelect(destination) : onMore}
             accessibilityRole="tab"
+            {...rovingProps(active)}
             accessibilityLabel={item.label}
             {...a11yState({ selected: active }, 'tab')}
             aria-selected={active}

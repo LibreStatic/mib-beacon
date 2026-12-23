@@ -168,7 +168,7 @@ export const agentsUiEn: AgentsUiMessages = {
   statusConnected: 'Connected',
   statusFailed: 'Failed',
   statusNotTested: 'Not tested',
-  actionsFor: 'Actions for {name}',
+  actionsFor: 'Actions for {{name}}',
   keyringHint:
     'Credentials are stored in the system keyring. Check that one is installed and unlocked, then try again.',
   keyringUnreadable:
@@ -299,7 +299,7 @@ export const agentsUiEs: AgentsUiMessages = {
   statusConnected: 'Conectado',
   statusFailed: 'Falló',
   statusNotTested: 'Sin probar',
-  actionsFor: 'Acciones de {name}',
+  actionsFor: 'Acciones de {{name}}',
   keyringHint:
     'Las credenciales se guardan en el llavero del sistema. Comprobá que haya uno instalado y desbloqueado y volvé a intentar.',
   keyringUnreadable:
@@ -426,11 +426,11 @@ export const agentsUiPt: AgentsUiMessages = {
   columnAddress: 'Endereço',
   columnVersion: 'Versão',
   columnLastUsed: 'Último uso',
-  columnStatus: 'Status',
+  columnStatus: 'Situação',
   statusConnected: 'Conectado',
   statusFailed: 'Falhou',
   statusNotTested: 'Não testado',
-  actionsFor: 'Ações de {name}',
+  actionsFor: 'Ações de {{name}}',
   keyringHint:
     'As credenciais são guardadas no chaveiro do sistema. Verifique se há um instalado e desbloqueado e tente de novo.',
   keyringUnreadable:
@@ -560,7 +560,7 @@ export const agentsUiFr: AgentsUiMessages = {
   statusConnected: 'Connecté',
   statusFailed: 'Échec',
   statusNotTested: 'Non testé',
-  actionsFor: 'Actions pour {name}',
+  actionsFor: 'Actions pour {{name}}',
   keyringHint:
     'Les identifiants sont enregistrés dans le trousseau du système. Vérifiez qu’un trousseau est installé et déverrouillé, puis réessayez.',
   keyringUnreadable:
@@ -687,7 +687,7 @@ export const agentsUiAr: AgentsUiMessages = {
   statusConnected: 'متصل',
   statusFailed: 'فشل',
   statusNotTested: 'لم يُختبر',
-  actionsFor: 'إجراءات {name}',
+  actionsFor: 'إجراءات {{name}}',
   keyringHint:
     'تُحفظ بيانات الاعتماد في سلسلة مفاتيح النظام. تأكد من تثبيتها وفتح قفلها ثم أعد المحاولة.',
   keyringUnreadable:

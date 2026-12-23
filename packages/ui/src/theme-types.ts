@@ -15,7 +15,12 @@ export type StatusTone = 'info' | 'success' | 'warning' | 'danger' | 'critical' 
 
 export interface ThemeComponentStates {
   /** Header band of tables and grouped lists. */
-  table: { headerBackground: string; headerForeground: string };
+  table: {
+    headerBackground: string;
+    headerForeground: string;
+    /** Accent text for group headings on the header band. */
+    headerAccent: string;
+  };
   /** Decorative rule between rows and regions. Never the boundary of a control. */
   divider: string;
   /** Tinted status pills; the foreground is readable on its own background. */

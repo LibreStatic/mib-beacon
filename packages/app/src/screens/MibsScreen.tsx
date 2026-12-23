@@ -276,7 +276,15 @@ export function MibsScreen() {
 
 const styles = StyleSheet.create({
   workspace: { flex: 1, minWidth: 0, minHeight: 0 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    // Long translations wrap onto a second line instead of leaving the screen.
+    flexShrink: 1,
+    maxWidth: '100%',
+  },
   toolbar: {
     flexDirection: 'row',
     flexWrap: 'wrap',

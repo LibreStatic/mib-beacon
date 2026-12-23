@@ -49,7 +49,7 @@ export function CategoryList({
           <View style={[styles.group, { backgroundColor: t.components.table.headerBackground }]}>
             <Text
               accessibilityRole="header"
-              style={[styles.groupTitle, { color: t.components.table.headerForeground }]}
+              style={[styles.groupTitle, { color: t.components.table.headerAccent }]}
             >
               {translate(`settingsUi.${group.title}`)}
             </Text>

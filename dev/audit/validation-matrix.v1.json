@@ -7,7 +7,7 @@
     { "id": "agents", "identity": "Agents", "heading": true },
     { "id": "traps", "identity": "Receive", "split": true },
     { "id": "tools", "identity": "Graphs" },
-    { "id": "mibs", "identity": "Loaded modules", "split": true },
+    { "id": "mibs", "identity": "Import MIBs", "split": true },
     { "id": "settings", "identity": "Appearance" }
   ],
   "viewports": [
