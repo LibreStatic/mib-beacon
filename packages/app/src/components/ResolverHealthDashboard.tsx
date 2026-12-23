@@ -10,6 +10,7 @@ import type {
 import { Button, Card, Chip, Label, Pill, Row, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
 import { useResolverUiCommands, type ResolverHealthCommands } from '../resolver-ui-commands';
 import { usePublishedCommands } from '../use-published-commands';
+import { useTranslate } from '../i18n/context';
 
 const REFRESH_MS = 15_000;
 const TERMINAL_STATES = new Set(['done', 'partial', 'incomplete', 'error', 'cancelled', 'expired']);
@@ -50,6 +51,7 @@ export function ResolverHealthDashboard({
   onConfigureSources,
   onOpenPrivacy,
 }: ResolverHealthDashboardProps) {
+  const tr = useTranslate();
   const t = useTheme();
   const [summary, setSummary] = useState<ResolverSourceHealthSummary[]>([]);
   const [schedule, setSchedule] = useState<ResolverHealthSchedule | null>(null);
@@ -100,12 +102,10 @@ export function ResolverHealthDashboard({
   const requireConsent = useCallback(async (): Promise<boolean> => {
     const settings = await engine.resolver.settings.get();
     if (settings.externalConsentRemembered) return true;
-    setMessage(
-      'Remember external resolver consent in Privacy & automation before enabling health traffic.',
-    );
+    setMessage(tr('sourcesUi.consentFirst'));
     onOpenPrivacy?.();
     return false;
-  }, [engine, onOpenPrivacy]);
+  }, [engine, onOpenPrivacy, tr]);
 
   const monitor = useCallback(
     async (sourceId: string, handleId: string) => {
@@ -235,11 +235,9 @@ export function ResolverHealthDashboard({
     return (
       <Card>
         <View accessibilityLiveRegion="polite" style={styles.gate}>
-          <SectionTitle>Resolver source health</SectionTitle>
-          <Label>
-            No resolver source is configured yet. Create one before running a health check.
-          </Label>
-          <Button title="Create resolver source" small onPress={onConfigureSources} />
+          <SectionTitle>{tr('sourcesUi.healthTitle')}</SectionTitle>
+          <Label>{tr('sourcesUi.healthNoSource')}</Label>
+          <Button title={tr('sourcesUi.createSource')} small onPress={onConfigureSources} />
         </View>
       </Card>
     );
@@ -249,26 +247,29 @@ export function ResolverHealthDashboard({
     <Card>
       <View style={styles.header}>
         <View style={styles.copy}>
-          <SectionTitle>Resolver source health</SectionTitle>
+          <SectionTitle>{tr('sourcesUi.healthTitle')}</SectionTitle>
           <Label tone="dim" size={11}>
-            Checks are manual by default. Scheduled checks never start until global and per-source
-            opt-in are enabled.
+            {tr('sourcesUi.healthNote')}
           </Label>
         </View>
         <Pill
-          text={loading ? 'LOADING' : `${summary.length} SOURCES`}
+          text={
+            loading
+              ? tr('sourcesUi.loadingCaps')
+              : tr('sourcesUi.sourceTotal', { count: summary.length })
+          }
           color={loading ? t.textDim : t.accent}
         />
       </View>
       <Row style={styles.wrap}>
         <Button
-          title="Check enabled sources"
+          title={tr('sourcesUi.checkEnabled')}
           small
           onPress={() => void checkAll()}
           disabled={busySourceId !== null}
         />
         <Button
-          title="Refresh health"
+          title={tr('sourcesUi.refreshHealth')}
           small
           variant="ghost"
           onPress={() => void load()}
@@ -280,19 +281,19 @@ export function ResolverHealthDashboard({
           <View style={styles.scheduleHeader}>
             <View style={styles.copy}>
               <Text style={{ color: t.text, fontSize: 13, fontWeight: '700' }}>
-                Scheduled checks
+                {tr('sourcesUi.scheduledChecks')}
               </Text>
               <Label tone="dim" size={10}>
-                Global switch is off by default; each source also requires an explicit opt-in.
+                {tr('sourcesUi.scheduledNote')}
               </Label>
             </View>
             <Chip
-              label={schedule.enabled ? 'Enabled' : 'Disabled'}
+              label={schedule.enabled ? tr('sourcesUi.enabledOn') : tr('sourcesUi.disabledOff')}
               active={schedule.enabled}
               onPress={() => void updateGlobalSchedule({ enabled: !schedule.enabled })}
             />
           </View>
-          <Label size={11}>Interval</Label>
+          <Label size={11}>{tr('sourcesUi.interval')}</Label>
           <Row style={styles.wrap}>
             {[1, 6, 24, 168].map((hours) => (
               <Chip
@@ -303,7 +304,7 @@ export function ResolverHealthDashboard({
               />
             ))}
           </Row>
-          <Label size={11}>Concurrency</Label>
+          <Label size={11}>{tr('sourcesUi.concurrency')}</Label>
           <Row style={styles.wrap}>
             {[1, 2, 3, 4].map((concurrency) => (
               <Chip
@@ -347,18 +348,28 @@ export function ResolverHealthDashboard({
                   />
                 </View>
                 <Label tone="dim" size={10}>
-                  {item.stage ? `${item.stage} · ` : ''}last checked {formatTime(item.checkedAt)}
-                  {item.latencyMs === undefined ? '' : ` · ${item.latencyMs} ms`}
+                  {tr('sourcesUi.lastChecked', {
+                    value: item.stage ? `${item.stage} · ` : '',
+                    checkedAt: formatTime(item.checkedAt),
+                    value2:
+                      item.latencyMs === undefined
+                        ? ''
+                        : tr('sourcesUi.latency', { latencyMs: item.latencyMs }),
+                  })}
                 </Label>
                 <Label tone="dim" size={10}>
-                  Schedule:{' '}
-                  {item.schedule.enabled
-                    ? `${formatInterval(item.schedule.intervalMs)} · ${item.schedule.concurrency} workers`
-                    : 'off'}
+                  {tr('sourcesUi.scheduleLine', {
+                    value: item.schedule.enabled
+                      ? tr('sourcesUi.scheduleWorkers', {
+                          intervalMs: formatInterval(item.schedule.intervalMs),
+                          concurrency: item.schedule.concurrency,
+                        })
+                      : 'off',
+                  })}
                 </Label>
                 {item.remediation ? (
                   <Label tone="dim" size={10}>
-                    Next: {item.remediation}
+                    {tr('sourcesUi.nextStep', { remediation: item.remediation })}
                   </Label>
                 ) : null}
                 {item.current?.errorMessage ? (
@@ -368,27 +379,29 @@ export function ResolverHealthDashboard({
               <Row style={styles.actions}>
                 {activeHandle ? (
                   <Button
-                    title="Cancel"
+                    title={tr('sourcesUi.cancel')}
                     small
                     variant="ghost"
                     onPress={() => void cancelSource(item.sourceId)}
                   />
                 ) : (
                   <Button
-                    title="Check"
+                    title={tr('sourcesUi.check')}
                     small
                     onPress={() => void checkSource(item.sourceId)}
                     disabled={busySourceId !== null}
                   />
                 )}
                 <Button
-                  title="History"
+                  title={tr('sourcesUi.history')}
                   small
                   variant="ghost"
                   onPress={() => void showHistory(item.sourceId)}
                 />
                 <Chip
-                  label={item.schedule.enabled ? 'Scheduled' : 'Schedule'}
+                  label={
+                    item.schedule.enabled ? tr('sourcesUi.scheduled') : tr('sourcesUi.schedule')
+                  }
                   active={item.schedule.enabled}
                   onPress={() => void updateSourceSchedule(item.sourceId, !item.schedule.enabled)}
                 />
@@ -400,8 +413,13 @@ export function ResolverHealthDashboard({
       {historySourceId ? (
         <View style={[styles.history, { borderColor: t.border }]}>
           <View style={styles.nameRow}>
-            <SectionTitle>Health history</SectionTitle>
-            <Button title="Close" small variant="ghost" onPress={() => setHistorySourceId(null)} />
+            <SectionTitle>{tr('sourcesUi.healthHistory')}</SectionTitle>
+            <Button
+              title={tr('sourcesUi.close')}
+              small
+              variant="ghost"
+              onPress={() => setHistorySourceId(null)}
+            />
           </View>
           <ScrollView style={styles.historyScroll} nestedScrollEnabled>
             {history.length ? (
@@ -418,7 +436,11 @@ export function ResolverHealthDashboard({
                     }
                   />
                   <Label tone="dim" size={10}>
-                    {record.stage} · {formatTime(record.checkedAt)} · rev {record.revision}
+                    {tr('sourcesUi.recordLine', {
+                      stage: record.stage,
+                      checkedAt: formatTime(record.checkedAt),
+                      revision: record.revision,
+                    })}
                   </Label>
                   {record.errorMessage ? (
                     <Text style={{ color: t.warn, fontSize: 10 }}>{record.errorMessage}</Text>
@@ -436,9 +458,10 @@ export function ResolverHealthDashboard({
 }
 
 function EmptyHistory() {
+  const tr = useTranslate();
   return (
     <Label tone="dim" size={11}>
-      No persisted health results for this source yet.
+      {tr('sourcesUi.noHealth')}
     </Label>
   );
 }

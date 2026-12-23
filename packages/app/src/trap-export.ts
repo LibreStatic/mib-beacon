@@ -1,5 +1,6 @@
 import { inferWireType } from '@mibbeacon/core/client';
 import type { NotificationPayload, TrapRecord } from '@mibbeacon/core/client';
+import { translateNow } from './i18n/runtime';
 
 export type TrapExportFormat = 'json' | 'text' | 'csv';
 
@@ -53,9 +54,9 @@ export function trapToNotificationPayload(record: TrapRecord): NotificationPaylo
 
 function trapAsText(record: TrapRecord): string {
   return [
-    `${new Date(record.receivedAt).toISOString()} ${record.trapName ?? record.trapOid ?? 'unknown trap'}`,
-    `Source: ${record.sourceAddress}:${record.sourcePort} · SNMP version ${record.version}`,
-    ...(record.parseError ? [`Parse error: ${record.parseError}`] : []),
+    `${new Date(record.receivedAt).toISOString()} ${record.trapName ?? record.trapOid ?? translateNow('trapsUi.unknownTrap')}`,
+    translateNow('trapsUi.exportSource', { address: record.sourceAddress, port: record.sourcePort, version: record.version }),
+    ...(record.parseError ? [translateNow('trapsUi.exportParseError', { error: record.parseError })] : []),
     ...record.varbinds.map(
       (varbind) =>
         `${varbind.name ?? varbind.oid} (${varbind.typeName}): ${String(varbind.formattedValue ?? varbind.value)}`,

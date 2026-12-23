@@ -4,6 +4,7 @@ import type { PollSample, PollSeries, PortViewRow } from '@mibbeacon/core/client
 import { Button, Card, Chip, Label, Mono, Pill, Row, SectionTitle, useTheme } from '@mibbeacon/ui';
 import { ToolSparkline } from '../../components/ToolLineChart';
 import { useTranslate } from '../../i18n/context';
+import { activeLocale } from '../../i18n/runtime';
 import { styles, ToolTargetSelector, type RunToolStart, type ToolContext } from './shared';
 
 export function usePortsTool({ engine, ownsEngine }: ToolContext, runToolStart: RunToolStart) {
@@ -64,10 +65,9 @@ export function usePortsTool({ engine, ownsEngine }: ToolContext, runToolStart: 
     );
   };
   const cancel = () => (handle ? engine.tools.ports.cancel(handle) : undefined);
-  const rows = loaded.agentId === agentId ? loaded.rows : [];
   const visibleRows = useMemo(
     () =>
-      rows
+      (loaded.agentId === agentId ? loaded.rows : [])
         .filter((port) =>
           filter === 'all' ? true : filter === 'up' ? port.operStatus === 1 : port.operStatus !== 1,
         )
@@ -78,7 +78,7 @@ export function usePortsTool({ engine, ownsEngine }: ToolContext, runToolStart: 
               ? (b.speedBitsPerSecond ?? -1) - (a.speedBitsPerSecond ?? -1)
               : Number(a.index) - Number(b.index),
         ),
-    [rows, filter, sort],
+    [loaded, agentId, filter, sort],
   );
 
   return {
@@ -97,6 +97,19 @@ export function usePortsTool({ engine, ownsEngine }: ToolContext, runToolStart: 
     cancel,
   };
 }
+
+const STATUS_FILTER_LABELS = {
+  all: 'toolScreens.filterAll',
+  up: 'toolScreens.filterUp',
+  down: 'toolScreens.filterDown',
+} as const;
+const SORT_LABELS = {
+  index: 'toolScreens.sortIndex',
+  name: 'toolScreens.sortName',
+  speed: 'toolScreens.sortSpeed',
+} as const;
+const percentSuffix = (value: number | undefined) =>
+  value === undefined ? '' : ` · ${value.toFixed(2)}%`;
 
 export function portSeries(series: PollSeries[], agentId: string, index: string | null) {
   return index === null
@@ -129,30 +142,41 @@ export function PortsTool({
     <>
       <ToolTargetSelector
         agents={context.agents}
-        description="Choose the saved SNMP agent whose interfaces you want to inspect."
-        emptyTitle="Start a port view"
+        description={translate('toolScreens.portsPickAgent')}
+        emptyTitle={translate('toolScreens.startPortView')}
         onAddTarget={onAddTarget}
         onToggle={tool.selectAgent}
         selected={[tool.agentId]}
-        title="1. Choose a port target"
+        title={translate('toolScreens.stepPortTarget')}
       />
       <Card>
-        <SectionTitle>2. Load interface data</SectionTitle>
+        <SectionTitle>{translate('toolScreens.stepInterfaceData')}</SectionTitle>
         {tool.agentId ? (
           <>
             <Row>
               <Button
-                title={tool.handle ? 'Loading…' : 'Load ifTable / ifXTable'}
+                title={
+                  tool.handle
+                    ? translate('toolScreens.loading')
+                    : translate('toolScreens.loadIfTable')
+                }
                 disabled={Boolean(tool.handle)}
                 onPress={onStart}
               />
-              <Button title="Cancel" variant="ghost" disabled={!tool.handle} onPress={onCancel} />
+              <Button
+                title={translate('toolScreens.cancel')}
+                variant="ghost"
+                disabled={!tool.handle}
+                onPress={onCancel}
+              />
             </Row>
             <Row style={styles.wrap}>
               {(['all', 'up', 'down'] as const).map((value) => (
                 <Chip
                   key={value}
-                  label={`Status: ${value}`}
+                  label={translate('toolScreens.statusFilter', {
+                    value: translate(STATUS_FILTER_LABELS[value]),
+                  })}
                   active={tool.filter === value}
                   onPress={() => tool.setFilter(value)}
                 />
@@ -160,7 +184,7 @@ export function PortsTool({
               {(['index', 'name', 'speed'] as const).map((value) => (
                 <Chip
                   key={value}
-                  label={`Sort: ${value}`}
+                  label={translate('toolScreens.sortBy', { value: translate(SORT_LABELS[value]) })}
                   active={tool.sort === value}
                   onPress={() => tool.setSort(value)}
                 />
@@ -168,7 +192,7 @@ export function PortsTool({
             </Row>
           </>
         ) : (
-          <Label tone="dim">Choose a port target above to load its interface table.</Label>
+          <Label tone="dim">{translate('toolScreens.portsPickAbove')}</Label>
         )}
         {tool.error ? (
           <View accessibilityRole="alert">
@@ -187,13 +211,15 @@ export function PortsTool({
             <View>
               <SectionTitle>{port.name}</SectionTitle>
               <Label tone="dim" size={10}>
-                index {port.index}
+                {translate('toolScreens.ifIndex', { index: port.index })}
                 {port.alias ? ` · ${port.alias}` : ''}
               </Label>
             </View>
             <Row>
               <Pill
-                text={`ADMIN ${port.adminStatus === 1 ? 'UP' : port.adminStatus === 2 ? 'DOWN' : '?'}`}
+                text={translate('toolScreens.adminPill', {
+                  status: port.adminStatus === 1 ? 'UP' : port.adminStatus === 2 ? 'DOWN' : '?',
+                })}
                 color={
                   port.adminStatus === 1
                     ? t.semantic.status.up
@@ -203,7 +229,9 @@ export function PortsTool({
                 }
               />
               <Pill
-                text={`OPER ${port.operStatus === 1 ? 'UP' : port.operStatus === 2 ? 'DOWN' : '?'}`}
+                text={translate('toolScreens.operPill', {
+                  status: port.operStatus === 1 ? 'UP' : port.operStatus === 2 ? 'DOWN' : '?',
+                })}
                 color={
                   port.operStatus === 1
                     ? t.semantic.status.up
@@ -215,34 +243,49 @@ export function PortsTool({
             </Row>
           </Row>
           <Label size={10}>
-            admin {port.adminStatus === 1 ? 'up' : port.adminStatus === 2 ? 'down' : 'unknown'} ·
-            speed{' '}
-            {port.speedBitsPerSecond
-              ? `${port.speedBitsPerSecond} bps`
-              : 'unknown · absolute bps remains available'}{' '}
-            · {port.highCapacity ? 'HC counters' : '32-bit fallback'}
+            {translate('toolScreens.portSummary', {
+              admin: translate(
+                port.adminStatus === 1
+                  ? 'toolScreens.adminUp'
+                  : port.adminStatus === 2
+                    ? 'toolScreens.adminDown'
+                    : 'toolScreens.unknownState',
+              ),
+              speed: port.speedBitsPerSecond
+                ? translate('toolScreens.speedBps', { speed: port.speedBitsPerSecond })
+                : translate('toolScreens.speedUnknown'),
+              counters: translate(
+                port.highCapacity ? 'toolScreens.hcCounters' : 'toolScreens.fallback32',
+              ),
+            })}
           </Label>
           <Mono dim size={9}>
-            in {port.inBitsPerSecond ?? port.inOctets ?? '—'}{' '}
-            {port.inBitsPerSecond === undefined ? 'octets' : 'bps'}
-            {port.inUtilizationPercent === undefined
-              ? ''
-              : ` · ${port.inUtilizationPercent.toFixed(2)}%`}{' '}
-            · out {port.outBitsPerSecond ?? port.outOctets ?? '—'}{' '}
-            {port.outBitsPerSecond === undefined ? 'octets' : 'bps'}
-            {port.outUtilizationPercent === undefined
-              ? ''
-              : ` · ${port.outUtilizationPercent.toFixed(2)}%`}{' '}
-            · error rate {port.inErrorRate ?? '—'}/{port.outErrorRate ?? '—'}
+            {translate('toolScreens.portTraffic', {
+              in: port.inBitsPerSecond ?? port.inOctets ?? '—',
+              inUnit:
+                (port.inBitsPerSecond === undefined ? translate('toolScreens.octets') : 'bps') +
+                percentSuffix(port.inUtilizationPercent),
+              out: port.outBitsPerSecond ?? port.outOctets ?? '—',
+              outUnit:
+                (port.outBitsPerSecond === undefined ? translate('toolScreens.octets') : 'bps') +
+                percentSuffix(port.outUtilizationPercent),
+              errors: `${port.inErrorRate ?? '—'}/${port.outErrorRate ?? '—'}`,
+            })}
           </Mono>
           <Row>
             <Button
-              title={tool.detail === port.index ? 'Hide details' : 'Details'}
+              title={translate(
+                tool.detail === port.index ? 'toolScreens.hideDetails' : 'toolScreens.details',
+              )}
               small
               variant="ghost"
               onPress={() => tool.setDetail(tool.detail === port.index ? null : port.index)}
             />
-            <Button title="Monitor & graph" small onPress={() => onMonitor(port)} />
+            <Button
+              title={translate('toolScreens.monitorGraph')}
+              small
+              onPress={() => onMonitor(port)}
+            />
           </Row>
           {tool.detail === port.index ? (
             <View>
@@ -253,7 +296,7 @@ export function PortsTool({
                     <Label tone="dim" size={9}>
                       {item.name}
                       {latest
-                        ? ` · ${translate('toolsUi.latestValue', { value: latest.value!.toLocaleString() })}`
+                        ? ` · ${translate('toolsUi.latestValue', { value: latest.value!.toLocaleString(activeLocale()) })}`
                         : ''}
                     </Label>
                     <ToolSparkline

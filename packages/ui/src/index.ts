@@ -29,6 +29,8 @@ export { resolveSwitchColors } from './switch-colors';
 export { resolveButtonState } from './button-state';
 export { Text, type TextTone } from './text';
 export { Skeleton } from './skeleton';
+export { UiStringsProvider, useUiStrings, type UiStrings } from './strings';
+export { LtrText, directionalGlyph, isRtlLayout, ltrTextProps } from './direction';
 export { consolePalette } from './theme-values';
 export {
   CODE_OSS_DEFAULT_THEMES,

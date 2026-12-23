@@ -1,4 +1,6 @@
 import { assertActionExposureInvariants, type AppAction } from './action-registry';
+import type { shellUiEn } from './i18n/locales/shell-ui';
+import { translateNow } from './i18n/runtime';
 import type { Tab } from './store';
 
 /**
@@ -216,17 +218,6 @@ export function keyboardAction(
   };
 }
 
-const CATALOG_OWNER_NAMES: Record<string, string> = {
-  browse: 'Browse',
-  tools: 'Tools',
-  traps: 'Traps',
-  packets: 'Packet console',
-  agents: 'Agents',
-  liveMibs: 'Live MIBs',
-  mibWorkspace: 'MIB Workspace',
-  settings: 'Settings',
-};
-
 /**
  * Keeps route-owned commands discoverable while their screen is unmounted.
  * Selecting a fallback opens the owning route and deliberately keeps the
@@ -242,7 +233,10 @@ export function catalogFallbackActions(
   return KEYBOARD_ACTION_CATALOG.map(({ id, owner }) =>
     keyboardAction(
       id,
-      `${CATALOG_OWNER_NAMES[owner] ?? owner}: ${sentenceCase(humanizeCatalogId(id))}`,
+      translateNow('shellUi.ownerName.action', {
+        owner: translateNow(`shellUi.ownerName.${owner as KeyboardActionOwner}`),
+        name: translateNow(catalogActionNameKey(id)),
+      }),
       'Navigation',
       () => {
         if (owner === 'mibWorkspace') openMibWorkspace?.();
@@ -250,13 +244,21 @@ export function catalogFallbackActions(
         followThrough?.(id);
         return false;
       },
-      { keywords: [owner, humanizeCatalogId(id), 'open', 'navigate'] },
+      {
+        keywords: [
+          owner,
+          humanizeCatalogId(id),
+          ...translateNow('shellUi.commandKeywords.openNavigate').split(','),
+        ],
+      },
     ),
   );
 }
 
-function sentenceCase(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
+/** `tools:show-graphs` is named by `shellUi.actionName.toolsShowGraphs`. */
+export function catalogActionNameKey(id: string) {
+  const camel = id.replace(/[:-](\w)/g, (_, letter: string) => letter.toUpperCase());
+  return `shellUi.actionName.${camel as keyof typeof shellUiEn.actionName}` as const;
 }
 function humanizeCatalogId(id: string): string {
   return id.slice(id.indexOf(':') + 1).replaceAll('-', ' ');

@@ -139,7 +139,7 @@ describe('catalog action integrations', () => {
     expect(packets).toContain('const hasPackets = packets.length > 0;');
     expect(packets).toContain('exporting, hasPackets, open');
     expect(traps).toContain('const hasRecords = records.length > 0;');
-    expect(traps).toContain('[hasRecords, mode, receiver.running, requestAction, showSection]');
+    expect(traps).toContain('[hasRecords, mode, receiver.running, requestAction, showSection, translate]');
   });
 
   it('does not replace confirmed Tools cancel actions for unrelated collection refreshes', () => {

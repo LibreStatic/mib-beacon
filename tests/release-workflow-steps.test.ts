@@ -62,4 +62,18 @@ describe('release workflow steps', () => {
     expect(step('Scan desktop application payload')).toContain('apps/desktop/release');
     expect(workflow).toContain('squashfs-tools');
   });
+
+  it('publishes server images by digest with SBOM, attestation, and licenses', () => {
+    const build = step('Build and push the server images');
+    expect(build).toContain('--sbom=true --provenance=mode=max');
+    expect(build).toContain('"containerimage.digest"');
+    expect(build).toContain('server-licenses.json');
+    for (const name of ['server', 'worker']) {
+      const attest = step('Attest the ' + name + ' image');
+      expect(attest).toMatch(/attest-build-provenance@[0-9a-f]{40} /);
+      expect(attest).toContain('subject-digest: ' + '\u0024{{ steps.build.outputs.' + name + ' }}');
+    }
+    expect(workflow).toContain('needs: [verify, desktop, flatpak, android, ios, server-images]');
+    expect(workflow).toContain('attestations: write');
+  });
 });

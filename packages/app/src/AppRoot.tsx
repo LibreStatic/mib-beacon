@@ -1,7 +1,6 @@
-import { createEngineInfoSnapshot, type EngineInfoStatus } from './capabilities';
+import { useEngineInfo } from './use-engine-info';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
-  AccessibilityInfo,
   Alert,
   Linking,
   Platform,
@@ -24,6 +23,9 @@ import {
   Text,
   ThemeProvider,
   getCodeOssDefaultTheme,
+  directionalGlyph,
+  LtrText,
+  UiStringsProvider,
   useTheme,
   useModalAnimation,
   MotionProvider,
@@ -32,7 +34,6 @@ import type { ThemeDescriptor } from '@mibbeacon/ui/theme-values';
 import type {
   DecodedVarbind,
   EngineEvent,
-  EngineInfo,
   PacketTraceEvent,
   PacketTraceServiceStatus,
   TrapRecord,
@@ -40,6 +41,7 @@ import type {
 import { useEngine, useEngineOwnership } from './engine-context';
 import { configureThemeStorage, useAppStore, type Tab } from './store';
 import { createI18n, isRtlLocale, type I18nInstance } from './i18n';
+import { formatMessage, setActiveI18n, translateNow } from './i18n/runtime';
 import type { RawThemeImportFile } from './theme-import';
 import type { ThemeStorageAdapter } from './theme-storage';
 import {
@@ -101,7 +103,7 @@ import { RegisteredQueryActions } from './components/RegisteredQueryActions';
 import { RegisteredResolverCacheActions } from './components/RegisteredResolverCacheActions';
 import { RegisteredResolverActions } from './components/RegisteredResolverActions';
 import { RegisteredApplianceActions } from './appliance-context';
-import { MOBILE_PACKET_CONSOLE_COLLAPSED_SIZE } from './packet-console';
+import { packetDockHeight } from './packet-console';
 import {
   createInitialFileSelection,
   stageAcquiredFileImport,
@@ -129,7 +131,9 @@ import { acquireBrowserThemeFiles } from './theme-file-picker';
 import { prepareThemeImports } from './theme-import';
 import { PacketBootstrapCoordinator } from './packet-bootstrap-coordinator';
 import { createFrameBatcher } from './frame-batcher';
-import { I18nContext } from './i18n/context';
+import { I18nContext, useTranslate } from './i18n/context';
+import { localeOptions } from './i18n/audit';
+import { useSystemReducedMotion } from './system-reduced-motion';
 import { EngineEffectHarness } from './engine-effect-harness';
 import { runEngineOwnedContinuation } from './engine-owned-continuation';
 import { cleanupAcceptedEngineHandles } from './engine-start-arbitration';
@@ -160,9 +164,9 @@ function authorizeActionConfirmation(action: AppAction): boolean | Promise<boole
       confirmation.title,
       confirmation.description,
       [
-        { text: 'Cancel', style: 'cancel', onPress: () => settle(false) },
+        { text: translateNow('shellUi.app.cancel'), style: 'cancel', onPress: () => settle(false) },
         {
-          text: 'Continue',
+          text: translateNow('shellUi.app.continue'),
           style: confirmation.kind === 'destructive' ? 'destructive' : 'default',
           onPress: () => settle(true),
         },
@@ -240,24 +244,6 @@ export function AppRoot({
   );
 }
 
-/** Follows the platform's reduced-motion setting, including live changes. */
-function useSystemReducedMotion(): void {
-  useEffect(() => {
-    let active = true;
-    const apply = (reduced: boolean) => {
-      if (active) useAppStore.getState().setMotionSystemReducedMotion(reduced);
-    };
-    void AccessibilityInfo.isReduceMotionEnabled()
-      .then(apply)
-      .catch(() => undefined);
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', apply);
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
-}
-
 function ThemedAppRoot({
   host,
   paletteHistoryStorage,
@@ -290,14 +276,16 @@ function ThemedAppRoot({
       typeof navigator !== 'undefined' && navigator.language
         ? [navigator.language]
         : [Intl.DateTimeFormat().resolvedOptions().locale];
-    void createI18n({ preference: localePreference, systemLocales })
+    void createI18n(localeOptions(localePreference, systemLocales))
       .then((instance) => {
         if (!active) return;
-        setI18nInstance(instance);
         if (typeof document !== 'undefined') {
           document.documentElement.lang = instance.language;
           document.documentElement.dir = isRtlLocale(instance.language) ? 'rtl' : 'ltr';
         }
+        // Before the state update, so the re-render reads the new language everywhere.
+        setActiveI18n(instance);
+        setI18nInstance(instance);
         prepareHydratedLayoutDirection(
           host?.layoutDirection,
           localeHydrated,
@@ -309,6 +297,13 @@ function ThemedAppRoot({
       active = false;
     };
   }, [host?.layoutDirection, localeHydrated, localePreference]);
+  const uiStrings = useMemo(
+    () => ({
+      close: formatMessage(i18nInstance, 'shellUi.app.close'),
+      closeNamed: (name: string) => formatMessage(i18nInstance, 'shellUi.app.closeNamed', { name }),
+    }),
+    [i18nInstance],
+  );
   const density =
     densityMode === 'auto' ? (mode === 'expanded' ? 'compact' : 'comfortable') : densityMode;
   const lightTheme =
@@ -335,14 +330,16 @@ function ThemedAppRoot({
               authorizeConfirmation={authorizeActionConfirmation}
             >
               <I18nContext.Provider value={i18nInstance}>
-                <ResponsiveAppRoot
-                  host={host}
-                  paletteHistoryStorage={paletteHistoryStorage}
-                  safeAreaBottomInset={safeAreaBottomInset}
-                  i18n={i18nInstance}
-                  onPreviewTheme={setPreviewTheme}
-                  onClearThemePreview={() => setPreviewTheme(null)}
-                />
+                <UiStringsProvider strings={uiStrings}>
+                  <ResponsiveAppRoot
+                    host={host}
+                    paletteHistoryStorage={paletteHistoryStorage}
+                    safeAreaBottomInset={safeAreaBottomInset}
+                    i18n={i18nInstance}
+                    onPreviewTheme={setPreviewTheme}
+                    onClearThemePreview={() => setPreviewTheme(null)}
+                  />
+                </UiStringsProvider>
               </I18nContext.Provider>
             </ActionRegistryProvider>
           </MotionProvider>
@@ -391,34 +388,21 @@ function ResponsiveAppRoot({
     [host?.notifications],
   );
   const t = useTheme();
+  const translate = useTranslate();
   const { mode } = useResponsiveLayout();
   const tab = useAppStore((s) => s.tab);
   const setTab = useAppStore((s) => s.setTab);
   const setMibWorkspaceOpen = useAppStore((s) => s.setMibWorkspaceOpen);
-  const tabs = getNavigationTabs(mode);
+  // `i18n` is a dependency of everything that holds translated copy.
+  const tabs = useMemo(() => {
+    void i18n;
+    return getNavigationTabs(mode);
+  }, [i18n, mode]);
   const activeTab: Tab = tab;
   const trapCount = useAppStore((s) => s.unreadTrapCount);
   const consent = useAppStore((s) => s.consent);
-  const [info, setInfo] = useState<EngineInfo | null>(null);
-  // Keeps the last confirmed host information while a refresh is in flight or has failed.
-  const infoSnapshot = useMemo(() => {
-    void engine;
-    return createEngineInfoSnapshot<EngineInfo>();
-  }, [engine]);
-  const [infoStatus, setInfoStatus] = useState<EngineInfoStatus>({ phase: 'updating' });
-  const publishInfo = useCallback(() => {
-    const next = infoSnapshot.snapshot();
-    setInfo(next.confirmed);
-    setInfoStatus({ phase: next.phase, error: next.error });
-  }, [infoSnapshot]);
-  const refreshInfo = useCallback(() => {
-    const revision = infoSnapshot.begin();
-    publishInfo();
-    void engine.system.info().then(
-      (value) => infoSnapshot.confirm(revision, value) && publishInfo(),
-      (error: unknown) => infoSnapshot.reject(revision, error) && publishInfo(),
-    );
-  }, [engine, infoSnapshot, publishInfo]);
+  const { info, setInfo, infoStatus, infoSnapshot, publishInfo, refreshInfo } =
+    useEngineInfo(engine);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -503,7 +487,9 @@ function ResponsiveAppRoot({
         (cause) => {
           console.error('OS_OPEN_FILE_REVIEW_FAILED', cause);
           state.setResolverError(
-            `Could not review the file opened by the operating system: ${cause instanceof Error ? cause.message : String(cause)}`,
+            translateNow('shellUi.app.openFileReviewFailed', {
+              reason: cause instanceof Error ? cause.message : String(cause),
+            }),
           );
         },
       );
@@ -563,7 +549,10 @@ function ResponsiveAppRoot({
               state.installThemes(imported.themes);
               state.pushToast({
                 tone: imported.warnings.length ? 'warn' : 'success',
-                message: `Installed ${imported.themes.length} color theme${imported.themes.length === 1 ? '' : 's'}${imported.warnings[0] ? ` · ${imported.warnings[0]}` : ''}`,
+                message: [
+                  translateNow('shellUi.app.themesInstalled', { count: imported.themes.length }),
+                  ...imported.warnings.slice(0, 1),
+                ].join(' · '),
               });
             } catch (cause) {
               state.pushToast({
@@ -593,17 +582,16 @@ function ResponsiveAppRoot({
   );
   useRegisteredActions(staticActions);
   const followUp = useRef<{ id: string; until: number } | null>(null);
-  const catalogFallbacks = useMemo(
-    () =>
-      catalogFallbackActions(
-        selectTab,
-        () => setMibWorkspaceOpen(true),
-        (id) => {
-          followUp.current = { id, until: Date.now() + FOLLOW_THROUGH_MS };
-        },
-      ),
-    [selectTab, setMibWorkspaceOpen],
-  );
+  const catalogFallbacks = useMemo(() => {
+    void i18n;
+    return catalogFallbackActions(
+      selectTab,
+      () => setMibWorkspaceOpen(true),
+      (id) => {
+        followUp.current = { id, until: Date.now() + FOLLOW_THROUGH_MS };
+      },
+    );
+  }, [i18n, selectTab, setMibWorkspaceOpen]);
   useRegisteredActions(catalogFallbacks, -100);
   const registeredActions = useActionRegistrySnapshot();
   const followThrough = useRegisteredActionDispatcher(reportFollowThroughError);
@@ -771,13 +759,13 @@ function ResponsiveAppRoot({
           ms: Date.now() - s.walkStart,
         });
         s.saveQueryResultTab(
-          `${s.queryGroupMode ? (s.agentGroups.find((group) => group.id === s.selectedAgentGroupId)?.name ?? 'Group') : s.selectedAgentId ? (s.agentProfiles.find((profile) => profile.id === s.selectedAgentId)?.name ?? 'Agent') : s.agent.host || 'Ad hoc'} · ${s.queryOperation} · ${s.oid}`,
+          `${s.queryGroupMode ? (s.agentGroups.find((group) => group.id === s.selectedAgentGroupId)?.name ?? translateNow('shellUi.actions.group')) : s.selectedAgentId ? (s.agentProfiles.find((profile) => profile.id === s.selectedAgentId)?.name ?? translateNow('shellUi.actions.agent')) : s.agent.host || translateNow('shellUi.actions.adHoc')} · ${s.queryOperation} · ${s.oid}`,
         );
         s.setRunning(null);
       } else if (e.kind === 'error') {
         const p = e.payload as { message?: string; code?: string };
         if (p.code !== 'CANCELLED') {
-          s.setQueryError(p.message ?? p.code ?? 'walk failed');
+          s.setQueryError(p.message ?? p.code ?? translateNow('shellUi.app.walkFailed'));
           if (store().results.length > 0) {
             s.setResultsGap(p.code === 'REQ_TOO_BIG' ? 'limit' : 'error');
           }
@@ -960,7 +948,7 @@ function ResponsiveAppRoot({
       offAutomation();
       offPackets();
     };
-  }, [engine, notificationAdapter, ownsEngine, infoSnapshot, publishInfo]);
+  }, [setInfo, engine, notificationAdapter, ownsEngine, infoSnapshot, publishInfo]);
 
   return (
     <View style={[styles.root, { backgroundColor: t.bg }]}>
@@ -991,13 +979,13 @@ function ResponsiveAppRoot({
           </View>
           <MobileHeaderAction
             glyph="⌘"
-            label="Open command palette"
-            hint="Search commands and loaded MIB objects"
+            label={translate('shellUi.app.openPalette')}
+            hint={translate('shellUi.app.openPaletteHint')}
             onPress={() => setPaletteOpen(true)}
           />
           <MobileHeaderAction
             glyph="?"
-            label="Keyboard shortcuts"
+            label={translate('shellUi.nav.shortcuts')}
             onPress={() => setShortcutsOpen(true)}
           />
         </View>
@@ -1100,7 +1088,7 @@ function ResponsiveAppRoot({
           commitTheme(selected);
           state.pushToast({
             tone: 'success',
-            message: `Installed and applied ${selected.label}.`,
+            message: translateNow('shellUi.app.themeApplied', { name: selected.label }),
           });
         }}
         onEnableOpenVsx={() => useAppStore.getState().setOpenVsxThemeCatalogEnabled(true)}
@@ -1165,20 +1153,28 @@ function MobileHeaderAction({
 
 function ShortcutOverlay({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const t = useTheme();
+  const translate = useTranslate();
   const fadeAnimation = useModalAnimation('fade');
   return (
     <Modal visible={visible} transparent animationType={fadeAnimation} onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
         <Card style={styles.shortcutCard}>
           <View style={styles.shortcutHead}>
-            <SectionTitle>Keyboard shortcuts</SectionTitle>
-            <Button title="Close" small variant="ghost" onPress={onClose} />
+            <SectionTitle>{translate('shellUi.nav.shortcuts')}</SectionTitle>
+            <Button
+              title={translate('shellUi.app.close')}
+              small
+              variant="ghost"
+              onPress={onClose}
+            />
           </View>
           <ScrollView>
             {SHORTCUTS.map(([key, description]) => (
               <View key={key} style={[styles.shortcutRow, { borderBottomColor: t.border }]}>
                 <Text style={[styles.shortcutKey, { color: t.mono }]}>{key}</Text>
-                <Text style={[styles.shortcutDescription, { color: t.text }]}>{description}</Text>
+                <Text style={[styles.shortcutDescription, { color: t.text }]}>
+                  {translate(description)}
+                </Text>
               </View>
             ))}
           </ScrollView>
@@ -1253,6 +1249,7 @@ function BottomNavigation({
               ) : null}
             </View>
             <Text
+              numberOfLines={1}
               style={[
                 styles.tabLabel,
                 {
@@ -1283,12 +1280,13 @@ function CompactMoreDialog({
   onSelect: (tab: Tab) => void;
 }) {
   const t = useTheme();
+  const translate = useTranslate();
   return (
     <Dialog
       visible={visible}
       presentation="sheet"
-      title="More"
-      subtitle="Additional workspaces and preferences"
+      title={translate('shellUi.nav.more')}
+      subtitle={translate('shellUi.nav.moreSubtitle')}
       scrollable={false}
       onRequestClose={onClose}
     >
@@ -1319,7 +1317,9 @@ function CompactMoreDialog({
                 {item.description}
               </Label>
             </View>
-            <Text style={[styles.moreMenuArrow, { color: t.textDim }]}>›</Text>
+            <Text style={[styles.moreMenuArrow, { color: t.textDim }]}>
+              {directionalGlyph('›')}
+            </Text>
           </Pressable>
         ))}
       </View>
@@ -1339,6 +1339,7 @@ function ResolverConsentModal({
   onRespond: (allow: boolean, askAgain: boolean) => void;
 }) {
   const t = useTheme();
+  const translate = useTranslate();
   const [askAgain, setAskAgain] = useState(true);
   useEffect(() => {
     if (visible) setAskAgain(true);
@@ -1347,41 +1348,46 @@ function ResolverConsentModal({
     <Dialog
       visible={visible}
       onRequestClose={() => onRespond(false, true)}
-      title="External MIB lookup"
-      subtitle="Review missing definitions and external hosts before continuing."
+      title={translate('shellUi.consent.title')}
+      subtitle={translate('shellUi.consent.subtitle')}
       maxWidth={520}
       footer={
         <View style={styles.modalActions}>
-          <Button title="Cancel" variant="ghost" onPress={() => onRespond(false, askAgain)} />
-          <Button title="Continue" onPress={() => onRespond(true, askAgain)} />
+          <Button
+            title={translate('shellUi.app.cancel')}
+            variant="ghost"
+            onPress={() => onRespond(false, askAgain)}
+          />
+          <Button
+            title={translate('shellUi.app.continue')}
+            onPress={() => onRespond(true, askAgain)}
+          />
         </View>
       }
     >
       <Text style={[styles.modalTitle, { color: t.text }]}>
-        Search configured external sources?
+        {translate('shellUi.consent.heading')}
       </Text>
       <Label tone="dim" size={12}>
-        Local parsing found missing definitions. MIB Beacon can contact the enabled hosts below.
-        Valid modules are cached on the engine host (the LAN server when using the web app). These
-        sources are configured for lookup; they are not inherently trusted or endorsed.
+        {translate('shellUi.consent.body')}
       </Label>
       {missingModules.length ? (
         <View style={styles.modalList}>
           {missingModules.map((module) => (
-            <Text key={module} style={[styles.modalCode, { color: t.mono }]}>
+            <LtrText key={module} style={[styles.modalCode, { color: t.mono }]}>
               • {module}
-            </Text>
+            </LtrText>
           ))}
         </View>
       ) : null}
       {sourceHosts.length ? (
         <Label tone="dim" size={11}>
-          Hosts: {sourceHosts.join(', ')}
+          {translate('shellUi.consent.hosts', { hosts: sourceHosts.join(', ') })}
         </Label>
       ) : null}
       <Pressable
         accessibilityRole="checkbox"
-        accessibilityLabel="Ask me again before external MIB lookup"
+        accessibilityLabel={translate('shellUi.consent.askAgainLabel')}
         {...a11yState({ checked: askAgain }, 'checkbox')}
         onPress={() => setAskAgain((value) => !value)}
         style={styles.checkboxRow}
@@ -1394,11 +1400,11 @@ function ResolverConsentModal({
         >
           <Text style={{ color: t.accentText, fontWeight: '900' }}>{askAgain ? '✓' : ''}</Text>
         </View>
-        <Text style={{ color: t.text, fontSize: 13 }}>Ask me again next time</Text>
+        <Text style={{ color: t.text, fontSize: 13 }}>{translate('shellUi.consent.askAgain')}</Text>
       </Pressable>
       {!askAgain ? (
         <Label tone="warn" size={11}>
-          External access will be remembered until revoked in Settings.
+          {translate('shellUi.consent.remembered')}
         </Label>
       ) : null}
     </Dialog>
@@ -1431,11 +1437,12 @@ const styles = StyleSheet.create({
   },
   mobileHeaderActionGlyph: { fontSize: 18, fontWeight: '800' },
   body: { flex: 1, minHeight: 0 },
-  mobileBody: { paddingTop: MOBILE_PACKET_CONSOLE_COLLAPSED_SIZE },
+  mobileBody: { paddingTop: packetDockHeight(Platform.OS) },
   tabbar: { flexDirection: 'row', borderTopWidth: 1, paddingTop: 6 },
-  tab: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 4 },
+  tab: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2, paddingVertical: 4 },
   tabGlyph: { fontSize: 20, lineHeight: 24 },
-  tabLabel: { fontSize: 11, fontWeight: '600' },
+  // Longer translations end in an ellipsis instead of spilling over the neighbour.
+  tabLabel: { fontSize: 11, fontWeight: '600', alignSelf: 'stretch', textAlign: 'center' },
   moreMenu: { gap: 8 },
   moreMenuItem: {
     minHeight: 58,
@@ -1462,7 +1469,7 @@ const styles = StyleSheet.create({
   badge: {
     position: 'absolute',
     top: -4,
-    right: -12,
+    end: -12,
     minWidth: 16,
     height: 16,
     borderRadius: 8,

@@ -1,4 +1,5 @@
 import type { EngineAPI, ResolverOperationStatus } from '@mibbeacon/core/client';
+import { translateNow } from './i18n/runtime';
 
 const TERMINAL = new Set(['done', 'partial', 'incomplete', 'error', 'cancelled', 'expired']);
 
@@ -22,10 +23,10 @@ export async function followResolverOperation<T extends { kind: string }>(
   while (Date.now() < deadline) {
     if (options.signal?.aborted) {
       await engine.resolver.cancel(handleId).catch(() => undefined);
-      throw new Error('Operation cancelled');
+      throw new Error(translateNow('toolScreens.opCancelled'));
     }
     const status: ResolverOperationStatus | null = await engine.resolver.status(handleId);
-    if (!status) throw new Error('The resolver operation is no longer available');
+    if (!status) throw new Error(translateNow('toolScreens.opGone'));
     if (status.state === 'awaiting-consent' && !asked) {
       asked = true;
       const allow = await options.confirmHosts(status.sourceHosts);
@@ -35,11 +36,14 @@ export async function followResolverOperation<T extends { kind: string }>(
     } else if (TERMINAL.has(status.state)) {
       const result = status.result as T | undefined;
       if (status.state !== 'done' || result?.kind !== kind)
-        throw new Error(status.failures[0]?.message ?? `Operation ${status.state}`);
+        throw new Error(
+          status.failures[0]?.message ??
+            translateNow('toolScreens.opState', { state: status.state }),
+        );
       return result;
     }
     await new Promise((resolve) => setTimeout(resolve, options.pollMs ?? 25));
   }
   await engine.resolver.cancel(handleId).catch(() => undefined);
-  throw new Error('Operation timed out');
+  throw new Error(translateNow('toolScreens.opTimeout'));
 }

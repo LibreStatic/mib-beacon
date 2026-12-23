@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { EngineAPI } from '@mibbeacon/core/client';
 import {
   Button,
   Chip,
+  Dialog,
   Field,
   Label,
   Text,
   ThemeProvider,
+  UiStringsProvider,
   getCodeOssDefaultTheme,
+  getResponsiveMode,
   useTheme,
 } from '@mibbeacon/ui';
 import { adminSections, type AdminSection } from '../appliance-admin-state';
-import { ApplianceSessionContext } from '../appliance-context';
+import { ApplianceSessionContext, type BackupIntent } from '../appliance-context';
 import { ApplianceAdminScreen } from './ApplianceAdminScreen';
 import type { AdminContext } from './appliance-admin/kit';
 import { tenantSlug, type ApplianceClient, type ApplianceSession } from '../appliance-client';
@@ -24,6 +27,8 @@ import {
   type I18nInstance,
   type MessageKey,
 } from '../i18n';
+import { localeOptions } from '../i18n/audit';
+import { formatMessage } from '../i18n/runtime';
 import { useAppStore } from '../store';
 import { AppliancePanel } from '../components/AppliancePanel';
 import { LoginScreen } from './LoginScreen';
@@ -64,7 +69,7 @@ export function ApplianceRoot(props: ApplianceRootProps) {
       (typeof navigator !== 'undefined' && navigator.language) ||
         Intl.DateTimeFormat().resolvedOptions().locale,
     ];
-    void createI18n({ preference: localePreference, systemLocales }).then((instance) => {
+    void createI18n(localeOptions(localePreference, systemLocales)).then((instance) => {
       if (!active) return;
       setI18n(instance);
       if (typeof document !== 'undefined') {
@@ -77,6 +82,14 @@ export function ApplianceRoot(props: ApplianceRootProps) {
     };
   }, [localePreference]);
   const translate = useMemo(() => createTypedTranslator(i18n), [i18n]);
+  // Shared primitives outside the workbench (the server menu) need their words too.
+  const uiStrings = useMemo(
+    () => ({
+      close: formatMessage(i18n, 'shellUi.app.close'),
+      closeNamed: (name: string) => formatMessage(i18n, 'shellUi.app.closeNamed', { name }),
+    }),
+    [i18n],
+  );
 
   return (
     <ThemeProvider
@@ -85,7 +98,9 @@ export function ApplianceRoot(props: ApplianceRootProps) {
       lightTheme={getCodeOssDefaultTheme(lightThemeId)}
       darkTheme={getCodeOssDefaultTheme(darkThemeId)}
     >
-      <ApplianceGate {...props} translate={translate} />
+      <UiStringsProvider strings={uiStrings}>
+        <ApplianceGate {...props} translate={translate} />
+      </UiStringsProvider>
     </ThemeProvider>
   );
 }
@@ -104,6 +119,21 @@ function ApplianceGate({
   const [tenantId, setTenantId] = useState<string | null>(() => tenantStorage.read());
   const [signOutFailed, setSignOutFailed] = useState(false);
   const [admin, setAdmin] = useState<AdminSection | null>(null);
+  const [backupIntent, setBackupIntent] = useState<BackupIntent | null>(null);
+  const [sequence, setSequence] = useState(0);
+  const runBackupCommand = useCallback(
+    (kind: BackupIntent['kind']) => {
+      setAdmin('backups');
+      setSequence(sequence + 1);
+      setBackupIntent({ kind, sequence: sequence + 1 });
+    },
+    [sequence],
+  );
+  const openSection = useCallback((section: AdminSection | null) => {
+    // A command already run must not run again when its screen is opened later.
+    setBackupIntent(null);
+    setAdmin(section);
+  }, []);
 
   const load = useCallback(async () => {
     setUnreachable(false);
@@ -163,7 +193,7 @@ function ApplianceGate({
         translate,
         onSessionExpired: reload,
         refreshSession: load,
-        openSection: setAdmin,
+        openSection,
         navigate: (url) => browserLocation()?.assign(url),
       }
     : null;
@@ -183,8 +213,9 @@ function ApplianceGate({
         context={adminContext}
         section={admin}
         origin={browserLocation()?.origin ?? ''}
-        onSection={setAdmin}
-        onClose={() => setAdmin(null)}
+        onSection={openSection}
+        onClose={() => openSection(null)}
+        backupIntent={backupIntent}
       />
     ) : null;
   if (!tenant) {
@@ -210,7 +241,7 @@ function ApplianceGate({
         <Button
           variant="ghost"
           title={translate('appliance.admin.open')}
-          onPress={() => setAdmin('account')}
+          onPress={() => openSection('account')}
         />
         <Button variant="ghost" title={translate('appliance.signOut')} onPress={signOut} />
       </AppliancePanel>
@@ -230,7 +261,8 @@ function ApplianceGate({
       onSignedOut={reload}
       admin={admin}
       adminScreen={adminScreen}
-      openAdmin={setAdmin}
+      openAdmin={openSection}
+      runBackupCommand={runBackupCommand}
     >
       {children}
     </TenantWorkbench>
@@ -291,6 +323,7 @@ function TenantWorkbench({
   admin,
   adminScreen,
   openAdmin,
+  runBackupCommand,
   children,
 }: {
   client: ApplianceClient;
@@ -305,6 +338,7 @@ function TenantWorkbench({
   admin: AdminSection | null;
   adminScreen: ReactNode;
   openAdmin: (section: AdminSection | null) => void;
+  runBackupCommand: (command: BackupIntent['kind']) => void;
   children: ReactNode;
 }) {
   const t = useTheme();
@@ -312,6 +346,15 @@ function TenantWorkbench({
   const [engine, setEngine] = useState<EngineAPI | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [creating, setCreating] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const { width } = useWindowDimensions();
+  const compact = getResponsiveMode(width) === 'compact';
+  const current = session.tenants.find((item) => item.id === tenantId);
+  /** A menu choice closes the menu before it acts. */
+  const choose = (action: () => void) => () => {
+    setMenu(false);
+    action();
+  };
 
   useEffect(() => {
     let connection: ApplianceConnection | undefined;
@@ -362,51 +405,120 @@ function TenantWorkbench({
         label: `${translate('appliance.admin.open')}: ${translate(`appliance.admin.${id}`)}`,
       })),
       openAdmin,
+      backup: session.identity.applianceAdmin
+        ? {
+            run: runBackupCommand,
+            labels: {
+              create: translate('appliance.createBackupCommand'),
+              verify: translate('appliance.verifyBackupCommand'),
+              refresh: translate('appliance.refreshBackupsCommand'),
+            },
+          }
+        : undefined,
       switchTenant,
       signOut,
     }),
-    [openAdmin, session, signOut, switchTenant, tenantId, translate],
+    [openAdmin, runBackupCommand, session, signOut, switchTenant, tenantId, translate],
   );
 
   return (
     <View style={{ flex: 1, backgroundColor: t.bg }}>
-      <View style={[styles.bar, { backgroundColor: t.surface, borderColor: t.border }]}>
-        <ScrollView
-          horizontal
-          style={styles.tenants}
-          contentContainerStyle={styles.tenantList}
-          accessibilityLabel={translate('appliance.tenant')}
-        >
+      {compact ? (
+        <View style={[styles.bar, { backgroundColor: t.surface, borderColor: t.border }]}>
+          <View style={styles.current}>
+            <Button
+              small
+              variant="ghost"
+              title={`${current?.name ?? ''} ▾`}
+              onPress={() => setMenu(true)}
+            />
+          </View>
+          <Button
+            small
+            variant="ghost"
+            title={translate('appliance.menu')}
+            onPress={() => setMenu(true)}
+          />
+        </View>
+      ) : (
+        <View style={[styles.bar, { backgroundColor: t.surface, borderColor: t.border }]}>
+          <ScrollView
+            horizontal
+            style={styles.tenants}
+            contentContainerStyle={styles.tenantList}
+            accessibilityLabel={translate('appliance.tenant')}
+          >
+            {session.tenants.map((item) => (
+              <Chip
+                key={item.id}
+                label={item.name}
+                active={item.id === tenantId}
+                onPress={item.id === tenantId ? undefined : () => switchTenant(item.id)}
+              />
+            ))}
+          </ScrollView>
+          {session.identity.applianceAdmin ? (
+            <Button
+              small
+              variant="ghost"
+              title={translate(creating ? 'appliance.cancel' : 'appliance.newTenant')}
+              onPress={() => setCreating((value) => !value)}
+            />
+          ) : null}
+          {admin ? null : (
+            <Button
+              small
+              variant="ghost"
+              title={translate('appliance.admin.open')}
+              onPress={() => openAdmin('account')}
+            />
+          )}
+          <Button small variant="ghost" title={translate('appliance.signOut')} onPress={signOut} />
+        </View>
+      )}
+      <Dialog
+        visible={compact && menu}
+        title={translate('appliance.menu')}
+        onRequestClose={() => setMenu(false)}
+      >
+        <Label tone="dim">{translate('appliance.tenant')}</Label>
+        <View style={styles.menuTenants}>
           {session.tenants.map((item) => (
             <Chip
               key={item.id}
               label={item.name}
               active={item.id === tenantId}
-              onPress={item.id === tenantId ? undefined : () => switchTenant(item.id)}
+              onPress={choose(() => {
+                if (item.id !== tenantId) switchTenant(item.id);
+              })}
             />
           ))}
-        </ScrollView>
+        </View>
         {session.identity.applianceAdmin ? (
           <Button
-            small
             variant="ghost"
-            title={translate(creating ? 'appliance.cancel' : 'appliance.newTenant')}
-            onPress={() => setCreating((value) => !value)}
+            title={translate('appliance.newTenant')}
+            onPress={choose(() => setCreating(true))}
           />
         ) : null}
-        {admin ? null : (
-          <Button
-            small
-            variant="ghost"
-            title={translate('appliance.admin.open')}
-            onPress={() => openAdmin('account')}
-          />
-        )}
-        <Button small variant="ghost" title={translate('appliance.signOut')} onPress={signOut} />
-      </View>
+        <Button
+          variant="ghost"
+          title={translate(admin ? 'appliance.admin.close' : 'appliance.admin.open')}
+          onPress={choose(() => openAdmin(admin ? null : 'account'))}
+        />
+        <Button variant="ghost" title={translate('appliance.signOut')} onPress={choose(signOut)} />
+      </Dialog>
       {creating ? (
         <View style={[styles.notice, { borderColor: t.border }]}>
           <TenantForm client={client} translate={translate} onCreated={switchTenant} />
+          {compact ? (
+            <Button
+              small
+              variant="ghost"
+              title={translate('appliance.cancel')}
+              onPress={() => setCreating(false)}
+            />
+          ) : null}
         </View>
       ) : null}
       {signOutFailed || (engine && state !== 'ready') ? (
@@ -451,6 +563,8 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderBottomWidth: 1,
   },
+  current: { flex: 1, minWidth: 0, alignItems: 'flex-start' },
+  menuTenants: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tenants: { flexGrow: 1, flexShrink: 1, flexBasis: 240 },
   tenantList: { gap: 6, alignItems: 'center' },
   notice: { padding: 8, borderBottomWidth: 1 },

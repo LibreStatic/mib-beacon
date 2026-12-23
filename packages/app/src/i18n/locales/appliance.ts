@@ -38,6 +38,11 @@ export interface ApplianceMessages {
   retry: string;
   cancel: string;
   loading: string;
+  menu: string;
+  signInExpired: string;
+  createBackupCommand: string;
+  verifyBackupCommand: string;
+  refreshBackupsCommand: string;
   admin: ApplianceAdminMessages;
 }
 
@@ -80,6 +85,11 @@ export const appliance: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceMessag
     retry: 'Retry',
     cancel: 'Cancel',
     loading: 'Loading…',
+    menu: "Server menu",
+    signInExpired: "The sign-in expired. Start it again.",
+    createBackupCommand: "Create a backup",
+    verifyBackupCommand: "Verify the newest backup",
+    refreshBackupsCommand: "Refresh the backup list",
     admin: applianceAdmin.en,
   },
   es: {
@@ -122,6 +132,11 @@ export const appliance: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceMessag
     retry: 'Reintentar',
     cancel: 'Cancelar',
     loading: 'Cargando…',
+    menu: "Menú del servidor",
+    signInExpired: "El inicio de sesión venció. Empezalo de nuevo.",
+    createBackupCommand: "Crear una copia de seguridad",
+    verifyBackupCommand: "Verificar la copia más reciente",
+    refreshBackupsCommand: "Actualizar la lista de copias",
     admin: applianceAdmin.es,
   },
   pt: {
@@ -164,6 +179,11 @@ export const appliance: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceMessag
     retry: 'Tentar de novo',
     cancel: 'Cancelar',
     loading: 'Carregando…',
+    menu: "Menu do servidor",
+    signInExpired: "O login expirou. Comece novamente.",
+    createBackupCommand: "Criar um backup",
+    verifyBackupCommand: "Verificar o backup mais recente",
+    refreshBackupsCommand: "Atualizar a lista de backups",
     admin: applianceAdmin.pt,
   },
   fr: {
@@ -209,6 +229,11 @@ export const appliance: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceMessag
     retry: 'Réessayer',
     cancel: 'Annuler',
     loading: 'Chargement…',
+    menu: "Menu du serveur",
+    signInExpired: "La connexion a expiré. Recommencez.",
+    createBackupCommand: "Créer une sauvegarde",
+    verifyBackupCommand: "Vérifier la sauvegarde la plus récente",
+    refreshBackupsCommand: "Actualiser la liste des sauvegardes",
     admin: applianceAdmin.fr,
   },
   ar: {
@@ -248,6 +273,11 @@ export const appliance: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceMessag
     retry: 'إعادة المحاولة',
     cancel: 'إلغاء',
     loading: 'جارٍ التحميل…',
+    menu: "قائمة الخادم",
+    signInExpired: "انتهت صلاحية تسجيل الدخول. ابدأ من جديد.",
+    createBackupCommand: "إنشاء نسخة احتياطية",
+    verifyBackupCommand: "التحقق من أحدث نسخة احتياطية",
+    refreshBackupsCommand: "تحديث قائمة النسخ الاحتياطية",
     admin: applianceAdmin.ar,
   },
 };

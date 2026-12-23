@@ -14,11 +14,13 @@ import {
   Button,
   Card,
   Chip,
+  directionalGlyph,
   EmptyState,
   Field,
   Label,
   Mono,
   Pill,
+  SegmentedControl,
   Row,
   SectionTitle,
   Text,
@@ -68,6 +70,7 @@ import {
 } from '../action-registry-react';
 import { keyboardAction, type CatalogKeyboardActionId } from '../keyboard-action-catalog';
 import { useTranslate } from '../i18n/context';
+import { ChoiceField, protocolOptions, ToggleField } from '../components/query/ChoiceField';
 import { AutomationActionEditor } from '../components/AutomationActionEditor';
 import { actionDefaults, hasActionErrors } from '../automation/action-draft';
 import { shareText } from '../share-text';
@@ -156,72 +159,72 @@ export function TrapsScreen({ info }: { info: EngineInfo | null }) {
     () => [
       keyboardAction(
         'traps:toggle-receiver',
-        receiver.running ? 'Stop Trap receiver' : 'Start Trap receiver',
+        receiver.running ? translate('trapsUi.stopReceiver') : translate('trapsUi.startReceiver'),
         'Traps',
         () => requestAction('traps:toggle-receiver'),
         {
           enabled:
             mode === 'receive'
               ? { value: true }
-              : { value: false, reason: 'Open Trap receiver mode first.' },
+              : { value: false, reason: translate('trapsUi.openReceiverFirst') },
           confirmation: receiver.running
             ? {
                 kind: 'remote',
-                title: 'Stop Trap receiver?',
-                description: 'Incoming notifications will no longer be captured.',
+                title: translate('trapsUi.stopReceiverTitle'),
+                description: translate('trapsUi.stopReceiverBody'),
               }
             : { kind: 'none' },
         },
       ),
       keyboardAction(
         'traps:apply-filter',
-        'Apply Trap filter',
+        translate('trapsUi.applyFilter'),
         'Traps',
         () => requestAction('traps:apply-filter'),
         {
           enabled:
             mode === 'receive'
               ? { value: true }
-              : { value: false, reason: 'Open Trap receiver mode first.' },
+              : { value: false, reason: translate('trapsUi.openReceiverFirst') },
         },
       ),
       keyboardAction(
         'traps:reset-filter',
-        'Reset Trap filter',
+        translate('trapsUi.resetFilter'),
         'Traps',
         () => requestAction('traps:reset-filter'),
         {
           enabled:
             mode === 'receive'
               ? { value: true }
-              : { value: false, reason: 'Open Trap receiver mode first.' },
+              : { value: false, reason: translate('trapsUi.openReceiverFirst') },
         },
       ),
       ...(['csv', 'json'] as const).map((format) =>
         keyboardAction(
           `traps:export-${format}`,
-          `Export traps as ${format.toUpperCase()}`,
+          translate('trapsUi.exportAs', { format: format.toUpperCase() }),
           'Traps',
           () => requestAction(`traps:export-${format}`),
           {
             enabled:
               mode !== 'receive'
-                ? { value: false, reason: 'Open Trap receiver mode first.' }
+                ? { value: false, reason: translate('trapsUi.openReceiverFirst') }
                 : hasRecords
                   ? { value: true }
-                  : { value: false, reason: 'There are no captured traps to export.' },
+                  : { value: false, reason: translate('trapsUi.nothingToExport') },
             glyph: '⇩',
           },
         ),
       ),
-      keyboardAction('traps:show-inbox', 'Show Trap inbox', 'Traps', () => showSection('inbox')),
-      keyboardAction('traps:show-rules', 'Show Trap rules', 'Traps', () => showSection('rules')),
-      keyboardAction('traps:show-v3-users', 'Show SNMPv3 trap users', 'Traps', () =>
+      keyboardAction('traps:show-inbox', translate('trapsUi.showInbox'), 'Traps', () => showSection('inbox')),
+      keyboardAction('traps:show-rules', translate('trapsUi.showRules'), 'Traps', () => showSection('rules')),
+      keyboardAction('traps:show-v3-users', translate('trapsUi.showUsers'), 'Traps', () =>
         showSection('users'),
       ),
       keyboardAction(
         'traps:compose',
-        'Compose Trap notification',
+        translate('trapsUi.compose'),
         'Traps',
         () => {
           useAppStore.getState().setTrapMode('send');
@@ -231,37 +234,37 @@ export function TrapsScreen({ info }: { info: EngineInfo | null }) {
       ),
       keyboardAction(
         'traps:refresh',
-        'Refresh captured traps',
+        translate('trapsUi.refreshCaptured'),
         'Traps',
         () => requestAction('traps:refresh'),
         {
           enabled:
             mode === 'receive'
               ? { value: true }
-              : { value: false, reason: 'Open Trap receiver mode first.' },
+              : { value: false, reason: translate('trapsUi.openReceiverFirst') },
         },
       ),
       keyboardAction(
         'traps:clear-capture',
-        'Clear captured traps',
+        translate('trapsUi.clearCaptured'),
         'Traps',
         () => requestAction('traps:clear-capture'),
         {
           enabled:
             mode !== 'receive'
-              ? { value: false, reason: 'Open Trap receiver mode first.' }
+              ? { value: false, reason: translate('trapsUi.openReceiverFirst') }
               : hasRecords
                 ? { value: true }
-                : { value: false, reason: 'There are no captured traps to clear.' },
+                : { value: false, reason: translate('trapsUi.nothingToClear') },
           confirmation: {
             kind: 'destructive',
-            title: 'Clear captured traps?',
-            description: 'Captured notifications from the current session will be removed.',
+            title: translate('trapsUi.clearCapturedTitle'),
+            description: translate('trapsUi.clearCapturedBody'),
           },
         },
       ),
     ],
-    [hasRecords, mode, receiver.running, requestAction, showSection],
+    [hasRecords, mode, receiver.running, requestAction, showSection, translate],
   );
   useRegisteredCatalogActions('traps', trapActions);
   const active = mode === 'send' ? 'send' : section;
@@ -276,8 +279,8 @@ export function TrapsScreen({ info }: { info: EngineInfo | null }) {
       {supportsSplitView ? (
         <WorkspaceHeader
           title={translate('trapsUi.title')}
-          subtitle="CAPTURE · INSPECT · CRAFT · REPLAY SNMP NOTIFICATIONS"
-          actions={<Pill text={mode === 'receive' ? 'RECEIVER' : 'SENDER'} color={t.accent} />}
+          subtitle={translate('trapsUi.headerSubtitle')}
+          actions={<Pill text={mode === 'receive' ? translate('trapsUi.receiverPill') : translate('trapsUi.senderPill')} color={t.accent} />}
         />
       ) : null}
       <View
@@ -388,10 +391,10 @@ function TrapCaptureTools({
   const credentialRequirementError =
     userLevel !== 'noAuthNoPriv' &&
     (authIntent === 'clear' || (authIntent === 'retain' && !selectedV3User?.hasAuthKey))
-      ? 'This security level requires an authentication key; choose Replace.'
+      ? translate('trapsUi.needAuthKey')
       : userLevel === 'authPriv' &&
           (privIntent === 'clear' || (privIntent === 'retain' && !selectedV3User?.hasPrivKey))
-        ? 'This security level requires a privacy key; choose Replace.'
+        ? translate('trapsUi.needPrivKey')
         : null;
   const beginEditRule = (rule: TrapRule) => {
     setEditingRuleId(rule.id);
@@ -427,11 +430,11 @@ function TrapCaptureTools({
       !trapRulePatchMatchesDraft(current, editingConfirmedRule)
     ) {
       setEditingConflict(true);
-      setEditingError('This rule changed remotely. Reload it before saving your draft.');
+      setEditingError(translate('trapsUi.ruleChangedRemotely'));
       return;
     }
     if (!editingRule.name.trim()) {
-      setEditingError('Rule name is required.');
+      setEditingError(translate('trapsUi.ruleNameRequired'));
       return;
     }
     setEditingError(null);
@@ -455,6 +458,8 @@ function TrapCaptureTools({
   };
   return (
     <View style={styles.captureToolStack}>
+      {collection.readiness.phase === 'ready' &&
+      ['idle', 'confirmed'].includes(collection.phase) ? null : (
       <Card style={styles.card}>
         <Label
           tone={
@@ -467,19 +472,19 @@ function TrapCaptureTools({
           <Row style={styles.wrap}>
             {collection.phase === 'error-reverted' && collection.retryable ? (
               <Button
-                title="Retry failed change"
+                title={translate('trapsUi.retryFailed')}
                 small
                 onPress={() => void controller.retryFailed().catch(() => undefined)}
               />
             ) : null}
             <Button
-              title="Acknowledge"
+              title={translate('trapsUi.acknowledge')}
               small
               variant="ghost"
               onPress={() => controller.acknowledge()}
             />
             <Button
-              title="Reconcile"
+              title={translate('trapsUi.reconcile')}
               small
               variant="ghost"
               onPress={() => void controller.reconcile().catch(() => undefined)}
@@ -488,13 +493,13 @@ function TrapCaptureTools({
         ) : collection.phase === 'uncertain' ? (
           <Row style={styles.wrap}>
             <Button
-              title="Reconcile with engine"
+              title={translate('trapsUi.reconcileEngine')}
               small
               onPress={() => void controller.reconcile().catch(() => undefined)}
             />
             {collection.canAcknowledgeUncertainty ? (
               <Button
-                title="Accept public state and re-enter keys"
+                title={translate('trapsUi.acceptPublic')}
                 small
                 variant="ghost"
                 onPress={() => controller.acknowledgeUncertainty()}
@@ -503,70 +508,79 @@ function TrapCaptureTools({
           </Row>
         ) : collection.readiness.phase === 'error' ? (
           <Button
-            title="Retry load"
+            title={translate('trapsUi.retryLoad')}
             small
             onPress={() => void controller.load().catch(() => undefined)}
           />
         ) : null}
       </Card>
+      )}
       {section === 'inbox' ? (
         <Card style={styles.card}>
-          <SectionTitle>Persisted filters & export</SectionTitle>
+          <SectionTitle>{translate('trapsUi.persistedFilters')}</SectionTitle>
           <Row style={styles.wrap}>
             <Field
-              label="Source IP/prefix"
+              label={translate('trapsUi.sourcePrefix')}
               value={query.source ?? ''}
               onChangeText={(source) => updateQuery({ source: source || undefined })}
             />
             <Field
-              label="Trap OID/name"
+              label={translate('trapsUi.trapOidName')}
               value={query.trap ?? ''}
               onChangeText={(trap) => updateQuery({ trap: trap || undefined })}
             />
             <Field
-              label="Varbind contains"
+              label={translate('trapsUi.varbindContains')}
               value={query.text ?? ''}
               onChangeText={(text) => updateQuery({ text: text || undefined })}
             />
           </Row>
           <Row style={styles.wrap}>
-            <Chip
-              label="Any version"
-              active={query.version === undefined}
-              onPress={() => updateQuery({ version: undefined })}
+            <ChoiceField
+              label={translate('trapsUi.versionFilter')}
+              value={query.version ?? -1}
+              options={[
+                { value: -1, label: translate('trapsUi.anyVersion') },
+                { value: 0, label: 'v1' },
+                { value: 1, label: 'v2c' },
+                { value: 3, label: 'v3' },
+              ]}
+              onChange={(version) => updateQuery({ version: version < 0 ? undefined : version })}
             />
-            {[
-              { label: 'v1', value: 0 },
-              { label: 'v2c', value: 1 },
-              { label: 'v3', value: 3 },
-            ].map(({ label, value }) => (
-              <Chip
-                key={value}
-                label={label}
-                active={query.version === value}
-                onPress={() => updateQuery({ version: value })}
-              />
-            ))}
-            <Chip
-              label="Unread only"
-              active={query.unread === true}
-              onPress={() => updateQuery({ unread: query.unread ? undefined : true })}
+            <ChoiceField
+              label={translate('trapsUi.timeRange')}
+              value={
+                query.from === undefined
+                  ? 'any'
+                  : Date.now() - query.from < 3_700_000
+                    ? 'hour'
+                    : 'day'
+              }
+              options={[
+                { value: 'any', label: translate('trapsUi.anyTime') },
+                { value: 'hour', label: translate('trapsUi.lastHour') },
+                { value: 'day', label: translate('trapsUi.last24h') },
+              ]}
+              onChange={(range) =>
+                updateQuery({
+                  from:
+                    range === 'any'
+                      ? undefined
+                      : Date.now() - (range === 'hour' ? 3_600_000 : 86_400_000),
+                  to: undefined,
+                })
+              }
             />
-            <Chip
-              label="Last hour"
-              active={query.from !== undefined && Date.now() - query.from < 3_700_000}
-              onPress={() => updateQuery({ from: Date.now() - 3_600_000, to: undefined })}
-            />
-            <Chip
-              label="Last 24h"
-              active={query.from !== undefined && Date.now() - query.from >= 3_700_000}
-              onPress={() => updateQuery({ from: Date.now() - 86_400_000, to: undefined })}
+            <ToggleField
+              label={translate('trapsUi.unreadOnly')}
+              value={query.unread === true}
+              onChange={(unread) => updateQuery({ unread: unread ? true : undefined })}
             />
           </Row>
           <Row style={styles.wrap}>
-            <Button title="Apply" small onPress={() => void executeAction('traps:apply-filter')} />
+            <Button title={translate('trapsUi.apply')} small onPress={() => void executeAction('traps:apply-filter')} />
             <Button
-              title="Reset"
+              title={translate('trapsUi.reset')}
               small
               variant="ghost"
               onPress={() => void executeAction('traps:reset-filter')}
@@ -585,9 +599,9 @@ function TrapCaptureTools({
             />
           </Row>
           <Row style={styles.wrap}>
-            <Field label="Saved filter name" value={filterName} onChangeText={setFilterName} />
+            <Field label={translate('trapsUi.savedFilterName')} value={filterName} onChangeText={setFilterName} />
             <Button
-              title="Save filter"
+              title={translate('trapsUi.saveFilter')}
               small
               disabled={
                 !filterName.trim() ||
@@ -619,9 +633,9 @@ function TrapCaptureTools({
                 </Label>
               ) : null}
               <Button
-                title="×"
+                title={translate('trapsUi.remove')}
                 small
-                variant="ghost"
+                variant="danger"
                 disabled={blocked || Boolean(controller.statusFor(`filter:remove:${filter.id}`))}
                 onPress={() =>
                   void controller.removeFilter(filter.id, ownsEngine).catch(() => undefined)
@@ -633,53 +647,43 @@ function TrapCaptureTools({
       ) : null}
       {section === 'users' ? (
         <Card style={styles.card}>
-          <SectionTitle>SNMPv3 trap users</SectionTitle>
-          <Field label="User name" value={userName} onChangeText={setUserName} />
-          <Row style={styles.wrap}>
-            {LEVELS.map((level) => (
-              <Chip
-                key={level}
-                label={level}
-                active={userLevel === level}
-                onPress={() => {
-                  setUserLevel(level);
-                  if (level === 'noAuthNoPriv' && authIntent === 'replace') setAuthIntent('retain');
-                  if (level !== 'authPriv' && privIntent === 'replace') setPrivIntent('retain');
-                }}
-              />
-            ))}
-          </Row>
-          <Label tone="dim" size={10}>
-            Authentication credential
-          </Label>
-          <Row style={styles.wrap}>
-            {(['retain', 'replace', 'clear'] as const).map((intent) => (
-              <Chip
-                key={`auth-${intent}`}
-                label={
-                  intent === 'retain' ? 'Retain stored' : intent === 'replace' ? 'Replace' : 'Clear'
-                }
-                active={authIntent === intent}
-                disabled={intent === 'replace' && userLevel === 'noAuthNoPriv'}
-                onPress={() => setAuthIntent(intent)}
-              />
-            ))}
-          </Row>
+          <SectionTitle>{translate('trapsUi.usersTitle')}</SectionTitle>
+          <Field label={translate('trapsUi.userName')} value={userName} onChangeText={setUserName} />
+          <ChoiceField
+            label={translate('trapsUi.securityLevel')}
+            value={userLevel}
+            options={LEVELS.map((level) => ({ value: level, label: level }))}
+            onChange={(level) => {
+              setUserLevel(level);
+              if (level === 'noAuthNoPriv' && authIntent === 'replace') setAuthIntent('retain');
+              if (level !== 'authPriv' && privIntent === 'replace') setPrivIntent('retain');
+            }}
+          />
+          <ChoiceField
+            label={translate('trapsUi.authCredential')}
+            value={authIntent}
+            options={[
+              { value: 'retain', label: translate('trapsUi.retainStored') },
+              {
+                value: 'replace',
+                label: translate('trapsUi.replace'),
+                disabled: userLevel === 'noAuthNoPriv',
+              },
+              { value: 'clear', label: translate('trapsUi.clear') },
+            ]}
+            onChange={setAuthIntent}
+          />
           {userLevel !== 'noAuthNoPriv' ? (
             <>
-              <Row style={styles.wrap}>
-                {AUTHS.map((protocol) => (
-                  <Chip
-                    key={protocol}
-                    label={protocol}
-                    active={authProtocol === protocol}
-                    onPress={() => setAuthProtocol(protocol)}
-                  />
-                ))}
-              </Row>
+              <ChoiceField
+                label={translate('trapsUi.authProtocol')}
+                value={authProtocol}
+                options={protocolOptions(AUTHS)}
+                onChange={setAuthProtocol}
+              />
               {authIntent === 'replace' ? (
                 <Field
-                  label="Replacement auth key (write-only)"
+                  label={translate('trapsUi.replacementAuth')}
                   value={authKey}
                   secureTextEntry
                   onChangeText={setAuthKey}
@@ -687,37 +691,31 @@ function TrapCaptureTools({
               ) : null}
             </>
           ) : null}
-          <Label tone="dim" size={10}>
-            Privacy credential
-          </Label>
-          <Row style={styles.wrap}>
-            {(['retain', 'replace', 'clear'] as const).map((intent) => (
-              <Chip
-                key={`priv-${intent}`}
-                label={
-                  intent === 'retain' ? 'Retain stored' : intent === 'replace' ? 'Replace' : 'Clear'
-                }
-                active={privIntent === intent}
-                disabled={intent === 'replace' && userLevel !== 'authPriv'}
-                onPress={() => setPrivIntent(intent)}
-              />
-            ))}
-          </Row>
+          <ChoiceField
+            label={translate('trapsUi.privCredential')}
+            value={privIntent}
+            options={[
+              { value: 'retain', label: translate('trapsUi.retainStored') },
+              {
+                value: 'replace',
+                label: translate('trapsUi.replace'),
+                disabled: userLevel !== 'authPriv',
+              },
+              { value: 'clear', label: translate('trapsUi.clear') },
+            ]}
+            onChange={setPrivIntent}
+          />
           {userLevel === 'authPriv' ? (
             <>
-              <Row style={styles.wrap}>
-                {PRIVS.map((protocol) => (
-                  <Chip
-                    key={protocol}
-                    label={protocol}
-                    active={privProtocol === protocol}
-                    onPress={() => setPrivProtocol(protocol)}
-                  />
-                ))}
-              </Row>
+              <ChoiceField
+                label={translate('trapsUi.privProtocol')}
+                value={privProtocol}
+                options={protocolOptions(PRIVS)}
+                onChange={setPrivProtocol}
+              />
               {privIntent === 'replace' ? (
                 <Field
-                  label="Replacement privacy key (write-only)"
+                  label={translate('trapsUi.replacementPriv')}
                   value={privKey}
                   secureTextEntry
                   onChangeText={setPrivKey}
@@ -727,7 +725,7 @@ function TrapCaptureTools({
           ) : null}
           {selectedV3User ? (
             <Label tone="dim" size={10}>
-              Editing confirmed profile {selectedV3User.name}; stored keys remain write-only.
+              {translate('trapsUi.editingProfile', { name: selectedV3User.name })}
             </Label>
           ) : null}
           {credentialRequirementError ? (
@@ -735,7 +733,7 @@ function TrapCaptureTools({
           ) : null}
           {credentialError ? <Label tone="error">{credentialError}</Label> : null}
           <Button
-            title="Save v3 user"
+            title={translate('trapsUi.saveUser')}
             small
             disabled={
               !userName.trim() ||
@@ -773,7 +771,7 @@ function TrapCaptureTools({
           {v3Users.map((user) => (
             <Row key={user.name} style={styles.savedToolRow}>
               <Chip
-                label={`${user.name} · ${user.level} · auth ${user.hasAuthKey ? 'stored' : 'none'} · priv ${user.hasPrivKey ? 'stored' : 'none'}`}
+                label={translate('trapsUi.userSummary', { name: user.name, level: user.level, auth: translate(user.hasAuthKey ? 'trapsUi.keyStored' : 'trapsUi.none'), priv: translate(user.hasPrivKey ? 'trapsUi.keyStored' : 'trapsUi.none') })}
                 active={selectedV3User?.name === user.name}
                 onPress={() => {
                   setUserName(user.name);
@@ -792,7 +790,7 @@ function TrapCaptureTools({
                 </Label>
               ) : null}
               <Button
-                title="Delete"
+                title={translate('trapsUi.remove')}
                 small
                 variant="danger"
                 disabled={blocked || Boolean(controller.statusFor(`v3:remove:${user.name}`))}
@@ -807,13 +805,13 @@ function TrapCaptureTools({
       {section === 'rules' ? (
         <>
           <Card style={styles.card}>
-            <SectionTitle>Severity & notification rules</SectionTitle>
+            <SectionTitle>{translate('trapsUi.severityRules')}</SectionTitle>
             {rules.map((rule) => (
               <View key={rule.id}>
                 <Row style={[styles.savedToolRow, styles.wrap]}>
-                  <Chip
+                  <ToggleField
                     label={`${rule.priority} · ${rule.name}`}
-                    active={rule.enabled}
+                    value={rule.enabled}
                     disabled={
                       blocked ||
                       Boolean(
@@ -821,9 +819,9 @@ function TrapCaptureTools({
                         controller.statusFor(`rule:remove:${rule.id}`),
                       )
                     }
-                    onPress={() =>
+                    onChange={(enabled) =>
                       void controller
-                        .updateRule(rule.id, { enabled: !rule.enabled }, ownsEngine)
+                        .updateRule(rule.id, { enabled }, ownsEngine)
                         .catch(() => undefined)
                     }
                   />
@@ -835,14 +833,14 @@ function TrapCaptureTools({
                     </Label>
                   ) : null}
                   <Button
-                    title="Edit"
+                    title={translate('trapsUi.edit')}
                     small
                     variant="ghost"
                     disabled={blocked || Boolean(controller.statusFor(`rule:update:${rule.id}`))}
                     onPress={() => beginEditRule(rule)}
                   />
                   <Button
-                    title="Delete"
+                    title={translate('trapsUi.remove')}
                     small
                     variant="danger"
                     disabled={
@@ -867,16 +865,16 @@ function TrapCaptureTools({
             {!rules.length ? <Label tone="dim">{translate('trapsUi.noRules')}</Label> : null}
             {editingRule ? (
               <Card style={styles.ruleEditorCard}>
-                <SectionTitle>{`Edit rule · ${editingRule.name}`}</SectionTitle>
+                <SectionTitle>{translate('trapsUi.editRule', { name: editingRule.name })}</SectionTitle>
                 <Field
-                  label="Rule name"
+                  label={translate('trapsUi.ruleName')}
                   value={editingRule.name}
                   onChangeText={(name) =>
                     setEditingRule((current) => (current ? { ...current, name } : current))
                   }
                 />
                 <Field
-                  label="Priority"
+                  label={translate('trapsUi.priority')}
                   value={String(editingRule.priority)}
                   keyboardType="number-pad"
                   onChangeText={(value) =>
@@ -885,27 +883,21 @@ function TrapCaptureTools({
                     )
                   }
                 />
-                <Label tone="dim" size={10}>
-                  Severity
-                </Label>
-                <Row style={styles.wrap}>
-                  {SEVERITIES.map((severity) => (
-                    <Chip
-                      key={severity}
-                      label={severity}
-                      active={editingRule.actions.severity === severity}
-                      onPress={() =>
-                        setEditingRule((current) =>
-                          current
-                            ? { ...current, actions: { ...current.actions, severity } }
-                            : current,
-                        )
-                      }
-                    />
-                  ))}
-                </Row>
+                <ChoiceField
+                  label={translate('trapsUi.severity')}
+                  value={editingRule.actions.severity}
+                  options={SEVERITIES.map((severity) => ({
+                    value: severity,
+                    label: translate(`trapsUi.severity_${severity}`),
+                  }))}
+                  onChange={(severity) =>
+                    setEditingRule((current) =>
+                      current ? { ...current, actions: { ...current.actions, severity } } : current,
+                    )
+                  }
+                />
                 <Field
-                  label="Trap OID glob"
+                  label={translate('trapsUi.oidGlob')}
                   value={editingRule.condition.trapOidGlob ?? ''}
                   onChangeText={(trapOidGlob) =>
                     setEditingRule((current) =>
@@ -942,37 +934,36 @@ function TrapCaptureTools({
                 />
                 <Row style={styles.wrap}>
                   <Button
-                    title="Save rule"
+                    title={translate('trapsUi.saveRule')}
                     small
                     disabled={blocked || hasActionErrors(editingActions)}
                     onPress={saveEditedRule}
                   />
-                  <Button title="Cancel" small variant="ghost" onPress={cancelEditRule} />
+                  <Button title={translate('trapsUi.cancel')} small variant="ghost" onPress={cancelEditRule} />
                 </Row>
               </Card>
             ) : null}
           </Card>
           <Card style={styles.card}>
             <SectionTitle>{translate('trapsUi.newRule')}</SectionTitle>
-            <Field label="Rule name" value={ruleName} onChangeText={setRuleName} />
-            <Field label="Trap OID glob" value={ruleOid} onChangeText={setRuleOid} />
+            <Field label={translate('trapsUi.ruleName')} value={ruleName} onChangeText={setRuleName} />
+            <Field label={translate('trapsUi.oidGlob')} value={ruleOid} onChangeText={setRuleOid} />
             <Field
-              label="Source prefixes (comma-separated)"
+              label={translate('trapsUi.sourcePrefixes')}
               value={ruleSources}
               onChangeText={setRuleSources}
             />
-            <Field label="Varbind substring" value={ruleText} onChangeText={setRuleText} />
-            <Row style={styles.wrap}>
-              {(['info', 'warning', 'critical'] as const).map((severity) => (
-                <Chip
-                  key={severity}
-                  label={severity}
-                  active={ruleSeverity === severity}
-                  onPress={() => setRuleSeverity(severity)}
-                />
-              ))}
-            </Row>
-            <Field label="Color" value={ruleColor} onChangeText={setRuleColor} />
+            <Field label={translate('trapsUi.varbindSubstring')} value={ruleText} onChangeText={setRuleText} />
+            <ChoiceField
+              label={translate('trapsUi.severity')}
+              value={ruleSeverity}
+              options={SEVERITIES.map((severity) => ({
+                value: severity,
+                label: translate(`trapsUi.severity_${severity}`),
+              }))}
+              onChange={setRuleSeverity}
+            />
+            <Field label={translate('trapsUi.color')} value={ruleColor} onChangeText={setRuleColor} />
             <AutomationActionEditor
               {...automation.editorProps}
               actions={ruleActions}
@@ -980,7 +971,7 @@ function TrapCaptureTools({
               disabled={blocked}
             />
             <Button
-              title="Create rule"
+              title={translate('trapsUi.createRule')}
               small
               disabled={
                 !ruleName.trim() ||
@@ -1204,8 +1195,8 @@ function ReceiveWorkspace({
         <Text style={[styles.statusText, { color: t.text }]}>
           {receiverPending
             ? receiverPending === 'starting'
-              ? 'Starting…'
-              : 'Stopping…'
+              ? translate('trapsUi.starting')
+              : translate('trapsUi.stopping')
             : receiver.running
               ? translate('trapsUi.receivingOn', { port: receiver.port ?? '' })
               : translate('trapsUi.receiverStopped')}
@@ -1245,40 +1236,41 @@ function ReceiveWorkspace({
       {optionsOpen ? (
         <ScrollView style={styles.options} contentContainerStyle={styles.optionsContent}>
           <Field
-            label="Listen port"
+            label={translate('trapsUi.listenPort')}
             value={port}
             onChangeText={setPort}
             keyboardType="number-pad"
             editable={!receiver.running && !receiverPending}
           />
           <Row style={styles.wrap}>
-            {(['dual', 'udp4', 'udp6'] as const).map((value) => (
-              <Chip
-                key={value}
-                label={value}
-                active={transport === value}
-                disabled={Boolean(receiverPending)}
-                onPress={() => setTransport(value)}
-              />
-            ))}
-            <Chip
-              label="Lab accept-all"
-              active={labMode}
+            <ChoiceField
+              label={translate('trapsUi.transport')}
+              value={transport}
+              options={[
+                { value: 'dual', label: translate('trapsUi.dual') },
+                { value: 'udp4', label: 'UDP4' },
+                { value: 'udp6', label: 'UDP6' },
+              ]}
+              onChange={setTransport}
               disabled={Boolean(receiverPending)}
-              onPress={() => setLabMode(!labMode)}
+            />
+            <ToggleField
+              label={translate('trapsUi.labMode')}
+              value={labMode}
+              onChange={setLabMode}
+              disabled={Boolean(receiverPending)}
             />
           </Row>
           {!labMode ? (
             <Field
-              label="Allowed communities (comma-separated)"
+              label={translate('trapsUi.allowedCommunities')}
               value={communities}
               editable={!receiverPending}
               onChangeText={setCommunities}
             />
           ) : null}
           <Label tone="dim" size={11}>
-            Leave blank for desktop 162 → 1162 fallback. Bound{' '}
-            {receiver.transports?.join(' + ') || '—'}.
+            {translate('trapsUi.portHint', { bound: receiver.transports?.join(' + ') || '—' })}
           </Label>
         </ScrollView>
       ) : null}
@@ -1322,23 +1314,23 @@ function ReceiveWorkspace({
         />
       </View>
       {menu === 'severity' ? (
-        <Row style={styles.wrap}>
-          {[undefined, ...SEVERITIES].map((severity) => (
-            <Chip
-              key={severity ?? 'all'}
-              label={
-                severity
-                  ? translate(`trapsUi.severity_${severity}`)
-                  : translate('trapsUi.allSeverities')
-              }
-              active={query.severity === severity}
-              onPress={() => {
-                setMenu(null);
-                void applyQuery({ ...query, severity }).catch(() => undefined);
-              }}
-            />
-          ))}
-        </Row>
+        <SegmentedControl
+          label={translate('trapsUi.severity')}
+          value={query.severity ?? 'all'}
+          options={[
+            { value: 'all' as const, label: translate('trapsUi.allSeverities') },
+            ...SEVERITIES.map((severity) => ({
+              value: severity,
+              label: translate(`trapsUi.severity_${severity}`),
+            })),
+          ]}
+          onChange={(severity) => {
+            setMenu(null);
+            void applyQuery({ ...query, severity: severity === 'all' ? undefined : severity }).catch(
+              () => undefined,
+            );
+          }}
+        />
       ) : null}
       {menu === 'export' ? (
         <Row style={styles.wrap}>
@@ -1423,7 +1415,7 @@ function ReceiveWorkspace({
                 ]}
               >
                 <View>
-                  <SectionTitle>Captured notifications</SectionTitle>
+                  <SectionTitle>{translate('trapsUi.capturedTitle')}</SectionTitle>
                   <Label tone="dim" size={10}>
                     {translate('trapsUi.loaded', { count: records.length })}
                   </Label>
@@ -1433,10 +1425,10 @@ function ReceiveWorkspace({
                     accessibilityRole="button"
                     accessibilityLabel={
                       clearPending
-                        ? 'Clearing captured traps'
+                        ? translate('trapsUi.clearingCaptured')
                         : pendingRecordIds.length
-                          ? 'Record action pending; clear is unavailable'
-                          : 'Clear captured traps'
+                          ? translate('trapsUi.clearBlocked')
+                          : translate('trapsUi.clearCaptured')
                     }
                     {...a11yState({ disabled: clearPending || pendingRecordIds.length > 0 })}
                     disabled={clearPending || pendingRecordIds.length > 0}
@@ -1445,10 +1437,10 @@ function ReceiveWorkspace({
                   >
                     <Text style={{ color: t.accent, fontSize: 11, fontWeight: '700' }}>
                       {clearPending
-                        ? 'Clearing…'
+                        ? translate('trapsUi.clearing')
                         : pendingRecordIds.length
-                          ? 'Record action pending'
-                          : 'Clear'}
+                          ? translate('trapsUi.recordPending')
+                          : translate('trapsUi.clear')}
                     </Text>
                   </Pressable>
                 ) : null}
@@ -1508,15 +1500,15 @@ function ReceiveWorkspace({
                 }
                 ListEmptyComponent={
                   <EmptyState
-                    title={receiver.running ? 'Listening for traps…' : 'No traps received'}
-                    hint="Start the receiver, then send a test notification to this host."
+                    title={receiver.running ? translate('trapsUi.listening') : translate('trapsUi.noTraps')}
+                    hint={translate('trapsUi.startHint')}
                   />
                 }
                 renderItem={({ item }) => (
                   <SwipeActionRow
-                    accessibilityLabel={item.trapName ?? item.trapOid ?? 'trap'}
+                    accessibilityLabel={item.trapName ?? item.trapOid ?? translate('trapsUi.kindTrap')}
                     leftLabel={translate('trapsUi.remove')}
-                    rightLabel={item.readAt ? 'Unread' : translate('trapsUi.markRead')}
+                    rightLabel={item.readAt ? translate('trapsUi.unread') : translate('trapsUi.markRead')}
                     disabled={clearPending || pendingRecordIds.includes(item.id)}
                     onSwipeLeft={() => removeRecord(item.id)}
                     onSwipeRight={() =>
@@ -1563,14 +1555,14 @@ function ReceiveWorkspace({
 }
 
 function TrapInspectorEmpty() {
+  const translate = useTranslate();
   const t = useTheme();
   return (
     <View style={[styles.trapInspectorEmpty, { backgroundColor: t.bg }]}>
       <Text style={[styles.trapInspectorGlyph, { color: t.kind.notification }]}>⚑</Text>
-      <Text style={[styles.trapInspectorTitle, { color: t.text }]}>Select a notification</Text>
+      <Text style={[styles.trapInspectorTitle, { color: t.text }]}>{translate('trapsUi.selectNotification')}</Text>
       <Text style={[styles.trapInspectorHint, { color: t.textDim }]}>
-        Source, timestamps, decoded OIDs, and varbind values remain visible here while capture
-        continues.
+        {translate('trapsUi.selectNotificationHint')}
       </Text>
     </View>
   );
@@ -1592,7 +1584,7 @@ function TrapSummaryRow({
   onPress: () => void;
 }) {
   const t = useTheme();
-  const name = rec.trapName ?? rec.trapOid ?? 'trap';
+  const name = rec.trapName ?? rec.trapOid ?? translate('trapsUi.kindTrap');
   const time = new Date(rec.receivedAt).toLocaleTimeString();
   const nameText = (
     <Text
@@ -1611,7 +1603,7 @@ function TrapSummaryRow({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Inspect ${name} from ${rec.sourceAddress}`}
+      accessibilityLabel={translate('trapsUi.inspect', { name: name, source: rec.sourceAddress })}
       {...a11yState({ selected })}
       style={[
         table ? styles.tableRow : styles.compactRow,
@@ -1727,7 +1719,7 @@ function TrapDetail({
                   accessibilityRole="header"
                   style={[styles.trapDetailTitle, { color: t.text }]}
                 >
-                  {rec.trapName ?? rec.trapOid ?? 'trap'}
+                  {rec.trapName ?? rec.trapOid ?? translate('trapsUi.kindTrap')}
                 </Text>
                 <Label tone="dim" size={11}>
                   {translate('trapsUi.subtitle', {
@@ -1746,11 +1738,11 @@ function TrapDetail({
               ) : null}
             </View>
             <Row style={styles.wrap}>
-              <Button title="Replay" small variant="ghost" onPress={replay} />
+              <Button title={translate('trapsUi.replay')} small variant="ghost" onPress={replay} />
               <Button title="JSON" small variant="ghost" onPress={() => share('json')} />
-              <Button title="Text" small variant="ghost" onPress={() => share('text')} />
+              <Button title={translate('trapsUi.textFormat')} small variant="ghost" onPress={() => share('text')} />
               <Button
-                title={pending ? 'Updating…' : rec.readAt ? 'Unread' : 'Read'}
+                title={pending ? translate('trapsUi.updating') : rec.readAt ? translate('trapsUi.unread') : translate('trapsUi.read')}
                 small
                 variant="ghost"
                 disabled={disabled || pending}
@@ -1785,10 +1777,10 @@ function TrapDetail({
             ) : null}
             {rec.parseError ? <Label tone="error">{rec.parseError}</Label> : null}
             {rec.missingObjects?.length ? (
-              <Label tone="error">Missing OBJECTS: {rec.missingObjects.join(', ')}</Label>
+              <Label tone="error">{translate('trapsUi.missingObjects', { list: rec.missingObjects.join(', ') })}</Label>
             ) : null}
             {rec.extraObjects?.length ? (
-              <Label tone="dim">Extra varbinds: {rec.extraObjects.join(', ')}</Label>
+              <Label tone="dim">{translate('trapsUi.extraVarbinds', { list: rec.extraObjects.join(', ') })}</Label>
             ) : null}
             <SectionTitle>
               {translate('trapsUi.varbindsCount', { count: rec.varbinds.length })}
@@ -1823,7 +1815,7 @@ function TrapDetail({
                 style={[styles.rawHead, { borderColor: t.border, backgroundColor: t.surface }]}
               >
                 <Text style={{ color: t.text, fontWeight: '700' }}>
-                  {rawOpen ? '▾' : '▸'} {translate('trapsUi.rawPdu')}
+                  {rawOpen ? '▾' : directionalGlyph('▸')} {translate('trapsUi.rawPdu')}
                 </Text>
               </Pressable>
               {rawOpen ? (
@@ -1884,6 +1876,7 @@ function SendWorkspace({
   collection: TrapPersistentCollectionsSnapshot;
   executeAction: (actionId: string) => Promise<boolean>;
 }) {
+  const translate = useTranslate();
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
@@ -1897,10 +1890,10 @@ function SendWorkspace({
   const [presetName, setPresetName] = useState('');
   const destinationAgent = agentProfiles.find((profile) => profile.id === notificationAgentId);
   const destinationSummary = destinationAgent
-    ? `Saved agent · ${destinationAgent.name}`
+    ? translate('trapsUi.savedAgent', { name: destinationAgent.name })
     : form.target.host.trim()
       ? `${form.target.host}:${form.target.port || '162'} · ${form.target.version}`
-      : 'No destination yet';
+      : translate('trapsUi.noDestination');
 
   const blocked =
     collection.readiness.phase !== 'ready' ||
@@ -1917,18 +1910,18 @@ function SendWorkspace({
         <>
           <Card style={styles.card}>
             <View style={styles.cardTitle}>
-              <SectionTitle>Craft a notification</SectionTitle>
+              <SectionTitle>{translate('trapsUi.craft')}</SectionTitle>
               <Pill text={form.kind.toUpperCase()} color={t.accent} />
             </View>
             <Label tone="dim" size={11}>
               {destinationSummary}
             </Label>
             <Mono dim size={11}>
-              {form.trapOid || 'No trap OID yet'} · {form.varbinds.length} varbinds
+              {form.trapOid || translate('trapsUi.noTrapOid')} · {translate('trapsUi.varbindTotal', { count: form.varbinds.length })}
             </Mono>
             <Row>
               <Button
-                title={busy ? 'Transmitting…' : 'Compose trap'}
+                title={busy ? translate('trapsUi.transmitting') : translate('trapsUi.composeTrap')}
                 disabled={busy}
                 onPress={() => void executeAction('traps:compose')}
               />
@@ -1936,33 +1929,36 @@ function SendWorkspace({
             {error ? <Label tone="error">{error}</Label> : null}
           </Card>
           <Card style={styles.card}>
-            <SectionTitle>Saved sender presets</SectionTitle>
-            <Label
-              tone={
-                ['error-reverted', 'uncertain', 'conflict'].includes(collection.phase)
-                  ? 'error'
-                  : 'dim'
-              }
-            >
-              {trapCollectionStatusText(collection)}
-            </Label>
+            <SectionTitle>{translate('trapsUi.presets')}</SectionTitle>
+            {collection.readiness.phase === 'ready' &&
+            ['idle', 'confirmed'].includes(collection.phase) ? null : (
+              <Label
+                tone={
+                  ['error-reverted', 'uncertain', 'conflict'].includes(collection.phase)
+                    ? 'error'
+                    : 'dim'
+                }
+              >
+                {trapCollectionStatusText(collection)}
+              </Label>
+            )}
             {['error-reverted', 'conflict'].includes(collection.phase) ? (
               <Row style={styles.wrap}>
                 {collection.phase === 'error-reverted' && collection.retryable ? (
                   <Button
-                    title="Retry failed change"
+                    title={translate('trapsUi.retryFailed')}
                     small
                     onPress={() => void controller.retryFailed().catch(() => undefined)}
                   />
                 ) : null}
                 <Button
-                  title="Acknowledge"
+                  title={translate('trapsUi.acknowledge')}
                   small
                   variant="ghost"
                   onPress={() => controller.acknowledge()}
                 />
                 <Button
-                  title="Reconcile"
+                  title={translate('trapsUi.reconcile')}
                   small
                   variant="ghost"
                   onPress={() => void controller.reconcile().catch(() => undefined)}
@@ -1971,13 +1967,13 @@ function SendWorkspace({
             ) : collection.phase === 'uncertain' ? (
               <Row style={styles.wrap}>
                 <Button
-                  title="Reconcile with engine"
+                  title={translate('trapsUi.reconcileEngine')}
                   small
                   onPress={() => void controller.reconcile().catch(() => undefined)}
                 />
                 {collection.canAcknowledgeUncertainty ? (
                   <Button
-                    title="Accept public state and re-enter keys"
+                    title={translate('trapsUi.acceptPublic')}
                     small
                     variant="ghost"
                     onPress={() => controller.acknowledgeUncertainty()}
@@ -1986,15 +1982,15 @@ function SendWorkspace({
               </Row>
             ) : collection.readiness.phase === 'error' ? (
               <Button
-                title="Retry load"
+                title={translate('trapsUi.retryLoad')}
                 small
                 onPress={() => void controller.load().catch(() => undefined)}
               />
             ) : null}
             <Row style={styles.wrap}>
-              <Field label="Preset name" value={presetName} onChangeText={setPresetName} />
+              <Field label={translate('trapsUi.presetName')} value={presetName} onChangeText={setPresetName} />
               <Button
-                title="Save preset"
+                title={translate('trapsUi.savePreset')}
                 small
                 disabled={
                   !presetName.trim() ||
@@ -2036,7 +2032,7 @@ function SendWorkspace({
             </Row>
             {!notificationAgentId ? (
               <Label tone="dim">
-                Choose a saved agent before saving; credentials are never stored in presets.
+                {translate('trapsUi.presetNeedsAgent')}
               </Label>
             ) : null}
             {collection.presets.map((preset) => (
@@ -2066,7 +2062,7 @@ function SendWorkspace({
                   </Label>
                 ) : null}
                 <Button
-                  title="Delete"
+                  title={translate('trapsUi.remove')}
                   small
                   variant="danger"
                   disabled={blocked || Boolean(controller.statusFor(`preset:remove:${preset.id}`))}
@@ -2078,15 +2074,15 @@ function SendWorkspace({
             ))}
           </Card>
           <View style={styles.historyHead}>
-            <SectionTitle>Send history</SectionTitle>
+            <SectionTitle>{translate('trapsUi.sendHistory')}</SectionTitle>
             <Label tone="dim" size={11}>
-              session only
+              {translate('trapsUi.sessionOnly')}
             </Label>
           </View>
           {!history.length ? (
             <EmptyState
-              title="No notifications sent"
-              hint="Use “Compose trap” to craft a trap or inform."
+              title={translate('trapsUi.noSent')}
+              hint={translate('trapsUi.noSentHint')}
             />
           ) : null}
         </>
@@ -2112,6 +2108,7 @@ function HistoryRow({
   busy: boolean;
   onRepeat: () => void;
 }) {
+  const translate = useTranslate();
   const t = useTheme();
   return (
     <View style={[styles.historyRow, { borderBottomColor: t.border }]}>
@@ -2121,13 +2118,13 @@ function HistoryRow({
           <Mono size={11}>{item.request.trapOid}</Mono>
         </Row>
         <Text style={{ color: item.error ? t.error : t.textDim, fontSize: 11, marginTop: 4 }}>
-          {item.error ?? (item.result?.acknowledged ? 'acknowledged' : 'sent')} ·{' '}
+          {item.error ?? translate(item.result?.acknowledged ? 'trapsUi.acknowledged' : 'trapsUi.sent')} ·{' '}
           {'agentId' in item.request
-            ? `saved agent ${item.request.agentId}`
+            ? translate('trapsUi.savedAgentRef', { id: item.request.agentId })
             : `${item.request.target.host}:${item.request.target.port ?? 162}`}
         </Text>
       </View>
-      <Button title="Send again" small variant="ghost" disabled={busy} onPress={onRepeat} />
+      <Button title={translate('trapsUi.sendAgain')} small variant="ghost" disabled={busy} onPress={onRepeat} />
     </View>
   );
 }

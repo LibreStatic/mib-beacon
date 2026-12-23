@@ -1,11 +1,18 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { ApplianceApiError } from '@mibbeacon/appliance-client';
 import { Button, Field, Label } from '@mibbeacon/ui';
 import { secondFactor, type ApplianceClient } from '../appliance-client';
 import type { MessageKey } from '../i18n';
 import { AppliancePanel } from '../components/AppliancePanel';
 
 type Translate = (key: MessageKey) => string;
+
+const locationHas = (query: string) =>
+  typeof window !== 'undefined' && window.location?.search.includes(query);
+
+/** Drops the sign-in markers so a reload starts from the normal screen. */
+const clearSignInQuery = () => window.history?.replaceState(null, '', window.location.pathname);
 
 /** Sign-in with a second factor, or first-run administrator setup. */
 export function LoginScreen({
@@ -25,10 +32,12 @@ export function LoginScreen({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
-  const [factor, setFactor] = useState(false);
+  // The identity provider accepted the account; only the local second factor is left.
+  const [ssoFactor, setSsoFactor] = useState(() => locationHas('second_factor=') === true);
+  const [factor, setFactor] = useState(ssoFactor);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(() =>
-    typeof window !== 'undefined' && window.location?.search.includes('signin_error=')
+    locationHas('signin_error=')
       ? 'appliance.admin.ssoFailed'
       : null,
   );
@@ -89,7 +98,41 @@ export function LoginScreen({
     setError(outcome === 'unreachable' ? 'appliance.unreachable' : 'appliance.setupRejected');
   };
 
-  const submit = () => void (setupOpen ? setup() : signIn());
+  const confirmSso = async () => {
+    if (busy || !code.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await client.api.call('completeOidcSecondFactor', { body: secondFactor(code) });
+      clearSignInQuery();
+      onSignedIn();
+    } catch (failure) {
+      const reason = failure instanceof ApplianceApiError ? failure.code : '';
+      setCode('');
+      if (reason === 'sign_in_expired') leaveFactor();
+      setError(
+        reason === 'sign_in_expired'
+          ? 'appliance.signInExpired'
+          : reason === 'rate_limited'
+            ? 'appliance.rateLimited'
+            : reason === 'invalid_code'
+              ? 'appliance.admin.errorCode'
+              : 'appliance.unreachable',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  const leaveFactor = () => {
+    if (ssoFactor) clearSignInQuery();
+    setSsoFactor(false);
+    setFactor(false);
+    setCode('');
+    setPassword('');
+    setError(null);
+  };
+
+  const submit = () => void (ssoFactor ? confirmSso() : setupOpen ? setup() : signIn());
 
   return (
     <AppliancePanel
@@ -157,7 +200,11 @@ export function LoginScreen({
         )}
         loading={busy}
         loadingTitle={translate('appliance.signingIn')}
-        disabled={!username || !password || (setupOpen && !token) || (factor && !code.trim())}
+        disabled={
+          ssoFactor
+            ? !code.trim()
+            : !username || !password || (setupOpen && !token) || (factor && !code.trim())
+        }
         onPress={submit}
       />
       {!setupOpen && !factor
@@ -178,12 +225,7 @@ export function LoginScreen({
         <Button
           variant="ghost"
           title={translate('appliance.cancel')}
-          onPress={() => {
-            setFactor(false);
-            setCode('');
-            setPassword('');
-            setError(null);
-          }}
+          onPress={leaveFactor}
         />
       ) : null}
     </AppliancePanel>

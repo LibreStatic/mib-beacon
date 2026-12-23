@@ -1,4 +1,5 @@
 import type { MibWorkspaceDocument, MibWorkspaceRevision } from '@mibbeacon/core/client';
+import { translateNow } from '../i18n/runtime';
 
 export const DEFAULT_MIB_AUTOSAVE_DELAY_MS = 750;
 export const NATIVE_MIB_EDITOR_MAX_BYTES = 256 * 1024;
@@ -151,7 +152,7 @@ export class MibEditorModel {
       this.update({
         state: 'conflict',
         draftRevision: remote.draftRevision,
-        error: 'Remote draft differs.',
+        error: translateNow('mibEditor.remoteDraftDiffers'),
       });
       return this.snapshot();
     }

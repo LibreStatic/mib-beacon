@@ -1,6 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { View, FlatList, Pressable, ScrollView, StyleSheet } from 'react-native';
-import { a11yState, Button, Card, EmptyState, Field, Label, Mono, Pill, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
+import {
+  a11yState,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  Label,
+  Mono,
+  Pill,
+  SectionTitle,
+  Text,
+  useTheme,
+  directionalGlyph,
+} from '@mibbeacon/ui';
 import type { ModuleInfo } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
@@ -20,7 +33,10 @@ import { WorkspaceHeader } from '../components/WorkspaceHeader';
 import { useResponsiveLayout } from '../responsive-context';
 import { MibWorkspaceScreen } from './MibWorkspaceScreen';
 
+const URL_PLACEHOLDER = 'https://…/IF-MIB.txt';
+
 export function MibsScreen() {
+  const translate = useTranslate();
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
@@ -43,7 +59,10 @@ export function MibsScreen() {
       setPaste('');
       submittedPaste.current = false;
     }
-    if (importStatus && ['partial', 'incomplete', 'error', 'cancelled', 'expired'].includes(importStatus.state)) {
+    if (
+      importStatus &&
+      ['partial', 'incomplete', 'error', 'cancelled', 'expired'].includes(importStatus.state)
+    ) {
       submittedPaste.current = false;
     }
   }, [importStatus]);
@@ -53,29 +72,33 @@ export function MibsScreen() {
   const importCard = (
     <Card style={styles.card}>
       <View style={styles.eyebrowRow}>
-        <SectionTitle>Import MIB</SectionTitle>
-        <Pill text="handled by engine" color={t.ok} />
+        <SectionTitle>{translate('mibEditor.importMib')}</SectionTitle>
+        <Pill text={translate('mibEditor.handledByEngine')} color={t.ok} />
       </View>
       <FileImportFlow busy={busy} />
       <Field
-        label="From URL"
-        placeholder="https://…/IF-MIB.txt"
+        label={translate('mibEditor.fromUrl')}
+        placeholder={URL_PLACEHOLDER}
         value={url}
         onChangeText={setUrl}
       />
       <Button
-        title={busy ? 'Working…' : 'Fetch & import'}
+        title={busy ? translate('mibEditor.working') : translate('mibEditor.fetchImport')}
         small
         disabled={busy || !url.trim()}
         onPress={() => void importUrl(engine, url, ownsEngine)}
       />
       <Label tone="dim" size={11}>
-        Pasted text is sent only to the connected engine for parsing. URL imports and enabled
-        resolver sources make network requests from that engine (the LAN server in the web app).
+        {translate('mibEditor.pastedHint')}
       </Label>
-      <Field label="Or paste MIB text" value={paste} onChangeText={setPaste} multiline />
+      <Field
+        label={translate('mibEditor.pasteMib')}
+        value={paste}
+        onChangeText={setPaste}
+        multiline
+      />
       <Button
-        title={busy ? 'Working…' : 'Import pasted text'}
+        title={busy ? translate('mibEditor.working') : translate('mibEditor.importPasted')}
         small
         variant="ghost"
         disabled={busy || !paste.trim()}
@@ -93,9 +116,14 @@ export function MibsScreen() {
     return (
       <View style={styles.workspace}>
         <WorkspaceHeader
-          title="MIB Workspace"
-          subtitle="LOAD MODULES · REVIEW DEPENDENCIES · OPEN A FOCUSED OID TREE"
-          actions={<Pill text={`${modules.length} LOADED`} color={t.kind.module} />}
+          title={translate('mibEditor.workspaceTitle')}
+          subtitle={translate('mibEditor.mibsSubtitle')}
+          actions={
+            <Pill
+              text={translate('mibEditor.loadedPill', { count: modules.length })}
+              color={t.kind.module}
+            />
+          }
         />
         <SplitWorkspace
           workspace="mibs"
@@ -109,13 +137,16 @@ export function MibsScreen() {
                   { backgroundColor: t.surface, borderBottomColor: t.border },
                 ]}
               >
-                <SectionTitle>Loaded modules</SectionTitle>
+                <SectionTitle>{translate('mibEditor.loadedModules')}</SectionTitle>
                 <Label tone="dim" size={10}>
-                  {userCount} user · {modules.length - userCount} base
+                  {translate('mibEditor.userBase', {
+                    user: userCount,
+                    base: modules.length - userCount,
+                  })}
                 </Label>
               </View>
               <Button
-                title="Open source workspace"
+                title={translate('mibEditor.openSourceWorkspace')}
                 small
                 variant="ghost"
                 onPress={() => setWorkspaceOpen(true)}
@@ -123,13 +154,12 @@ export function MibsScreen() {
               <FlatList
                 data={modules}
                 keyExtractor={(module) => module.name}
-                ListEmptyComponent={<EmptyState title="No modules" />}
+                ListEmptyComponent={<EmptyState title={translate('mibEditor.noModules')} />}
                 renderItem={({ item }) => (
                   <ModuleRow
                     mod={item}
                     selected={item.name === selected?.name}
                     onSelect={() => setSelectedModule(item.name)}
-                   
                   />
                 )}
               />
@@ -140,9 +170,9 @@ export function MibsScreen() {
               {selected ? (
                 <Card style={styles.selectedModuleCard}>
                   <View style={styles.eyebrowRow}>
-                    <SectionTitle>Selected module</SectionTitle>
+                    <SectionTitle>{translate('mibEditor.selectedModule')}</SectionTitle>
                     <Pill
-                      text={selected.isBase ? 'base' : 'user'}
+                      text={translate(selected.isBase ? 'mibEditor.base' : 'mibEditor.user')}
                       color={selected.isBase ? t.textDim : t.kind.module}
                     />
                   </View>
@@ -150,11 +180,11 @@ export function MibsScreen() {
                     {selected.name}
                   </Text>
                   <Mono dim size={11}>
-                    {selected.objectCount} definitions indexed in the catalog
+                    {translate('mibEditor.indexedDefinitions', { count: selected.objectCount })}
                   </Mono>
                   <View style={styles.moduleActions}>
                     <Button
-                      title="Open focused tree"
+                      title={translate('mibEditor.openFocusedTree')}
                       small
                       onPress={() =>
                         void focusModule(engine, selected.name, ownsEngine).catch(() => undefined)
@@ -176,11 +206,18 @@ export function MibsScreen() {
   }
 
   const compactStatus = busy
-    ? `Import ${importStatus?.state ?? 'running'}…`
+    ? translate('mibEditor.importRunning', {
+        state: importStatus?.state ?? translate('mibEditor.running'),
+      })
     : importStatus
-      ? `Last import: ${importStatus.state}`
+      ? translate('mibEditor.lastState', { state: importStatus.state })
       : lastImport
-        ? `Last import: ${lastImport.loaded.length} loaded${lastImport.errors.length ? ` · ${lastImport.errors.length} failed` : ''}`
+        ? [
+            translate('mibEditor.lastLoaded', { loaded: lastImport.loaded.length }),
+            ...(lastImport.errors.length
+              ? [translate('mibEditor.lastFailed', { failed: lastImport.errors.length })]
+              : []),
+          ].join(' · ')
         : null;
   return (
     <View style={styles.list}>
@@ -190,24 +227,26 @@ export function MibsScreen() {
         data={modules}
         keyboardShouldPersistTaps="handled"
         keyExtractor={(m) => m.name}
-        ListEmptyComponent={<EmptyState title="No modules" />}
+        ListEmptyComponent={<EmptyState title={translate('mibEditor.noModules')} />}
         ListHeaderComponent={
           <>
             <Card style={styles.card}>
               <View style={styles.eyebrowRow}>
-                <SectionTitle>Import MIB</SectionTitle>
-                <Pill text="handled by engine" color={t.ok} />
+                <SectionTitle>{translate('mibEditor.importMib')}</SectionTitle>
+                <Pill text={translate('mibEditor.handledByEngine')} color={t.ok} />
               </View>
               <Label tone="dim" size={11}>
-                Add files, fetch a URL, or paste SMI text in the import dialog.
+                {translate('mibEditor.importDialogHint')}
               </Label>
               <Button
-                title={busy ? 'View import progress…' : 'Import MIBs'}
+                title={
+                  busy ? translate('mibEditor.viewProgress') : translate('mibEditor.importMibs')
+                }
                 small
                 onPress={() => useAppStore.getState().setBrowserImportOpen(true)}
               />
               <Button
-                title="Open source workspace"
+                title={translate('mibEditor.openSourceWorkspace')}
                 small
                 variant="ghost"
                 onPress={() => setWorkspaceOpen(true)}
@@ -220,13 +259,13 @@ export function MibsScreen() {
             </Card>
             <View style={styles.listHead}>
               <View>
-                <SectionTitle>Loaded modules</SectionTitle>
+                <SectionTitle>{translate('mibEditor.loadedModules')}</SectionTitle>
                 <Text style={{ color: t.textDim, fontSize: 12 }}>
-                  {modules.length} total · {userCount} user
+                  {translate('mibEditor.totalUser', { total: modules.length, user: userCount })}
                 </Text>
               </View>
               <Label tone="dim" size={11}>
-                Tap a module to isolate its OID graph
+                {translate('mibEditor.tapModule')}
               </Label>
             </View>
           </>
@@ -240,7 +279,6 @@ export function MibsScreen() {
       <MibModuleDetailsModal
         module={modules.find((module) => module.name === detailsFor) ?? null}
         onClose={() => setDetailsFor(null)}
-       
       />
     </View>
   );
@@ -265,7 +303,7 @@ function ModuleRow({
     <View style={[styles.modRow, { borderBottomColor: t.border }]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Open ${mod.name} tree`}
+        accessibilityLabel={translate('mibEditor.openTree', { name: mod.name })}
         {...a11yState({ selected: Boolean(selected) })}
         onPress={
           onSelect ?? (() => void focusModule(engine, mod.name, ownsEngine).catch(() => undefined))
@@ -289,23 +327,18 @@ function ModuleRow({
         <View style={styles.moduleText}>
           <Text style={{ color: t.text, fontWeight: '700' }}>{mod.name}</Text>
           <Mono dim size={10}>
-            {mod.objectCount} objects · open focused tree
+            {translate('mibEditor.objectsOpen', { count: mod.objectCount })}
           </Mono>
           <ParseStatusChip module={mod} />
         </View>
-        <Text style={{ color: t.accent, fontSize: 18 }}>›</Text>
+        <Text style={{ color: t.accent, fontSize: 18 }}>{directionalGlyph('›')}</Text>
       </Pressable>
       {mod.isBase ? (
-        <Pill text="base" />
+        <Pill text={translate('mibEditor.base')} />
       ) : (
         <View style={styles.rowActions}>
           {onDetails ? (
-            <Button
-              title={translate('mibs.details')}
-              small
-              variant="ghost"
-              onPress={onDetails}
-            />
+            <Button title={translate('mibs.details')} small variant="ghost" onPress={onDetails} />
           ) : null}
           <UnloadModuleButton name={mod.name} />
         </View>
@@ -336,7 +369,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     minHeight: 58,
-    paddingRight: 6,
+    paddingEnd: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   openArea: {

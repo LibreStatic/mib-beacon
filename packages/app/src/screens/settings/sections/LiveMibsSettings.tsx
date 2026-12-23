@@ -21,6 +21,7 @@ import { SettingToggle, styles } from '../shared';
 import type { SettingsModel } from '../model';
 
 export function LiveMibsSettings({ model }: { model: SettingsModel }) {
+  const tr = useTranslate();
   const {
     engine,
     t,
@@ -47,25 +48,30 @@ export function LiveMibsSettings({ model }: { model: SettingsModel }) {
       <Card>
         <View style={styles.sectionHead}>
           <View style={styles.sectionHeadCopy}>
-            <SectionTitle>Live MIBs</SectionTitle>
+            <SectionTitle>{tr('settingsUi.liveMibsTitle')}</SectionTitle>
             <Label tone="dim" size={11}>
-              Safe global defaults with optional overrides for each saved agent.
+              {tr('settingsPages.liveIntro')}
             </Label>
           </View>
           <Pill
-            text={liveAgentId ? 'AGENT OVERRIDE' : 'GLOBAL DEFAULT'}
+            text={
+              liveAgentId
+                ? tr('settingsPages.liveAgentOverride')
+                : tr('settingsPages.liveGlobalDefault')
+            }
             color={liveAgentId ? t.accent : t.textDim}
           />
         </View>
 
         <SelectField
-          label="Configuration scope"
+          label={tr('settingsPages.liveScope')}
           value={
-            agentProfiles.find((profile) => profile.id === liveAgentId)?.name ?? 'Global defaults'
+            agentProfiles.find((profile) => profile.id === liveAgentId)?.name ??
+            tr('settingsPages.liveGlobalDefaults')
           }
           selectedKey={liveAgentId ?? ''}
           options={[
-            { key: '', label: 'Global defaults' },
+            { key: '', label: tr('settingsPages.liveGlobalDefaults') },
             ...agentProfiles.map((profile) => ({ key: profile.id, label: profile.name })),
           ]}
           onSelect={(key) => setLiveAgentId(key || null)}
@@ -73,7 +79,7 @@ export function LiveMibsSettings({ model }: { model: SettingsModel }) {
         />
         {liveAgentId ? (
           <Button
-            title="Reset agent overrides"
+            title={tr('settingsPages.liveResetOverrides')}
             small
             variant="ghost"
             disabled={
@@ -93,12 +99,12 @@ export function LiveMibsSettings({ model }: { model: SettingsModel }) {
           <View style={styles.sectionGroup}>
             <Label tone={liveReadiness.phase === 'error' ? 'error' : 'dim'} size={11}>
               {liveReadiness.phase === 'error'
-                ? `Unable to load this scope: ${liveReadiness.error}`
-                : 'Loading authoritative Live MIB settings…'}
+                ? tr('settingsPages.liveScopeFailed', { error: liveReadiness.error })
+                : tr('settingsPages.liveLoading')}
             </Label>
             {liveReadiness.phase === 'error' ? (
               <Button
-                title="Retry loading"
+                title={tr('settingsPages.liveRetryLoading')}
                 small
                 variant="ghost"
                 onPress={() => {
@@ -118,26 +124,26 @@ export function LiveMibsSettings({ model }: { model: SettingsModel }) {
           </View>
         ) : (
           <>
-            <Label size={11}>Refresh strategy</Label>
+            <Label size={11}>{tr('settingsPages.liveRefreshStrategy')}</Label>
             <SegmentedControl
-              label="Refresh strategy"
+              label={tr('settingsPages.liveRefreshStrategy')}
               value={effectiveLiveSettings.refreshMode}
               options={(['adaptive', 'fixed', 'manual'] as const).map((value) => ({
                 value: value,
-                label: String(value),
+                label: tr(`settingsPages.refresh_${value}`),
               }))}
               onChange={(value) => editLiveSetting({ refreshMode: value })}
             />
             <Row style={styles.wrap}>
               <Field
-                label="Refresh interval (ms)"
+                label={tr('settingsPages.liveInterval')}
                 value={liveNumericForm.values.refreshIntervalMs}
                 keyboardType="numeric"
                 editable={!['uncertain', 'error-reverted'].includes(liveState.phase)}
                 onChangeText={(value) => editLiveNumericSetting('refreshIntervalMs', value)}
               />
               <Field
-                label="Stale after (ms)"
+                label={tr('settingsPages.liveStaleAfter')}
                 value={liveNumericForm.values.staleAfterMs}
                 keyboardType="numeric"
                 editable={!['uncertain', 'error-reverted'].includes(liveState.phase)}
@@ -145,58 +151,59 @@ export function LiveMibsSettings({ model }: { model: SettingsModel }) {
               />
             </Row>
             <SettingToggle
-              label="Pause adaptive polling while hidden"
-              hint="Avoid background device load when the Live MIBs workspace is not visible."
+              label={tr('settingsPages.livePauseHidden')}
+              hint={tr('settingsPages.livePauseHiddenHint')}
               value={effectiveLiveSettings.pauseWhenHidden}
               disabled={['uncertain', 'error-reverted'].includes(liveState.phase)}
               onChange={(pauseWhenHidden) => editLiveSetting({ pauseWhenHidden })}
             />
 
-            <Label size={11}>Scan workers</Label>
+            <Label size={11}>{tr('settingsPages.liveWorkers')}</Label>
             <SegmentedControl
-              label="Scan workers"
+              label={tr('settingsPages.liveWorkers')}
               value={effectiveLiveSettings.scanConcurrency}
               options={[1, 2, 4, 8].map((scanConcurrency) => ({
                 value: scanConcurrency,
                 label: String(
-                  scanConcurrency === 1 ? '1 · sequential' : `${scanConcurrency} · concurrent`,
+                  scanConcurrency === 1
+                    ? tr('settingsPages.liveSequential')
+                    : tr('settingsPages.liveConcurrent', { scanConcurrency }),
                 ),
               }))}
               onChange={(scanConcurrency) => editLiveSetting({ scanConcurrency })}
             />
             {effectiveLiveSettings.scanConcurrency > 1 ? (
               <Label tone="warn" size={10}>
-                Concurrent scans open multiple SNMP sessions to this agent. Reduce the setting if
-                the device drops requests or becomes CPU constrained.
+                {tr('settingsPages.liveConcurrentNote')}
               </Label>
             ) : null}
             <SettingToggle
-              label="Show read-only objects"
-              hint="Off keeps the document tree focused on editable values. Locked values remain available when enabled."
+              label={tr('settingsPages.liveShowReadOnly')}
+              hint={tr('settingsPages.liveShowReadOnlyHint')}
               value={effectiveLiveSettings.showReadOnly}
               disabled={['uncertain', 'error-reverted'].includes(liveState.phase)}
               onChange={(showReadOnly) => editLiveSetting({ showReadOnly })}
             />
 
-            <Label size={11}>Write trigger</Label>
+            <Label size={11}>{tr('settingsPages.liveWriteTrigger')}</Label>
             <SegmentedControl
-              label="Write trigger"
+              label={tr('settingsPages.liveWriteTrigger')}
               value={effectiveLiveSettings.writeMode}
               options={(['confirm', 'blur', 'change'] as const).map((writeMode) => ({
                 value: writeMode,
                 label: String(
                   writeMode === 'confirm'
-                    ? 'Confirm every Set'
+                    ? tr('settingsPages.liveConfirmSet')
                     : writeMode === 'blur'
-                      ? 'Send on blur'
-                      : 'Send on change',
+                      ? tr('settingsPages.liveSendBlur')
+                      : tr('settingsPages.liveSendChange'),
                 ),
               }))}
               onChange={(writeMode) => editLiveSetting({ writeMode })}
             />
             {effectiveLiveSettings.writeMode === 'change' ? (
               <Field
-                label="Change debounce (0–2000 ms)"
+                label={tr('settingsPages.liveDebounce')}
                 value={liveNumericForm.values.writeDebounceMs}
                 keyboardType="numeric"
                 editable={!['uncertain', 'error-reverted'].includes(liveState.phase)}
@@ -204,16 +211,16 @@ export function LiveMibsSettings({ model }: { model: SettingsModel }) {
               />
             ) : null}
             <SettingToggle
-              label="Verify successful Sets"
-              hint="Read the value back from the device before showing the edit as confirmed."
+              label={tr('settingsPages.liveVerifySets')}
+              hint={tr('settingsPages.liveVerifySetsHint')}
               value={effectiveLiveSettings.verifyWrites}
               disabled={['uncertain', 'error-reverted'].includes(liveState.phase)}
               onChange={(verifyWrites) => editLiveSetting({ verifyWrites })}
             />
 
-            <Label size={11}>Two-state values</Label>
+            <Label size={11}>{tr('settingsPages.liveTwoState')}</Label>
             <SegmentedControl
-              label="Two-state values"
+              label={tr('settingsPages.liveTwoState')}
               value={effectiveLiveSettings.booleanEditor}
               options={(['auto', 'switch', 'select'] as const).map((booleanEditor) => ({
                 value: booleanEditor,
@@ -222,14 +229,14 @@ export function LiveMibsSettings({ model }: { model: SettingsModel }) {
               onChange={(booleanEditor) => editLiveSetting({ booleanEditor })}
             />
             <SettingToggle
-              label="Prefer formatted values"
-              hint="Use enum labels and DISPLAY-HINT output while preserving raw values underneath."
+              label={tr('settingsPages.livePreferFormatted')}
+              hint={tr('settingsPages.livePreferFormattedHint')}
               value={effectiveLiveSettings.preferFormattedValues}
               disabled={['uncertain', 'error-reverted'].includes(liveState.phase)}
               onChange={(preferFormattedValues) => editLiveSetting({ preferFormattedValues })}
             />
             <Field
-              label="Auto-collapse object after instances"
+              label={tr('settingsPages.liveAutoCollapse')}
               value={liveNumericForm.values.documentAutoCollapseThreshold}
               keyboardType="numeric"
               editable={!['uncertain', 'error-reverted'].includes(liveState.phase)}
@@ -239,14 +246,14 @@ export function LiveMibsSettings({ model }: { model: SettingsModel }) {
             />
 
             <SettingToggle
-              label="Enable managed file-transfer workflows"
-              hint="Required for vendor adapters that stage a file outside the SNMP message. Off by default."
+              label={tr('settingsPages.liveFileTransfer')}
+              hint={tr('settingsPages.liveFileTransferHint')}
               value={effectiveLiveSettings.managedTransfersEnabled}
               disabled={['uncertain', 'error-reverted'].includes(liveState.phase)}
               onChange={(managedTransfersEnabled) => editLiveSetting({ managedTransfersEnabled })}
             />
             <Field
-              label="Maximum staged upload bytes"
+              label={tr('settingsPages.liveMaxUpload')}
               value={liveNumericForm.values.maximumUploadBytes}
               keyboardType="numeric"
               editable={!['uncertain', 'error-reverted'].includes(liveState.phase)}
@@ -259,13 +266,13 @@ export function LiveMibsSettings({ model }: { model: SettingsModel }) {
             ) : null}
             <Row style={styles.wrap}>
               <Button
-                title="Save changes"
+                title={tr('settingsPages.saveChanges')}
                 small
                 disabled={liveState.phase !== 'dirty' || !liveNumericValidation.valid}
                 onPress={() => void dispatchRegistered('settings:save-live-mibs')}
               />
               <Button
-                title="Cancel / revert"
+                title={tr('settingsPages.cancelRevert')}
                 small
                 variant="ghost"
                 disabled={!liveController.canCancel(liveScopeKey)}
@@ -274,13 +281,13 @@ export function LiveMibsSettings({ model }: { model: SettingsModel }) {
               {liveState.phase === 'error-reverted' ? (
                 <>
                   <Button
-                    title="Retry"
+                    title={tr('settingsPages.retry')}
                     small
                     variant="ghost"
                     onPress={() => void dispatchRegistered('settings:retry-live-mibs')}
                   />
                   <Button
-                    title="Acknowledge"
+                    title={tr('settingsPages.acknowledge')}
                     small
                     variant="ghost"
                     onPress={() => void dispatchRegistered('settings:acknowledge-live-mibs')}
@@ -289,7 +296,7 @@ export function LiveMibsSettings({ model }: { model: SettingsModel }) {
               ) : null}
               {liveState.phase === 'uncertain' ? (
                 <Button
-                  title="Check remote value"
+                  title={tr('settingsPages.checkRemote')}
                   small
                   variant="ghost"
                   onPress={() => void dispatchRegistered('settings:reconcile-live-mibs')}

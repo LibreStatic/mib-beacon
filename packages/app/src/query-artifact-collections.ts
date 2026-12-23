@@ -6,6 +6,7 @@ import type {
   WalkSnapshotSummary,
 } from '@mibbeacon/core/client';
 import { isAmbiguousRemoteError } from './live-mib-settings-transaction';
+import { translateNow } from './i18n/runtime';
 
 export type QueryArtifactPhase =
   'confirmed' | 'queued' | 'updating' | 'success' | 'error-reverted' | 'uncertain' | 'conflict';
@@ -42,19 +43,19 @@ const copy = (value: QueryArtifacts): QueryArtifacts => ({
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
 export function queryArtifactStatusText(snapshot: QueryArtifactCollectionsSnapshot): string {
-  if (snapshot.readiness.phase === 'loading') return 'Loading confirmed saved work…';
+  if (snapshot.readiness.phase === 'loading') return translateNow('queryUi.loadingSaved');
   if (snapshot.readiness.phase === 'error') return snapshot.readiness.error;
-  if (snapshot.phase === 'queued') return `${snapshot.queued} saved-work change(s) queued`;
+  if (snapshot.phase === 'queued') return translateNow('queryUi.savedQueued', { queued: snapshot.queued });
   if (snapshot.phase === 'updating')
-    return `Updating ${snapshot.active ?? 'saved work'}… · ${snapshot.queued} queued`;
-  if (snapshot.phase === 'success') return 'Saved work confirmed by the engine';
+    return translateNow('queryUi.savedUpdating', { active: snapshot.active ?? translateNow('queryUi.savedWorkLower'), queued: snapshot.queued });
+  if (snapshot.phase === 'success') return translateNow('queryUi.savedConfirmedByEngine');
   if (snapshot.phase === 'error-reverted')
-    return `Change rejected; last-confirmed saved work restored${snapshot.error ? ` · ${snapshot.error}` : ''}`;
+    return `${translateNow('queryUi.savedRejected')}${snapshot.error ? ` · ${snapshot.error}` : ''}`;
   if (snapshot.phase === 'uncertain')
-    return `Saved-work outcome uncertain; reconcile with the engine${snapshot.error ? ` · ${snapshot.error}` : ''}`;
+    return `${translateNow('queryUi.savedUncertain')}${snapshot.error ? ` · ${snapshot.error}` : ''}`;
   if (snapshot.phase === 'conflict')
-    return `Saved-work conflict requires review${snapshot.error ? ` · ${snapshot.error}` : ''}`;
-  return 'Saved work confirmed';
+    return `${translateNow('queryUi.savedConflict')}${snapshot.error ? ` · ${snapshot.error}` : ''}`;
+  return translateNow('queryUi.savedConfirmed');
 }
 
 /** Retained, per-engine serialization and authority boundary for Query artifacts. */
@@ -262,7 +263,7 @@ export class QueryArtifactCollectionsController {
         this.enterBlocked({
           ...this.state,
           phase: 'conflict',
-          error: `Remote saved work does not contain ${failed.command.label}`,
+          error: translateNow('queryUi.savedRemoteMissing', { change: failed.command.label }),
           failedCommand: failed.command.label,
         });
         return;
@@ -321,7 +322,7 @@ export class QueryArtifactCollectionsController {
 
   private enterBlocked(next: QueryArtifactCollectionsSnapshot): void {
     const cause = new Error(
-      `Queued saved-work changes rejected because ${next.phase} blocked writes`,
+      translateNow('queryUi.savedQueuedRejected', { phase: next.phase }),
     );
     this.queue.splice(0).forEach((command) => command.reject(cause));
     this.set({ ...next, queued: 0 });
@@ -336,7 +337,7 @@ export class QueryArtifactCollectionsController {
   ): Promise<void> {
     if (!this.active || !owns()) return Promise.reject(new Error('Query artifact ownership lost'));
     if (['error-reverted', 'uncertain', 'conflict'].includes(this.state.phase))
-      return Promise.reject(new Error('Reconcile saved work before making another change'));
+      return Promise.reject(new Error(translateNow('queryUi.savedReconcileFirst')));
     return new Promise<void>((resolve, reject) => {
       const command = { label, owns, run, project, matches, resolve, reject };
       this.queue.push(command);
@@ -599,7 +600,7 @@ const normalizeBookmarkInput = (input: OperationBookmarkInput) => ({
 const normalizeBookmark = (item: OperationBookmark) => normalizeBookmarkInput(item);
 const normalizeSnapshotInput = (input: WalkSnapshotInput) => ({
   name: input.name.trim(),
-  agentName: input.agentName.trim() || 'Unknown agent',
+  agentName: input.agentName.trim() || translateNow('queryUi.unknownAgent'),
   baseOid: input.baseOid.trim(),
   resultCount: input.results.length,
 });

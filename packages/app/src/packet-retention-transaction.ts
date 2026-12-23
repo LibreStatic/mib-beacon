@@ -1,3 +1,4 @@
+import { translateNow } from './i18n/runtime';
 import type { PacketTraceServiceStatus } from '@mibbeacon/core/client';
 import { isAmbiguousRemoteError } from './live-mib-settings-transaction';
 import {
@@ -36,12 +37,12 @@ interface StatusRequestToken {
 
 export function validatePacketRetention(text: string): PacketRetentionValidation {
   if (!/^\d+$/.test(text)) {
-    return { valid: false, reason: 'Enter a whole number from 0 through 256 MiB.' };
+    return { valid: false, reason: translateNow('shellUi.misc.retentionRange') };
   }
   const value = Number(text);
   return Number.isSafeInteger(value) && value >= 0 && value <= 256
     ? { valid: true, value }
-    : { valid: false, reason: 'Enter a whole number from 0 through 256 MiB.' };
+    : { valid: false, reason: translateNow('shellUi.misc.retentionRange') };
 }
 
 export function packetRetentionStatusText(state: RemoteEditState<string>): string {

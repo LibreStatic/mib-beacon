@@ -1,3 +1,4 @@
+import { translateNow } from './i18n/runtime';
 import type { LiveMibSettings } from '@mibbeacon/core/client';
 import {
   acknowledgeRemoteEditError,
@@ -70,13 +71,16 @@ export function validateLiveMibNumericFormDraft(
   for (const key of LIVE_MIB_NUMERIC_KEYS) {
     const text = form.values[key];
     if (!/^-?\d+$/.test(text)) {
-      return { valid: false, reason: `${numericFieldLabel(key)} must be a whole number.` };
+      return {
+        valid: false,
+        reason: translateNow('shellUi.misc.wholeNumber', { name: numericFieldLabel(key) }),
+      };
     }
     const value = Number(text);
     if (!Number.isSafeInteger(value)) {
       return {
         valid: false,
-        reason: `${numericFieldLabel(key)} is outside the safe number range.`,
+        reason: translateNow('shellUi.misc.unsafeNumber', { name: numericFieldLabel(key) }),
       };
     }
     if (form.touched.includes(key)) (parsed as Record<string, number>)[key] = value;

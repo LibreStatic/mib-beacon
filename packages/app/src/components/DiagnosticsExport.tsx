@@ -1,3 +1,4 @@
+import { ENGLISH_CATALOG } from '../i18n/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import type {
@@ -216,7 +217,11 @@ export function DiagnosticsExport({
       label: tr(key),
       group: tr('diagnostics.title'),
       glyph: '›',
-      keywords: ['diagnostics', 'support', 'issue', tr(key).toLowerCase()],
+      keywords: [
+        ...tr('settingsPages.kwDiagnostics').split(/[,،] */),
+        ...ENGLISH_CATALOG.settingsPages.kwDiagnostics.split(', '),
+        tr(key).toLowerCase(),
+      ],
       keyboard: { suitable: true },
       palette: { exposed: true },
       enabled,
@@ -369,7 +374,10 @@ export function DiagnosticsExport({
                 {counts.length ? (
                   <Label tone="dim" size={11}>
                     {`${tr('diagnostics.redactions')}: ${counts
-                      .map(([category, count]) => `${tr(`diagnostics.${category}` as MessageKey)} ${count}`)
+                      .map(
+                        ([category, count]) =>
+                          `${tr(`diagnostics.${category}` as MessageKey)} ${count}`,
+                      )
                       .join(' · ')}`}
                   </Label>
                 ) : null}

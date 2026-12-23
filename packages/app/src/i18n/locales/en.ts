@@ -1,21 +1,41 @@
+import { settingsPagesEn } from './settings-pages-ui';
+import { automationUiEn } from './automation-ui';
+import { sourcesUiEn } from './sources-ui';
 import type { MessageCatalog } from '../types';
 import { appliance } from './appliance';
 import { snmp } from './snmp';
 import { resolverUiEn } from './resolver-ui';
 import { settingsUiEn } from './settings-ui';
 import { trapsUiEn } from './traps-ui';
+import { queryUiEn } from './query-ui';
+import { agentsUiEn } from './agents-ui';
 import { toolsUiEn } from './tools-ui';
 import { mibWorkspaceUiEn } from './mib-workspace-ui';
+import { shellUiEn } from './shell-ui';
 import { mibs } from './mibs';
 
+import { toolScreensUiEn } from './tool-screens-ui';
+import { liveMibsUiEn } from './live-mibs-ui';
+import { mibEditorUiEn } from './mib-editor-ui';
+import { toolExportsUiEn } from './tool-exports-ui';
 const catalog: MessageCatalog = {
+  toolExports: toolExportsUiEn,
+  mibEditor: mibEditorUiEn,
+  liveMibs: liveMibsUiEn,
+  toolScreens: toolScreensUiEn,
   appliance: appliance.en,
   snmp: snmp.en,
   resolverUi: resolverUiEn,
   settingsUi: settingsUiEn,
+  settingsPages: settingsPagesEn,
+  automationUi: automationUiEn,
+  sourcesUi: sourcesUiEn,
   trapsUi: trapsUiEn,
+  queryUi: queryUiEn,
+  agentsUi: agentsUiEn,
   toolsUi: toolsUiEn,
   mibWorkspaceUi: mibWorkspaceUiEn,
+  shellUi: shellUiEn,
   common: {
     greeting: 'Hello, {{name}}!',
     item_one: '{{count}} item',

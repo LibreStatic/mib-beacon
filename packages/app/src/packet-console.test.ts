@@ -4,6 +4,7 @@ import {
   formatPacketHexDump,
   getPacketActivityLights,
   getPacketConsoleLayout,
+  packetDockHeight,
   upsertPacketTrace,
 } from './packet-console';
 
@@ -30,6 +31,14 @@ describe('packet hex viewer', () => {
 });
 
 describe('packet console layout', () => {
+  it('gives the collapsed dock a 44 px target on the web, where there is no hit slop', () => {
+    expect(packetDockHeight('web')).toBe(44);
+    expect(packetDockHeight('android')).toBe(24);
+    expect(getPacketConsoleLayout('compact', 800, 0.5, packetDockHeight('web')).collapsedSize).toBe(
+      44,
+    );
+  });
+
   it('uses a top pull-down overlay on compact screens', () => {
     expect(getPacketConsoleLayout('compact', 800, 0.5)).toEqual({
       edge: 'top',

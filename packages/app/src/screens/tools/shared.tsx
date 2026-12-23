@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import type { AgentProfile, EngineAPI } from '@mibbeacon/core/client';
 import { Button, Card, Chip, Label, Mono, Row, SectionTitle } from '@mibbeacon/ui';
+import { useTranslate } from '../../i18n/context';
 import { useAppStore } from '../../store';
 
 export type ToolSection =
@@ -52,6 +53,7 @@ export function ToolTargetSelector({
   selected: string[];
   title: string;
 }) {
+  const translate = useTranslate();
   const selectedProfiles = selected.flatMap((id) => {
     const profile = agents.find((candidate) => candidate.id === id);
     return profile ? [profile] : [];
@@ -63,13 +65,16 @@ export function ToolTargetSelector({
         <View style={styles.targetCopy}>
           <SectionTitle>{hasTargets ? title : emptyTitle}</SectionTitle>
           <Label tone="dim" size={10}>
-            {hasTargets
-              ? description
-              : 'Add a saved SNMP target here, then select it to begin using this utility.'}
+            {hasTargets ? description : translate('toolScreens.addTargetFirst')}
           </Label>
         </View>
         {hasTargets ? (
-          <Button title="Add target" small variant="ghost" onPress={onAddTarget} />
+          <Button
+            title={translate('toolScreens.addTargetButton')}
+            small
+            variant="ghost"
+            onPress={onAddTarget}
+          />
         ) : null}
       </Row>
       {hasTargets ? (
@@ -77,7 +82,7 @@ export function ToolTargetSelector({
           <AgentChips agents={agents} selected={selected} onToggle={onToggle} />
           <Row style={styles.wrap}>
             <Button
-              title="Manage profiles"
+              title={translate('toolScreens.manageProfiles')}
               small
               variant="ghost"
               onPress={() => useAppStore.getState().setTab('agents')}
@@ -85,11 +90,15 @@ export function ToolTargetSelector({
           </Row>
         </>
       ) : (
-        <Button title="Add an SNMP target" onPress={onAddTarget} />
+        <Button title={translate('toolScreens.addTarget')} onPress={onAddTarget} />
       )}
       {selectedProfiles.map((profile) => (
         <Mono key={profile.id} dim size={10}>
-          Polling: {profile.name} — {profile.host}:{profile.port} · SNMP {profile.version}
+          {translate('toolScreens.pollingLine', {
+            name: profile.name,
+            address: `${profile.host}:${profile.port}`,
+            version: profile.version,
+          })}
         </Mono>
       ))}
     </Card>

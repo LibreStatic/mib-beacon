@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, StyleSheet, View } from 'react-native';
-import { a11yState, Text, useTheme, useMotionResolution } from '@mibbeacon/ui';
+import { a11yState, isRtlLayout, Text, useTheme, useMotionResolution } from '@mibbeacon/ui';
 import { useTranslate } from '../i18n/context';
 
 export function SwipeActionRow({
@@ -77,7 +77,11 @@ export function SwipeActionRow({
       style={styles.root}
     >
       {dragging ? (
-        <View style={styles.actions} pointerEvents="none">
+        // The gesture is physical, so each label stays on the side it is revealed from.
+        <View
+          style={[styles.actions, isRtlLayout() ? styles.actionsRtl : null]}
+          pointerEvents="none"
+        >
           <Text style={[styles.action, { color: t.semantic.status.up }]}>{rightLabel}</Text>
           <Text style={[styles.action, { color: t.semantic.status.down }]}>{leftLabel}</Text>
         </View>
@@ -94,6 +98,7 @@ export function SwipeActionRow({
 
 const styles = StyleSheet.create({
   root: { overflow: 'hidden' },
+  actionsRtl: { flexDirection: 'row-reverse' },
   actions: {
     ...StyleSheet.absoluteFillObject,
     flexDirection: 'row',

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { AutomationAction, AutomationPreviewResult, EngineAPI } from '@mibbeacon/core/client';
 import { Button, Card, Label, Mono, SectionTitle, Text } from '@mibbeacon/ui';
+import { useTranslate } from '../i18n/context';
+import { translateNow } from '../i18n/runtime';
 
 export type AutomationPreviewTrigger = 'trap' | 'watch';
 
@@ -27,7 +29,7 @@ export function syntheticAutomationContext(
     trap: {
       id: 'preview-trap',
       oid: '1.3.6.1.6.3.1.1.5.1',
-      name: 'Preview trap',
+      name: translateNow('automationUi.previewTrapName'),
       sourceAddress: '192.0.2.10',
       sourcePort: 162,
       version: 2,
@@ -37,7 +39,7 @@ export function syntheticAutomationContext(
     },
     watch: {
       id: 'preview-watch',
-      name: 'Preview watch',
+      name: translateNow('automationUi.previewWatchName'),
       seriesId: 'preview-series',
       operator: '>',
       threshold: 80,
@@ -104,8 +106,9 @@ export function AutomationTemplatePreview({
   previewTemplate,
   onResult,
 }: AutomationTemplatePreviewProps) {
+  const tr = useTranslate();
   const [output, setOutput] = useState<AutomationTemplatePreviewOutput | null>(null);
-  const [status, setStatus] = useState<'idle' | 'updating' | 'success' | 'error'>('idle');
+  const [phase, setPhase] = useState<'idle' | 'updating' | 'success' | 'error'>('idle');
   const [error, setError] = useState<string | null>(null);
   const requestSequence = useRef(0);
   const templates = useMemo(() => templatesForAction(action), [action]);
@@ -119,8 +122,8 @@ export function AutomationTemplatePreview({
 
   const preview = async () => {
     if (action.enabled === false) {
-      setStatus('error');
-      setError('Disabled actions cannot be previewed.');
+      setPhase('error');
+      setError(tr('automationUi.disabledNoPreview'));
       return;
     }
     const render = previewTemplate
@@ -131,12 +134,12 @@ export function AutomationTemplatePreview({
             engine.automation.preview({ template, context: previewContext })
         : undefined;
     if (!render) {
-      setStatus('error');
-      setError('Preview requires an authoritative engine renderer.');
+      setPhase('error');
+      setError(tr('automationUi.previewNeedsRenderer'));
       return;
     }
     const requestId = ++requestSequence.current;
-    setStatus('updating');
+    setPhase('updating');
     setError(null);
     try {
       const previewContext = mergeContext(trigger, context);
@@ -155,55 +158,63 @@ export function AutomationTemplatePreview({
         fields: [...new Set(results.flatMap(({ result }) => result.fields))],
       };
       setOutput(next);
-      setStatus('success');
+      setPhase('success');
       onResult?.(next);
     } catch (cause) {
       if (requestId !== requestSequence.current) return;
-      setStatus('error');
+      setPhase('error');
       setError(cause instanceof Error ? cause.message : String(cause));
     }
   };
 
   const staticSummary =
     action.kind === 'sound'
-      ? `Sound ${action.soundId || '(not configured)'} · repeat ${action.repeat}`
+      ? tr('automationUi.soundSummary', {
+          soundId: action.soundId || tr('automationUi.notConfigured'),
+          repeat: action.repeat,
+        })
       : action.kind === 'forward-trap'
-        ? `Forward ${action.mode} through ${action.agentId || '(no agent)'}`
+        ? tr('automationUi.forwardSummary', {
+            mode: action.mode,
+            agentId: action.agentId || tr('automationUi.noAgentParen'),
+          })
         : null;
 
   return (
     <Card style={styles.card}>
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <SectionTitle>Template preview</SectionTitle>
-          <Text>{`${action.kind} · synthetic ${trigger} trigger`}</Text>
+          <SectionTitle>{tr('automationUi.templatePreview')}</SectionTitle>
+          <Text>{tr('automationUi.syntheticTrigger', { kind: action.kind, trigger })}</Text>
         </View>
         <Button
-          title="Preview action"
+          title={tr('automationUi.previewAction')}
           small
-          loading={status === 'updating'}
-          loadingTitle="Previewing…"
+          loading={phase === 'updating'}
+          loadingTitle={tr('automationUi.previewing')}
           onPress={() => void preview()}
         />
       </View>
       {staticSummary ? <Mono dim>{staticSummary}</Mono> : null}
-      {status === 'error' && error ? <Label tone="error">{error}</Label> : null}
+      {phase === 'error' && error ? <Label tone="error">{error}</Label> : null}
       {output ? (
         <View
           style={styles.output}
           accessibilityLiveRegion="polite"
-          accessibilityLabel="Automation preview output"
+          accessibilityLabel={tr('automationUi.previewOutput')}
         >
           {Object.entries(output.values).map(([field, value]) => (
             <View key={field} style={styles.value}>
               <Label tone="dim" size={11}>
                 {field}
               </Label>
-              <Mono>{value || '(empty)'}</Mono>
+              <Mono>{value || tr('automationUi.emptyParen')}</Mono>
             </View>
           ))}
           <Label tone="dim" size={11}>
-            {output.fields.length ? `Fields: ${output.fields.join(', ')}` : 'No template fields'}
+            {output.fields.length
+              ? tr('automationUi.fieldsList', { value: output.fields.join(', ') })
+              : tr('automationUi.noFields')}
           </Label>
         </View>
       ) : null}

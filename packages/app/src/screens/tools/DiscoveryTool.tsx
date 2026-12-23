@@ -16,9 +16,13 @@ import {
 import { refreshAgentProfiles } from '../../actions';
 import type { AgentPersistentCollectionsController } from '../../agent-persistent-collections';
 import { useTranslate } from '../../i18n/context';
+import { translateNow } from '../../i18n/runtime';
+import { toolErrorText } from '../../tool-error-text';
 import { useAppStore } from '../../store';
 import { AgentChips, styles, toggle, type RunToolStart, type ToolContext } from './shared';
 
+// Engine-side credential label; translated only where it is displayed.
+const adHocLabel = (n: number) => `Community #${n}`;
 const AD_HOC_LABEL = /^Community #(\d+)$/;
 
 export function useDiscoveryTool(
@@ -32,7 +36,7 @@ export function useDiscoveryTool(
   const [prePing, setPrePing] = useState(false);
   const [handle, setHandle] = useState<string | null>(null);
   const [results, setResults] = useState<DiscoveryResult[]>([]);
-  const [progress, setProgress] = useState('Idle');
+  const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const handleRef = useRef<string | null>(null);
   const saveSequence = useRef(0);
@@ -46,7 +50,13 @@ export function useDiscoveryTool(
         setResults((current) => [...current, event.payload as DiscoveryResult]);
       if (event.kind === 'discovery-progress') {
         const value = event.payload as { completed: number; total: number; found: number };
-        setProgress(`${value.completed}/${value.total} · ${value.found} found`);
+        setProgress(
+          translateNow('toolScreens.discoveryProgress', {
+            completed: value.completed,
+            total: value.total,
+            found: value.found,
+          }),
+        );
       }
       if (event.kind === 'error') setError((event.payload as { message: string }).message);
       if (['done', 'cancelled', 'error'].includes(event.kind)) setHandle(null);
@@ -83,7 +93,7 @@ export function useDiscoveryTool(
             })),
             ...adHocCommunities().map((community, index) => ({
               community,
-              label: `Community #${index + 1}`,
+              label: adHocLabel(index + 1),
             })),
           ],
           prePing,
@@ -92,7 +102,7 @@ export function useDiscoveryTool(
       (id) => {
         handleRef.current = id;
         setHandle(id);
-        setProgress('Starting…');
+        setProgress(translateNow('toolScreens.starting'));
       },
     );
   };
@@ -215,20 +225,24 @@ export function DiscoveryTool({
   return (
     <>
       <Card>
-        <SectionTitle>SNMP subnet discovery</SectionTitle>
-        <Field label="CIDR or inclusive range" value={tool.target} onChangeText={tool.setTarget} />
+        <SectionTitle>{translate('toolScreens.subnetDiscovery')}</SectionTitle>
         <Field
-          label="Ad-hoc v2c communities (comma-separated, never emitted)"
+          label={translate('toolScreens.cidrRange')}
+          value={tool.target}
+          onChangeText={tool.setTarget}
+        />
+        <Field
+          label={translate('toolScreens.adHoc')}
           value={communities}
           onChangeText={setCommunities}
           secureTextEntry
         />
         <Label tone="dim" size={10}>
-          Mobile defaults to at most 254 hosts to protect battery and local networks.
+          {translate('toolScreens.mobileLimit')}
         </Label>
         {Platform.OS === 'web' ? (
           <Chip
-            label="Desktop ICMP pre-ping"
+            label={translate('toolScreens.prePing')}
             active={tool.prePing}
             onPress={() => tool.setPrePing((value) => !value)}
           />
@@ -240,20 +254,25 @@ export function DiscoveryTool({
         />
         <Row>
           <Button
-            title={tool.handle ? 'Running…' : 'Start'}
+            title={tool.handle ? translate('toolScreens.running') : translate('toolScreens.start')}
             disabled={Boolean(tool.handle) || needsCredential}
             onPress={onStart}
           />
-          <Button title="Cancel" variant="ghost" disabled={!tool.handle} onPress={onCancel} />
+          <Button
+            title={translate('toolScreens.cancel')}
+            variant="ghost"
+            disabled={!tool.handle}
+            onPress={onCancel}
+          />
         </Row>
         {needsCredential ? <Label tone="dim">{translate('toolsUi.needCredential')}</Label> : null}
-        <Label tone="dim">{tool.progress}</Label>
+        <Label tone="dim">{tool.progress ?? translate('toolScreens.idle')}</Label>
         {tool.error ? (
           <View accessibilityRole="alert">
             <Label tone="error">
               {translate('toolsUi.toolFailed', {
                 tool: translate('toolsUi.toolDiscovery'),
-                message: tool.error,
+                message: toolErrorText(tool.error),
               })}
             </Label>
           </View>
@@ -265,21 +284,28 @@ export function DiscoveryTool({
             <View>
               <SectionTitle>{result.sysName ?? result.ip}</SectionTitle>
               <Mono dim size={10}>
-                {result.ip}:{result.port ?? 161} · {result.version} · {result.credentialLabel} ·{' '}
-                {result.latencyMs} ms
+                {result.ip}:{result.port ?? 161} · {result.version} ·{' '}
+                {AD_HOC_LABEL.test(result.credentialLabel)
+                  ? translate('toolScreens.communityN', {
+                      n: AD_HOC_LABEL.exec(result.credentialLabel)![1]!,
+                    })
+                  : result.credentialLabel}{' '}
+                · {result.latencyMs} ms
               </Mono>
             </View>
             <Pill text="SNMP" color={t.ok} />
           </Row>
           <Label size={10}>
-            {result.sysDescr?.slice(0, 220) ?? result.sysObjectId ?? 'Responded'}
+            {result.sysDescr?.slice(0, 220) ??
+              result.sysObjectId ??
+              translate('toolScreens.responded')}
           </Label>
           <Row style={styles.wrap}>
             <Button
-              title="Save agent"
+              title={translate('toolScreens.saveAgent')}
               small
               loading={activeSave?.ip === result.ip}
-              loadingTitle="Saving…"
+              loadingTitle={translate('toolScreens.saving')}
               disabled={
                 activeSave !== null ||
                 agentCollectionsBlocked ||
@@ -290,7 +316,7 @@ export function DiscoveryTool({
                 const match = AD_HOC_LABEL.exec(result.credentialLabel);
                 const community = communityForDiscoveryResult(result.credentialLabel);
                 if (match && !community) {
-                  report(new Error('Re-enter the discovery community before saving.'));
+                  report(new Error(translate('toolScreens.reenterCommunity')));
                   return;
                 }
                 void saveDiscovered(result, community).catch((caught) => {

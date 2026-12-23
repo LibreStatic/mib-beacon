@@ -1,3 +1,4 @@
+import { translateNow } from '../i18n/runtime';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Modal, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { Button, Card, Label, Mono, Pill, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
@@ -21,11 +22,7 @@ export function ParseStatusChip({ module }: { module: ModuleInfo }) {
 }
 
 /** Revision, organization, parse status and the severity-grouped diagnostics of one module. */
-export function MibModuleDiagnostics({
-  module,
-}: {
-  module: ModuleInfo;
-}) {
+export function MibModuleDiagnostics({ module }: { module: ModuleInfo }) {
   const engine = useEngine();
   const t = useTheme();
   const translate = useTranslate();
@@ -68,7 +65,7 @@ export function MibModuleDiagnostics({
           {translate('mibs.organization')}: {module.organization}
         </Label>
       ) : null}
-      {module.revision ?? module.lastUpdated ? (
+      {(module.revision ?? module.lastUpdated) ? (
         <Label size={11}>
           {translate('mibs.revision')}: {module.revision ?? module.lastUpdated}
         </Label>
@@ -138,18 +135,19 @@ export function UnloadModuleButton({
       {renderTrigger ? (
         renderTrigger(() => void unload(false))
       ) : (
-        <Button title="Unload" small variant="danger" onPress={() => void unload(false)} />
+        <Button
+          title={translateNow('shellUi.misc.unload')}
+          small
+          variant="danger"
+          onPress={() => void unload(false)}
+        />
       )}
       {error ? (
         <Label tone="error" size={11}>
           {error}
         </Label>
       ) : null}
-      <Modal
-        transparent
-        visible={dependents.length > 0}
-        onRequestClose={() => setDependents([])}
-      >
+      <Modal transparent visible={dependents.length > 0} onRequestClose={() => setDependents([])}>
         <View style={styles.backdrop}>
           <Card style={[styles.dialog, { backgroundColor: t.surface }]}>
             <ScrollView contentContainerStyle={styles.details}>

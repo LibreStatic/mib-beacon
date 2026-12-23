@@ -12,7 +12,7 @@ import {
   validateAutomationAction,
 } from '../automation/action-draft';
 import {
-  ACTION_KIND_LABELS,
+  actionKindLabel,
   AutomationActionCard,
   type AutomationActionAuthorization,
   type AutomationAgentOption,
@@ -20,6 +20,8 @@ import {
   type AutomationProfileOption,
 } from './AutomationActionCard';
 import { AutomationTemplatePreview } from './AutomationTemplatePreview';
+import { useTranslate } from '../i18n/context';
+import { translateNow } from '../i18n/runtime';
 
 export interface AutomationActionEditorProps {
   actions: readonly AutomationAction[];
@@ -78,19 +80,19 @@ function actionId(kind: AutomationAction['kind'], index: number): string {
 function saveStateLabel(state: ActionDraftSaveState): string {
   switch (state) {
     case 'queued':
-      return 'Save queued';
+      return translateNow('automationUi.saveQueued');
     case 'updating':
-      return 'Saving against server revision';
+      return translateNow('automationUi.savingRevision');
     case 'success':
-      return 'Saved';
+      return translateNow('automationUi.saved');
     case 'error':
-      return 'Save rejected';
+      return translateNow('automationUi.saveRejected');
     case 'uncertain':
-      return 'Save outcome unknown';
+      return translateNow('automationUi.saveUnknown');
     case 'conflict':
-      return 'Revision conflict';
+      return translateNow('automationUi.revisionConflict');
     case 'idle':
-      return 'Draft ready';
+      return translateNow('automationUi.draftReady');
   }
 }
 
@@ -144,6 +146,7 @@ export function AutomationActionEditor({
   onTestAction,
   createActionId = actionId,
 }: AutomationActionEditorProps) {
+  const tr = useTranslate();
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [previewActionId, setPreviewActionId] = useState<string | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
@@ -176,11 +179,9 @@ export function AutomationActionEditor({
     setTestError(null);
     setTestingId(action.id);
     try {
-      if (!onTestAction)
-        throw new Error('Manual test delivery is not configured for this surface.');
+      if (!onTestAction) throw new Error(tr('automationUi.testNotConfigured'));
       if (RISKY_TEST_KINDS.has(action.kind)) {
-        if (!confirmTestAction)
-          throw new Error('Confirmation is required before testing this action.');
+        if (!confirmTestAction) throw new Error(tr('automationUi.confirmBeforeTest'));
         if (!(await confirmTestAction(action))) return;
       }
       await onTestAction(action);
@@ -195,14 +196,18 @@ export function AutomationActionEditor({
     <View style={styles.root}>
       <View style={styles.heading}>
         <View style={styles.headingText}>
-          <SectionTitle>Automation actions</SectionTitle>
-          <Label
-            tone="dim"
-            size={11}
-          >{`${actions.length} ordered action${actions.length === 1 ? '' : 's'}`}</Label>
+          <SectionTitle>{tr('automationUi.actionsTitle')}</SectionTitle>
+          <Label tone="dim" size={11}>
+            {tr('automationUi.orderedActions', {
+              count: actions.length,
+              value: actions.length === 1 ? '' : 's',
+            })}
+          </Label>
         </View>
         {revision !== undefined ? (
-          <Label tone="dim" size={11}>{`Server revision ${revision}`}</Label>
+          <Label tone="dim" size={11}>
+            {tr('automationUi.serverRevision', { revision })}
+          </Label>
         ) : null}
       </View>
       {saveState !== 'idle' || draftDirty ? (
@@ -219,7 +224,7 @@ export function AutomationActionEditor({
             }
           >
             {draftDirty
-              ? `${saveStateLabel(saveState)} · unsaved draft`
+              ? tr('automationUi.unsavedDraft', { saveState: saveStateLabel(saveState) })
               : saveStateLabel(saveState)}
           </Label>
           {error ? <Label tone="error">{error}</Label> : null}
@@ -227,14 +232,19 @@ export function AutomationActionEditor({
             <Row style={styles.wrap}>
               {onReloadConfirmed ? (
                 <Button
-                  title="Reload server actions"
+                  title={tr('automationUi.reloadServer')}
                   small
                   variant="ghost"
                   onPress={onReloadConfirmed}
                 />
               ) : null}
               {onReapplyDraft ? (
-                <Button title="Reapply my draft" small variant="ghost" onPress={onReapplyDraft} />
+                <Button
+                  title={tr('automationUi.reapplyDraft')}
+                  small
+                  variant="ghost"
+                  onPress={onReapplyDraft}
+                />
               ) : null}
             </Row>
           ) : null}
@@ -251,7 +261,7 @@ export function AutomationActionEditor({
       ) : null}
       <ScrollView
         nativeID="automation-action-editor-scroll"
-        accessibilityLabel="Automation action editor"
+        accessibilityLabel={tr('automationUi.actionEditor')}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator
         style={styles.scroll}
@@ -259,19 +269,23 @@ export function AutomationActionEditor({
       >
         <View style={styles.addSection}>
           <Label tone="dim" size={11}>
-            Add action
+            {tr('automationUi.addAction')}
           </Label>
           <Row style={styles.wrap}>
-            {ACTION_KINDS.filter((kind) => trigger === 'trap' || kind !== 'forward-trap').map((kind) => (
-              <Button
-                key={kind}
-                title={`Add ${ACTION_KIND_LABELS[kind]}`}
-                small
-                variant="ghost"
-                disabled={disabled || capabilities[actionCapability(kind)!]?.state === 'unavailable'}
-                onPress={() => add(kind)}
-              />
-            ))}
+            {ACTION_KINDS.filter((kind) => trigger === 'trap' || kind !== 'forward-trap').map(
+              (kind) => (
+                <Button
+                  key={kind}
+                  title={tr('automationUi.addKind', { value: actionKindLabel(kind) })}
+                  small
+                  variant="ghost"
+                  disabled={
+                    disabled || capabilities[actionCapability(kind)!]?.state === 'unavailable'
+                  }
+                  onPress={() => add(kind)}
+                />
+              ),
+            )}
           </Row>
         </View>
         {actions.map((action, index) => {
@@ -279,7 +293,7 @@ export function AutomationActionEditor({
             ...validateAutomationAction(action),
             ...(validation[action.id] ?? []),
             ...(duplicateActionIds.has(action.id)
-              ? [`Duplicate automation action ID: ${action.id}`]
+              ? [tr('automationUi.duplicateId', { id: action.id })]
               : []),
           ];
           const capabilityKey = actionCapability(action.kind);
@@ -319,11 +333,7 @@ export function AutomationActionEditor({
             />
           );
         })}
-        {!actions.length ? (
-          <Label tone="dim">
-            No actions yet. Add one above; the rule can keep an empty disabled draft.
-          </Label>
-        ) : null}
+        {!actions.length ? <Label tone="dim">{tr('automationUi.noActions')}</Label> : null}
         {previewAction ? (
           <AutomationTemplatePreview
             action={previewAction}
@@ -340,7 +350,7 @@ export function AutomationActionEditor({
         ) : null}
         {testingId ? (
           <View accessibilityLiveRegion="polite">
-            <Label tone="dim">Manual test is being queued…</Label>
+            <Label tone="dim">{tr('automationUi.testQueued')}</Label>
           </View>
         ) : null}
       </ScrollView>

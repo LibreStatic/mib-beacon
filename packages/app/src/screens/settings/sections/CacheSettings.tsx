@@ -3,24 +3,26 @@ import { Button, Card, Label, Row, SectionTitle, Text } from '@mibbeacon/ui';
 import { resolverCacheClearStatusText } from '../../../resolver-cache-transaction';
 import { formatBytes, styles } from '../shared';
 import type { SettingsModel } from '../model';
+import { useTranslate } from '../../../i18n/context';
 
 export function CacheSettings({ model }: { model: SettingsModel }) {
+  const tr = useTranslate();
   const { executeAction, ownsEngine, t, cache, cacheClearController, cacheClearState } = model;
   return (
     <>
       <Card>
         <View style={styles.sectionHead}>
           <View style={styles.sectionHeadCopy}>
-            <SectionTitle>Dependency cache</SectionTitle>
+            <SectionTitle>{tr('settingsUi.cacheTitle')}</SectionTitle>
             <Text style={{ color: t.text, fontSize: 20, fontWeight: '800' }}>
-              {cache?.entries ?? 0} modules
+              {tr('settingsPages.cacheModules', { count: cache?.entries ?? 0 })}
             </Text>
             <Label tone="dim" size={11}>
-              {formatBytes(cache?.bytes ?? 0)} on the engine host
+              {tr('settingsPages.cacheBytes', { bytes: formatBytes(cache?.bytes ?? 0) })}
             </Label>
           </View>
           <Button
-            title="Clear cache"
+            title={tr('settingsPages.clearCache')}
             small
             variant="danger"
             disabled={
@@ -49,12 +51,12 @@ export function CacheSettings({ model }: { model: SettingsModel }) {
         {cacheClearState.phase === 'error-reverted' || cacheClearState.phase === 'conflict' ? (
           <Row>
             <Button
-              title="Retry clear"
+              title={tr('settingsPages.retryClear')}
               small
               onPress={() => void cacheClearController.retry(ownsEngine).catch(() => undefined)}
             />
             <Button
-              title="Dismiss"
+              title={tr('settingsPages.dismiss')}
               small
               variant="ghost"
               onPress={() => cacheClearController.acknowledge()}
@@ -63,7 +65,7 @@ export function CacheSettings({ model }: { model: SettingsModel }) {
         ) : null}
         {cacheClearState.phase === 'uncertain' ? (
           <Button
-            title="Check engine cache"
+            title={tr('settingsPages.checkCache')}
             small
             variant="ghost"
             onPress={() => void cacheClearController.reconcile(ownsEngine).catch(() => undefined)}

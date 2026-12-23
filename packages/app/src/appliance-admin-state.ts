@@ -129,6 +129,9 @@ const ERROR_KEYS: Readonly<Record<string, MessageKey>> = {
   weak_password: 'appliance.admin.errorWeakPassword',
   invalid_password: 'appliance.admin.errorPassword',
   invalid_code: 'appliance.admin.errorCode',
+  no_space: 'appliance.admin.errorNoSpace',
+  backup_conflict: 'appliance.admin.errorBackupRunning',
+  invalid_input: 'appliance.admin.errorRecipient',
   last_admin: 'appliance.admin.errorLastAdmin',
   last_tenant_admin: 'appliance.admin.errorLastAdmin',
   break_glass: 'appliance.admin.errorBreakGlass',
@@ -154,6 +157,7 @@ export function errorKey(error: unknown, during: 'load' | 'change'): MessageKey 
 export const ADMIN_SECTIONS = [
   'account',
   'status',
+  'backups',
   'tenants',
   'users',
   'members',

@@ -1,3 +1,4 @@
+import { translateNow } from './i18n/runtime';
 export type NotificationPermissionState = 'unsupported' | 'default' | 'granted' | 'denied';
 
 export interface HostNotificationMessage {
@@ -31,7 +32,10 @@ export function createBrowserNotificationAdapter(
   const NotificationApi = env.Notification;
   if (!NotificationApi) return null;
   return {
-    label: 'browser notifications',
+    // A getter: the adapter outlives a language change.
+    get label() {
+      return translateNow('shellUi.misc.browserNotifications');
+    },
     async getPermission() {
       return NotificationApi.permission;
     },
@@ -76,7 +80,7 @@ export async function notifyWatchAlert(
   return showIfPermitted(
     adapter,
     {
-      title: `Watch threshold: ${value.name ?? 'MIB Beacon'}`,
+      title: translateNow('shellUi.misc.watchThreshold', { name: value.name ?? 'MIB Beacon' }),
       body: `${value.value ?? 'value'} ${value.operator ?? ''} ${value.threshold ?? ''}`.trim(),
     },
     owns,

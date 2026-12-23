@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Button, Card, Chip, Field, Label, Mono, Row, SectionTitle, useTheme } from '@mibbeacon/ui';
 import { useTranslate } from '../../i18n/context';
+import { toolErrorText } from '../../tool-error-text';
 import type { RunToolStart, ToolContext } from './shared';
 
 interface PingSummary {
@@ -97,7 +98,7 @@ export function ReachabilityTool({
   const translate = useTranslate();
   return (
     <Card>
-      <SectionTitle>Desktop reachability</SectionTitle>
+      <SectionTitle>{translate('toolScreens.desktopReach')}</SectionTitle>
       <Row>
         {(['ping', 'traceroute'] as const).map((value) => (
           <Chip
@@ -108,12 +109,20 @@ export function ReachabilityTool({
           />
         ))}
       </Row>
-      <Field label="Host or address" value={tool.target} onChangeText={tool.setTarget} />
+      <Field
+        label={translate('toolScreens.hostOrAddress')}
+        value={tool.target}
+        onChangeText={tool.setTarget}
+      />
       {tool.kind === 'ping' ? (
         <Row>
-          <Field label="Count (1–20)" value={tool.count} onChangeText={tool.setCount} />
           <Field
-            label="Interval ms (Unix)"
+            label={translate('toolScreens.pingCount')}
+            value={tool.count}
+            onChangeText={tool.setCount}
+          />
+          <Field
+            label={translate('toolScreens.pingInterval')}
             value={tool.interval}
             onChangeText={tool.setIntervalText}
           />
@@ -121,36 +130,48 @@ export function ReachabilityTool({
       ) : null}
       <Label tone="dim" size={10}>
         {Platform.OS === 'web'
-          ? 'Desktop host command output streams below. Windows ping uses its native fixed interval.'
-          : 'ICMP/traceroute require the desktop host; mobile uses SNMP discovery.'}
+          ? translate('toolScreens.reachDesktopHint')
+          : translate('toolScreens.reachMobileHint')}
       </Label>
       <Row>
         <Button
-          title={tool.handle ? 'Running…' : 'Run'}
+          title={tool.handle ? translate('toolScreens.running') : translate('toolScreens.run')}
           disabled={Boolean(tool.handle)}
           onPress={onStart}
         />
-        <Button title="Cancel" variant="ghost" disabled={!tool.handle} onPress={onCancel} />
+        <Button
+          title={translate('toolScreens.cancel')}
+          variant="ghost"
+          disabled={!tool.handle}
+          onPress={onCancel}
+        />
       </Row>
       {tool.error ? (
         <View accessibilityRole="alert">
           <Label tone="error">
             {translate('toolsUi.toolFailed', {
               tool: translate('toolsUi.toolReach'),
-              message: tool.error,
+              message: toolErrorText(tool.error),
             })}
           </Label>
         </View>
       ) : null}
       {tool.summary ? (
         <Card>
-          <SectionTitle>Ping statistics</SectionTitle>
+          <SectionTitle>{translate('toolScreens.pingStats')}</SectionTitle>
           <Label>
-            {tool.summary.received}/{tool.summary.transmitted} received · {tool.summary.lossPercent}
-            % loss
+            {translate('toolScreens.received', {
+              received: tool.summary.received,
+              sent: tool.summary.transmitted,
+              loss: tool.summary.lossPercent,
+            })}
             {tool.summary.avgMs === undefined
               ? ''
-              : ` · min/avg/max ${tool.summary.minMs}/${tool.summary.avgMs}/${tool.summary.maxMs} ms`}
+              : ` · ${translate('toolScreens.rtt', {
+                  min: tool.summary.minMs ?? '—',
+                  avg: tool.summary.avgMs,
+                  max: tool.summary.maxMs ?? '—',
+                })}`}
           </Label>
         </Card>
       ) : null}

@@ -8,7 +8,7 @@ describe('notification settings integration', () => {
     const navigationSource = fs.readFileSync('packages/app/src/settings-navigation.ts', 'utf8');
     const appRootSource = fs.readFileSync('packages/app/src/AppRoot.tsx', 'utf8');
 
-    expect(navigationSource).toContain("{ id: 'notifications', label: 'Notifications' }");
+    expect(navigationSource).toContain("{ id: 'notifications', name: 'Notifications' }");
     expect(settings).toContain('Trap rule notifications');
     expect(settings).toContain('Watch alert notifications');
     expect(settings).toContain('Request notification permission');

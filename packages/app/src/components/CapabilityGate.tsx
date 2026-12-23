@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useTranslate } from '../i18n/context';
 import { View } from 'react-native';
 import { Button, Card, Label, Row, SectionTitle } from '@mibbeacon/ui';
 import type { CapabilityAvailability } from '@mibbeacon/core/client';
@@ -17,6 +18,7 @@ export function CapabilityGate({
   onOpenSettings?: (settingsTarget: string) => void;
   action?: { label: string; onPress: () => void };
 }) {
+  const tr = useTranslate();
   const model = capabilityGateModel(capability, availability);
   if (availability.state === 'available') return <>{children}</>;
   return (
@@ -24,12 +26,16 @@ export function CapabilityGate({
       <View accessibilityLiveRegion="polite">
         <SectionTitle>{model.title}</SectionTitle>
         <Label>{model.explanation}</Label>
-        {model.alternative ? <Label tone="dim">Alternative: {model.alternative}</Label> : null}
+        {model.alternative ? (
+          <Label tone="dim">
+            {tr('automationUi.alternative', { alternative: model.alternative })}
+          </Label>
+        ) : null}
         {model.settingsTarget || action ? (
           <Row style={{ flexWrap: 'wrap' }}>
             {model.settingsTarget && onOpenSettings ? (
               <Button
-                title="Open Settings"
+                title={tr('automationUi.openSettings')}
                 small
                 variant="ghost"
                 onPress={() => onOpenSettings(model.settingsTarget!)}

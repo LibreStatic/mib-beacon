@@ -26,6 +26,7 @@ import {
 } from 'react-native';
 import { a11yState } from './a11y';
 import { useTheme } from './theme';
+import { LtrText } from './direction';
 import { resolveButtonState } from './button-state';
 import { resolveButtonVisualState, resolveChipVisualState } from './component-states';
 import { resolveSwitchColors } from './switch-colors';
@@ -383,14 +384,14 @@ export function Mono({
 }) {
   const t = useTheme();
   return (
-    <Text
+    <LtrText
       numberOfLines={numberOfLines}
       ellipsizeMode={numberOfLines ? 'middle' : undefined}
       maxFontSizeMultiplier={1.3}
       style={{ fontFamily: 'monospace', fontSize: size, color: dim ? t.textDim : t.mono }}
     >
       {children}
-    </Text>
+    </LtrText>
   );
 }
 
@@ -481,6 +482,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   button: {
+    maxWidth: '100%',
     borderRadius: 8,
     borderWidth: 1,
     paddingVertical: 10,
@@ -491,7 +493,8 @@ const styles = StyleSheet.create({
   buttonFocusOuter: { borderWidth: 2, borderRadius: 10, margin: -2 },
   buttonSmall: { paddingVertical: 6, paddingHorizontal: 12 },
   buttonContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  buttonText: { fontWeight: '600', fontSize: 14 },
+  // Long translations wrap inside the button instead of running off screen.
+  buttonText: { fontWeight: '600', fontSize: 14, flexShrink: 1, textAlign: 'center' },
   buttonTextSmall: { fontSize: 12 },
   chip: {
     borderWidth: 1,

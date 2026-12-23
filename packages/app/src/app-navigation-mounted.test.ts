@@ -34,7 +34,10 @@ const theme = {
 vi.mock('@mibbeacon/ui', () => ({
   a11yState: (state: object) => ({ accessibilityState: state }),
   useMotionResolution: () => 'full',
-  useModalAnimation: (animation: string) => animation, Text: 'Text', useTheme: () => theme }));
+  useModalAnimation: (animation: string) => animation,
+  Text: 'Text',
+  useTheme: () => theme,
+}));
 vi.mock('./components/MibBeaconMark', () => ({ MibBeaconMark: 'MibBeaconMark' }));
 vi.mock('./components/PacketConsole', () => ({ PacketActivityLights: 'PacketActivityLights' }));
 
@@ -142,6 +145,27 @@ describe('desktop navigation at short viewport heights', () => {
     },
   );
 
+  it('places a footer tooltip below the footer even when the footer reports its layout last', () => {
+    const { renderer } = renderNavigation(840, false);
+    const action = renderer.container.queryAll(
+      (node) => node.type === 'Pressable' && node.props.accessibilityLabel === 'Command palette',
+    )[0]!;
+    const footer = renderer.container.queryAll(
+      (node) => node.type === 'View' && Boolean(node.props.onLayout) && node.children.length > 1,
+    )[0]!;
+    act(() => {
+      action.props.onLayout({ nativeEvent: { layout: { y: 60, height: 42 } } });
+      footer.props.onLayout({ nativeEvent: { layout: { y: 500, height: 150 } } });
+    });
+    act(() => action.props.onFocus());
+    const tooltip = renderer.container.queryAll((node: TestInstance) => {
+      const style = flattenStyle(node.props.style);
+      return node.type === 'View' && style.position === 'absolute' && style.zIndex === 20;
+    })[0]!;
+    expect(flattenStyle(tooltip.props.style).top).toBe(563);
+    act(() => renderer.unmount());
+  });
+
   it('preserves DOM focus order and rail tooltip layering', () => {
     const { renderer } = renderNavigation(480, false);
     const controls = renderer.container.queryAll((node) => node.type === 'Pressable');
@@ -183,7 +207,7 @@ describe('desktop navigation at short viewport heights', () => {
     }
     expect(scrollAncestor).toBeNull();
     const tooltipStyle = flattenStyle(tooltip.props.style);
-    expect(Number(tooltipStyle.left)).toBeGreaterThanOrEqual(64);
+    expect(Number(tooltipStyle.start)).toBeGreaterThanOrEqual(64);
     expect(Number(tooltipStyle.minWidth)).toBeGreaterThan(0);
     expect(tooltipStyle.top).toBe(277);
     expect(tooltip.props.nativeID).toBe('app-navigation-rail-tooltip');

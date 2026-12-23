@@ -1,3 +1,4 @@
+import { translateNow } from './i18n/runtime';
 import { decodeTableIndex } from '@mibbeacon/core/client';
 import type { DecodedVarbind, TableIndexDescriptor } from '@mibbeacon/core/client';
 
@@ -57,18 +58,25 @@ export function encodeTableIndex(
   values: readonly string[],
   descriptors: readonly TableIndexDescriptor[],
 ): string {
-  if (values.length !== descriptors.length) throw new Error('Every table index value is required');
+  if (values.length !== descriptors.length)
+    throw new Error(translateNow('shellUi.misc.tableIndexRequired'));
   const arcs = descriptors.flatMap((descriptor, index) => {
     const value = values[index]!.trim();
     if (/^IpAddress\b/i.test(descriptor.syntax)) {
       const parts = value.split('.').map(Number);
-      if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {
-        throw new Error(`${descriptor.name} must be an IPv4 address`);
+      if (
+        parts.length !== 4 ||
+        parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)
+      ) {
+        throw new Error(translateNow('shellUi.misc.tableIndexIpv4', { name: descriptor.name }));
       }
       return parts;
     }
-    if (/^(?:INTEGER|Integer32|Unsigned\d*|Gauge\d*|Counter\d*|TimeTicks)\b/i.test(descriptor.syntax)) {
-      if (!/^\d+$/.test(value)) throw new Error(`${descriptor.name} must be an integer`);
+    if (
+      /^(?:INTEGER|Integer32|Unsigned\d*|Gauge\d*|Counter\d*|TimeTicks)\b/i.test(descriptor.syntax)
+    ) {
+      if (!/^\d+$/.test(value))
+        throw new Error(translateNow('shellUi.misc.tableIndexInteger', { name: descriptor.name }));
       return [Number(value)];
     }
     if (/^OBJECT IDENTIFIER\b/i.test(descriptor.syntax)) {
@@ -83,7 +91,9 @@ export function encodeTableIndex(
 
 function compareOidSuffix(left: string, right: string): number {
   const [leftAgent = '', leftSuffix = left] = left.includes('|') ? left.split('|', 2) : ['', left];
-  const [rightAgent = '', rightSuffix = right] = right.includes('|') ? right.split('|', 2) : ['', right];
+  const [rightAgent = '', rightSuffix = right] = right.includes('|')
+    ? right.split('|', 2)
+    : ['', right];
   const agentOrder = leftAgent.localeCompare(rightAgent);
   if (agentOrder !== 0) return agentOrder;
   const a = leftSuffix.split('.').map(Number);

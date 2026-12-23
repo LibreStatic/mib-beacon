@@ -89,7 +89,7 @@ function ToastCard({
           {
             backgroundColor: t.surface,
             borderColor: t.border,
-            borderLeftColor: accent,
+            borderStartColor: accent,
             gap: t.space.sm,
             paddingVertical: t.space.sm,
             paddingHorizontal: t.space.md,
@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderLeftWidth: 4,
+    borderStartWidth: 4,
     borderRadius: 10,
   },
   message: { flex: 1, flexShrink: 1 },

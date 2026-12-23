@@ -4,16 +4,40 @@ import { mibs, type MibsMessages } from './locales/mibs';
 import { resolverUiEn, type ResolverUiMessages } from './locales/resolver-ui';
 import { settingsUiEn, type SettingsUiMessages } from './locales/settings-ui';
 import { trapsUiEn, type TrapsUiMessages } from './locales/traps-ui';
+import { queryUiEn, type QueryUiMessages } from './locales/query-ui';
+import { agentsUiEn, type AgentsUiMessages } from './locales/agents-ui';
 import { toolsUiEn, type ToolsUiMessages } from './locales/tools-ui';
+import { settingsPagesEn, type SettingsPagesMessages } from './locales/settings-pages-ui';
+import { automationUiEn, type AutomationUiMessages } from './locales/automation-ui';
+import { sourcesUiEn, type SourcesUiMessages } from './locales/sources-ui';
 import { mibWorkspaceUiEn, type MibWorkspaceUiMessages } from './locales/mib-workspace-ui';
+import { shellUiEn, type ShellUiMessages } from './locales/shell-ui';
+
+import { toolScreensUiEn, type ToolScreensUiMessages } from './locales/tool-screens-ui';
+
+import { liveMibsUiEn, type LiveMibsUiMessages } from './locales/live-mibs-ui';
+
+import { mibEditorUiEn, type MibEditorUiMessages } from './locales/mib-editor-ui';
+
+import { toolExportsUiEn, type ToolExportsUiMessages } from './locales/tool-exports-ui';
 
 export interface MessageCatalog {
   appliance: ApplianceMessages;
   resolverUi: ResolverUiMessages;
   settingsUi: SettingsUiMessages;
+  settingsPages: SettingsPagesMessages;
+  automationUi: AutomationUiMessages;
+  sourcesUi: SourcesUiMessages;
   trapsUi: TrapsUiMessages;
+  queryUi: QueryUiMessages;
+  agentsUi: AgentsUiMessages;
   toolsUi: ToolsUiMessages;
   mibWorkspaceUi: MibWorkspaceUiMessages;
+  shellUi: ShellUiMessages;
+  toolScreens: ToolScreensUiMessages;
+  liveMibs: LiveMibsUiMessages;
+  mibEditor: MibEditorUiMessages;
+  toolExports: ToolExportsUiMessages;
   snmp: SnmpMessages;
   mibs: MibsMessages;
   common: {
@@ -119,12 +143,22 @@ export interface MessageCatalog {
 }
 
 export const ENGLISH_CATALOG: MessageCatalog = {
+  toolExports: toolExportsUiEn,
+  mibEditor: mibEditorUiEn,
+  liveMibs: liveMibsUiEn,
+  toolScreens: toolScreensUiEn,
   appliance: appliance.en,
   resolverUi: resolverUiEn,
   settingsUi: settingsUiEn,
+  settingsPages: settingsPagesEn,
+  automationUi: automationUiEn,
+  sourcesUi: sourcesUiEn,
   trapsUi: trapsUiEn,
+  queryUi: queryUiEn,
+  agentsUi: agentsUiEn,
   toolsUi: toolsUiEn,
   mibWorkspaceUi: mibWorkspaceUiEn,
+  shellUi: shellUiEn,
   snmp: snmp.en,
   mibs: mibs.en,
   common: {
@@ -155,7 +189,8 @@ export const ENGLISH_CATALOG: MessageCatalog = {
   diagnostics: {
     title: 'Local diagnostics',
     noUpload: 'NO AUTO-UPLOAD',
-    description: 'Preview and review redacted files before creating a local ZIP. MIB Beacon never sends this bundle automatically.',
+    description:
+      'Preview and review redacted files before creating a local ZIP. MIB Beacon never sends this bundle automatically.',
     preview: 'Preview bundle',
     create: 'Create local ZIP',
     download: 'Download / share',
@@ -163,7 +198,8 @@ export const ENGLISH_CATALOG: MessageCatalog = {
     copyTemplate: 'Copy issue template',
     shareTemplate: 'Share issue template',
     openGuide: 'Open issue guide',
-    publicWarning: 'GitHub issues and their attachments are public. Review every file before attaching it.',
+    publicWarning:
+      'GitHub issues and their attachments are public. Review every file before attaching it.',
     include: 'Include files',
     inspect: 'Inspect redacted content',
     identifiers: 'Optional identifier preservation (secrets are always redacted)',
@@ -183,7 +219,8 @@ export const ENGLISH_CATALOG: MessageCatalog = {
     updating: 'Working…',
     previewReady: 'Preview ready. Create the ZIP to export exactly this content.',
     zipReady: 'ZIP ready locally',
-    retention: 'The engine keeps its copy until you delete it or close this panel, and never longer than 24 hours.',
+    retention:
+      'The engine keeps its copy until you delete it or close this panel, and never longer than 24 hours.',
     uncertain: 'The bundle was not regenerated. Retry download or share with the existing ZIP.',
     copied: 'Issue template copied.',
     shareUnavailable: 'File sharing is unavailable on this host.',
@@ -196,7 +233,8 @@ export const ENGLISH_CATALOG: MessageCatalog = {
   },
   monitoring: {
     title: 'Monitoring exports',
-    description: 'Generate Prometheus generator input or Zabbix YAML from loaded MIB metadata. Credentials and target addresses never belong in the export.',
+    description:
+      'Generate Prometheus generator input or Zabbix YAML from loaded MIB metadata. Credentials and target addresses never belong in the export.',
     includeDescriptions: 'Include descriptions',
     exportName: 'Export name',
     interval: 'Polling seconds (5–86400)',
@@ -237,6 +275,15 @@ type LeafKeys<T, Prefix extends string = ''> = {
 }[keyof T & string];
 
 export type MessageKey = LeafKeys<MessageCatalog>;
+
+/** Base of a plural key family (`x_one`, `x_other`, ...); translate it with `count`. */
+export type PluralKey = MessageKey extends infer K
+  ? K extends `${infer Base}_other`
+    ? Base
+    : never
+  : never;
+
+export type TranslationKey = MessageKey | PluralKey;
 
 export type SupportedLocale = 'en' | 'es' | 'pt' | 'fr' | 'ar';
 export type PseudoLocale = 'en-XA' | 'ar-XB';

@@ -1,21 +1,31 @@
 import { useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { a11yState, Button, Dialog, EmptyState, Field, Label, Mono, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
+import {
+  a11yState,
+  Button,
+  Dialog,
+  EmptyState,
+  Field,
+  Label,
+  Mono,
+  SectionTitle,
+  Text,
+  useTheme,
+} from '@mibbeacon/ui';
 import type { ModuleInfo } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
-import {
-  clearModuleFocus,
-  importPastedText,
-  importUrl,
-  selectModuleInPlace,
-} from '../actions';
+import { clearModuleFocus, importPastedText, importUrl, selectModuleInPlace } from '../actions';
 import { FileImportFlow } from './FileImportFlow';
 import { MibModuleDetailsModal, UnloadModuleButton } from './MibModuleDetails';
 import { ImportProgressPanel } from './ImportProgressPanel';
 import { moduleCatalogSummary } from '../node-metadata';
+import { useTranslate } from '../i18n/context';
+
+const URL_PLACEHOLDER = 'https://…/IF-MIB.txt';
 
 export function MibCatalogPane() {
+  const translate = useTranslate();
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
@@ -26,13 +36,13 @@ export function MibCatalogPane() {
     <View style={styles.pane}>
       <View style={[styles.header, { backgroundColor: t.surface, borderBottomColor: t.border }]}>
         <View style={styles.headerCopy}>
-          <SectionTitle>Loaded MIBs</SectionTitle>
+          <SectionTitle>{translate('mibEditor.loadedMibs')}</SectionTitle>
           <Label tone="dim" size={10}>
-            {userCount} user · {modules.length - userCount} base
+            {translate('mibEditor.userBase', { user: userCount, base: modules.length - userCount })}
           </Label>
         </View>
         <Button
-          title="Import"
+          title={translate('mibEditor.import')}
           small
           onPress={() => useAppStore.getState().setBrowserImportOpen(true)}
         />
@@ -42,13 +52,13 @@ export function MibCatalogPane() {
         keyExtractor={(module) => module.name}
         ListHeaderComponent={
           <ModuleChoice
-            name="All loaded MIBs"
+            name={translate('mibEditor.allLoaded')}
             count={modules.reduce((total, module) => total + module.objectCount, 0)}
             selected={!focused}
             onPress={() => void clearModuleFocus(engine, ownsEngine)}
           />
         }
-        ListEmptyComponent={<EmptyState title="No MIBs loaded" />}
+        ListEmptyComponent={<EmptyState title={translate('mibEditor.noMibs')} />}
         renderItem={({ item }) => <ModuleItem module={item} selected={focused === item.name} />}
       />
     </View>
@@ -56,6 +66,7 @@ export function MibCatalogPane() {
 }
 
 function ModuleItem({ module, selected }: { module: ModuleInfo; selected: boolean }) {
+  const translate = useTranslate();
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
@@ -73,7 +84,7 @@ function ModuleItem({ module, selected }: { module: ModuleInfo; selected: boolea
         <View style={styles.moduleActions}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Parse diagnostics for ${module.name}`}
+            accessibilityLabel={translate('mibEditor.parseDiagnostics', { name: module.name })}
             onPress={() => setShowDetails(true)}
             style={styles.unload}
           >
@@ -91,7 +102,7 @@ function ModuleItem({ module, selected }: { module: ModuleInfo; selected: boolea
             renderTrigger={(unload) => (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Unload ${module.name}`}
+                accessibilityLabel={translate('mibEditor.unload', { name: module.name })}
                 onPress={unload}
                 style={styles.unload}
               >
@@ -122,11 +133,12 @@ function ModuleChoice({
   selected: boolean;
   onPress: () => void;
 }) {
+  const translate = useTranslate();
   const t = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Focus ${name}`}
+      accessibilityLabel={translate('mibEditor.focusName', { name })}
       {...a11yState({ selected })}
       onPress={onPress}
       style={({ pressed }) => [
@@ -142,7 +154,7 @@ function ModuleChoice({
           {name}
         </Text>
         <Mono dim size={9}>
-          {count} definitions
+          {translate('mibEditor.definitions', { count })}
         </Mono>
         {detail ? (
           <Label tone="dim" size={9}>
@@ -155,6 +167,7 @@ function ModuleChoice({
 }
 
 export function MibModuleStrip() {
+  const translate = useTranslate();
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
@@ -168,7 +181,7 @@ export function MibModuleStrip() {
         contentContainerStyle={styles.stripContent}
       >
         <ModuleFilterButton
-          label="All MIBs"
+          label={translate('mibEditor.allMibs')}
           active={!focused}
           onPress={() => void clearModuleFocus(engine, ownsEngine)}
         />
@@ -182,7 +195,7 @@ export function MibModuleStrip() {
         ))}
       </ScrollView>
       <Button
-        title="Import"
+        title={translate('mibEditor.import')}
         small
         onPress={() => useAppStore.getState().setBrowserImportOpen(true)}
       />
@@ -222,6 +235,7 @@ function ModuleFilterButton({
 }
 
 export function MibImportModal() {
+  const translate = useTranslate();
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const open = useAppStore((state) => state.browserImportOpen);
@@ -233,27 +247,32 @@ export function MibImportModal() {
     <Dialog
       visible={open}
       onRequestClose={close}
-      title="Import MIB"
-      subtitle="Add files, fetch a URL, or paste SMI text."
+      title={translate('mibEditor.importMib')}
+      subtitle={translate('mibEditor.addFilesHint')}
       maxWidth={680}
       animationType="none"
     >
       <FileImportFlow busy={busy} />
       <Field
-        label="From URL"
-        placeholder="https://…/IF-MIB.txt"
+        label={translate('mibEditor.fromUrl')}
+        placeholder={URL_PLACEHOLDER}
         value={url}
         onChangeText={setUrl}
       />
       <Button
-        title={busy ? 'Working…' : 'Fetch & import'}
+        title={busy ? translate('mibEditor.working') : translate('mibEditor.fetchImport')}
         small
         disabled={busy || !url.trim()}
         onPress={() => void importUrl(engine, url, ownsEngine)}
       />
-      <Field label="Or paste MIB text" value={paste} onChangeText={setPaste} multiline />
+      <Field
+        label={translate('mibEditor.pasteMib')}
+        value={paste}
+        onChangeText={setPaste}
+        multiline
+      />
       <Button
-        title={busy ? 'Working…' : 'Import pasted text'}
+        title={busy ? translate('mibEditor.working') : translate('mibEditor.importPasted')}
         small
         variant="ghost"
         disabled={busy || !paste.trim()}

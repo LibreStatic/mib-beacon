@@ -2,6 +2,14 @@ import type { PacketTraceEvent } from '@mibbeacon/core/client';
 import type { ResponsiveMode } from './responsive-layout';
 
 export const MOBILE_PACKET_CONSOLE_COLLAPSED_SIZE = 24;
+/** The web has no hit slop, so the dock tab itself has to be a 44 px target. */
+export const WEB_PACKET_CONSOLE_COLLAPSED_SIZE = 44;
+
+export function packetDockHeight(platform: string): number {
+  return platform === 'web'
+    ? WEB_PACKET_CONSOLE_COLLAPSED_SIZE
+    : MOBILE_PACKET_CONSOLE_COLLAPSED_SIZE;
+}
 
 export interface PacketConsoleLayout {
   edge: 'top' | 'bottom';
@@ -16,6 +24,7 @@ export function getPacketConsoleLayout(
   mode: ResponsiveMode,
   viewportHeight: number,
   ratio: number,
+  collapsedSize: number = MOBILE_PACKET_CONSOLE_COLLAPSED_SIZE,
 ): PacketConsoleLayout {
   const compact = mode === 'compact';
   const minSize = compact ? 180 : 160;
@@ -23,7 +32,7 @@ export function getPacketConsoleLayout(
   return {
     edge: compact ? 'top' : 'bottom',
     overlay: compact,
-    collapsedSize: MOBILE_PACKET_CONSOLE_COLLAPSED_SIZE,
+    collapsedSize,
     minSize,
     maxSize,
     size: Math.max(minSize, Math.min(maxSize, Math.round(viewportHeight * ratio))),

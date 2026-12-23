@@ -1,8 +1,10 @@
 import { StyleSheet, View } from 'react-native';
-import { Chip, Field, Label, Row } from '@mibbeacon/ui';
+import { Field, Label, Row } from '@mibbeacon/ui';
+import { ChoiceField, protocolOptions } from './query/ChoiceField';
 import type { EngineInfo, SnmpVersion } from '@mibbeacon/core/client';
 import type { AgentEditorState } from '../agent-profile-form';
 import { AUTH_PROTOCOLS, PRIV_PROTOCOLS, SECURITY_LEVELS } from '../snmp-protocols';
+import { useTranslate } from '../i18n/context';
 
 const VERSIONS: SnmpVersion[] = ['v1', 'v2c', 'v3'];
 const LEVELS = SECURITY_LEVELS;
@@ -23,87 +25,93 @@ export function AgentProfileFormFields({
   info,
   onEditorChange,
 }: AgentProfileFormFieldsProps) {
+  const translate = useTranslate();
   const update = <K extends keyof AgentEditorState>(key: K, value: AgentEditorState[K]) =>
     onEditorChange({ ...editor, [key]: value });
 
   return (
     <View style={styles.fields}>
       <Row>
-        <Field label="Name" value={editor.name} onChangeText={(value) => update('name', value)} />
-        <Field label="Host" value={editor.host} onChangeText={(value) => update('host', value)} />
+        <Field label={translate('agentsUi.name')} value={editor.name} onChangeText={(value) => update('name', value)} />
+        <Field label={translate('agentsUi.host')} value={editor.host} onChangeText={(value) => update('host', value)} />
       </Row>
       <Row>
-        <Field label="Port" keyboardType="number-pad" value={editor.port} onChangeText={(value) => update('port', value)} />
-        <Field label="Timeout ms" keyboardType="number-pad" value={editor.timeoutMs} onChangeText={(value) => update('timeoutMs', value)} />
-        <Field label="Retries" keyboardType="number-pad" value={editor.retries} onChangeText={(value) => update('retries', value)} />
+        <Field label={translate('agentsUi.port')} keyboardType="number-pad" value={editor.port} onChangeText={(value) => update('port', value)} />
+        <Field label={translate('agentsUi.timeoutMs')} keyboardType="number-pad" value={editor.timeoutMs} onChangeText={(value) => update('timeoutMs', value)} />
+        <Field label={translate('agentsUi.retries')} keyboardType="number-pad" value={editor.retries} onChangeText={(value) => update('retries', value)} />
       </Row>
       <Row style={styles.wrap}>
-        {(['udp4', 'udp6'] as const).map((transport) => (
-          <Chip key={transport} label={transport} active={editor.transport === transport} onPress={() => update('transport', transport)} />
-        ))}
-        {VERSIONS.map((version) => (
-          <Chip key={version} label={version} active={editor.version === version} onPress={() => update('version', version)} />
-        ))}
+        <ChoiceField
+          label={translate('agentsUi.transport')}
+          value={editor.transport}
+          options={protocolOptions(['udp4', 'udp6'] as const)}
+          onChange={(transport) => update('transport', transport)}
+        />
+        <ChoiceField
+          label={translate('agentsUi.snmpVersion')}
+          value={editor.version}
+          options={VERSIONS.map((version) => ({ value: version, label: version }))}
+          onChange={(version) => update('version', version)}
+        />
       </Row>
       <Row>
-        <Field label="GetBulk non-repeaters" keyboardType="number-pad" value={editor.getBulkNonRepeaters} onChangeText={(value) => update('getBulkNonRepeaters', value)} />
-        <Field label="GetBulk max repetitions" keyboardType="number-pad" value={editor.getBulkMaxRepetitions} onChangeText={(value) => update('getBulkMaxRepetitions', value)} />
+        <Field label={translate('agentsUi.nonRepeaters')} keyboardType="number-pad" value={editor.getBulkNonRepeaters} onChangeText={(value) => update('getBulkNonRepeaters', value)} />
+        <Field label={translate('agentsUi.maxRepetitions')} keyboardType="number-pad" value={editor.getBulkMaxRepetitions} onChangeText={(value) => update('getBulkMaxRepetitions', value)} />
       </Row>
       {editor.version !== 'v3' ? (
         <Field
-          label={editing ? 'Community (blank keeps saved value)' : 'Community'}
+          label={editing ? translate('agentsUi.communityKeep') : translate('agentsUi.community')}
           value={editor.community}
           onChangeText={(value) => update('community', value)}
           secureTextEntry
         />
       ) : (
         <View style={styles.stack}>
-          <Field label="User" value={editor.user} onChangeText={(value) => update('user', value)} />
-          <Row style={styles.wrap}>
-            {LEVELS.map((level) => (
-              <Chip key={level} label={level} active={editor.level === level} onPress={() => update('level', level)} />
-            ))}
-          </Row>
+          <Field label={translate('agentsUi.user')} value={editor.user} onChangeText={(value) => update('user', value)} />
+          <ChoiceField
+            label={translate('agentsUi.securityLevel')}
+            value={editor.level}
+            options={LEVELS.map((level) => ({ value: level, label: level }))}
+            onChange={(level) => update('level', level)}
+          />
           {editor.level !== 'noAuthNoPriv' ? (
             <>
-              <Label tone="dim" size={11}>Authentication protocol</Label>
-              <Row style={styles.wrap}>
-                {AUTHS.map((protocol) => (
-                  <Chip key={protocol} label={protocol} active={editor.authProtocol === protocol} onPress={() => update('authProtocol', protocol)} />
-                ))}
-              </Row>
-              <Field label={editing ? 'Auth password (blank keeps saved value)' : 'Auth password'} value={editor.authKey} onChangeText={(value) => update('authKey', value)} secureTextEntry />
+              <ChoiceField
+                label={translate('agentsUi.authProtocol')}
+                value={editor.authProtocol}
+                options={protocolOptions(AUTHS)}
+                onChange={(protocol) => update('authProtocol', protocol)}
+              />
+              <Field label={editing ? translate('agentsUi.authPassKeep') : translate('agentsUi.authPass')} value={editor.authKey} onChangeText={(value) => update('authKey', value)} secureTextEntry />
             </>
           ) : null}
           {editor.level === 'authPriv' ? (
             <>
-              <Label tone="dim" size={11}>Privacy protocol</Label>
-              <Row style={styles.wrap}>
-                {PRIVS.map((protocol) => {
+              <ChoiceField
+                label={translate('agentsUi.privProtocol')}
+                value={editor.privProtocol}
+                options={protocolOptions(PRIVS).map((option) => {
                   const unavailable =
-                    (protocol === 'des' && info && !info.ciphers.des) ||
-                    (protocol === 'aes' && info && !info.ciphers.aes128) ||
-                    (protocol.startsWith('aes256') && info && !info.ciphers.aes256);
-                  return (
-                    <Chip
-                      key={protocol}
-                      label={unavailable ? `${protocol} (unavailable)` : protocol}
-                      active={editor.privProtocol === protocol}
-                      onPress={unavailable ? undefined : () => update('privProtocol', protocol)}
-                    />
-                  );
+                    info &&
+                    ((option.value === 'des' && !info.ciphers.des) ||
+                      (option.value === 'aes' && !info.ciphers.aes128) ||
+                      (option.value.startsWith('aes256') && !info.ciphers.aes256));
+                  return unavailable
+                    ? { ...option, label: `${option.label} (n/a)`, disabled: true }
+                    : option;
                 })}
-              </Row>
-              <Field label={editing ? 'Privacy password (blank keeps saved value)' : 'Privacy password'} value={editor.privKey} onChangeText={(value) => update('privKey', value)} secureTextEntry />
+                onChange={(protocol) => update('privProtocol', protocol)}
+              />
+              <Field label={editing ? translate('agentsUi.privPassKeep') : translate('agentsUi.privPass')} value={editor.privKey} onChangeText={(value) => update('privKey', value)} secureTextEntry />
             </>
           ) : null}
           <Row>
-            <Field label="Context name" value={editor.context} onChangeText={(value) => update('context', value)} />
-            <Field label="Context engine id" value={editor.contextEngineId} onChangeText={(value) => update('contextEngineId', value)} />
+            <Field label={translate('agentsUi.contextName')} value={editor.context} onChangeText={(value) => update('context', value)} />
+            <Field label={translate('agentsUi.contextEngineId')} value={editor.contextEngineId} onChangeText={(value) => update('contextEngineId', value)} />
           </Row>
         </View>
       )}
-      <Label tone="dim" size={11}>Passwords are write-only and stored through the platform encrypted secret store.</Label>
+      <Label tone="dim" size={11}>{translate('agentsUi.writeOnly')}</Label>
     </View>
   );
 }

@@ -16,6 +16,8 @@ import {
   NATIVE_MIB_EDITOR_MAX_BYTES,
 } from '../mib-workspace/editor-types';
 import type { MibSourceEditorProps } from './MibSourceEditor.web';
+import { useTranslate } from '../i18n/context';
+import { activeLocale } from '../i18n/runtime';
 
 export interface NativeMibSourceEditorProps extends MibSourceEditorProps {
   nativeLimitBytes?: number;
@@ -37,21 +39,25 @@ export function MibSourceEditor({
   onOpenDesktop,
 }: NativeMibSourceEditorProps) {
   const theme = useTheme();
+  const t = useTranslate();
   const gate = canEditNatively(text, nativeLimitBytes);
   if (!gate.allowed) {
     return (
       <Card style={styles.card}>
-        <SectionTitle>Large MIB source</SectionTitle>
+        <SectionTitle>{t('mibEditor.largeSource')}</SectionTitle>
         <Label tone="warn" size={12}>
-          This document is {gate.byteLength.toLocaleString()} bytes, above the native editing limit
-          of {gate.limitBytes.toLocaleString()} bytes. Keep it safe by exporting it or opening it on
-          desktop/appliance.
+          {t('mibEditor.nativeTooLarge', {
+            bytes: gate.byteLength.toLocaleString(activeLocale()),
+            limit: gate.limitBytes.toLocaleString(activeLocale()),
+          })}
         </Label>
         <View style={styles.actions}>
-          {onExport ? <Button title="Export source" small onPress={onExport} /> : null}
+          {onExport ? (
+            <Button title={t('mibEditor.exportSource')} small onPress={onExport} />
+          ) : null}
           {onOpenDesktop ? (
             <Button
-              title="Open in desktop/appliance"
+              title={t('mibEditor.openInDesktop')}
               small
               variant="ghost"
               onPress={onOpenDesktop}
@@ -65,16 +71,19 @@ export function MibSourceEditor({
     <Card style={styles.card}>
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <SectionTitle>MIB source editor</SectionTitle>
+          <SectionTitle>{t('mibEditor.sourceEditor')}</SectionTitle>
           <Mono dim size={10}>
-            Native bounded editor · server revisions remain separate
+            {t('mibEditor.nativeEditorHint')}
           </Mono>
         </View>
-        <Pill text={syncState.replace('-', ' ')} color={theme[mibEditorStateTone(syncState)]} />
+        <Pill
+          text={t(`mibEditor.state_${syncState}`)}
+          color={theme[mibEditorStateTone(syncState)]}
+        />
       </View>
       <Field
-        label="Draft source"
-        accessibilityLabel="MIB draft source"
+        label={t('mibEditor.draftSource')}
+        accessibilityLabel={t('mibEditor.draftSourceLabel')}
         value={text}
         onChangeText={onChangeText}
         multiline
@@ -86,12 +95,15 @@ export function MibSourceEditor({
       />
       <View style={styles.toolbar}>
         <Label tone="dim" size={11}>
-          {byteLength ?? gate.byteLength} bytes · {text.split(/\r?\n/).length} lines
+          {t('mibEditor.sizeLines', {
+            bytes: byteLength ?? gate.byteLength,
+            count: text.split(/\r?\n/).length,
+          })}
         </Label>
         <View style={styles.actions}>
           {onUndo ? (
             <Button
-              title="Undo local edit"
+              title={t('mibEditor.undoLocal')}
               small
               variant="ghost"
               onPress={onUndo}
@@ -100,7 +112,7 @@ export function MibSourceEditor({
           ) : null}
           {onDiscard ? (
             <Button
-              title="Discard draft"
+              title={t('mibEditor.discardDraft')}
               small
               variant="ghost"
               onPress={onDiscard}
@@ -111,7 +123,7 @@ export function MibSourceEditor({
       </View>
       {diagnostics.length > 0 ? (
         <ScrollView style={styles.problems} contentContainerStyle={styles.problemsContent}>
-          <Text style={{ color: theme.error, fontWeight: '800' }}>Problems</Text>
+          <Text style={{ color: theme.error, fontWeight: '800' }}>{t('mibEditor.problems')}</Text>
           {diagnostics.map((diagnostic, index) => (
             <Label
               key={`${index}-${diagnostic.text}`}

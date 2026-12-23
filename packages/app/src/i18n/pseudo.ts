@@ -33,7 +33,10 @@ export function pseudoCatalog(kind: 'en-XA' | 'ar-XB', catalog: MessageCatalog):
     typeof value === 'string'
       ? transform(value)
       : Object.fromEntries(
-          Object.entries(value as Record<string, unknown>).map(([key, child]) => [key, walk(child)]),
+          Object.entries(value as Record<string, unknown>).map(([key, child]) => [
+            key,
+            walk(child),
+          ]),
         );
   return walk(catalog) as MessageCatalog;
 }

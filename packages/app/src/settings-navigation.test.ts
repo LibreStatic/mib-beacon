@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { getActiveSettingsSection } from './settings-navigation';
 
 describe('getActiveSettingsSection', () => {
-const offsets = {
-  appearance: 0,
-  language: 60,
-  runtime: 120,
+  const offsets = {
+    appearance: 0,
+    language: 60,
+    runtime: 120,
     liveMibs: 220,
     updates: 440,
     privacy: 660,

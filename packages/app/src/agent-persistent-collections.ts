@@ -7,6 +7,7 @@ import type {
 } from '@mibbeacon/core/client';
 import { isAmbiguousRemoteError } from './live-mib-settings-transaction';
 import { useAppStore } from './store';
+import { translateNow } from './i18n/runtime';
 
 export type AgentCollectionPhase =
   'confirmed' | 'queued' | 'updating' | 'success' | 'error-reverted' | 'uncertain' | 'conflict';
@@ -48,26 +49,26 @@ const copy = (x: AgentPersistentCollections) => ({
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const safe = (e: unknown) =>
   /community|authkey|privkey|password|secret/i.test(msg(e))
-    ? 'The engine rejected the credential-bearing agent change.'
+    ? translateNow('agentsUi.rejected')
     : msg(e);
 const secretError = () =>
   new Error(
-    'The engine rejected the credential-bearing agent change. Re-enter credentials to retry.',
+    translateNow('agentsUi.rejectedReenter'),
   );
 export function agentCollectionStatusText(snapshot: AgentPersistentCollectionsSnapshot) {
   if (snapshot.readiness.phase === 'loading')
-    return `Loading confirmed agents…${snapshot.queued ? ` · ${snapshot.queued} queued` : ''}`;
+    return `${translateNow('agentsUi.loadingConfirmed')}${snapshot.queued ? ` · ${translateNow('agentsUi.queuedSuffix', { queued: snapshot.queued })}` : ''}`;
   if (snapshot.readiness.phase === 'error') return snapshot.readiness.error;
-  if (snapshot.phase === 'queued') return `${snapshot.queued} agent change(s) queued`;
+  if (snapshot.phase === 'queued') return translateNow('agentsUi.changesQueued', { queued: snapshot.queued });
   if (snapshot.phase === 'updating')
-    return `Updating ${snapshot.active ?? 'agents'}… · ${snapshot.queued} queued`;
-  if (snapshot.phase === 'success') return 'Agent configuration saved and confirmed';
+    return `${translateNow('agentsUi.updating', { active: snapshot.active ?? translateNow('agentsUi.agentsLower') })} · ${translateNow('agentsUi.queuedSuffix', { queued: snapshot.queued })}`;
+  if (snapshot.phase === 'success') return translateNow('agentsUi.configSaved');
   if (snapshot.phase === 'error-reverted')
-    return `Change rejected; last-confirmed agents restored${snapshot.error ? ` · ${snapshot.error}` : ''}`;
+    return `${translateNow('agentsUi.changeRejected')}${snapshot.error ? ` · ${snapshot.error}` : ''}`;
   if (snapshot.phase === 'uncertain')
-    return `Agent change outcome uncertain; reconcile with the engine${snapshot.error ? ` · ${snapshot.error}` : ''}`;
+    return `${translateNow('agentsUi.changeUncertain')}${snapshot.error ? ` · ${snapshot.error}` : ''}`;
   if (snapshot.phase === 'conflict')
-    return `Remote agent configuration conflict; reconcile or acknowledge${snapshot.error ? ` · ${snapshot.error}` : ''}`;
+    return `${translateNow('agentsUi.remoteConflict')}${snapshot.error ? ` · ${snapshot.error}` : ''}`;
   return snapshot.phase;
 }
 
@@ -378,7 +379,7 @@ export class AgentPersistentCollectionsController {
   retryFailed() {
     if (!this.failed || this.state.phase !== 'error-reverted') return Promise.resolve();
     if (this.failed.command.sensitive)
-      return Promise.reject(new Error('Re-enter credentials before retrying.'));
+      return Promise.reject(new Error(translateNow('agentsUi.reenterBeforeRetry')));
     const f = this.failed.command;
     this.failed = undefined;
     this.set({
@@ -416,7 +417,7 @@ export class AgentPersistentCollectionsController {
         ...this.state,
         phase: 'conflict',
         remote,
-        error: `Remote authority does not contain ${failed.command.label}`,
+        error: translateNow('agentsUi.remoteMissing', { change: failed.command.label }),
         retryable: !failed.command.sensitive,
       });
       return;
@@ -456,7 +457,7 @@ export class AgentPersistentCollectionsController {
     if (!this.active) return Promise.reject(new Error('Agent collections controller was disposed'));
     if (['error-reverted', 'uncertain', 'conflict'].includes(this.state.phase))
       return Promise.reject(
-        new Error('Resolve the previous agent change before submitting another.'),
+        new Error(translateNow('agentsUi.resolvePrevious')),
       );
     const promise = new Promise<void>((resolve, reject) => {
       const c = { label, owns, run, project, matches, sensitive, resolve, reject };
@@ -521,7 +522,7 @@ export class AgentPersistentCollectionsController {
       try {
         const running = c.run();
         if (c.sensitive)
-          c.run = () => Promise.reject(new Error('Re-enter credentials before retrying.'));
+          c.run = () => Promise.reject(new Error(translateNow('agentsUi.reenterBeforeRetry')));
         result = await running;
       } catch (e) {
         if (!this.owns(life) || !c.owns()) {
@@ -674,11 +675,11 @@ export class AgentPersistentCollectionsController {
             active: undefined,
             queued: this.queue.length,
             failedCommand: c.label,
-            error: `Authoritative result conflicts with ${c.label}`,
+            error: translateNow('agentsUi.resultConflict', { change: c.label }),
             remote,
             retryable: !c.sensitive,
           });
-          c.reject(new Error(`Authoritative result conflicts with ${c.label}`));
+          c.reject(new Error(translateNow('agentsUi.resultConflict', { change: c.label })));
           return;
         }
       } catch (e) {
@@ -720,11 +721,11 @@ export class AgentPersistentCollectionsController {
     return { profiles, groups };
   }
   private rejectQueued(
-    cause: unknown = new Error('Agent change cancelled because the previous change failed.'),
+    cause: unknown = new Error(translateNow('agentsUi.previousFailed')),
   ) {
     this.queue.splice(0).forEach((command) => {
       if (command.sensitive)
-        command.run = () => Promise.reject(new Error('Re-enter credentials before retrying.'));
+        command.run = () => Promise.reject(new Error(translateNow('agentsUi.reenterBeforeRetry')));
       command.reject(cause);
     });
   }

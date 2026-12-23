@@ -25,6 +25,7 @@ import {
   valueTicks,
 } from '../tool-chart';
 import { useTranslate } from '../i18n/context';
+import { activeLocale } from '../i18n/runtime';
 
 const PLOT_LEFT = 56;
 const PLOT_TOP = 8;
@@ -207,10 +208,10 @@ export function ToolLineChart({
     cursor === null
       ? ''
       : [
-          new Date(cursor).toLocaleString(),
+          new Date(cursor).toLocaleString(activeLocale()),
           ...readings.map(
             ({ item, sample }) =>
-              `${item.name} ${sample ? sample.value.toLocaleString() : translate('toolsUi.noValue')}`,
+              `${item.name} ${sample ? sample.value.toLocaleString(activeLocale()) : translate('toolsUi.noValue')}`,
           ),
         ].join(' · ');
   const cursorIndex =
@@ -274,8 +275,9 @@ export function ToolLineChart({
   const exportPng = () => setExporting(true);
   useImperativeHandle(ref, () => ({ exportPng }));
 
-  useEffect(() => {
-    if (!exporting) return;
+  // The export effect runs once per request; it reads the latest render through this ref.
+  const captureRef = useRef<() => void>(() => undefined);
+  captureRef.current = () => {
     const downloadName = 'performance-history.png';
     const exportWidth = Math.max(1, Math.round(width));
     const exportHeight = Math.round(svgHeight);
@@ -283,69 +285,71 @@ export function ToolLineChart({
       setExporting(false);
       if (cause) onExportError?.(cause);
     };
-    // One frame lets the header reach the native or DOM tree before capture.
-    const timer = setTimeout(() => {
-      if (Platform.OS !== 'web' || typeof document === 'undefined') {
-        svgRef.current?.toDataURL?.(
-          (base64) => {
-            finish();
-            void sharePng?.({
-              fileName: downloadName,
-              base64,
-              mimeType: 'image/png',
-              width: exportWidth,
-              height: exportHeight,
-            }).catch((cause) => onExportError?.(cause));
-          },
-          { width: exportWidth, height: exportHeight },
-        );
-        return;
-      }
-      const source = svgRef.current?.elementRef?.current;
-      if (!source) return finish(new Error('The chart is not ready'));
-      const clone = source.cloneNode(true) as SVGSVGElement;
-      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-      clone.setAttribute('width', String(exportWidth));
-      clone.setAttribute('height', String(exportHeight));
-      clone.setAttribute('font-family', 'sans-serif');
-      const background = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-      background.setAttribute('width', '100%');
-      background.setAttribute('height', '100%');
-      background.setAttribute('fill', t.surface);
-      clone.insertBefore(background, clone.firstChild);
-      const svgUrl = URL.createObjectURL(
-        new Blob([new XMLSerializer().serializeToString(clone)], {
-          type: 'image/svg+xml;charset=utf-8',
-        }),
-      );
-      const image = new Image();
-      image.onerror = () => {
-        URL.revokeObjectURL(svgUrl);
-        finish(new Error('The chart image could not be rendered'));
-      };
-      image.onload = () => {
-        URL.revokeObjectURL(svgUrl);
-        const canvas = document.createElement('canvas');
-        canvas.width = exportWidth;
-        canvas.height = exportHeight;
-        canvas.getContext('2d')?.drawImage(image, 0, 0, exportWidth, exportHeight);
-        canvas.toBlob((blob) => {
-          if (!blob) return finish(new Error('The chart image could not be encoded'));
-          const objectUrl = URL.createObjectURL(blob);
-          const anchor = document.createElement('a');
-          anchor.href = objectUrl;
-          anchor.download = downloadName;
-          anchor.click();
-          // Chromium starts blob-backed downloads asynchronously. Revoking on
-          // the next tick can produce a successful zero-byte download.
-          setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+
+    if (Platform.OS !== 'web' || typeof document === 'undefined') {
+      svgRef.current?.toDataURL?.(
+        (base64) => {
           finish();
-        }, 'image/png');
-      };
-      image.src = svgUrl;
-    }, 60);
+          void sharePng?.({
+            fileName: downloadName,
+            base64,
+            mimeType: 'image/png',
+            width: exportWidth,
+            height: exportHeight,
+          }).catch((cause) => onExportError?.(cause));
+        },
+        { width: exportWidth, height: exportHeight },
+      );
+      return;
+    }
+    const source = svgRef.current?.elementRef?.current;
+    if (!source) return finish(new Error(translate('toolExports.chartNotReady')));
+    const clone = source.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    clone.setAttribute('width', String(exportWidth));
+    clone.setAttribute('height', String(exportHeight));
+    clone.setAttribute('font-family', 'sans-serif');
+    const background = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    background.setAttribute('width', '100%');
+    background.setAttribute('height', '100%');
+    background.setAttribute('fill', t.surface);
+    clone.insertBefore(background, clone.firstChild);
+    const svgUrl = URL.createObjectURL(
+      new Blob([new XMLSerializer().serializeToString(clone)], {
+        type: 'image/svg+xml;charset=utf-8',
+      }),
+    );
+    const image = new Image();
+    image.onerror = () => {
+      URL.revokeObjectURL(svgUrl);
+      finish(new Error(translate('toolExports.chartRenderFailed')));
+    };
+    image.onload = () => {
+      URL.revokeObjectURL(svgUrl);
+      const canvas = document.createElement('canvas');
+      canvas.width = exportWidth;
+      canvas.height = exportHeight;
+      canvas.getContext('2d')?.drawImage(image, 0, 0, exportWidth, exportHeight);
+      canvas.toBlob((blob) => {
+        if (!blob) return finish(new Error(translate('toolExports.chartEncodeFailed')));
+        const objectUrl = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = objectUrl;
+        anchor.download = downloadName;
+        anchor.click();
+        // Chromium starts blob-backed downloads asynchronously. Revoking on
+        // the next tick can produce a successful zero-byte download.
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+        finish();
+      }, 'image/png');
+    };
+    image.src = svgUrl;
+  };
+  useEffect(() => {
+    if (!exporting) return;
+    // One frame lets the header reach the native or DOM tree before capture.
+    const timer = setTimeout(() => captureRef.current(), 60);
     return () => clearTimeout(timer);
-    // Capture runs once per export request with the header already rendered.
   }, [exporting]);
 
   return (
@@ -431,7 +435,8 @@ export function ToolLineChart({
         onAccessibilityAction={(event) =>
           step(event.nativeEvent.actionName === 'increment' ? 1 : -1)
         }
-        {...({ onKeyDown } as object)}
+        // Time runs left to right in every locale, and the arrow keys follow it.
+        {...({ onKeyDown, dir: 'ltr' } as object)}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         style={[styles.plot, { borderColor: focused ? t.accent : 'transparent' }]}
@@ -534,7 +539,7 @@ export function ToolLineChart({
                 fill={t.textDim}
                 fontSize={10}
               >
-                {`${translate('toolsUi.time')} (${new Date(maxTime).toLocaleDateString()})`}
+                {`${translate('toolsUi.time')} (${new Date(maxTime).toLocaleDateString(activeLocale())})`}
               </SvgText>
               <Line
                 x1={PLOT_LEFT}
@@ -695,6 +700,7 @@ export function ToolSparkline({
   color: string;
   intervalMs?: number;
 }) {
+  const translate = useTranslate();
   const points = chartPoints(samples.slice(-80), 210, 44);
   const bySample = new Map(points.map((point) => [point.sample.id, point]));
   const segments =
@@ -704,7 +710,12 @@ export function ToolSparkline({
           segment.map((sample) => bySample.get(sample.id)!),
         );
   return (
-    <Svg width="100%" height={48} viewBox="0 0 210 48" accessibilityLabel="Recent watch values">
+    <Svg
+      width="100%"
+      height={48}
+      viewBox="0 0 210 48"
+      accessibilityLabel={translate('toolExports.recentWatchValues')}
+    >
       {segments.map((segment, index) => (
         <Polyline
           key={index}

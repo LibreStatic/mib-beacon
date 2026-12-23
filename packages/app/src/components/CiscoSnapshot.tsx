@@ -9,6 +9,8 @@ import {
 } from 'react';
 import { ScrollView, StyleSheet, View, type TextInput } from 'react-native';
 import { shareText } from '../share-text';
+import { activeLocale } from '../i18n/runtime';
+import { toolStateLabel } from './tool-state-label';
 import type {
   AgentProfile,
   CiscoSnapshotCollectedSection,
@@ -30,7 +32,9 @@ import {
   Row,
   SectionTitle,
   useTheme,
+  directionalGlyph,
 } from '@mibbeacon/ui';
+import { useTranslate } from '../i18n/context';
 
 export interface CiscoSnapshotHandle {
   probe(): Promise<void>;
@@ -87,6 +91,7 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
   },
   ref,
 ) {
+  const translate = useTranslate();
   const theme = useTheme();
   const filterRef = useRef<TextInput>(null);
   const [filter, setFilter] = useState('');
@@ -237,9 +242,9 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
   if (!agents.length)
     return (
       <Card>
-        <SectionTitle>Cisco snapshot</SectionTitle>
-        <Label>No SNMP target is configured. Add one here to probe Cisco capabilities.</Label>
-        <Button title="Add an SNMP target" onPress={onAddTarget} />
+        <SectionTitle>{translate('toolExports.ciscoTitle')}</SectionTitle>
+        <Label>{translate('toolExports.ciscoNoTarget')}</Label>
+        <Button title={translate('toolExports.addSnmpTarget')} onPress={onAddTarget} />
       </Card>
     );
 
@@ -248,12 +253,17 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
     <Card>
       <Row style={styles.between}>
         <View style={styles.copy}>
-          <SectionTitle>Cisco snapshot</SectionTitle>
+          <SectionTitle>{translate('toolExports.ciscoTitle')}</SectionTitle>
           <Label tone="dim" size={10}>
-            Probe first. Non-Cisco targets remain available in Switch mapper.
+            {translate('toolExports.ciscoProbeFirst')}
           </Label>
         </View>
-        <Button title="Add target" small variant="ghost" onPress={onAddTarget} />
+        <Button
+          title={translate('toolExports.addTarget')}
+          small
+          variant="ghost"
+          onPress={onAddTarget}
+        />
       </Row>
       <Row style={styles.wrap}>
         {agents.map((candidate) => (
@@ -276,35 +286,37 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
       ) : null}
       <Row style={styles.wrap}>
         <Button
-          title="Probe Cisco"
+          title={translate('toolExports.probeCisco')}
           small
           onPress={() => void runProbe()}
           disabled={!selectedAgentId}
         />
         <Button
           title={
-            status?.state === 'running' || status?.state === 'queued' ? 'Running…' : 'Run snapshot'
+            status?.state === 'running' || status?.state === 'queued'
+              ? translate('toolExports.running')
+              : translate('toolExports.runSnapshot')
           }
           small
           onPress={() => void run()}
           disabled={!isCisco || status?.state === 'running' || status?.state === 'queued'}
         />
         <Button
-          title="Cancel"
+          title={translate('toolExports.cancel')}
           small
           variant="ghost"
           onPress={() => void cancel()}
           disabled={status?.state !== 'running' && status?.state !== 'queued'}
         />
         <Button
-          title="Compare history"
+          title={translate('toolExports.compareHistory')}
           small
           variant="ghost"
           onPress={() => void compare()}
           disabled={snapshots.length < 2}
         />
         <Button
-          title="Export JSON"
+          title={translate('toolExports.exportJson')}
           small
           variant="ghost"
           onPress={() => void exportLatest()}
@@ -313,27 +325,36 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
       </Row>
       {!probe ? (
         <Label tone="dim" size={10}>
-          No capability probe yet. Run Probe Cisco before collecting.
+          {translate('toolExports.noProbeCisco')}
         </Label>
       ) : null}
       {probe && !isCisco ? (
         <Card style={styles.inner}>
-          <SectionTitle>Not a Cisco Enterprise target</SectionTitle>
+          <SectionTitle>{translate('toolExports.notCiscoTitle')}</SectionTitle>
           <Label>
-            This target is {probe.detection.vendor === 'non-cisco' ? 'non-Cisco' : 'standards-only'}
-            ; use Switch mapper for generic bridge/FDB correlation.
+            {translate('toolExports.notCiscoHint', {
+              kind: translate(
+                probe.detection.vendor === 'non-cisco'
+                  ? 'toolExports.nonCisco'
+                  : 'toolExports.standardsOnly',
+              ),
+            })}
           </Label>
-          <Button title="Open Switch mapper" small onPress={onOpenSwitchMapper} />
+          <Button
+            title={translate('toolExports.openSwitchMapper')}
+            small
+            onPress={onOpenSwitchMapper}
+          />
         </Card>
       ) : null}
       {probe?.detection.isCiscoEnterprise ? (
         <Card style={styles.inner}>
-          <SectionTitle>Capability probe</SectionTitle>
+          <SectionTitle>{translate('toolExports.capabilityProbe')}</SectionTitle>
           <View style={styles.wrap}>
             {probe.sections.map((item) => (
               <Pill
                 key={item.section}
-                text={`${item.section}: ${item.state}`}
+                text={`${item.section}: ${toolStateLabel(translate, item.state)}`}
                 color={
                   item.state === 'supported'
                     ? theme.semantic.diff.added
@@ -347,21 +368,29 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
       {probe?.sections.some((item) => item.state === 'missing-mib') ? (
         <Card style={styles.inner}>
           <Label tone="warn" size={10}>
-            Missing MIB action — modules:{' '}
-            {[
-              ...new Set(
-                probe.sections
-                  .filter((item) => item.state === 'missing-mib')
-                  .flatMap((item) => item.sources.map((source) => source.module).filter(Boolean)),
-              ),
-            ].join(', ') || 'text metadata unavailable'}
-            . Numeric OID evidence remains available.
+            {translate('toolExports.missingMibModules', {
+              modules:
+                [
+                  ...new Set(
+                    probe.sections
+                      .filter((item) => item.state === 'missing-mib')
+                      .flatMap((item) =>
+                        item.sources.map((source) => source.module).filter(Boolean),
+                      ),
+                  ),
+                ].join(', ') || translate('toolExports.noTextMetadata'),
+            })}
           </Label>
           <Row style={styles.wrap}>
-            <Button title="Import MIB" small onPress={onOpenMibImport} />
-            <Button title="Resolve dependency" small variant="ghost" onPress={onOpenMibResolver} />
+            <Button title={translate('toolExports.importMib')} small onPress={onOpenMibImport} />
             <Button
-              title="Find signed MIB pack (unavailable)"
+              title={translate('toolExports.resolveDependency')}
+              small
+              variant="ghost"
+              onPress={onOpenMibResolver}
+            />
+            <Button
+              title={translate('toolExports.signedPacks')}
               small
               variant="ghost"
               disabled
@@ -369,14 +398,13 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
             />
           </Row>
           <Label tone="dim" size={10}>
-            Signed MIB packs are unavailable because the resolver pack service is not connected.
-            Import a MIB or resolve its dependency instead.
+            {translate('toolExports.signedPacksHint')}
           </Label>
         </Card>
       ) : null}
       {status ? (
         <Label tone="dim" size={10}>
-          Operation {status.state}
+          {translate('toolExports.operation', { state: toolStateLabel(translate, status.state) })}
           {status.error ? ` · ${status.error}` : ''}
         </Label>
       ) : null}
@@ -387,7 +415,7 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
       ) : null}
       <Field
         ref={filterRef}
-        label="Filter section, label or raw OID"
+        label={translate('toolExports.filterSections')}
         value={filter}
         onChangeText={setFilter}
       />
@@ -398,7 +426,7 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
               <Row style={styles.between}>
                 <SectionTitle>{section.section}</SectionTitle>
                 <Pill
-                  text={section.state}
+                  text={toolStateLabel(translate, section.state)}
                   color={
                     theme.semantic.diff[
                       stateTone(section.state) === 'success'
@@ -411,8 +439,8 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
                 />
               </Row>
               <Label tone="dim" size={9}>
-                Sources: {section.sources.join(', ') || '—'}
-                {section.truncated ? ' · truncated' : ''}
+                {translate('toolExports.sources', { sources: section.sources.join(', ') || '—' })}
+                {section.truncated ? ` · ${translate('toolExports.truncated')}` : ''}
               </Label>
               {section.diagnostics.map((diagnostic, index) => (
                 <Label
@@ -435,8 +463,9 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
                   </Mono>
                   {preferences.includeRawOids ? (
                     <Mono dim size={8}>
-                      raw OID {value.oid}
-                      {value.rawHex ? ` · ${value.rawHex}` : ''} · source {value.sourceOid}
+                      {translate('toolExports.rawOid', { oid: value.oid })}
+                      {value.rawHex ? ` · ${value.rawHex}` : ''} ·{' '}
+                      {translate('toolExports.sourceOid', { oid: value.sourceOid })}
                     </Mono>
                   ) : null}
                 </View>
@@ -446,19 +475,19 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
         ) : (
           <Label tone="dim" size={10}>
             {status?.result
-              ? 'No sections matched the filter.'
-              : 'Run a successful Cisco snapshot to see section cards.'}
+              ? translate('toolExports.noSections')
+              : translate('toolExports.runForSections')}
           </Label>
         )}
       </ScrollView>
       {snapshots.length ? (
         <Card style={styles.inner}>
-          <SectionTitle>History</SectionTitle>
+          <SectionTitle>{translate('toolExports.history')}</SectionTitle>
           {snapshots.slice(0, 5).map((item) => (
             <Mono key={item.id} size={9}>
-              {new Date(item.capturedAt).toLocaleString()} · {item.id} ·{' '}
+              {new Date(item.capturedAt).toLocaleString(activeLocale())} · {item.id} ·{' '}
               {Object.entries(item.sectionStates)
-                .map(([key, value]) => `${key}:${value}`)
+                .map(([key, value]) => `${key}:${toolStateLabel(translate, value)}`)
                 .join(', ')}
             </Mono>
           ))}
@@ -466,19 +495,23 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
       ) : null}
       {diff ? (
         <Card style={styles.inner}>
-          <SectionTitle>Latest diff</SectionTitle>
+          <SectionTitle>{translate('toolExports.latestDiff')}</SectionTitle>
           <Label tone="dim" size={9}>
-            Structural: {diff.structural.length} · volatile: {diff.volatile.length} · capability:{' '}
-            {diff.support.length}
+            {translate('toolExports.diffSummary', {
+              structural: diff.structural.length,
+              volatile: diff.volatile.length,
+              capability: diff.support.length,
+            })}
           </Label>
           {[...diff.structural, ...diff.support].slice(0, 100).map((item, index) => (
             <Mono key={`${item.section}-${item.key}-${index}`} size={9}>
-              {item.kind}: {item.section} {item.key}
+              {toolStateLabel(translate, item.kind)}: {item.section} {item.key}
             </Mono>
           ))}
           {diff.volatile.slice(0, 100).map((item, index) => (
             <Mono key={`volatile-${item.section}-${item.key}-${index}`} size={9} dim>
-              {item.section} {item.key}: {item.before?.value ?? '-'} → {item.after?.value ?? '-'}
+              {item.section} {item.key}: {item.before?.value ?? '-'} {directionalGlyph('→')}{' '}
+              {item.after?.value ?? '-'}
             </Mono>
           ))}
         </Card>

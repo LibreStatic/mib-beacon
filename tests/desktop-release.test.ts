@@ -180,7 +180,7 @@ describe('desktop Linux packaging', () => {
   it('gives every Settings switch a stable accessible name', () => {
     const settings = settingsSource();
     expect(settings).toContain('accessibilityLabel={label}');
-    expect(settings).toContain('accessibilityLabel={`Enable ${source.name}`}');
+    expect(settings).toContain('accessibilityLabel="Enable {{name}}"');
     const switches = settings.match(/<ThemedSwitch\b[\s\S]*?\/>/g) ?? [];
     expect(switches.length).toBeGreaterThanOrEqual(2);
     for (const control of switches) expect(control).toContain('accessibilityLabel=');

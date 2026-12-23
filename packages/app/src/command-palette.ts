@@ -4,8 +4,18 @@ import {
   type AutomationUiAction,
 } from './automation-ui-commands';
 import type { NavigationTab } from './navigation';
+import { shellUiEn } from './i18n/locales/shell-ui';
+import { translateNow } from './i18n/runtime';
 import type { QueryOperation, Tab, TrapMode } from './store';
 import type { AppAction } from './action-registry';
+
+/** Section heading for a command group or result section; unknown names show as they are. */
+export function paletteGroupLabel(group: string): string {
+  const wanted = group.replace(/[\s-]+/g, '').toLowerCase();
+  const key = Object.keys(shellUiEn.group).find((name) => name.toLowerCase() === wanted) as
+    keyof typeof shellUiEn.group | undefined;
+  return key ? translateNow(`shellUi.group.${key}`) : group;
+}
 
 export const PALETTE_HISTORY_KEY = 'mibbeacon:command-palette:recents:v1';
 export const PALETTE_HISTORY_LIMIT = 10;
@@ -75,8 +85,7 @@ export type PaletteCommandEffect =
 export interface PaletteCommand {
   id: PaletteCommandId;
   label: string;
-  group:
-    'Navigation' | 'Preferences' | 'Application' | 'Agents' | 'Query' | 'Traps' | 'Automation';
+  group: 'Navigation' | 'Preferences' | 'Application' | 'Agents' | 'Query' | 'Traps' | 'Automation';
   glyph: string;
   keywords: readonly string[];
   enabled: AppAction['enabled'];
@@ -145,8 +154,7 @@ export function applyPaletteCommandEffect(
   else if (effect.kind === 'automation') {
     context.navigate('settings');
     useAutomationUiCommands.getState().request(effect.action);
-  }
-  else if (effect.kind === 'automation-editor') {
+  } else if (effect.kind === 'automation-editor') {
     if (effect.target === 'rule') context.openTraps('receive');
     else context.navigate('tools');
     useAutomationUiCommands.getState().requestEditor({
@@ -194,30 +202,36 @@ export type PaletteEntry =
 
 const ENABLED_PALETTE_COMMAND = { value: true } as const;
 
-export const PALETTE_UNAVAILABLE_REASONS = {
-  'resolver:browse-source':
-    'Browse requires a resolver source selected in the source browser; no browser controller is registered with the palette.',
-  'resolver:test-source':
-    'Test requires a resolver source and module selected in Settings; neither selection is exposed to the palette.',
-  'resolver:refresh-listing':
-    'Refresh requires an active resolver browser session; no browser controller is registered with the palette.',
-  'resolver:copy-path':
-    'Copy requires a selected remote file; the resolver browser does not expose a file selection to the palette.',
-  'resolver:import-selected-mib':
-    'Import requires a selected remote MIB; the resolver browser does not expose a file selection to the palette.',
-  'resolver:check-source-health':
-    'Health check requires a resolver source selected in the health dashboard; no source is selected in the palette.',
-  'resolver:check-all-source-health':
-    'Resolver health actions are not registered with the palette; run Check enabled sources from Source priority settings.',
-  'resolver:cancel-source-health':
-    'Cancel requires an active resolver health handle owned by the health dashboard; none is exposed to the palette.',
-  'resolver:open-health-history':
-    'Health history requires a resolver source selected in the health dashboard; no source is selected in the palette.',
-  'resolver:toggle-health-schedule':
-    'Schedule changes require current resolver health and consent state; no health controller is registered with the palette.',
+const UNAVAILABLE_REASON_KEYS = {
+  'resolver:browse-source': 'browseSource',
+  'resolver:test-source': 'testSource',
+  'resolver:refresh-listing': 'refreshListing',
+  'resolver:copy-path': 'copyPath',
+  'resolver:import-selected-mib': 'importSelectedMib',
+  'resolver:check-source-health': 'checkSourceHealth',
+  'resolver:check-all-source-health': 'checkAllSourceHealth',
+  'resolver:cancel-source-health': 'cancelSourceHealth',
+  'resolver:open-health-history': 'openHealthHistory',
+  'resolver:toggle-health-schedule': 'toggleHealthSchedule',
 } as const satisfies Partial<Record<PaletteCommandId, string>>;
 
-type UnavailablePaletteCommandId = keyof typeof PALETTE_UNAVAILABLE_REASONS;
+/** English reasons; the palette shows the translation of the active language. */
+export const PALETTE_UNAVAILABLE_REASONS = Object.fromEntries(
+  Object.entries(UNAVAILABLE_REASON_KEYS).map(([id, key]) => [
+    id,
+    shellUiEn.unavailableReason[key],
+  ]),
+) as Record<keyof typeof UNAVAILABLE_REASON_KEYS, string>;
+
+/** Search words in the active language plus the English ones, so both find the command. */
+function paletteKeywords(key: keyof typeof shellUiEn.commandKeywords): string[] {
+  const path = `shellUi.commandKeywords.${key}` as const;
+  return [
+    ...new Set([...translateNow(path).split(','), ...shellUiEn.commandKeywords[key].split(',')]),
+  ];
+}
+
+type UnavailablePaletteCommandId = keyof typeof UNAVAILABLE_REASON_KEYS;
 
 function unavailablePaletteCommand(
   id: UnavailablePaletteCommandId,
@@ -225,7 +239,7 @@ function unavailablePaletteCommand(
   keywords: readonly string[],
   glyph: string,
 ): PaletteCommand {
-  const reason = PALETTE_UNAVAILABLE_REASONS[id];
+  const reason = translateNow(`shellUi.unavailableReason.${UNAVAILABLE_REASON_KEYS[id]}`);
   return {
     id,
     label,
@@ -237,209 +251,222 @@ function unavailablePaletteCommand(
   };
 }
 
-export const STATIC_PALETTE_COMMANDS: readonly PaletteCommand[] = [
-  {
-    id: 'browse:focus-search',
-    label: 'Focus Browse search',
-    group: 'Application',
-    glyph: '⌕',
-    keywords: ['mib', 'oid', 'find', 'catalog'],
-    enabled: ENABLED_PALETTE_COMMAND,
-    effect: { kind: 'focus-browse-search' },
-  },
-  {
-    id: 'browse:import',
-    label: 'Import MIB',
-    group: 'Application',
-    glyph: '↑',
-    keywords: ['file', 'load', 'catalog'],
-    enabled: ENABLED_PALETTE_COMMAND,
-    effect: { kind: 'import-mib' },
-  },
-  {
-    id: 'preferences:color-theme',
-    label: 'Preferences: Color Theme',
-    group: 'Preferences',
-    glyph: '◐',
-    keywords: ['appearance', 'color', 'theme', 'light', 'dark'],
-    enabled: ENABLED_PALETTE_COMMAND,
-    effect: { kind: 'open-theme-picker' },
-  },
-  {
-    id: 'preferences:browse-color-themes',
-    label: 'Preferences: Browse Additional Color Themes',
-    group: 'Preferences',
-    glyph: '＋',
-    keywords: ['appearance', 'color', 'theme', 'open vsx', 'install', 'download'],
-    enabled: ENABLED_PALETTE_COMMAND,
-    effect: { kind: 'open-theme-catalog' },
-  },
-  {
-    id: 'preferences:import-color-theme',
-    label: 'Preferences: Import Color Theme',
-    group: 'Preferences',
-    glyph: '⇧',
-    keywords: ['appearance', 'color', 'theme', 'json', 'jsonc', 'vsix', 'file'],
-    enabled: ENABLED_PALETTE_COMMAND,
-    effect: { kind: 'import-theme' },
-  },
-  {
-    id: 'agents:create-profile',
-    label: 'Create agent profile',
-    group: 'Agents',
-    glyph: '＋',
-    keywords: ['agent', 'target', 'snmp', 'profile', 'live mibs'],
-    enabled: ENABLED_PALETTE_COMMAND,
-    effect: { kind: 'create-agent-profile' },
-  },
-  {
-    id: 'app:shortcuts',
-    label: 'Show keyboard shortcuts',
-    group: 'Application',
-    glyph: '?',
-    keywords: ['keys', 'help'],
-    enabled: ENABLED_PALETTE_COMMAND,
-    effect: { kind: 'show-shortcuts' },
-  },
-  {
-    id: 'window:new',
-    label: 'New window',
-    group: 'Application',
-    glyph: '＋',
-    keywords: ['desktop', 'open'],
-    enabled: ENABLED_PALETTE_COMMAND,
-    effect: { kind: 'new-window' },
-  },
-  {
-    id: 'traps:receive',
-    label: 'Open Trap receiver',
-    group: 'Traps',
-    glyph: '⚑',
-    keywords: ['trap', 'receive', 'listen'],
-    enabled: ENABLED_PALETTE_COMMAND,
-    effect: { kind: 'open-traps', mode: 'receive' },
-  },
-  {
-    id: 'traps:send',
-    label: 'Prepare Trap notification',
-    group: 'Traps',
-    glyph: '↗',
-    keywords: ['trap', 'send', 'notification'],
-    enabled: ENABLED_PALETTE_COMMAND,
-    effect: { kind: 'open-traps', mode: 'send' },
-  },
-  {
-    id: 'automation:open-history',
-    label: 'Open automation history',
-    group: 'Automation',
-    glyph: '⚙',
-    keywords: ['automation', 'runs', 'history'],
-    enabled: ENABLED_PALETTE_COMMAND,
-    effect: { kind: 'automation', action: 'open-history' },
-  },
-  ...(['pause-queue', 'resume-queue'] as const).map((action) => ({
-    id: `automation:${action}` as const,
-    label: action === 'pause-queue' ? 'Pause automation queue' : 'Resume automation queue',
-    group: 'Automation' as const,
-    glyph: '⚙',
-    keywords: ['automation', 'queue', action.split('-')[0]!],
-    enabled: ENABLED_PALETTE_COMMAND,
-    effect: { kind: 'automation' as const, action },
-  })),
-  ...(
-    [
-      ['automation:new-rule', 'Create trap rule', 'rule', 'create'],
-      ['automation:edit-rule', 'Edit trap rule', 'rule', 'edit'],
-      ['automation:new-watch', 'Create watch', 'watch', 'create'],
-      ['automation:edit-watch', 'Edit watch', 'watch', 'edit'],
-    ] as const
-  ).map(([id, label, target, action]) => ({
-    id,
-    label,
-    group: 'Automation' as const,
-    glyph: '⚙',
-    keywords: ['automation', target, action],
-    enabled: ENABLED_PALETTE_COMMAND,
-    effect: { kind: 'automation-editor' as const, target, action },
-  })),
-  {
-    id: 'automation:test-profile',
-    label: 'Test automation profile',
-    group: 'Automation',
-    glyph: '⚙',
-    keywords: ['automation', 'smtp', 'test'],
-    enabled: ENABLED_PALETTE_COMMAND,
-    effect: { kind: 'automation', action: 'test-profile' },
-  },
-  {
-    id: 'automation:retry-run',
-    label: 'Retry automation run',
-    group: 'Automation',
-    glyph: '⚙',
-    keywords: ['automation', 'retry', 'run'],
-    enabled: ENABLED_PALETTE_COMMAND,
-    effect: { kind: 'automation', action: 'retry-run' },
-  },
-  {
-    id: 'automation:cancel-run',
-    label: 'Cancel queued automation run',
-    group: 'Automation',
-    glyph: '⚙',
-    keywords: ['automation', 'cancel', 'run'],
-    enabled: ENABLED_PALETTE_COMMAND,
-    effect: { kind: 'automation', action: 'cancel-run' },
-  },
-  ...(
-    [
+function staticPaletteCommands(): PaletteCommand[] {
+  return [
+    {
+      id: 'browse:focus-search',
+      label: translateNow('shellUi.command.focusBrowseSearch'),
+      group: 'Application',
+      glyph: '⌕',
+      keywords: paletteKeywords('focusBrowseSearch'),
+      enabled: ENABLED_PALETTE_COMMAND,
+      effect: { kind: 'focus-browse-search' },
+    },
+    {
+      id: 'browse:import',
+      label: translateNow('shellUi.command.importMib'),
+      group: 'Application',
+      glyph: '↑',
+      keywords: paletteKeywords('importMib'),
+      enabled: ENABLED_PALETTE_COMMAND,
+      effect: { kind: 'import-mib' },
+    },
+    {
+      id: 'preferences:color-theme',
+      label: translateNow('shellUi.command.colorTheme'),
+      group: 'Preferences',
+      glyph: '◐',
+      keywords: paletteKeywords('colorTheme'),
+      enabled: ENABLED_PALETTE_COMMAND,
+      effect: { kind: 'open-theme-picker' },
+    },
+    {
+      id: 'preferences:browse-color-themes',
+      label: translateNow('shellUi.command.browseColorThemes'),
+      group: 'Preferences',
+      glyph: '＋',
+      keywords: paletteKeywords('browseColorThemes'),
+      enabled: ENABLED_PALETTE_COMMAND,
+      effect: { kind: 'open-theme-catalog' },
+    },
+    {
+      id: 'preferences:import-color-theme',
+      label: translateNow('shellUi.command.importColorTheme'),
+      group: 'Preferences',
+      glyph: '⇧',
+      keywords: paletteKeywords('importColorTheme'),
+      enabled: ENABLED_PALETTE_COMMAND,
+      effect: { kind: 'import-theme' },
+    },
+    {
+      id: 'agents:create-profile',
+      label: translateNow('shellUi.command.createAgentProfile'),
+      group: 'Agents',
+      glyph: '＋',
+      keywords: paletteKeywords('createAgentProfile'),
+      enabled: ENABLED_PALETTE_COMMAND,
+      effect: { kind: 'create-agent-profile' },
+    },
+    {
+      id: 'app:shortcuts',
+      label: translateNow('shellUi.command.showShortcuts'),
+      group: 'Application',
+      glyph: '?',
+      keywords: paletteKeywords('showShortcuts'),
+      enabled: ENABLED_PALETTE_COMMAND,
+      effect: { kind: 'show-shortcuts' },
+    },
+    {
+      id: 'window:new',
+      label: translateNow('shellUi.command.newWindow'),
+      group: 'Application',
+      glyph: '＋',
+      keywords: paletteKeywords('newWindow'),
+      enabled: ENABLED_PALETTE_COMMAND,
+      effect: { kind: 'new-window' },
+    },
+    {
+      id: 'traps:receive',
+      label: translateNow('shellUi.command.openTrapReceiver'),
+      group: 'Traps',
+      glyph: '⚑',
+      keywords: paletteKeywords('openTrapReceiver'),
+      enabled: ENABLED_PALETTE_COMMAND,
+      effect: { kind: 'open-traps', mode: 'receive' },
+    },
+    {
+      id: 'traps:send',
+      label: translateNow('shellUi.command.prepareTrap'),
+      group: 'Traps',
+      glyph: '↗',
+      keywords: paletteKeywords('prepareTrap'),
+      enabled: ENABLED_PALETTE_COMMAND,
+      effect: { kind: 'open-traps', mode: 'send' },
+    },
+    {
+      id: 'automation:open-history',
+      label: translateNow('shellUi.command.automationHistory'),
+      group: 'Automation',
+      glyph: '⚙',
+      keywords: [...paletteKeywords('automation'), 'runs', 'history'],
+      enabled: ENABLED_PALETTE_COMMAND,
+      effect: { kind: 'automation', action: 'open-history' },
+    },
+    ...(['pause-queue', 'resume-queue'] as const).map((action) => ({
+      id: `automation:${action}` as const,
+      label: translateNow(
+        action === 'pause-queue' ? 'shellUi.command.pauseQueue' : 'shellUi.command.resumeQueue',
+      ),
+      group: 'Automation' as const,
+      glyph: '⚙',
+      keywords: [...paletteKeywords('automation'), 'queue', action.split('-')[0]!],
+      enabled: ENABLED_PALETTE_COMMAND,
+      effect: { kind: 'automation' as const, action },
+    })),
+    ...(
       [
-        'resolver:browse-source',
-        'Browse resolver source',
-        ['resolver', 'source', 'browse', 'remote'],
-      ],
+        ['automation:new-rule', translateNow('shellUi.command.newRule'), 'rule', 'create'],
+        ['automation:edit-rule', translateNow('shellUi.command.editRule'), 'rule', 'edit'],
+        ['automation:new-watch', translateNow('shellUi.command.newWatch'), 'watch', 'create'],
+        ['automation:edit-watch', translateNow('shellUi.command.editWatch'), 'watch', 'edit'],
+      ] as const
+    ).map(([id, label, target, action]) => ({
+      id,
+      label,
+      group: 'Automation' as const,
+      glyph: '⚙',
+      keywords: [...paletteKeywords('automation'), target, action],
+      enabled: ENABLED_PALETTE_COMMAND,
+      effect: { kind: 'automation-editor' as const, target, action },
+    })),
+    {
+      id: 'automation:test-profile',
+      label: translateNow('shellUi.command.testProfile'),
+      group: 'Automation',
+      glyph: '⚙',
+      keywords: [...paletteKeywords('automation'), 'smtp', 'test'],
+      enabled: ENABLED_PALETTE_COMMAND,
+      effect: { kind: 'automation', action: 'test-profile' },
+    },
+    {
+      id: 'automation:retry-run',
+      label: translateNow('shellUi.command.retryRun'),
+      group: 'Automation',
+      glyph: '⚙',
+      keywords: [...paletteKeywords('automation'), 'retry', 'run'],
+      enabled: ENABLED_PALETTE_COMMAND,
+      effect: { kind: 'automation', action: 'retry-run' },
+    },
+    {
+      id: 'automation:cancel-run',
+      label: translateNow('shellUi.command.cancelRun'),
+      group: 'Automation',
+      glyph: '⚙',
+      keywords: [...paletteKeywords('automation'), 'cancel', 'run'],
+      enabled: ENABLED_PALETTE_COMMAND,
+      effect: { kind: 'automation', action: 'cancel-run' },
+    },
+    ...(
       [
-        'resolver:test-source',
-        'Test resolver source',
-        ['resolver', 'source', 'test', 'connection'],
-      ],
-      [
-        'resolver:refresh-listing',
-        'Refresh resolver source listing',
-        ['resolver', 'source', 'refresh', 'reload'],
-      ],
-      ['resolver:copy-path', 'Copy selected resolver path', ['resolver', 'source', 'copy', 'path']],
-      [
-        'resolver:import-selected-mib',
-        'Import selected remote MIB',
-        ['resolver', 'source', 'import', 'mib'],
-      ],
-      [
-        'resolver:check-source-health',
-        'Check selected source health',
-        ['resolver', 'health', 'check', 'source'],
-      ],
-      [
-        'resolver:check-all-source-health',
-        'Check all resolver source health',
-        ['resolver', 'health', 'check', 'all'],
-      ],
-      [
-        'resolver:cancel-source-health',
-        'Cancel resolver health checks',
-        ['resolver', 'health', 'cancel'],
-      ],
-      [
-        'resolver:open-health-history',
-        'Open resolver health history',
-        ['resolver', 'health', 'history'],
-      ],
-      [
-        'resolver:toggle-health-schedule',
-        'Enable or disable resolver health schedule',
-        ['resolver', 'health', 'schedule'],
-      ],
-    ] as const
-  ).map(([id, label, keywords]) => unavailablePaletteCommand(id, label, keywords, '⇄')),
-];
+        [
+          'resolver:browse-source',
+          translateNow('shellUi.command.browseSource'),
+          ['resolver', 'source', 'browse', 'remote'],
+        ],
+        [
+          'resolver:test-source',
+          translateNow('shellUi.command.testSource'),
+          ['resolver', 'source', 'test', 'connection'],
+        ],
+        [
+          'resolver:refresh-listing',
+          translateNow('shellUi.command.refreshListing'),
+          ['resolver', 'source', 'refresh', 'reload'],
+        ],
+        [
+          'resolver:copy-path',
+          translateNow('shellUi.command.copyPath'),
+          ['resolver', 'source', 'copy', 'path'],
+        ],
+        [
+          'resolver:import-selected-mib',
+          translateNow('shellUi.command.importSelectedMib'),
+          ['resolver', 'source', 'import', 'mib'],
+        ],
+        [
+          'resolver:check-source-health',
+          translateNow('shellUi.command.checkSourceHealth'),
+          ['resolver', 'health', 'check', 'source'],
+        ],
+        [
+          'resolver:check-all-source-health',
+          translateNow('shellUi.command.checkAllSourceHealth'),
+          ['resolver', 'health', 'check', 'all'],
+        ],
+        [
+          'resolver:cancel-source-health',
+          translateNow('shellUi.command.cancelSourceHealth'),
+          ['resolver', 'health', 'cancel'],
+        ],
+        [
+          'resolver:open-health-history',
+          translateNow('shellUi.command.openHealthHistory'),
+          ['resolver', 'health', 'history'],
+        ],
+        [
+          'resolver:toggle-health-schedule',
+          translateNow('shellUi.command.toggleHealthSchedule'),
+          ['resolver', 'health', 'schedule'],
+        ],
+      ] as const
+    ).map(([id, label, keywords]) =>
+      unavailablePaletteCommand(id, label, [...keywords, ...paletteKeywords('resolver')], '⇄'),
+    ),
+  ];
+}
+
+/** English inventory of the static commands, for coverage checks. */
+export const STATIC_PALETTE_COMMANDS: readonly PaletteCommand[] = staticPaletteCommands();
 
 export function getPaletteCommands(
   tabs: readonly NavigationTab[],
@@ -447,15 +474,15 @@ export function getPaletteCommands(
 ): PaletteCommand[] {
   const navigation = tabs.map((tab): PaletteCommand => ({
     id: `navigate:${tab.key}` as PaletteCommandId,
-    label: `Go to ${tab.label}`,
+    label: translateNow('shellUi.command.goTo', { name: tab.label }),
     group: 'Navigation',
     glyph: tab.glyph,
-    keywords: ['navigate', 'tab', 'screen', tab.label.toLowerCase()],
+    keywords: [...paletteKeywords('navigate'), tab.label.toLowerCase(), tab.key.toLowerCase()],
     enabled: ENABLED_PALETTE_COMMAND,
     effect: { kind: 'navigate', tab: tab.key },
   }));
   return navigation.concat(
-    STATIC_PALETTE_COMMANDS.filter(({ id }) => canOpenWindow || id !== 'window:new'),
+    staticPaletteCommands().filter(({ id }) => canOpenWindow || id !== 'window:new'),
   );
 }
 

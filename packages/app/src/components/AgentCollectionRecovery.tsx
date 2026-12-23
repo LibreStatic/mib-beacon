@@ -6,6 +6,7 @@ import {
   agentCollectionStatusText,
   agentPersistentCollectionsController,
 } from '../agent-persistent-collections';
+import { useTranslate } from '../i18n/context';
 
 export function AgentCollectionRecovery({
   engine,
@@ -14,6 +15,7 @@ export function AgentCollectionRecovery({
   engine: EngineAPI;
   owns: () => boolean;
 }) {
+  const translate = useTranslate();
   const controller = agentPersistentCollectionsController(engine, owns);
   const snapshot = useSyncExternalStore(
     controller.subscribe,
@@ -34,28 +36,28 @@ export function AgentCollectionRecovery({
       {blocked ? (
         <Row style={{ flexWrap: 'wrap' }}>
           <Button
-            title="Reconcile agents"
+            title={translate('agentsUi.reconcileAgents')}
             small
             variant="ghost"
             onPress={() => void controller.reconcile().catch(() => undefined)}
           />
           {snapshot.phase === 'error-reverted' ? (
             <Button
-              title="Acknowledge and re-enter"
+              title={translate('agentsUi.acknowledgeReenter')}
               small
               variant="ghost"
               onPress={() => controller.acknowledge()}
             />
           ) : snapshot.canAcknowledgeUncertainty ? (
             <Button
-              title="Acknowledge uncertainty"
+              title={translate('agentsUi.acknowledgeUncertainty')}
               small
               variant="ghost"
               onPress={() => controller.acknowledgeUncertainty()}
             />
           ) : snapshot.phase === 'conflict' ? (
             <Button
-              title="Acknowledge conflict"
+              title={translate('agentsUi.acknowledgeConflict')}
               small
               variant="ghost"
               onPress={() => controller.acknowledge()}

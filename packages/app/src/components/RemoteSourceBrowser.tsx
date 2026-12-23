@@ -12,9 +12,11 @@ import {
   SectionTitle,
   Text,
   useTheme,
+  directionalGlyph,
 } from '@mibbeacon/ui';
 import { useTranslate } from '../i18n/context';
 import { usePublishedCommands } from '../use-published-commands';
+import { translateNow } from '../i18n/runtime';
 
 /**
  * Renderer-safe source data. The `kind` string intentionally remains open so
@@ -118,14 +120,14 @@ export function normalizeRemotePath(path: string): string {
     /^[a-z][a-z\d+.-]*:\/\//i.test(decoded) ||
     decoded.startsWith('//')
   ) {
-    throw new Error('Remote path is not safe.');
+    throw new Error(translateNow('sourcesUi.unsafePath'));
   }
 
   const segments: string[] = [];
   for (const segment of decoded.split('/')) {
     if (!segment || segment === '.') continue;
     if (segment === '..') {
-      if (!segments.length) throw new Error('Remote path escapes its configured root.');
+      if (!segments.length) throw new Error(translateNow('sourcesUi.pathEscapes'));
       segments.pop();
       continue;
     }
@@ -135,7 +137,7 @@ export function normalizeRemotePath(path: string): string {
         return code < 32 || code === 127;
       })
     ) {
-      throw new Error('Remote path is not safe.');
+      throw new Error(translateNow('sourcesUi.unsafePath'));
     }
     segments.push(segment);
   }
@@ -146,7 +148,7 @@ export function normalizeRemotePath(path: string): string {
 export function resolveRemotePath(currentPath: string, targetPath: string): string {
   const target = decodePath(targetPath.trim()).replaceAll('\\', '/');
   if (!target || target.split('/').some((segment) => segment === '..')) {
-    throw new Error('Remote navigation target is not safe.');
+    throw new Error(translateNow('sourcesUi.unsafeTarget'));
   }
   return normalizeRemotePath(target.startsWith('/') ? target : `${currentPath}/${target}`);
 }
@@ -190,9 +192,10 @@ export function RemoteSourceBrowser({
   onCommandsChange,
   initialSourceId,
   initialPath = '/',
-  title = 'Remote MIB sources',
-  configureLabel = 'Configure sources',
+  title = translateNow('sourcesUi.remoteTitle'),
+  configureLabel = translateNow('sourcesUi.configureSources'),
 }: RemoteSourceBrowserProps) {
+  const tr = useTranslate();
   const t = useTheme();
   const translate = useTranslate();
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
@@ -257,7 +260,7 @@ export function RemoteSourceBrowser({
       if (controller.signal.aborted || requestId !== requestRef.current) return;
       const returnedPath = normalizeRemotePath(result.currentPath ?? currentPath);
       if (!isWithinRoot(rootPath, returnedPath)) {
-        throw new Error('The source returned a path outside its configured root.');
+        throw new Error(tr('sourcesUi.outsideRoot'));
       }
       const safeEntries = result.entries.flatMap((entry) => {
         try {
@@ -278,7 +281,7 @@ export function RemoteSourceBrowser({
       setState('error');
       setError(caught instanceof Error ? caught.message : String(caught));
     }
-  }, [currentPath, onBrowse, remoteSources, rootPath, sourceId]);
+  }, [currentPath, onBrowse, remoteSources, rootPath, sourceId, tr]);
 
   useEffect(() => {
     void browse();
@@ -355,7 +358,7 @@ export function RemoteSourceBrowser({
     try {
       const nextPath = resolveRemotePath(currentPath, entry.path);
       if (!isWithinRoot(rootPath, nextPath)) {
-        throw new Error('Remote navigation target escapes its configured root.');
+        throw new Error(tr('sourcesUi.targetEscapes'));
       }
       setCurrentPath(nextPath);
       setError(null);
@@ -370,7 +373,7 @@ export function RemoteSourceBrowser({
       <Card>
         <View accessibilityLiveRegion="polite" style={styles.gate}>
           <SectionTitle>{title}</SectionTitle>
-          <Label>No enabled WebDAV, SSH, SFTP, SCP, or FTP source is configured yet.</Label>
+          <Label>{tr('sourcesUi.noRemoteSource')}</Label>
           <Button title={configureLabel} small onPress={onConfigureSources} />
         </View>
       </Card>
@@ -383,7 +386,7 @@ export function RemoteSourceBrowser({
         <View style={styles.headerCopy}>
           <SectionTitle>{title}</SectionTitle>
           <Label tone="dim" size={11}>
-            Browse configured sources without leaving this workspace.
+            {tr('sourcesUi.browseIntro')}
           </Label>
           <Label tone="dim" size={11}>
             {translate('resolverUi.browseHelp')}
@@ -391,16 +394,16 @@ export function RemoteSourceBrowser({
         </View>
         {selectedSource && onBrowse ? (
           <Button
-            title="Refresh"
+            title={tr('sourcesUi.refresh')}
             small
             loading={state === 'loading'}
-            loadingTitle="Loading…"
+            loadingTitle={tr('sourcesUi.loading')}
             onPress={() => setReloadToken((value) => value + 1)}
           />
         ) : null}
       </View>
 
-      <View accessibilityRole="radiogroup" accessibilityLabel="Remote source selector">
+      <View accessibilityRole="radiogroup" accessibilityLabel={tr('sourcesUi.sourceSelector')}>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -439,10 +442,8 @@ export function RemoteSourceBrowser({
       {!onBrowse ? (
         <Card>
           <View accessibilityLiveRegion="polite" style={styles.gate}>
-            <SectionTitle>Browsing is not available yet</SectionTitle>
-            <Label>
-              The configured source list is available, but this host has no resolver browse API.
-            </Label>
+            <SectionTitle>{tr('sourcesUi.browseUnavailable')}</SectionTitle>
+            <Label>{tr('sourcesUi.browseUnavailableNote')}</Label>
             <Button title={configureLabel} small onPress={onConfigureSources} />
           </View>
         </Card>
@@ -451,12 +452,12 @@ export function RemoteSourceBrowser({
           <View style={[styles.pathBar, { borderColor: t.border }]}>
             <View style={styles.pathCopy}>
               <Label tone="dim" size={10}>
-                Path
+                {tr('sourcesUi.path')}
               </Label>
               <Mono numberOfLines={1}>{currentPath}</Mono>
             </View>
             <Button
-              title="Up"
+              title={tr('sourcesUi.up')}
               small
               variant="ghost"
               disabled={currentPath === rootPath}
@@ -508,7 +509,7 @@ export function RemoteSourceBrowser({
 
           {state === 'loading' ? (
             <View accessibilityLiveRegion="polite" style={styles.status}>
-              <Label tone="dim">Loading directory…</Label>
+              <Label tone="dim">{tr('sourcesUi.loadingDir')}</Label>
             </View>
           ) : null}
           {state === 'error' ? (
@@ -517,9 +518,9 @@ export function RemoteSourceBrowser({
               accessibilityLiveRegion="assertive"
               style={styles.status}
             >
-              <Label tone="error">{error ?? 'Unable to browse this source.'}</Label>
+              <Label tone="error">{error ?? tr('sourcesUi.cannotBrowse')}</Label>
               <Button
-                title="Try again"
+                title={tr('sourcesUi.tryAgain')}
                 small
                 variant="ghost"
                 onPress={() => setReloadToken((value) => value + 1)}
@@ -528,24 +529,19 @@ export function RemoteSourceBrowser({
           ) : null}
           {state === 'unavailable' ? (
             <View accessibilityLiveRegion="polite" style={styles.gate}>
-              <SectionTitle>Backend action required</SectionTitle>
-              <Label>
-                Browsing needs a resolver API implementation for the selected source type.
-              </Label>
+              <SectionTitle>{tr('sourcesUi.backendAction')}</SectionTitle>
+              <Label>{tr('sourcesUi.backendNote')}</Label>
               <Button title={configureLabel} small onPress={onConfigureSources} />
             </View>
           ) : null}
           {state === 'empty' ? (
-            <EmptyState
-              title="This directory is empty"
-              hint="Try another configured source or path."
-            />
+            <EmptyState title={tr('sourcesUi.emptyDir')} hint={tr('sourcesUi.emptyDirHint')} />
           ) : null}
           {state === 'loaded' ? (
             <ScrollView
               style={styles.entries}
               contentContainerStyle={styles.entriesContent}
-              accessibilityLabel="Remote source entries"
+              accessibilityLabel={tr('sourcesUi.entries')}
             >
               {entries.map((entry) => {
                 const size = formatSize(entry.size);
@@ -555,7 +551,7 @@ export function RemoteSourceBrowser({
                   <Pressable
                     key={`${entry.kind}:${entry.path}`}
                     accessibilityRole="button"
-                    accessibilityLabel={`Open directory ${entry.name}`}
+                    accessibilityLabel={tr('sourcesUi.openDir', { name: entry.name })}
                     onPress={() => navigate(entry)}
                     style={({ pressed }) => [
                       styles.entry,
@@ -565,7 +561,7 @@ export function RemoteSourceBrowser({
                       },
                     ]}
                   >
-                    <Text style={styles.entryGlyph}>▸</Text>
+                    <Text style={styles.entryGlyph}>{directionalGlyph('▸')}</Text>
                     <View style={styles.entryCopy}>
                       <Text style={{ color: t.text, fontWeight: '700' }}>{entry.name}</Text>
                       <Label tone="dim" size={10}>

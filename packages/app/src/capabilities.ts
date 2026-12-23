@@ -1,22 +1,19 @@
 import type { CapabilityAvailability, EngineCapabilities } from '@mibbeacon/core/client';
 
+import { shellUiEn } from './i18n/locales/shell-ui';
+import { translateNow } from './i18n/runtime';
+
 export type CapabilityKey = Exclude<keyof EngineCapabilities, 'host'>;
 
-const CAPABILITY_LABELS: Record<CapabilityKey, string> = {
-  trapReceive: 'Trap receiving',
-  notify: 'Notifications',
-  sound: 'Sound playback',
-  backgroundRuntime: 'Background runtime',
-  commandDirect: 'Direct commands',
-  commandShell: 'Shell actions',
-  smtp: 'SMTP delivery',
-  trapForward: 'Trap forwarding',
-  resolverSsh: 'SSH resolver sources',
-  resolverWebDav: 'WebDAV resolver sources',
-  localFileWorkspace: 'Local MIB workspace',
-  applianceApi: 'Appliance API',
-  diagnosticsExport: 'Diagnostics export',
-};
+/** Engine reasons (packages/core engine-api.ts) that have a translation; others show as sent. */
+const ENGINE_REASON_KEYS = Object.keys(shellUiEn.capabilityReason) as Array<
+  keyof typeof shellUiEn.capabilityReason
+>;
+
+export function capabilityReason(reason: string): string {
+  const key = ENGINE_REASON_KEYS.find((name) => shellUiEn.capabilityReason[name] === reason);
+  return key ? translateNow(`shellUi.capabilityReason.${key}`) : reason;
+}
 
 export interface CapabilityGateModel {
   key: CapabilityKey;
@@ -29,7 +26,7 @@ export interface CapabilityGateModel {
 }
 
 export function capabilityLabel(key: CapabilityKey): string {
-  return CAPABILITY_LABELS[key];
+  return translateNow(`shellUi.capability.${key}`);
 }
 
 export function capabilityGateModel(
@@ -42,8 +39,8 @@ export function capabilityGateModel(
       key,
       label,
       state: availability.state,
-      title: `${label} available`,
-      explanation: `${label} is available on this host.`,
+      title: translateNow('shellUi.capability.availableTitle', { name: label }),
+      explanation: translateNow('shellUi.capability.availableBody', { name: label }),
     };
   }
   if (availability.state === 'requires-configuration') {
@@ -51,8 +48,8 @@ export function capabilityGateModel(
       key,
       label,
       state: availability.state,
-      title: `${label} needs configuration`,
-      explanation: availability.reason,
+      title: translateNow('shellUi.capability.configurationTitle', { name: label }),
+      explanation: capabilityReason(availability.reason),
       settingsTarget: availability.settingsTarget,
     };
   }
@@ -60,9 +57,9 @@ export function capabilityGateModel(
     key,
     label,
     state: availability.state,
-    title: `${label} unavailable`,
-    explanation: availability.reason,
-    alternative: availability.alternative,
+    title: translateNow('shellUi.capability.unavailableTitle', { name: label }),
+    explanation: capabilityReason(availability.reason),
+    alternative: availability.alternative && capabilityReason(availability.alternative),
   };
 }
 
@@ -85,6 +82,23 @@ export interface EngineInfoStatus {
  * flight. Responses are revisioned so a slow request cannot replace a newer
  * confirmed value.
  */
+/**
+ * True when a failed request says nothing about the host: the connection dropped
+ * or timed out, so the engine may still answer and the app has to ask again.
+ */
+export function isUncertainFailure(error: unknown): boolean {
+  if (error instanceof TypeError) return true;
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  return (
+    code === 'TIMEOUT' ||
+    code === 'SOCKET_ERROR' ||
+    code === 'HOST_UNREACHABLE' ||
+    /disconnect|connection (closed|lost|reset)|failed to fetch|network|timed out/i.test(
+      String(message ?? error),
+    )
+  );
+}
+
 export function createEngineInfoSnapshot<T>(initial: T | null = null): {
   snapshot(): EngineInfoSnapshot<T>;
   begin(): number;

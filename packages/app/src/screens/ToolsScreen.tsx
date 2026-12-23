@@ -30,7 +30,7 @@ import {
 import { keyboardAction } from '../keyboard-action-catalog';
 import { MonitoringExportWizard } from '../components/MonitoringExportWizard';
 import type { PacketCaptureExportReader } from '../AppRoot';
-import type { I18nInstance } from '../i18n';
+import type { I18nInstance, MessageKey } from '../i18n';
 import { useTranslate } from '../i18n/context';
 import { SwitchPortMapper } from '../components/SwitchPortMapper';
 import { CiscoSnapshot } from '../components/CiscoSnapshot';
@@ -41,21 +41,22 @@ import { GraphsTool, useGraphsTool } from './tools/GraphsTool';
 import { PatternTracer } from './tools/PatternTracer';
 import { portSeries, PortsTool, usePortsTool } from './tools/PortsTool';
 import { ReachabilityTool, useReachabilityTool } from './tools/ReachabilityTool';
+import { toolErrorText } from '../tool-error-text';
 import { toggle, type RunToolStart, type ToolContext, type ToolSection } from './tools/shared';
 import { useWatchesTool, WatchesTool } from './tools/WatchesTool';
 import { useWorkflowTools } from './tools/workflows';
 
 type TargetSetupSection = Extract<ToolSection, 'graphs' | 'compare' | 'ports' | 'cisco'>;
-const SECTIONS: { key: ToolSection; label: string }[] = [
-  { key: 'graphs', label: 'Graphs' },
-  { key: 'watches', label: 'Watches' },
-  { key: 'discovery', label: 'Discovery' },
-  { key: 'compare', label: 'Compare' },
-  { key: 'ports', label: 'Ports' },
-  { key: 'switch-map', label: 'Switch map' },
-  { key: 'cisco', label: 'Cisco snapshot' },
-  { key: 'reachability', label: 'Ping / trace' },
-  { key: 'exports', label: 'Exports' },
+const SECTIONS: { key: ToolSection; label: MessageKey }[] = [
+  { key: 'graphs', label: 'toolScreens.sectionGraphs' },
+  { key: 'watches', label: 'toolScreens.sectionWatches' },
+  { key: 'discovery', label: 'toolScreens.sectionDiscovery' },
+  { key: 'compare', label: 'toolScreens.sectionCompare' },
+  { key: 'ports', label: 'toolScreens.sectionPorts' },
+  { key: 'switch-map', label: 'toolScreens.sectionSwitchMap' },
+  { key: 'cisco', label: 'toolScreens.sectionCisco' },
+  { key: 'reachability', label: 'toolScreens.sectionReachability' },
+  { key: 'exports', label: 'toolScreens.sectionExports' },
 ];
 /** Tabs always on screen; the others are listed under More. */
 const PRIMARY_SECTIONS = 5;
@@ -302,7 +303,9 @@ export function ToolsScreen({
       if (targetSetupSection === 'ports') workflows.setSwitchMapAgentId(created.id);
       if (targetSetupSection === 'cisco') workflows.setCiscoSnapshotAgentId(created.id);
       if (targetSetupSection === 'compare') compare.addTarget(created.id);
-      useAppStore.getState().pushToast({ tone: 'success', message: 'Target added' });
+      useAppStore
+        .getState()
+        .pushToast({ tone: 'success', message: translate('toolScreens.targetAdded') });
       cancelTargetSetup();
     } catch (caught) {
       if (!ownsEngine()) return;
@@ -357,313 +360,336 @@ export function ToolsScreen({
   const toolActions = useMemo(
     () => [
       ...SECTIONS.map(({ key, label }) =>
-        keyboardAction(`tools:show-${key}`, `Show Tools ${label}`, 'Tools', () => setSection(key)),
+        keyboardAction(
+          `tools:show-${key}`,
+          translate('toolScreens.showTools', { label: translate(label) }),
+          translate('toolScreens.tools'),
+          () => setSection(key),
+        ),
       ),
       keyboardAction(
         'tools:start-pattern',
-        graphs.patternMode === 'active' ? 'Start pattern trace' : 'Annotate pattern history',
-        'Tools',
+        graphs.patternMode === 'active'
+          ? translate('toolScreens.startPattern')
+          : translate('toolScreens.annotateHistory'),
+        translate('toolScreens.tools'),
         () => latest.current.graphs.startPattern(),
         {
           enabled: !selectedSeries.length
-            ? { value: false, reason: 'Select at least one series first.' }
+            ? { value: false, reason: translate('toolScreens.selectSeriesFirst') }
             : patternHandle
-              ? { value: false, reason: 'A pattern trace is already running.' }
+              ? { value: false, reason: translate('toolScreens.patternRunning') }
               : patternBlocked
-                ? { value: false, reason: 'Pattern state is not ready for changes.' }
+                ? { value: false, reason: translate('toolScreens.patternNotReady') }
                 : { value: true },
         },
       ),
-      keyboardAction('tools:stop-pattern', 'Stop pattern trace', 'Tools', stopPattern, {
-        enabled:
-          patternHandle && !patternStopping && !patternBlocked
-            ? { value: true }
-            : { value: false, reason: 'No stoppable pattern trace is running.' },
-        confirmation: { kind: 'remote', title: 'Stop pattern trace?' },
-      }),
+      keyboardAction(
+        'tools:stop-pattern',
+        translate('toolScreens.stopPattern'),
+        translate('toolScreens.tools'),
+        stopPattern,
+        {
+          enabled:
+            patternHandle && !patternStopping && !patternBlocked
+              ? { value: true }
+              : { value: false, reason: translate('toolScreens.noPattern') },
+          confirmation: { kind: 'remote', title: translate('toolScreens.stopPatternConfirm') },
+        },
+      ),
       keyboardAction(
         'tools:sample-now',
-        'Sample selected series now',
-        'Tools',
+        translate('toolScreens.sampleSelected'),
+        translate('toolScreens.tools'),
         () => latest.current.graphs.sampleNow(),
         {
           enabled: selectedSeries.length
             ? { value: true }
-            : { value: false, reason: 'Select at least one poll series first.' },
+            : { value: false, reason: translate('toolScreens.selectPollSeries') },
         },
       ),
-      keyboardAction('tools:add-series', 'Add a graph series', 'Tools', () => {
-        setSection('graphs');
-        latest.current.graphs.setAddOpen(
-          section === 'graphs' ? !latest.current.graphs.addOpen : true,
-        );
-      }),
+      keyboardAction(
+        'tools:add-series',
+        translate('toolScreens.addGraphSeries'),
+        translate('toolScreens.tools'),
+        () => {
+          setSection('graphs');
+          latest.current.graphs.setAddOpen(
+            section === 'graphs' ? !latest.current.graphs.addOpen : true,
+          );
+        },
+      ),
       keyboardAction(
         'tools:toggle-pause',
-        graphs.allPaused ? 'Resume plotted series' : 'Pause plotted series',
-        'Tools',
+        graphs.allPaused
+          ? translate('toolScreens.resumeSeries')
+          : translate('toolScreens.pauseSeries'),
+        translate('toolScreens.tools'),
         () => latest.current.graphs.togglePause(),
         {
           enabled: persistentBlocked
-            ? { value: false, reason: 'Saved Tools state is not ready for changes.' }
+            ? { value: false, reason: translate('toolScreens.savedStateNotReady') }
             : selectedSeries.length
               ? { value: true }
-              : { value: false, reason: 'Select at least one poll series first.' },
+              : { value: false, reason: translate('toolScreens.selectPollSeries') },
         },
       ),
       keyboardAction(
         'tools:export-chart-png',
-        'Export chart as PNG',
-        'Tools',
+        translate('toolScreens.exportPngCmd'),
+        translate('toolScreens.tools'),
         () => latest.current.graphs.exportPng(),
         {
           enabled:
             section === 'graphs' && selectedSeries.length
               ? { value: true }
-              : { value: false, reason: 'Open Graphs and plot a series first.' },
+              : { value: false, reason: translate('toolScreens.openGraphsFirst') },
         },
       ),
       keyboardAction(
         'tools:export-series-csv',
-        'Export plotted series as CSV',
-        'Tools',
+        translate('toolScreens.exportCsvCmd'),
+        translate('toolScreens.tools'),
         () => latest.current.graphs.exportCsv(latest.current.graphs.plotted),
         {
           enabled: selectedSeries.length
             ? { value: true }
-            : { value: false, reason: 'Select at least one poll series first.' },
+            : { value: false, reason: translate('toolScreens.selectPollSeries') },
         },
       ),
-      keyboardAction('tools:cycle-range', 'Change chart time range', 'Tools', () =>
-        latest.current.graphs.cycleRange(),
+      keyboardAction(
+        'tools:cycle-range',
+        translate('toolScreens.changeRange'),
+        translate('toolScreens.tools'),
+        () => latest.current.graphs.cycleRange(),
       ),
       keyboardAction(
         'tools:save-chart',
-        'Save selected chart',
-        'Tools',
+        translate('toolScreens.saveSelectedChart'),
+        translate('toolScreens.tools'),
         () => latest.current.graphs.saveChart(false),
         {
           enabled: persistentBlocked
-            ? { value: false, reason: 'Saved Tools state is not ready for changes.' }
+            ? { value: false, reason: translate('toolScreens.savedStateNotReady') }
             : selectedSeries.length
               ? { value: true }
-              : { value: false, reason: 'Select at least one poll series first.' },
+              : { value: false, reason: translate('toolScreens.selectPollSeries') },
         },
       ),
       keyboardAction(
         'tools:save-chart-as',
-        'Save chart as a new chart',
-        'Tools',
+        translate('toolScreens.saveChartNew'),
+        translate('toolScreens.tools'),
         () => latest.current.graphs.saveChart(true),
         {
           enabled: persistentBlocked
-            ? { value: false, reason: 'Saved Tools state is not ready for changes.' }
+            ? { value: false, reason: translate('toolScreens.savedStateNotReady') }
             : selectedSeries.length
               ? { value: true }
-              : { value: false, reason: 'Select at least one poll series first.' },
+              : { value: false, reason: translate('toolScreens.selectPollSeries') },
         },
       ),
       keyboardAction(
         'tools:delete-chart',
-        'Delete saved chart',
-        'Tools',
+        translate('toolScreens.deleteSavedChart'),
+        translate('toolScreens.tools'),
         () => latest.current.graphs.deleteChart(),
         {
           enabled: activeChartName
             ? { value: true }
-            : { value: false, reason: 'Open a saved chart first.' },
-          confirmation: { kind: 'remote', title: 'Delete saved chart?' },
+            : { value: false, reason: translate('toolScreens.openSavedFirst') },
+          confirmation: { kind: 'remote', title: translate('toolScreens.deleteSavedChartConfirm') },
         },
       ),
       keyboardAction(
         'tools:start-discovery',
-        'Start discovery',
-        'Tools',
+        translate('toolScreens.startDiscovery'),
+        translate('toolScreens.tools'),
         () => latest.current.discovery.start(),
         {
           enabled: discovery.handle
-            ? { value: false, reason: 'A discovery is already running.' }
+            ? { value: false, reason: translate('toolScreens.discoveryRunning') }
             : discovery.credentialIds.length || discovery.communities.trim()
               ? { value: true }
-              : { value: false, reason: 'Choose a saved credential or enter a community first.' },
+              : { value: false, reason: translate('toolScreens.credentialFirst') },
         },
       ),
       keyboardAction(
         'tools:start-compare',
-        'Start live comparison',
-        'Tools',
+        translate('toolScreens.startCompare'),
+        translate('toolScreens.tools'),
         () => latest.current.compare.start(),
         {
           enabled: compare.handle
-            ? { value: false, reason: 'A live comparison is already running.' }
+            ? { value: false, reason: translate('toolScreens.compareRunning') }
             : compare.agentA && compare.agentB
               ? { value: true }
-              : { value: false, reason: 'Choose two saved agents first.' },
+              : { value: false, reason: translate('toolScreens.twoAgentsFirst') },
         },
       ),
       keyboardAction(
         'tools:start-ports',
-        'Load interface table',
-        'Tools',
+        translate('toolScreens.loadInterfaces'),
+        translate('toolScreens.tools'),
         () => latest.current.ports.start(),
         {
           enabled: ports.handle
-            ? { value: false, reason: 'An interface load is already running.' }
+            ? { value: false, reason: translate('toolScreens.interfacesRunning') }
             : ports.agentId
               ? { value: true }
-              : { value: false, reason: 'Choose a saved agent first.' },
+              : { value: false, reason: translate('toolScreens.agentFirst') },
         },
       ),
       keyboardAction(
         'tools:start-switch-map',
-        'Run and save switch map snapshot',
-        'Tools',
+        translate('toolScreens.runSwitchMap'),
+        translate('toolScreens.tools'),
         startSwitchMapFromCommand,
         { enabled: switchMapStartAvailability },
       ),
       keyboardAction(
         'tools:save-switch-map',
-        'Save switch map snapshot',
-        'Tools',
+        translate('toolScreens.saveSwitchMap'),
+        translate('toolScreens.tools'),
         startSwitchMapFromCommand,
         { enabled: switchMapStartAvailability },
       ),
       keyboardAction(
         'tools:compare-switch-map',
-        'Compare latest switch map snapshots',
-        'Tools',
+        translate('toolScreens.compareSwitchMap'),
+        translate('toolScreens.tools'),
         compareSwitchMapFromCommand,
         { enabled: switchMapCompareAvailability },
       ),
       keyboardAction(
         'tools:export-switch-map',
-        'Export switch map CSV',
-        'Tools',
+        translate('toolScreens.exportSwitchMap'),
+        translate('toolScreens.tools'),
         exportSwitchMapFromCommand,
         { enabled: switchMapExportAvailability },
       ),
       keyboardAction(
         'tools:focus-switch-map-filter',
-        'Focus switch map filter',
-        'Tools',
+        translate('toolScreens.focusSwitchMap'),
+        translate('toolScreens.tools'),
         focusSwitchMapFilterFromCommand,
         { enabled: switchMapFilterAvailability },
       ),
       keyboardAction(
         'tools:cancel-switch-map',
-        'Cancel switch map collection',
-        'Tools',
+        translate('toolScreens.cancelSwitchMap'),
+        translate('toolScreens.tools'),
         cancelSwitchMapFromCommand,
         {
           enabled: switchMapCancelAvailability,
-          confirmation: { kind: 'remote', title: 'Cancel switch map collection?' },
+          confirmation: { kind: 'remote', title: translate('toolScreens.cancelSwitchMapConfirm') },
         },
       ),
       keyboardAction(
         'tools:probe-cisco-snapshot',
-        'Probe Cisco snapshot capabilities',
-        'Tools',
+        translate('toolScreens.probeCisco'),
+        translate('toolScreens.tools'),
         probeCiscoSnapshotFromCommand,
         { enabled: ciscoSnapshotProbeAvailability },
       ),
       keyboardAction(
         'tools:start-cisco-snapshot',
-        'Run and save Cisco snapshot',
-        'Tools',
+        translate('toolScreens.runCisco'),
+        translate('toolScreens.tools'),
         startCiscoSnapshotFromCommand,
         { enabled: ciscoSnapshotStartAvailability },
       ),
       keyboardAction(
         'tools:compare-cisco-snapshot',
-        'Compare Cisco snapshot history',
-        'Tools',
+        translate('toolScreens.compareCisco'),
+        translate('toolScreens.tools'),
         compareCiscoSnapshotFromCommand,
         { enabled: ciscoSnapshotCompareAvailability },
       ),
       keyboardAction(
         'tools:export-cisco-snapshot',
-        'Export latest Cisco snapshot',
-        'Tools',
+        translate('toolScreens.exportCisco'),
+        translate('toolScreens.tools'),
         exportCiscoSnapshotFromCommand,
         { enabled: ciscoSnapshotExportAvailability },
       ),
       keyboardAction(
         'tools:focus-cisco-snapshot-filter',
-        'Focus Cisco snapshot filter',
-        'Tools',
+        translate('toolScreens.focusCisco'),
+        translate('toolScreens.tools'),
         focusCiscoSnapshotFilterFromCommand,
         { enabled: ciscoSnapshotFilterAvailability },
       ),
       keyboardAction(
         'tools:cancel-cisco-snapshot',
-        'Cancel Cisco snapshot',
-        'Tools',
+        translate('toolScreens.cancelCisco'),
+        translate('toolScreens.tools'),
         cancelCiscoSnapshotFromCommand,
         {
           enabled: ciscoSnapshotCancelAvailability,
-          confirmation: { kind: 'remote', title: 'Cancel Cisco snapshot?' },
+          confirmation: { kind: 'remote', title: translate('toolScreens.cancelCiscoConfirm') },
         },
       ),
       keyboardAction(
         'tools:start-reachability',
-        'Run reachability tool',
-        'Tools',
+        translate('toolScreens.runReach'),
+        translate('toolScreens.tools'),
         () => latest.current.reachability.start(),
         {
           enabled: reachability.handle
-            ? { value: false, reason: 'A reachability operation is already running.' }
+            ? { value: false, reason: translate('toolScreens.reachRunning') }
             : reachability.target.trim()
               ? { value: true }
-              : { value: false, reason: 'Enter a host or address first.' },
+              : { value: false, reason: translate('toolScreens.hostFirst') },
           platforms: ['web', 'desktop'],
         },
       ),
       keyboardAction(
         'tools:cancel-discovery',
-        'Cancel discovery',
-        'Tools',
+        translate('toolScreens.cancelDiscovery'),
+        translate('toolScreens.tools'),
         () => latest.current.discovery.cancel(),
         {
           enabled: discovery.handle
             ? { value: true }
-            : { value: false, reason: 'No discovery is running.' },
-          confirmation: { kind: 'remote', title: 'Cancel discovery?' },
+            : { value: false, reason: translate('toolScreens.noDiscovery') },
+          confirmation: { kind: 'remote', title: translate('toolScreens.cancelDiscoveryConfirm') },
         },
       ),
       keyboardAction(
         'tools:cancel-compare',
-        'Cancel live comparison',
-        'Tools',
+        translate('toolScreens.cancelCompare'),
+        translate('toolScreens.tools'),
         () => latest.current.compare.cancel(),
         {
           enabled: compare.handle
             ? { value: true }
-            : { value: false, reason: 'No live comparison is running.' },
-          confirmation: { kind: 'remote', title: 'Cancel live comparison?' },
+            : { value: false, reason: translate('toolScreens.noCompare') },
+          confirmation: { kind: 'remote', title: translate('toolScreens.cancelCompareConfirm') },
         },
       ),
       keyboardAction(
         'tools:cancel-ports',
-        'Cancel interface load',
-        'Tools',
+        translate('toolScreens.cancelInterfaces'),
+        translate('toolScreens.tools'),
         () => latest.current.ports.cancel(),
         {
           enabled: ports.handle
             ? { value: true }
-            : { value: false, reason: 'No interface load is running.' },
-          confirmation: { kind: 'remote', title: 'Cancel interface load?' },
+            : { value: false, reason: translate('toolScreens.noInterfaces') },
+          confirmation: { kind: 'remote', title: translate('toolScreens.cancelInterfacesConfirm') },
         },
       ),
       keyboardAction(
         'tools:cancel-reachability',
-        'Cancel reachability tool',
-        'Tools',
+        translate('toolScreens.cancelReach'),
+        translate('toolScreens.tools'),
         () => latest.current.reachability.cancel(),
         {
           enabled: reachability.handle
             ? { value: true }
-            : { value: false, reason: 'No reachability operation is running.' },
-          confirmation: { kind: 'remote', title: 'Cancel reachability operation?' },
+            : { value: false, reason: translate('toolScreens.noReach') },
+          confirmation: { kind: 'remote', title: translate('toolScreens.cancelReachConfirm') },
         },
       ),
     ],
@@ -710,6 +736,7 @@ export function ToolsScreen({
       switchMapExportAvailability,
       switchMapFilterAvailability,
       switchMapStartAvailability,
+      translate,
     ],
   );
   useRegisteredCatalogActions('tools', toolActions);
@@ -734,7 +761,7 @@ export function ToolsScreen({
   const tab = (item: (typeof SECTIONS)[number]) => (
     <Chip
       key={item.key}
-      label={item.label}
+      label={translate(item.label)}
       active={section === item.key}
       onPress={() => commands(`tools:show-${item.key}`)}
     />
@@ -744,8 +771,8 @@ export function ToolsScreen({
     <View style={styles.root}>
       {supportsSplitView ? (
         <WorkspaceHeader
-          title="Tools"
-          subtitle="POLLS · GRAPHS · WATCHES · DISCOVERY · DIFF · PORTS · REACHABILITY · EXPORTS"
+          title={translate('toolScreens.tools')}
+          subtitle={translate('toolScreens.headerSubtitle')}
         />
       ) : null}
       <AgentCollectionRecovery engine={engine} owns={ownsEngine} />
@@ -765,15 +792,20 @@ export function ToolsScreen({
       >
         {error ? (
           <Card>
-            <Label tone="error">{error}</Label>
-            <Button title="Dismiss" small variant="ghost" onPress={() => setError(null)} />
+            <Label tone="error">{toolErrorText(error)}</Label>
+            <Button
+              title={translate('toolScreens.dismiss')}
+              small
+              variant="ghost"
+              onPress={() => setError(null)}
+            />
           </Card>
         ) : null}
         {workflowCommandNotice ? (
           <Card>
             <Label>{workflowCommandNotice}</Label>
             <Button
-              title="Dismiss"
+              title={translate('toolScreens.dismiss')}
               small
               variant="ghost"
               onPress={() => setWorkflowCommandNotice(null)}
@@ -785,7 +817,7 @@ export function ToolsScreen({
           <Card>
             <Row style={styles.between}>
               <View style={{ flex: 1 }}>
-                <SectionTitle>Saved tools state</SectionTitle>
+                <SectionTitle>{translate('toolScreens.savedToolsState')}</SectionTitle>
                 <Label
                   tone={
                     ['error-reverted', 'uncertain', 'conflict'].includes(
@@ -801,12 +833,12 @@ export function ToolsScreen({
               {persistentSnapshot.phase === 'error-reverted' ? (
                 <>
                   <Button
-                    title="Retry"
+                    title={translate('toolScreens.retry')}
                     small
                     onPress={() => void persistent.retryFailed().catch(report)}
                   />
                   <Button
-                    title="Acknowledge"
+                    title={translate('toolScreens.acknowledge')}
                     small
                     variant="ghost"
                     onPress={() => persistent.acknowledge()}
@@ -815,14 +847,14 @@ export function ToolsScreen({
               ) : null}
               {persistentSnapshot.readiness.phase === 'error' ? (
                 <Button
-                  title="Retry load"
+                  title={translate('toolScreens.retryLoad')}
                   small
                   onPress={() => void persistent.load().catch(report)}
                 />
               ) : null}
               {['uncertain', 'conflict'].includes(persistentSnapshot.phase) ? (
                 <Button
-                  title="Reconcile"
+                  title={translate('toolScreens.reconcile')}
                   small
                   onPress={() => void persistent.reconcile().catch(report)}
                 />
@@ -952,10 +984,12 @@ export function ToolsScreen({
         error={targetError}
         info={info}
         busy={targetBusy || agentCollectionsBlocked}
-        title="Add an SNMP target"
-        subtitle="Enter the SNMP target, credentials, and optional v3 security settings."
+        title={translate('toolScreens.addTarget')}
+        subtitle={translate('toolScreens.addTargetHint')}
         submitTitle={
-          targetSetupSection === 'compare' ? 'Save and add target' : 'Save and use target'
+          targetSetupSection === 'compare'
+            ? translate('toolScreens.saveAddTarget')
+            : translate('toolScreens.saveUseTarget')
         }
         onEditorChange={setTargetEditor}
         onSubmit={() => void createTarget()}

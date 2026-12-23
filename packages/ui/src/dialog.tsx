@@ -15,6 +15,7 @@ import { getResponsiveMode } from './breakpoints';
 import { Button, Card, Label, MotionView, SectionTitle, useMotionResolution } from './primitives';
 import type { MotionResolution } from './motion';
 import { useSafeAreaBottomInset } from './safe-area';
+import { useUiStrings } from './strings';
 
 const DIALOG_CARD_PADDING = 12;
 
@@ -68,6 +69,7 @@ export function Dialog({
   const heading = useRef<View>(null);
   const previousFocus = useRef<FocusTarget>(null);
   const systemMotion = useMotionResolution();
+  const strings = useUiStrings();
   const resolvedMotion = motionResolution ?? systemMotion;
 
   useEffect(() => {
@@ -123,7 +125,7 @@ export function Dialog({
         <Pressable
           style={StyleSheet.absoluteFill}
           accessibilityRole="button"
-          accessibilityLabel={closeAccessibilityLabel ?? `Close ${title}`}
+          accessibilityLabel={closeAccessibilityLabel ?? strings.closeNamed(title)}
           onPress={requestClose}
         />
         <KeyboardAvoidingView
@@ -162,7 +164,7 @@ export function Dialog({
                 </View>
                 {headerAccessory}
                 <Button
-                  title="Close"
+                  title={strings.close}
                   variant="ghost"
                   small
                   disabled={!dismissable}

@@ -8,6 +8,7 @@ import type { SettingsModel } from '../model';
 import { settingsSectionFor } from '../../../settings-target';
 
 export function RuntimeSettings({ model }: { model: SettingsModel }) {
+  const tr = useTranslate();
   const { info, infoStatus, onRetryInfo, scrollToSection, translate, parserMode } = model;
   const translateValues = useTranslate();
   return (
@@ -17,7 +18,9 @@ export function RuntimeSettings({ model }: { model: SettingsModel }) {
           <Label tone={infoStatus.phase === 'updating' ? 'dim' : 'error'} size={11}>
             {infoStatus.phase === 'updating'
               ? translate('settingsUi.infoUpdating')
-              : translateValues('settingsUi.infoFailed', { reason: infoStatus.error ?? '' })}
+              : infoStatus.phase === 'uncertain'
+                ? tr('settingsPages.infoUncertain', { reason: infoStatus.error ?? '' })
+                : translateValues('settingsUi.infoFailed', { reason: infoStatus.error ?? '' })}
           </Label>
           {infoStatus.phase === 'updating' || !onRetryInfo ? null : (
             <Button
@@ -30,14 +33,13 @@ export function RuntimeSettings({ model }: { model: SettingsModel }) {
         </View>
       ) : null}
       <Card>
-        <SectionTitle>Runtime capabilities</SectionTitle>
+        <SectionTitle>{tr('settingsPages.runtimeCaps')}</SectionTitle>
         <Label tone="dim" size={11}>
-          Host-specific features are declared here before dependent screens try to use them.
-          Configuration and unavailable states keep the next action visible.
+          {tr('settingsPages.runtimeCapsNote')}
         </Label>
         {info ? (
           <>
-            <Label size={11}>Host: {info.host}</Label>
+            <Label size={11}>{tr('settingsPages.hostName', { host: info.host })}</Label>
             <Label size={11}>
               {translate('mibs.parserMode')}: {translate(`mibs.mode.${parserMode ?? 'idle'}`)}
             </Label>
@@ -53,7 +55,7 @@ export function RuntimeSettings({ model }: { model: SettingsModel }) {
                       onOpenSettings={(target) => scrollToSection(settingsSectionFor(target))}
                     >
                       <Label tone="ok" size={11}>
-                        Available
+                        {tr('settingsPages.available')}
                       </Label>
                     </CapabilityGate>
                   </View>
@@ -66,7 +68,7 @@ export function RuntimeSettings({ model }: { model: SettingsModel }) {
             capability="backgroundRuntime"
             availability={{
               state: 'requires-configuration',
-              reason: 'Engine capability information is still loading.',
+              reason: tr('settingsPages.capsLoading'),
               settingsTarget: 'runtime',
             }}
             onOpenSettings={(target) => scrollToSection(settingsSectionFor(target))}

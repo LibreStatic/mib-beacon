@@ -13,6 +13,7 @@ import {
   type VscodeColorTheme,
   type VscodeThemeResolver,
 } from '@mibbeacon/ui/vscode-theme';
+import { translateNow } from './i18n/runtime';
 
 export const THEME_IMPORT_LIMITS = {
   maxArchiveBytes: 10 * 1024 * 1024,
@@ -68,19 +69,19 @@ function safePath(path: string): string {
     path.startsWith('/') ||
     /^[a-z]:/i.test(path)
   ) {
-    throw new Error(`Unsafe archive path: ${path || '(empty)'}.`);
+    throw new Error(translateNow('settingsPages.themeUnsafePath', { path: path || '(empty)' }));
   }
   const output: string[] = [];
   for (const part of path.split('/')) {
     if (!part || part === '.') continue;
     if (part === '..') {
-      if (!output.length) throw new Error(`Unsafe archive path: ${path}.`);
+      if (!output.length) throw new Error(translateNow('settingsPages.themeUnsafePath', { path }));
       output.pop();
     } else {
       output.push(part);
     }
   }
-  if (!output.length) throw new Error(`Unsafe archive path: ${path}.`);
+  if (!output.length) throw new Error(translateNow('settingsPages.themeUnsafePath', { path }));
   return output.join('/');
 }
 
@@ -163,7 +164,9 @@ export function importVscodeThemeJsonFiles(
   const warnings: string[] = [];
   for (const file of files) {
     if (file.bytes.byteLength > VSCODE_THEME_MAX_BYTES) {
-      throw new Error(`${file.name} exceeds the ${VSCODE_THEME_MAX_BYTES}-byte safety limit.`);
+      throw new Error(
+        translateNow('settingsPages.themeTooLarge', { name: file.name, VSCODE_THEME_MAX_BYTES }),
+      );
     }
     const path = safePath(file.name);
     const source = decode(file.bytes);
@@ -226,19 +229,21 @@ function preflightVsixArchive(bytes: Uint8Array): void {
       break;
     }
   }
-  if (eocdOffset < 0) throw new Error('Invalid VSIX ZIP directory.');
+  if (eocdOffset < 0) throw new Error(translateNow('settingsPages.vsixBadZip'));
 
   const entryCount = view.getUint16(eocdOffset + 10, true);
   const centralBytes = view.getUint32(eocdOffset + 12, true);
   const centralOffset = view.getUint32(eocdOffset + 16, true);
   if (entryCount === 0xffff || centralBytes === 0xffffffff || centralOffset === 0xffffffff) {
-    throw new Error('ZIP64 VSIX archives are not supported.');
+    throw new Error(translateNow('settingsPages.vsixZip64'));
   }
   if (entryCount > THEME_IMPORT_LIMITS.maxEntries) {
-    throw new Error(`VSIX contains more than ${THEME_IMPORT_LIMITS.maxEntries} entries.`);
+    throw new Error(
+      translateNow('settingsPages.vsixTooMany', { maxEntries: THEME_IMPORT_LIMITS.maxEntries }),
+    );
   }
   if (centralOffset + centralBytes > eocdOffset) {
-    throw new Error('Invalid VSIX ZIP directory bounds.');
+    throw new Error(translateNow('settingsPages.vsixBadBounds'));
   }
 
   let offset = centralOffset;
@@ -246,42 +251,46 @@ function preflightVsixArchive(bytes: Uint8Array): void {
   let compressedBytes = 0;
   for (let index = 0; index < entryCount; index += 1) {
     if (offset + 46 > eocdOffset || view.getUint32(offset, true) !== 0x02014b50) {
-      throw new Error('Invalid VSIX ZIP directory entry.');
+      throw new Error(translateNow('settingsPages.vsixBadEntry'));
     }
     const flags = view.getUint16(offset + 8, true);
-    if ((flags & 0x1) !== 0) throw new Error('Encrypted VSIX entries are not supported.');
+    if ((flags & 0x1) !== 0) throw new Error(translateNow('settingsPages.vsixEncrypted'));
     const compressedSize = view.getUint32(offset + 20, true);
     const expandedSize = view.getUint32(offset + 24, true);
     const nameBytes = view.getUint16(offset + 28, true);
     const extraBytes = view.getUint16(offset + 30, true);
     const commentBytes = view.getUint16(offset + 32, true);
     if (compressedSize === 0xffffffff || expandedSize === 0xffffffff) {
-      throw new Error('ZIP64 VSIX entries are not supported.');
+      throw new Error(translateNow('settingsPages.vsixZip64Entry'));
     }
     const nextOffset = offset + 46 + nameBytes + extraBytes + commentBytes;
-    if (nextOffset > eocdOffset) throw new Error('Invalid VSIX ZIP directory entry bounds.');
+    if (nextOffset > eocdOffset) throw new Error(translateNow('settingsPages.vsixEntryBounds'));
     safePath(decode(bytes.subarray(offset + 46, offset + 46 + nameBytes)));
     expandedBytes += expandedSize;
     compressedBytes += compressedSize;
     if (expandedBytes > THEME_IMPORT_LIMITS.maxExpandedBytes) {
-      throw new Error('VSIX expanded data exceeds the safety limit.');
+      throw new Error(translateNow('settingsPages.vsixExpanded'));
     }
     offset = nextOffset;
   }
   if (offset !== centralOffset + centralBytes) {
-    throw new Error('Invalid VSIX ZIP directory size.');
+    throw new Error(translateNow('settingsPages.vsixDirSize'));
   }
   if (
     expandedBytes > 0 &&
     expandedBytes / Math.max(1, compressedBytes) > THEME_IMPORT_LIMITS.maxCompressionRatio
   ) {
-    throw new Error('VSIX compression ratio exceeds the safety limit.');
+    throw new Error(translateNow('settingsPages.vsixRatio'));
   }
 }
 
 export function importVscodeThemeVsix(file: RawThemeImportFile): PreparedThemeImport {
   if (file.bytes.byteLength > THEME_IMPORT_LIMITS.maxArchiveBytes) {
-    throw new Error(`VSIX exceeds the ${THEME_IMPORT_LIMITS.maxArchiveBytes}-byte safety limit.`);
+    throw new Error(
+      translateNow('settingsPages.vsixBytes', {
+        maxArchiveBytes: THEME_IMPORT_LIMITS.maxArchiveBytes,
+      }),
+    );
   }
   preflightVsixArchive(file.bytes);
   let archive: Record<string, Uint8Array>;
@@ -289,12 +298,16 @@ export function importVscodeThemeVsix(file: RawThemeImportFile): PreparedThemeIm
     archive = unzipSync(file.bytes);
   } catch (cause) {
     throw new Error(
-      `Invalid or unsupported VSIX archive: ${cause instanceof Error ? cause.message : String(cause)}`,
+      translateNow('settingsPages.vsixInvalid', {
+        value: cause instanceof Error ? cause.message : String(cause),
+      }),
     );
   }
   const entries = Object.entries(archive);
   if (entries.length > THEME_IMPORT_LIMITS.maxEntries) {
-    throw new Error(`VSIX contains more than ${THEME_IMPORT_LIMITS.maxEntries} entries.`);
+    throw new Error(
+      translateNow('settingsPages.vsixTooMany', { maxEntries: THEME_IMPORT_LIMITS.maxEntries }),
+    );
   }
   let expandedBytes = 0;
   const files = new Map<string, Uint8Array>();
@@ -302,7 +315,7 @@ export function importVscodeThemeVsix(file: RawThemeImportFile): PreparedThemeIm
     const path = safePath(rawPath);
     expandedBytes += bytes.byteLength;
     if (expandedBytes > THEME_IMPORT_LIMITS.maxExpandedBytes) {
-      throw new Error('VSIX expanded data exceeds the safety limit.');
+      throw new Error(translateNow('settingsPages.vsixExpanded'));
     }
     files.set(path, bytes);
   }
@@ -310,7 +323,7 @@ export function importVscodeThemeVsix(file: RawThemeImportFile): PreparedThemeIm
     file.bytes.byteLength > 0 &&
     expandedBytes / file.bytes.byteLength > THEME_IMPORT_LIMITS.maxCompressionRatio
   ) {
-    throw new Error('VSIX compression ratio exceeds the safety limit.');
+    throw new Error(translateNow('settingsPages.vsixRatio'));
   }
 
   const manifestPath = files.has('extension/package.json')
@@ -318,21 +331,22 @@ export function importVscodeThemeVsix(file: RawThemeImportFile): PreparedThemeIm
     : files.has('package.json')
       ? 'package.json'
       : undefined;
-  if (!manifestPath) throw new Error('VSIX does not contain an extension package.json.');
+  if (!manifestPath) throw new Error(translateNow('settingsPages.vsixNoPackage'));
   const manifestBytes = files.get(manifestPath)!;
-  if (manifestBytes.byteLength > 512 * 1024) throw new Error('VSIX package.json is too large.');
+  if (manifestBytes.byteLength > 512 * 1024)
+    throw new Error(translateNow('settingsPages.vsixPackageBig'));
 
   let manifest: VsixManifest;
   try {
     manifest = JSON.parse(decode(manifestBytes)) as VsixManifest;
   } catch {
-    throw new Error('VSIX package.json is not valid JSON.');
+    throw new Error(translateNow('settingsPages.vsixPackageJson'));
   }
   const contributions = manifest.contributes?.themes;
   if (!Array.isArray(contributions) || contributions.length === 0) {
-    throw new Error('VSIX contains no color theme contributions.');
+    throw new Error(translateNow('settingsPages.vsixNoThemes'));
   }
-  if (contributions.length > 50) throw new Error('VSIX contributes too many color themes.');
+  if (contributions.length > 50) throw new Error(translateNow('settingsPages.vsixManyThemes'));
 
   const extensionRoot = manifestPath.slice(0, manifestPath.length - 'package.json'.length);
   const documents = new Map<string, VscodeColorTheme>();
@@ -363,18 +377,18 @@ export function importVscodeThemeVsix(file: RawThemeImportFile): PreparedThemeIm
 
   for (const rawContribution of contributions as VsixThemeContribution[]) {
     if (!rawContribution || typeof rawContribution !== 'object') {
-      warnings.push('Ignored an invalid theme contribution.');
+      warnings.push(translateNow('settingsPages.themeBadContribution'));
       continue;
     }
     const contributedPath = text(rawContribution.path, 500);
     if (!contributedPath) {
-      warnings.push('Ignored a theme contribution without a valid path.');
+      warnings.push(translateNow('settingsPages.themeNoPath'));
       continue;
     }
     const path = relativePath(contributedPath, `${extensionRoot}package.json`);
     const document = documents.get(path);
     if (!document) {
-      warnings.push(`Theme contribution ${contributedPath} is missing or invalid.`);
+      warnings.push(translateNow('settingsPages.themeMissingFile', { contributedPath }));
       continue;
     }
     const label = text(rawContribution.label) ?? text(rawContribution.id) ?? document.name;
@@ -398,8 +412,8 @@ export function importVscodeThemeVsix(file: RawThemeImportFile): PreparedThemeIm
     themes.push(prepared.descriptor);
     warnings.push(...prepared.warnings.map((warning) => `${label ?? path}: ${warning}`));
   }
-  if (!themes.length) throw new Error('VSIX has no usable color themes.');
-  if (!license) warnings.push('The extension does not declare a license.');
+  if (!themes.length) throw new Error(translateNow('settingsPages.vsixNoUsable'));
+  if (!license) warnings.push(translateNow('settingsPages.themeNoLicense'));
 
   return {
     themes,
@@ -418,7 +432,7 @@ export function prepareThemeImport(file: RawThemeImportFile): PreparedThemeImpor
   const extension = file.name.toLowerCase().split('.').pop();
   if (extension === 'vsix') return importVscodeThemeVsix(file);
   if (extension === 'json' || extension === 'jsonc') return importVscodeThemeJson(file);
-  throw new Error('Choose a VS Code .json, .jsonc, or theme-only .vsix file.');
+  throw new Error(translateNow('settingsPages.themeChooseFile'));
 }
 
 export function prepareThemeImports(files: readonly RawThemeImportFile[]): PreparedThemeImport {

@@ -1,4 +1,5 @@
 import type { AutomationAction, CapabilityAvailability } from '@mibbeacon/core/client';
+import { translateNow } from '../i18n/runtime';
 
 export type ActionDraftSaveState =
   'idle' | 'queued' | 'updating' | 'success' | 'error' | 'uncertain' | 'conflict';
@@ -45,12 +46,7 @@ export type LegacyAutomationAction = {
 export type ActionIdFactory = (kind: AutomationAction['kind'], index: number) => string;
 
 type ActionCapabilityKey =
-  | 'notify'
-  | 'sound'
-  | 'smtp'
-  | 'trapForward'
-  | 'commandDirect'
-  | 'commandShell';
+  'notify' | 'sound' | 'smtp' | 'trapForward' | 'commandDirect' | 'commandShell';
 
 const CAPABILITY_BY_KIND: Record<AutomationAction['kind'], ActionCapabilityKey> = {
   notify: 'notify',
@@ -61,14 +57,14 @@ const CAPABILITY_BY_KIND: Record<AutomationAction['kind'], ActionCapabilityKey> 
   shell: 'commandShell',
 };
 
-const CAPABILITY_LABELS: Record<ActionCapabilityKey, string> = {
-  notify: 'Notifications',
-  sound: 'Sound playback',
-  smtp: 'SMTP delivery',
-  trapForward: 'Trap forwarding',
-  commandDirect: 'Direct commands',
-  commandShell: 'Shell actions',
-};
+const CAPABILITY_LABELS = {
+  notify: 'automationUi.capNotifications',
+  sound: 'automationUi.capSound',
+  smtp: 'automationUi.capSmtp',
+  trapForward: 'automationUi.capForward',
+  commandDirect: 'automationUi.capDirect',
+  commandShell: 'automationUi.capShell',
+} as const satisfies Record<ActionCapabilityKey, string>;
 
 function cloneAction(action: AutomationAction): AutomationAction {
   switch (action.kind) {
@@ -109,8 +105,9 @@ function defaultActionId(kind: AutomationAction['kind'], index: number): string 
 export function validateActionIds(actions: readonly AutomationAction[]): void {
   const ids = new Set<string>();
   for (const action of actions) {
-    if (!action.id.trim()) throw new Error('Automation action IDs cannot be empty.');
-    if (ids.has(action.id)) throw new Error(`Duplicate automation action ID: ${action.id}`);
+    if (!action.id.trim()) throw new Error(translateNow('automationUi.emptyIds'));
+    if (ids.has(action.id))
+      throw new Error(translateNow('automationUi.duplicateId', { id: action.id }));
     ids.add(action.id);
   }
 }
@@ -159,10 +156,15 @@ export function actionDefaults(
 ): AutomationAction {
   const watch = trigger === 'watch';
   const subject = watch ? '{{watch.name}}' : '{{trap.name}}';
-  const body = watch ? '{{watch.name}} {{watch.transition}}: {{watch.value}}' : '{{trap.oid}}';
+  const body = watch ? translateNow('automationUi.watchBody') : '{{trap.oid}}';
   switch (kind) {
     case 'notify':
-      return { id, kind, titleTemplate: 'MIB Beacon notification', bodyTemplate: body };
+      return {
+        id,
+        kind,
+        titleTemplate: translateNow('automationUi.defaultNotifyTitle'),
+        bodyTemplate: body,
+      };
     case 'sound':
       return { id, kind, soundId: 'default', repeat: 1 };
     case 'email':
@@ -185,32 +187,32 @@ export function actionDefaults(
 
 export function validateAutomationAction(action: AutomationAction): string[] {
   const errors: string[] = [];
-  if (!action.id.trim()) errors.push('Action ID is required.');
+  if (!action.id.trim()) errors.push(translateNow('automationUi.errActionId'));
   switch (action.kind) {
     case 'notify':
-      if (!action.titleTemplate.trim()) errors.push('Notification title is required.');
-      if (!action.bodyTemplate.trim()) errors.push('Notification body is required.');
+      if (!action.titleTemplate.trim()) errors.push(translateNow('automationUi.errNotifyTitle'));
+      if (!action.bodyTemplate.trim()) errors.push(translateNow('automationUi.errNotifyBody'));
       break;
     case 'sound':
-      if (!action.soundId.trim()) errors.push('A configured sound is required.');
-      if (![1, 2, 3].includes(action.repeat)) errors.push('Repeat count must be 1, 2, or 3.');
+      if (!action.soundId.trim()) errors.push(translateNow('automationUi.errSound'));
+      if (![1, 2, 3].includes(action.repeat)) errors.push(translateNow('automationUi.errRepeat'));
       break;
     case 'email':
-      if (!action.profileId.trim()) errors.push('An SMTP profile is required.');
-      if (!action.to.length) errors.push('At least one recipient is required.');
+      if (!action.profileId.trim()) errors.push(translateNow('automationUi.errSmtp'));
+      if (!action.to.length) errors.push(translateNow('automationUi.errRecipient'));
       if (action.to.some((address) => !/^\S+@\S+\.\S+$/.test(address)))
-        errors.push('Recipients must be valid email addresses.');
-      if (!action.subjectTemplate.trim()) errors.push('Email subject is required.');
-      if (!action.bodyTemplate.trim()) errors.push('Email body is required.');
+        errors.push(translateNow('automationUi.errEmails'));
+      if (!action.subjectTemplate.trim()) errors.push(translateNow('automationUi.errSubject'));
+      if (!action.bodyTemplate.trim()) errors.push(translateNow('automationUi.errEmailBody'));
       break;
     case 'forward-trap':
-      if (!action.agentId.trim()) errors.push('A saved agent is required.');
+      if (!action.agentId.trim()) errors.push(translateNow('automationUi.errAgent'));
       break;
     case 'command':
-      if (!action.templateId.trim()) errors.push('An allowlisted command template is required.');
+      if (!action.templateId.trim()) errors.push(translateNow('automationUi.errTemplate'));
       break;
     case 'shell':
-      if (!action.scriptId.trim()) errors.push('A saved appliance script is required.');
+      if (!action.scriptId.trim()) errors.push(translateNow('automationUi.errScript'));
       break;
   }
   return errors;
@@ -259,7 +261,7 @@ export function addAction(
   index = state.draft.length,
 ): ActionDraftState {
   if (state.draft.some((item) => item.id === action.id))
-    throw new Error(`Duplicate automation action ID: ${action.id}`);
+    throw new Error(translateNow('automationUi.duplicateId', { id: action.id }));
   const draft = cloneActions(state.draft);
   draft.splice(Math.max(0, Math.min(index, draft.length)), 0, cloneAction(action));
   return updateDraft(state, draft);
@@ -392,7 +394,7 @@ export function applyActionSaveError(
 
 export function markActionSaveUncertain(
   state: ActionDraftState,
-  error = 'Save outcome is unknown.',
+  error = translateNow('automationUi.saveOutcomeUnknown'),
 ): ActionDraftState {
   return withSaveState(state, 'uncertain', { error });
 }
@@ -402,7 +404,7 @@ export function applyActionSaveConflict(
   state: ActionDraftState,
   confirmed: readonly AutomationAction[],
   revision: number,
-  error = 'The automation actions changed on the server.',
+  error = translateNow('automationUi.actionsChanged'),
   requestId?: number,
 ): ActionDraftState {
   if (isStaleResponse(state, revision, requestId)) return state;
@@ -473,8 +475,14 @@ export function actionCapabilityMessage(
 ): string | undefined {
   const capability = actionCapability(kind);
   if (!capability || !availability || availability.state === 'available') return undefined;
-  const label = CAPABILITY_LABELS[capability];
+  const label = translateNow(CAPABILITY_LABELS[capability]);
   if (availability.state === 'requires-configuration')
-    return `${label} needs configuration: ${availability.reason}`;
-  return `${label} unavailable: ${availability.reason}${availability.alternative ? ` Alternative: ${availability.alternative}` : ''}`;
+    return translateNow('automationUi.needsConfig', { label, reason: availability.reason });
+  const unavailable = translateNow('automationUi.capUnavailable', {
+    label,
+    reason: availability.reason,
+  });
+  return availability.alternative
+    ? `${unavailable} ${translateNow('automationUi.alternative', { alternative: availability.alternative })}`
+    : unavailable;
 }

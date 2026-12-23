@@ -3,6 +3,7 @@ import { Button, Dialog, Label } from '@mibbeacon/ui';
 import type { EngineInfo } from '@mibbeacon/core/client';
 import type { AgentEditorState } from '../agent-profile-form';
 import { AgentProfileFormFields } from './AgentProfileFormFields';
+import { useTranslate } from '../i18n/context';
 
 interface AgentProfileDialogProps {
   visible: boolean;
@@ -34,11 +35,12 @@ export function AgentProfileDialog({
   onSubmit,
   onClose,
 }: AgentProfileDialogProps) {
+  const translate = useTranslate();
   return (
     <Dialog
       visible={visible}
       onRequestClose={onClose}
-      title={title ?? (editing ? 'Edit profile' : 'Add profile')}
+      title={title ?? (editing ? translate('agentsUi.editProfile') : translate('agentsUi.addProfile'))}
       subtitle={subtitle}
       dismissable={!busy}
       footer={
@@ -48,11 +50,11 @@ export function AgentProfileDialog({
               <Label tone="error">{error}</Label>
             </View>
           ) : null}
-          <Button title="Cancel" variant="ghost" disabled={busy} onPress={onClose} />
+          <Button title={translate('agentsUi.cancel')} variant="ghost" disabled={busy} onPress={onClose} />
           <Button
-            title={submitTitle ?? (editing ? 'Save changes' : 'Create profile')}
+            title={submitTitle ?? (editing ? translate('agentsUi.saveChanges') : translate('agentsUi.createProfileShort'))}
             loading={busy}
-            loadingTitle={editing ? 'Saving…' : 'Creating…'}
+            loadingTitle={editing ? translate('agentsUi.saving') : translate('agentsUi.creating')}
             onPress={onSubmit}
           />
         </>

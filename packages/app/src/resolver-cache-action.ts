@@ -1,4 +1,5 @@
 import type { AppAction } from './action-registry';
+import { translateNow } from './i18n/runtime';
 import type { ResolverCacheClearPhase } from './resolver-cache-transaction';
 
 export interface ResolverCacheClearActionInput {
@@ -15,7 +16,7 @@ export function createResolverCacheClearAction({
   const enabled = resolverCacheClearActionEnabled(entries, phase);
   return {
     id: 'settings:clear-resolver-cache',
-    label: 'Clear dependency cache',
+    label: translateNow('shellUi.cacheAction.label'),
     group: 'Settings',
     glyph: '⌫',
     keywords: ['resolver', 'dependency', 'cache', 'clear'],
@@ -24,8 +25,8 @@ export function createResolverCacheClearAction({
     enabled,
     confirmation: {
       kind: 'destructive',
-      title: 'Clear dependency cache?',
-      description: 'Cached dependency MIB files will be removed from the engine host.',
+      title: translateNow('shellUi.cacheAction.title'),
+      description: translateNow('shellUi.cacheAction.description'),
     },
     platforms: ['web', 'desktop', 'native'],
     execute,
@@ -36,13 +37,14 @@ function resolverCacheClearActionEnabled(
   entries: number | null,
   phase: ResolverCacheClearPhase,
 ): AppAction['enabled'] {
-  if (entries === null) return { value: false, reason: 'Cache statistics are still loading.' };
+  if (entries === null)
+    return { value: false, reason: translateNow('shellUi.cacheAction.loading') };
   if (phase === 'queued' || phase === 'updating') {
-    return { value: false, reason: 'A cache clear is already in progress.' };
+    return { value: false, reason: translateNow('shellUi.cacheAction.running') };
   }
   if (phase === 'uncertain') {
-    return { value: false, reason: 'Reconcile the uncertain cache clear before trying again.' };
+    return { value: false, reason: translateNow('shellUi.cacheAction.uncertain') };
   }
-  if (entries === 0) return { value: false, reason: 'The dependency cache is already empty.' };
+  if (entries === 0) return { value: false, reason: translateNow('shellUi.cacheAction.empty') };
   return { value: true };
 }

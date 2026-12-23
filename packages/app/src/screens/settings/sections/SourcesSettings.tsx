@@ -7,8 +7,10 @@ import { refreshResolverState } from '../../../actions';
 import { resolverSourceCollectionStatusText } from '../../../resolver-source-collection';
 import { SourceRow, styles } from '../shared';
 import type { SettingsModel } from '../model';
+import { useTranslate } from '../../../i18n/context';
 
 export function SourcesSettings({ model }: { model: SettingsModel }) {
+  const tr = useTranslate();
   const {
     scrollToSection,
     engine,
@@ -26,13 +28,13 @@ export function SourcesSettings({ model }: { model: SettingsModel }) {
     <>
       <View style={styles.sectionHead}>
         <View style={styles.sectionHeadCopy}>
-          <SectionTitle>Source priority</SectionTitle>
+          <SectionTitle>{tr('settingsPages.sourcePriority')}</SectionTitle>
           <Label tone="dim" size={11}>
-            Engine cache is always checked first; configured external sources follow in this order.
+            {tr('settingsPages.sourcePriorityNote')}
           </Label>
         </View>
         <Button
-          title="Add source"
+          title={tr('settingsPages.addSource')}
           small
           disabled={sourceCollectionBlocked}
           onPress={() => openEditor('new')}
@@ -41,13 +43,13 @@ export function SourcesSettings({ model }: { model: SettingsModel }) {
       <Card style={styles.sourcesCard}>
         <Row>
           <Field
-            label="Test module"
+            label={tr('settingsPages.testModule')}
             value={testModule}
             onChangeText={setTestModule}
-            placeholder="IF-MIB"
+            placeholder={tr('settingsPages.testModuleExample')}
           />
           <Button
-            title="Refresh"
+            title={tr('settingsPages.refresh')}
             small
             variant="ghost"
             onPress={() => void refreshResolverState(engine, ownsEngine).catch(() => undefined)}
@@ -68,7 +70,7 @@ export function SourcesSettings({ model }: { model: SettingsModel }) {
         </Label>
         {['error-reverted', 'conflict'].includes(sourceCollectionState.phase) ? (
           <Button
-            title="Acknowledge and continue"
+            title={tr('settingsPages.ackContinue')}
             small
             variant="ghost"
             onPress={() => sourceCollectionController.acknowledge()}
@@ -77,7 +79,7 @@ export function SourcesSettings({ model }: { model: SettingsModel }) {
         {['uncertain', 'conflict'].includes(sourceCollectionState.phase) ||
         sourceCollectionState.readiness.phase === 'error' ? (
           <Button
-            title="Reconcile with engine"
+            title={tr('settingsPages.reconcileEngine')}
             small
             variant="ghost"
             onPress={() => void sourceCollectionController.reconcile()}

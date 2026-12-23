@@ -1,6 +1,7 @@
+import { SettingRow } from '../setting-row';
 import { View } from 'react-native';
 import { Card, Field, Label, Pill, Row, SectionTitle, SegmentedControl } from '@mibbeacon/ui';
-import { useAppStore } from '../../../store';
+import { GRAPH_RANGE_LABELS, GRAPH_RANGES, useAppStore, type GraphRange } from '../../../store';
 import { useTranslate } from '../../../i18n/context';
 import {
   CISCO_SNAPSHOT_SECTIONS,
@@ -12,6 +13,9 @@ import {
 import type { SettingsModel } from '../model';
 
 export function ToolsSettings({ model }: { model: SettingsModel }) {
+  const tr = useTranslate();
+  const graphRange = useAppStore((state) => state.graphRange);
+  const setGraphRange = useAppStore((state) => state.setGraphRange);
   const {
     t,
     monitoringExportPreferences,
@@ -50,14 +54,27 @@ export function ToolsSettings({ model }: { model: SettingsModel }) {
   return (
     <>
       <Card>
-        <SectionTitle>Tools & exports</SectionTitle>
+        <SectionTitle>{tr('settingsPages.graphsHeading')}</SectionTitle>
+        <SettingRow label={tr('settingsPages.graphRange')}>
+          <SegmentedControl
+            label={tr('settingsPages.graphRange')}
+            value={graphRange}
+            options={(Object.keys(GRAPH_RANGES) as GraphRange[]).map((value) => ({
+              value,
+              label: tr(GRAPH_RANGE_LABELS[value]),
+            }))}
+            onChange={setGraphRange}
+          />
+        </SettingRow>
+      </Card>
+      <Card>
+        <SectionTitle>{tr('settingsPages.toolsExportsHeading')}</SectionTitle>
         <Label tone="dim" size={11}>
-          Defaults are used when opening a new monitoring export. They never add credentials, target
-          addresses, or secret references to generated files.
+          {tr('settingsPages.toolsDefaultsNote')}
         </Label>
-        <Label size={11}>Default monitoring export format</Label>
+        <Label size={11}>{tr('settingsPages.exportFormat')}</Label>
         <SegmentedControl
-          label="Default monitoring export format"
+          label={tr('settingsPages.exportFormat')}
           value={monitoringExportPreferences.defaultFormat}
           options={[
             { value: 'prometheus', label: 'Prometheus' },
@@ -69,7 +86,7 @@ export function ToolsSettings({ model }: { model: SettingsModel }) {
         />
         <Row style={styles.wrap}>
           <Field
-            label="Default export name"
+            label={tr('settingsPages.exportName')}
             value={monitoringPrefixDraft}
             onChangeText={setMonitoringPrefixDraft}
             onBlur={() => {
@@ -83,7 +100,7 @@ export function ToolsSettings({ model }: { model: SettingsModel }) {
             autoCapitalize="sentences"
           />
           <Field
-            label="Default polling seconds (5–86400)"
+            label={tr('settingsPages.exportPoll')}
             value={monitoringIntervalDraft}
             onChangeText={setMonitoringIntervalDraft}
             onBlur={() => {
@@ -103,7 +120,7 @@ export function ToolsSettings({ model }: { model: SettingsModel }) {
           />
         </Row>
         <SettingToggle
-          label="Include descriptions by default"
+          label={tr('settingsPages.exportDescriptions')}
           hint={''}
           value={monitoringExportPreferences.includeDescriptions}
           onChange={(includeDescriptions) =>
@@ -114,17 +131,16 @@ export function ToolsSettings({ model }: { model: SettingsModel }) {
           <Pill text="Prometheus 0.30.1 · Zabbix 7.4" color={t.textDim} />
         </Row>
         <Label tone="ok" size={10}>
-          Defaults are saved locally and can be changed without affecting confirmed drafts.
+          {tr('settingsPages.exportDefaultsSaved')}
         </Label>
         <View style={styles.mibWorkspaceSettings}>
-          <SectionTitle>Switch port mapper</SectionTitle>
+          <SectionTitle>{tr('settingsPages.portMapper')}</SectionTitle>
           <Label tone="dim" size={11}>
-            Bound discovery work and snapshot history locally. Low-confidence rows stay visible by
-            default but are always marked as non-authoritative.
+            {tr('settingsPages.portMapperNote')}
           </Label>
           <Row style={styles.wrap}>
             <Field
-              label="Raw row cap (1,000–100,000)"
+              label={tr('settingsPages.rowCap')}
               value={switchMapMaxRowsDraft}
               onChangeText={setSwitchMapMaxRowsDraft}
               onBlur={() => {
@@ -139,7 +155,7 @@ export function ToolsSettings({ model }: { model: SettingsModel }) {
               keyboardType="numeric"
             />
             <Field
-              label="Stale evidence threshold ms (0–86400000)"
+              label={tr('settingsPages.staleThreshold')}
               value={switchMapStaleThresholdDraft}
               onChangeText={setSwitchMapStaleThresholdDraft}
               onBlur={() => {
@@ -160,7 +176,7 @@ export function ToolsSettings({ model }: { model: SettingsModel }) {
               keyboardType="numeric"
             />
             <Field
-              label="Snapshot retention (1–100)"
+              label={tr('settingsPages.snapshotRetention')}
               value={switchMapRetentionDraft}
               onChangeText={setSwitchMapRetentionDraft}
               onBlur={() => {
@@ -176,22 +192,21 @@ export function ToolsSettings({ model }: { model: SettingsModel }) {
             />
           </Row>
           <SettingToggle
-            label="Include low-confidence rows by default"
+            label={tr('settingsPages.includeLowConfidence')}
             hint={''}
             value={switchMapPreferences.includeLowConfidence}
             onChange={(includeLowConfidence) => setSwitchMapPreferences({ includeLowConfidence })}
           />
         </View>
         <View style={styles.mibWorkspaceSettings}>
-          <SectionTitle>Cisco device snapshot</SectionTitle>
+          <SectionTitle>{tr('settingsPages.ciscoSnapshot')}</SectionTitle>
           <Label tone="dim" size={11}>
-            Choose independent read-only sections and keep collection limits explicit. Missing
-            proprietary MIB text never disables standard identity or inventory data.
+            {tr('settingsPages.ciscoNote')}
           </Label>
-          {CISCO_SNAPSHOT_SECTIONS.map(({ value, label }) => (
+          {CISCO_SNAPSHOT_SECTIONS.map((value) => (
             <SettingToggle
               key={value}
-              label={label}
+              label={tr(`settingsPages.cisco_${value}`)}
               hint=""
               value={ciscoSnapshotPreferences.enabledSections.includes(value)}
               onChange={(enabled) =>
@@ -207,7 +222,7 @@ export function ToolsSettings({ model }: { model: SettingsModel }) {
           ))}
           <Row style={styles.wrap}>
             <Field
-              label="Rows per section (100–100000)"
+              label={tr('settingsPages.rowsPerSection')}
               value={ciscoMaxRowsDraft}
               onChangeText={setCiscoMaxRowsDraft}
               onBlur={() => {
@@ -222,7 +237,7 @@ export function ToolsSettings({ model }: { model: SettingsModel }) {
               keyboardType="numeric"
             />
             <Field
-              label="Section timeout ms (1000–120000)"
+              label={tr('settingsPages.sectionTimeout')}
               value={ciscoTimeoutDraft}
               onChangeText={setCiscoTimeoutDraft}
               onBlur={() => {
@@ -237,7 +252,7 @@ export function ToolsSettings({ model }: { model: SettingsModel }) {
               keyboardType="numeric"
             />
             <Field
-              label="Snapshot retention (1–100)"
+              label={tr('settingsPages.snapshotRetention')}
               value={ciscoRetentionDraft}
               onChangeText={setCiscoRetentionDraft}
               onBlur={() => {
@@ -252,7 +267,7 @@ export function ToolsSettings({ model }: { model: SettingsModel }) {
               keyboardType="numeric"
             />
             <Field
-              label="Volatile diff threshold % (0–100)"
+              label={tr('settingsPages.diffThreshold')}
               value={ciscoVolatileThresholdDraft}
               onChangeText={setCiscoVolatileThresholdDraft}
               onBlur={() => {
@@ -270,21 +285,20 @@ export function ToolsSettings({ model }: { model: SettingsModel }) {
             />
           </Row>
           <SettingToggle
-            label="Show raw OIDs in snapshot detail"
+            label={tr('settingsPages.rawOids')}
             hint={''}
             value={ciscoSnapshotPreferences.includeRawOids}
             onChange={(includeRawOids) => setCiscoSnapshotPreferences({ includeRawOids })}
           />
         </View>
         <View style={styles.mibWorkspaceSettings}>
-          <SectionTitle>MIB source workspace</SectionTitle>
+          <SectionTitle>{tr('settingsPages.mibWorkspace')}</SectionTitle>
           <Label tone="dim" size={11}>
-            Tune draft editing without changing the active catalog. Values are clamped to safe local
-            limits.
+            {tr('settingsPages.mibWorkspaceNote')}
           </Label>
           <Row style={styles.wrap}>
             <Field
-              label="Autosave delay ms (0–5000)"
+              label={tr('settingsPages.autosaveDelay')}
               value={mibAutosaveDraft}
               onChangeText={setMibAutosaveDraft}
               onBlur={() => {
@@ -299,7 +313,7 @@ export function ToolsSettings({ model }: { model: SettingsModel }) {
               keyboardType="numeric"
             />
             <Field
-              label="Visible revision retention (5–30)"
+              label={tr('settingsPages.revisionRetention')}
               value={mibRetentionDraft}
               onChangeText={setMibRetentionDraft}
               onBlur={() => {
@@ -314,7 +328,7 @@ export function ToolsSettings({ model }: { model: SettingsModel }) {
               keyboardType="numeric"
             />
             <Field
-              label="Native editor limit bytes (16 KiB–256 KiB)"
+              label={tr('settingsPages.nativeLimit')}
               value={mibNativeLimitDraft}
               onChangeText={setMibNativeLimitDraft}
               onBlur={() => {
@@ -334,7 +348,7 @@ export function ToolsSettings({ model }: { model: SettingsModel }) {
             />
           </Row>
           <SettingToggle
-            label="Include descriptions in default diff"
+            label={tr('settingsPages.diffDescriptions')}
             hint={''}
             value={mibWorkspacePreferences.includeDescriptions}
             onChange={(includeDescriptions) => setMibWorkspacePreferences({ includeDescriptions })}
@@ -353,7 +367,11 @@ export function ToolsSettings({ model }: { model: SettingsModel }) {
           />
           <Row style={styles.wrap}>
             <Pill
-              text={`Native cap ${Math.round(mibWorkspacePreferences.nativeEditorLimitBytes / 1024)} KiB`}
+              text={tr('settingsPages.nativeCap', {
+                nativeEditorLimitBytes: Math.round(
+                  mibWorkspacePreferences.nativeEditorLimitBytes / 1024,
+                ),
+              })}
               color={t.textDim}
             />
           </Row>

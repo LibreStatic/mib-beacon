@@ -1,3 +1,4 @@
+import { englishSource } from './settings-source.testkit';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-native', () => ({
@@ -52,7 +53,7 @@ describe('RemoteSourceBrowser contracts', () => {
       readFileSync(new URL('./components/RemoteSourceBrowser.tsx', import.meta.url), 'utf8'),
     );
     expect(source).toContain('onConfigureSources');
-    expect(source).toContain('Browsing is not available yet');
+    expect(englishSource(source)).toContain('Browsing is not available yet');
     expect(source).toContain('accessibilityRole="radiogroup"');
     expect(source).toContain('accessibilityRole="radio"');
     expect(source).toContain('accessibilityRole="alert"');

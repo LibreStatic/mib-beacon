@@ -9,6 +9,7 @@ import type {
 } from '@mibbeacon/core/client';
 import type { CiscoSnapshotHandle } from '../../components/CiscoSnapshot';
 import type { SwitchPortMapperHandle } from '../../components/SwitchPortMapper';
+import { translateNow } from '../../i18n/runtime';
 import { shareText } from '../../share-text';
 import type { ToolContext, ToolSection } from './shared';
 
@@ -326,87 +327,85 @@ export function useWorkflowTools(
 
   const requireSwitchMapWorkflow = useCallback((): SwitchPortMapperHandle => {
     const workflow = switchMapRef.current;
-    if (!workflow) throw new Error('Open the Switch map section before using this command.');
+    if (!workflow) throw new Error(translateNow('toolScreens.openSwitchSection'));
     return workflow;
   }, []);
   const requireCiscoSnapshotWorkflow = useCallback((): CiscoSnapshotHandle => {
     const workflow = ciscoSnapshotRef.current;
-    if (!workflow) throw new Error('Open the Cisco snapshot section before using this command.');
+    if (!workflow) throw new Error(translateNow('toolScreens.openCiscoSection'));
     return workflow;
   }, []);
 
   const startSwitchMapFromCommand = useCallback(async () => {
-    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
-    if (!switchMapAgentId) throw new Error('Choose a saved agent first.');
+    if (!ownsEngine()) throw new Error(translateNow('toolScreens.engineNotReady'));
+    if (!switchMapAgentId) throw new Error(translateNow('toolScreens.agentFirst'));
     if (operationIsActive(switchMapOperation)) {
-      throw new Error('A switch map collection is already running.');
+      throw new Error(translateNow('toolScreens.switchRunning'));
     }
     await requireSwitchMapWorkflow().start();
   }, [ownsEngine, requireSwitchMapWorkflow, switchMapAgentId, switchMapOperation]);
   const cancelSwitchMapFromCommand = useCallback(async () => {
-    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
+    if (!ownsEngine()) throw new Error(translateNow('toolScreens.engineNotReady'));
     const operation = switchMapOperation;
     if (!operation || !operationIsActive(operation)) {
-      throw new Error('No switch map collection is running.');
+      throw new Error(translateNow('toolScreens.noSwitchRunning'));
     }
     requireSwitchMapWorkflow();
     await engine.tools.switchMap.cancel(operation.handleId);
-    if (!ownsEngine()) throw new Error('The engine connection changed during cancellation.');
-    setWorkflowCommandNotice('Switch map cancellation requested.');
+    if (!ownsEngine()) throw new Error(translateNow('toolScreens.engineChangedCancel'));
+    setWorkflowCommandNotice(translateNow('toolScreens.switchCancelRequested'));
   }, [engine, ownsEngine, requireSwitchMapWorkflow, switchMapOperation]);
   const compareSwitchMapFromCommand = useCallback(async () => {
-    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
+    if (!ownsEngine()) throw new Error(translateNow('toolScreens.engineNotReady'));
     if (
       switchMapHistory.agentId !== switchMapAgentId ||
       switchMapHistory.phase !== 'ready' ||
       switchMapHistory.snapshots.length < 2
     ) {
-      throw new Error('At least two switch map snapshots are required.');
+      throw new Error(translateNow('toolScreens.twoSwitchSnapshots'));
     }
     requireSwitchMapWorkflow();
     const [latest, previous] = switchMapHistory.snapshots;
     const diff = await engine.tools.switchMap.diff(previous!.id, latest!.id);
     if (!ownsEngine() || switchMapAgentIdRef.current !== switchMapHistory.agentId) {
-      throw new Error('The switch map selection changed before comparison completed.');
+      throw new Error(translateNow('toolScreens.switchSelectionChangedCompare'));
     }
-    setWorkflowCommandNotice(
-      `Compared the latest switch map snapshots: ${diff.length} changed row${diff.length === 1 ? '' : 's'}.`,
-    );
+    setWorkflowCommandNotice(translateNow('toolScreens.switchCompared', { count: diff.length }));
   }, [engine, ownsEngine, requireSwitchMapWorkflow, switchMapAgentId, switchMapHistory]);
   const exportSwitchMapFromCommand = useCallback(async () => {
-    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
+    if (!ownsEngine()) throw new Error(translateNow('toolScreens.engineNotReady'));
     if (
       switchMapHistory.agentId !== switchMapAgentId ||
       switchMapHistory.phase !== 'ready' ||
       !switchMapHistory.snapshots.length
     ) {
-      throw new Error('A saved switch map snapshot is required for export.');
+      throw new Error(translateNow('toolScreens.switchExportNeeds'));
     }
     requireSwitchMapWorkflow();
     const latest = switchMapHistory.snapshots[0]!;
     const message = await engine.tools.switchMap.export(latest.id, 'csv');
     if (!ownsEngine() || switchMapAgentIdRef.current !== switchMapHistory.agentId) {
-      throw new Error('The switch map selection changed before export completed.');
+      throw new Error(translateNow('toolScreens.switchSelectionChangedExport'));
     }
     await shareText(message, 'switch-map.csv');
-    if (ownsEngine()) setWorkflowCommandNotice('Shared the latest switch map CSV export.');
+    if (ownsEngine()) setWorkflowCommandNotice(translateNow('toolScreens.switchExportShared'));
   }, [engine, ownsEngine, requireSwitchMapWorkflow, switchMapAgentId, switchMapHistory]);
   const focusSwitchMapFilterFromCommand = useCallback(() => {
-    if (!switchMapAgentId) throw new Error('Choose a saved agent first.');
+    if (!switchMapAgentId) throw new Error(translateNow('toolScreens.agentFirst'));
     requireSwitchMapWorkflow().focusFilter();
   }, [requireSwitchMapWorkflow, switchMapAgentId]);
 
   const probeCiscoSnapshotFromCommand = useCallback(async () => {
-    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
-    if (!ciscoSnapshotAgentId) throw new Error('Choose a saved agent first.');
+    if (!ownsEngine()) throw new Error(translateNow('toolScreens.engineNotReady'));
+    if (!ciscoSnapshotAgentId) throw new Error(translateNow('toolScreens.agentFirst'));
     if (operationIsActive(ciscoSnapshotOperation)) {
-      throw new Error('A Cisco snapshot is already running.');
+      throw new Error(translateNow('toolScreens.ciscoRunning'));
     }
     if (
       ciscoSnapshotProbe.agentId === ciscoSnapshotAgentId &&
       ciscoSnapshotProbe.phase === 'loading'
     ) {
-      throw new Error('A Cisco capability probe is already running.');
+      throw new Error(translateNow('toolScreens.ciscoProbeRunning'));
     }
     await requireCiscoSnapshotWorkflow().probe();
   }, [
@@ -417,19 +416,19 @@ export function useWorkflowTools(
     requireCiscoSnapshotWorkflow,
   ]);
   const startCiscoSnapshotFromCommand = useCallback(async () => {
-    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
-    if (!ciscoSnapshotAgentId) throw new Error('Choose a saved agent first.');
+    if (!ownsEngine()) throw new Error(translateNow('toolScreens.engineNotReady'));
+    if (!ciscoSnapshotAgentId) throw new Error(translateNow('toolScreens.agentFirst'));
     if (operationIsActive(ciscoSnapshotOperation)) {
-      throw new Error('A Cisco snapshot is already running.');
+      throw new Error(translateNow('toolScreens.ciscoRunning'));
     }
     if (
       ciscoSnapshotProbe.agentId !== ciscoSnapshotAgentId ||
       ciscoSnapshotProbe.phase !== 'ready'
     ) {
-      throw new Error('Probe the selected Cisco target first.');
+      throw new Error(translateNow('toolScreens.probeFirst'));
     }
     if (!ciscoSnapshotProbe.result?.detection.isCiscoEnterprise) {
-      throw new Error('The selected target is not a Cisco Enterprise device.');
+      throw new Error(translateNow('toolScreens.notCisco'));
     }
     await requireCiscoSnapshotWorkflow().start();
   }, [
@@ -440,32 +439,32 @@ export function useWorkflowTools(
     requireCiscoSnapshotWorkflow,
   ]);
   const cancelCiscoSnapshotFromCommand = useCallback(async () => {
-    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
+    if (!ownsEngine()) throw new Error(translateNow('toolScreens.engineNotReady'));
     const operation = ciscoSnapshotOperation;
     if (!operation || !operationIsActive(operation)) {
-      throw new Error('No Cisco snapshot is running.');
+      throw new Error(translateNow('toolScreens.noCisco'));
     }
     requireCiscoSnapshotWorkflow();
     await engine.tools.cisco.cancel(operation.handleId);
-    if (!ownsEngine()) throw new Error('The engine connection changed during cancellation.');
-    setWorkflowCommandNotice('Cisco snapshot cancellation requested.');
+    if (!ownsEngine()) throw new Error(translateNow('toolScreens.engineChangedCancel'));
+    setWorkflowCommandNotice(translateNow('toolScreens.ciscoCancelRequested'));
   }, [ciscoSnapshotOperation, engine, ownsEngine, requireCiscoSnapshotWorkflow]);
   const compareCiscoSnapshotFromCommand = useCallback(async () => {
-    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
+    if (!ownsEngine()) throw new Error(translateNow('toolScreens.engineNotReady'));
     if (
       ciscoSnapshotHistory.agentId !== ciscoSnapshotAgentId ||
       ciscoSnapshotHistory.phase !== 'ready' ||
       ciscoSnapshotHistory.snapshots.length < 2
     ) {
-      throw new Error('At least two Cisco snapshots are required.');
+      throw new Error(translateNow('toolScreens.twoCisco'));
     }
     requireCiscoSnapshotWorkflow();
     const [latest, previous] = ciscoSnapshotHistory.snapshots;
     await engine.tools.cisco.diff(previous!.id, latest!.id);
     if (!ownsEngine() || ciscoSnapshotAgentIdRef.current !== ciscoSnapshotHistory.agentId) {
-      throw new Error('The Cisco snapshot selection changed before comparison completed.');
+      throw new Error(translateNow('toolScreens.ciscoSelectionChangedCompare'));
     }
-    setWorkflowCommandNotice('Compared the latest two Cisco snapshots.');
+    setWorkflowCommandNotice(translateNow('toolScreens.ciscoCompared'));
   }, [
     ciscoSnapshotAgentId,
     ciscoSnapshotHistory,
@@ -474,22 +473,22 @@ export function useWorkflowTools(
     requireCiscoSnapshotWorkflow,
   ]);
   const exportCiscoSnapshotFromCommand = useCallback(async () => {
-    if (!ownsEngine()) throw new Error('The engine connection is not ready.');
+    if (!ownsEngine()) throw new Error(translateNow('toolScreens.engineNotReady'));
     if (
       ciscoSnapshotHistory.agentId !== ciscoSnapshotAgentId ||
       ciscoSnapshotHistory.phase !== 'ready' ||
       !ciscoSnapshotHistory.snapshots.length
     ) {
-      throw new Error('A saved Cisco snapshot is required for export.');
+      throw new Error(translateNow('toolScreens.ciscoExportNeeds'));
     }
     requireCiscoSnapshotWorkflow();
     const latest = ciscoSnapshotHistory.snapshots[0]!;
     const message = await engine.tools.cisco.export(latest.id, 'json');
     if (!ownsEngine() || ciscoSnapshotAgentIdRef.current !== ciscoSnapshotHistory.agentId) {
-      throw new Error('The Cisco snapshot selection changed before export completed.');
+      throw new Error(translateNow('toolScreens.ciscoSelectionChangedExport'));
     }
     await shareText(message, 'cisco-snapshot.json');
-    if (ownsEngine()) setWorkflowCommandNotice('Shared the latest Cisco snapshot JSON export.');
+    if (ownsEngine()) setWorkflowCommandNotice(translateNow('toolScreens.ciscoExportShared'));
   }, [
     ciscoSnapshotAgentId,
     ciscoSnapshotHistory,
@@ -498,37 +497,40 @@ export function useWorkflowTools(
     requireCiscoSnapshotWorkflow,
   ]);
   const focusCiscoSnapshotFilterFromCommand = useCallback(() => {
-    if (!ciscoSnapshotAgentId) throw new Error('Choose a saved agent first.');
+    if (!ciscoSnapshotAgentId) throw new Error(translateNow('toolScreens.agentFirst'));
     requireCiscoSnapshotWorkflow().focusFilter();
   }, [ciscoSnapshotAgentId, requireCiscoSnapshotWorkflow]);
   const ownsCurrentEngine = ownsEngine();
   const switchMapMountReason = !switchMapMounted
     ? section === 'switch-map'
-      ? 'Wait for the Switch map workflow to finish mounting.'
-      : 'Open the Switch map section first.'
+      ? translateNow('toolScreens.waitSwitchMount')
+      : translateNow('toolScreens.openSwitchFirst')
     : undefined;
   const switchMapTargetReason =
-    switchMapMountReason ?? (!switchMapAgentId ? 'Choose a saved agent first.' : undefined);
+    switchMapMountReason ??
+    (!switchMapAgentId ? translateNow('toolScreens.agentFirst') : undefined);
   const switchMapRemoteReason =
     switchMapTargetReason ??
-    (!ownsCurrentEngine ? 'The engine connection is not ready.' : undefined);
+    (!ownsCurrentEngine ? translateNow('toolScreens.engineNotReady') : undefined);
   const switchMapHistoryReason =
     switchMapHistory.agentId !== switchMapAgentId ||
     switchMapHistory.phase === 'idle' ||
     switchMapHistory.phase === 'loading'
-      ? 'Switch map snapshot history is still loading.'
+      ? translateNow('toolScreens.switchHistoryLoading')
       : switchMapHistory.phase === 'error'
-        ? 'Switch map snapshot history could not be loaded.'
+        ? translateNow('toolScreens.switchHistoryFailed')
         : undefined;
   const switchMapStartAvailability = commandAvailability(
     switchMapRemoteReason ??
       (operationIsActive(switchMapOperation)
-        ? 'A switch map collection is already running.'
+        ? translateNow('toolScreens.switchRunning')
         : undefined),
   );
   const switchMapCancelAvailability = commandAvailability(
     switchMapRemoteReason ??
-      (!operationIsActive(switchMapOperation) ? 'No switch map collection is running.' : undefined),
+      (!operationIsActive(switchMapOperation)
+        ? translateNow('toolScreens.noSwitchRunning')
+        : undefined),
   );
   const switchMapCompareAvailability = commandAvailability(
     switchMapRemoteReason ??
@@ -541,66 +543,67 @@ export function useWorkflowTools(
     switchMapRemoteReason ??
       switchMapHistoryReason ??
       (!switchMapHistory.snapshots.length
-        ? 'A saved switch map snapshot is required for export.'
+        ? translateNow('toolScreens.switchExportNeeds')
         : undefined),
   );
   const switchMapFilterAvailability = commandAvailability(switchMapTargetReason);
 
   const ciscoSnapshotMountReason = !ciscoSnapshotMounted
     ? section === 'cisco'
-      ? 'Wait for the Cisco snapshot workflow to finish mounting.'
-      : 'Open the Cisco snapshot section first.'
+      ? translateNow('toolScreens.waitCiscoMount')
+      : translateNow('toolScreens.openCiscoFirst')
     : undefined;
   const ciscoSnapshotTargetReason =
-    ciscoSnapshotMountReason ?? (!ciscoSnapshotAgentId ? 'Choose a saved agent first.' : undefined);
+    ciscoSnapshotMountReason ??
+    (!ciscoSnapshotAgentId ? translateNow('toolScreens.agentFirst') : undefined);
   const ciscoSnapshotRemoteReason =
     ciscoSnapshotTargetReason ??
-    (!ownsCurrentEngine ? 'The engine connection is not ready.' : undefined);
+    (!ownsCurrentEngine ? translateNow('toolScreens.engineNotReady') : undefined);
   const ciscoSnapshotHistoryReason =
     ciscoSnapshotHistory.agentId !== ciscoSnapshotAgentId ||
     ciscoSnapshotHistory.phase === 'idle' ||
     ciscoSnapshotHistory.phase === 'loading'
-      ? 'Cisco snapshot history is still loading.'
+      ? translateNow('toolScreens.ciscoHistoryLoading')
       : ciscoSnapshotHistory.phase === 'error'
-        ? 'Cisco snapshot history could not be loaded.'
+        ? translateNow('toolScreens.ciscoHistoryFailed')
         : undefined;
   const ciscoSnapshotActive = operationIsActive(ciscoSnapshotOperation);
   const ciscoSnapshotProbeAvailability = commandAvailability(
     ciscoSnapshotRemoteReason ??
       (ciscoSnapshotActive
-        ? 'A Cisco snapshot is already running.'
+        ? translateNow('toolScreens.ciscoRunning')
         : ciscoSnapshotProbe.agentId === ciscoSnapshotAgentId &&
             ciscoSnapshotProbe.phase === 'loading'
-          ? 'A Cisco capability probe is already running.'
+          ? translateNow('toolScreens.ciscoProbeRunning')
           : undefined),
   );
   const ciscoSnapshotStartAvailability = commandAvailability(
     ciscoSnapshotRemoteReason ??
       (ciscoSnapshotActive
-        ? 'A Cisco snapshot is already running.'
+        ? translateNow('toolScreens.ciscoRunning')
         : ciscoSnapshotProbe.agentId !== ciscoSnapshotAgentId ||
             ciscoSnapshotProbe.phase !== 'ready'
-          ? 'Probe the selected Cisco target first.'
+          ? translateNow('toolScreens.probeFirst')
           : !ciscoSnapshotProbe.result?.detection.isCiscoEnterprise
-            ? 'The selected target is not a Cisco Enterprise device.'
+            ? translateNow('toolScreens.notCisco')
             : undefined),
   );
   const ciscoSnapshotCancelAvailability = commandAvailability(
     ciscoSnapshotRemoteReason ??
-      (!ciscoSnapshotActive ? 'No Cisco snapshot is running.' : undefined),
+      (!ciscoSnapshotActive ? translateNow('toolScreens.noCisco') : undefined),
   );
   const ciscoSnapshotCompareAvailability = commandAvailability(
     ciscoSnapshotRemoteReason ??
       ciscoSnapshotHistoryReason ??
       (ciscoSnapshotHistory.snapshots.length < 2
-        ? 'At least two Cisco snapshots are required.'
+        ? translateNow('toolScreens.twoCisco')
         : undefined),
   );
   const ciscoSnapshotExportAvailability = commandAvailability(
     ciscoSnapshotRemoteReason ??
       ciscoSnapshotHistoryReason ??
       (!ciscoSnapshotHistory.snapshots.length
-        ? 'A saved Cisco snapshot is required for export.'
+        ? translateNow('toolScreens.ciscoExportNeeds')
         : undefined),
   );
   const ciscoSnapshotFilterAvailability = commandAvailability(ciscoSnapshotTargetReason);

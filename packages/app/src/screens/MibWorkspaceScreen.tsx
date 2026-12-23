@@ -12,6 +12,7 @@ import {
   SectionTitle,
   Text,
   useTheme,
+  directionalGlyph,
 } from '@mibbeacon/ui';
 import type {
   MibWorkspaceDocument,
@@ -20,6 +21,7 @@ import type {
   MibWorkspaceRevision,
 } from '@mibbeacon/core/client';
 import { useTranslate, type Translate } from '../i18n/context';
+import { activeLocale, translateNow } from '../i18n/runtime';
 import type { MessageKey } from '../i18n/types';
 import { useEngine } from '../engine-context';
 import { useFileImportAdapter } from '../file-import-context';
@@ -196,17 +198,17 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
   }, [createModel, engine, selectedId]);
 
   const createBlank = useCallback(async () => {
-    setBusy('Creating blank document…');
+    setBusy(translateNow('mibEditor.creatingBlank'));
     try {
       const document = await engine.mibs.workspace.create({
-        title: 'Untitled MIB',
+        title: translateNow('mibEditor.untitledMib'),
         source: 'blank',
         text: EMPTY_SOURCE,
         origin: { createdIn: 'mib-workspace' },
       });
       setDocuments((current) => [...current, document]);
       setSelectedId(document.id);
-      setMessage('Blank workspace created.');
+      setMessage(translateNow('mibEditor.blankCreated'));
     } catch (cause) {
       setMessage(errorMessage(cause));
     } finally {
@@ -215,28 +217,28 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
   }, [engine]);
 
   const upload = useCallback(async () => {
-    setBusy('Selecting MIB source…');
+    setBusy(translateNow('mibEditor.selectingSource'));
     try {
       const acquired = await fileImport.acquireFiles();
       const file = acquired.files[0];
       if (!file) {
         setMessage(
           'message' in acquired
-            ? (acquired.message ?? 'No MIB source selected.')
-            : 'No MIB source selected.',
+            ? (acquired.message ?? translateNow('mibEditor.noSource'))
+            : translateNow('mibEditor.noSource'),
         );
         return;
       }
       const decoded = decodeMibBytes(file.bytes);
       const document = await engine.mibs.workspace.create({
-        title: file.name || 'Uploaded MIB',
+        title: file.name || translateNow('mibEditor.uploadedMib'),
         source: 'upload',
         text: decoded.text,
         origin: { name: file.name, encoding: decoded.encoding, relativePath: file.relativePath },
       });
       setDocuments((current) => [...current, document]);
       setSelectedId(document.id);
-      setMessage(`Imported ${file.name} into a draft workspace.`);
+      setMessage(translateNow('mibEditor.importedDraft', { name: file.name }));
     } catch (cause) {
       setMessage(errorMessage(cause));
     } finally {
@@ -247,10 +249,10 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
   const createFromPastedUpload = useCallback(async () => {
     const text = uploadText;
     if (!text.trim()) return;
-    setBusy('Creating uploaded draft…');
+    setBusy(translateNow('mibEditor.creatingUploaded'));
     try {
       const document = await engine.mibs.workspace.create({
-        title: 'Pasted MIB',
+        title: translateNow('mibEditor.pastedMib'),
         source: 'upload',
         text,
         origin: { name: 'pasted.mib', encoding: 'utf-8' },
@@ -258,7 +260,7 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
       setUploadText('');
       setDocuments((current) => [...current, document]);
       setSelectedId(document.id);
-      setMessage('Pasted source added as a draft workspace.');
+      setMessage(translateNow('mibEditor.pastedAdded'));
     } catch (cause) {
       setMessage(errorMessage(cause));
     } finally {
@@ -268,22 +270,19 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
 
   const cloneModule = useCallback(
     async (moduleName: string) => {
-      setBusy(`Cloning ${moduleName}…`);
+      setBusy(translateNow('mibEditor.cloning', { moduleName }));
       try {
         const source = await engine.mibs.source(moduleName);
-        if (!source)
-          throw new Error(
-            'This bundled module has no editable retained source. Choose a user-loaded module.',
-          );
+        if (!source) throw new Error(translateNow('mibEditor.bundledNoSource'));
         const document = await engine.mibs.workspace.clone({
-          title: `Copy of ${moduleName}`,
+          title: translateNow('mibEditor.copyOf', { moduleName }),
           moduleName,
           text: source,
           origin: { clonedFromModule: moduleName },
         });
         setDocuments((current) => [...current, document]);
         setSelectedId(document.id);
-        setMessage(`${moduleName} cloned into a draft workspace.`);
+        setMessage(translateNow('mibEditor.cloned', { moduleName }));
       } catch (cause) {
         setMessage(errorMessage(cause));
       } finally {
@@ -311,14 +310,18 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
         requestSequence === previewSequence.current;
       setPreview(null);
       setPreviewBinding(null);
-      setBusy(compareWithActive ? 'Comparing with active source…' : 'Validating draft…');
+      setBusy(
+        compareWithActive
+          ? translateNow('mibEditor.comparingActive')
+          : translateNow('mibEditor.validating'),
+      );
       try {
         const model = modelRef.current;
         if (!model) return false;
         const flushed = await model.flush();
         if (!isCurrent()) return false;
         if (!['confirmed', 'success'].includes(flushed.state)) {
-          setMessage('Wait for the draft to finish saving, or reconcile its remote state first.');
+          setMessage(translateNow('mibEditor.waitBeforeValidate'));
           return false;
         }
         const remote = await engine.mibs.workspace.get(documentId);
@@ -328,7 +331,7 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
           remote.draft.revision !== flushed.draftRevision ||
           remote.draft.text !== flushed.draftText
         ) {
-          setMessage('The remote draft changed. Reload it before validating this document.');
+          setMessage(translateNow('mibEditor.draftChanged'));
           return false;
         }
         const result = await engine.mibs.workspace.preview(documentId);
@@ -341,10 +344,10 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
         });
         setMessage(
           result.state !== 'success'
-            ? 'Draft has parse problems; it cannot be activated.'
+            ? translateNow('mibEditor.parseProblems')
             : compareWithActive
               ? t('mibWorkspaceUi.compared')
-              : 'Draft parsed successfully.',
+              : translateNow('mibEditor.parsedOk'),
         );
         return result.state === 'success';
       } catch (cause) {
@@ -400,7 +403,7 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
     setPendingActivation(null);
     await refreshDocuments();
     await reloadSelected();
-    setMessage('Draft activated. The active catalog now uses this revision.');
+    setMessage(translateNow('mibEditor.activated'));
   }, [refreshDocuments, reloadSelected]);
 
   const reconcileActivation = useCallback(async () => {
@@ -428,7 +431,7 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
     const model = modelRef.current;
     if (!documentId || !model || model.snapshot().state !== 'uncertain') return false;
     const generation = viewGeneration.current;
-    setBusy('Reconciling remote save…');
+    setBusy(translateNow('mibEditor.reconcilingSave'));
     try {
       const [remote, nextHistory] = await Promise.all([
         engine.mibs.workspace.get(documentId),
@@ -445,9 +448,9 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
         ),
       );
       if (reconciled.state === 'conflict') {
-        setMessage('Remote draft differs. Choose Reload remote draft to discard this local copy.');
+        setMessage(translateNow('mibEditor.remoteDiffers'));
       } else {
-        setMessage('Remote save reconciled; the submitted draft is present on the server.');
+        setMessage(translateNow('mibEditor.saveReconciled'));
       }
       invalidatePreview();
       return reconciled.state !== 'conflict';
@@ -469,7 +472,7 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
         return;
       if (pendingActivation) return;
       if (!binding || binding.documentId !== documentId || preview.document.id !== documentId) {
-        setMessage('Validate the currently selected document before activating.');
+        setMessage(translateNow('mibEditor.validateSelected'));
         return;
       }
       if (
@@ -478,14 +481,14 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
         current.draftText !== binding.text ||
         preview.revision.revision !== binding.revision
       ) {
-        setMessage('Resolve the editor state and validate the latest draft before activating.');
+        setMessage(translateNow('mibEditor.resolveAndValidate'));
         return;
       }
       const confirmed =
         alreadyConfirmed ||
         (await confirmAction(
-          'Activate MIB draft?',
-          'This replaces the active user module atomically.',
+          translateNow('mibEditor.activateConfirm'),
+          translateNow('mibEditor.activateReplaces'),
         ));
       if (!confirmed) return;
       const generation = viewGeneration.current;
@@ -498,10 +501,10 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
         latest.draftText !== binding.text ||
         latest.draftRevision !== binding.revision
       ) {
-        setMessage('The draft changed while confirming. Validate it again before activating.');
+        setMessage(translateNow('mibEditor.changedConfirming'));
         return;
       }
-      setBusy('Activating draft…');
+      setBusy(translateNow('mibEditor.activating'));
       try {
         await engine.mibs.workspace.activate(documentId, binding.revision, preview.activationToken);
         if (documentId !== selectedId || operation !== operationSequence.current) return;
@@ -543,13 +546,13 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
       const confirmed =
         alreadyConfirmed ||
         (await confirmAction(
-          'Delete workspace?',
-          'The draft and its server history will be removed.',
+          translateNow('mibEditor.deleteConfirm'),
+          translateNow('mibEditor.deleteRemoves'),
         ));
       if (!confirmed) return;
       const generation = viewGeneration.current;
       const operation = ++operationSequence.current;
-      setBusy('Deleting workspace…');
+      setBusy(translateNow('mibEditor.deleting'));
       try {
         await engine.mibs.workspace.remove(documentId);
         if (documentId !== selectedId || generation !== viewGeneration.current) return;
@@ -558,7 +561,7 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
         const next = documents.filter((document) => document.id !== documentId);
         setDocuments(next);
         setSelectedId(next[0]?.id ?? null);
-        setMessage('Workspace deleted.');
+        setMessage(translateNow('mibEditor.deleted'));
       } catch (cause) {
         if (documentId === selectedId && generation === viewGeneration.current)
           setMessage(errorMessage(cause));
@@ -576,19 +579,19 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
       if (
         !alreadyConfirmed &&
         !(await confirmAction(
-          'Restore MIB revision?',
-          'The selected server revision will become the current draft.',
+          translateNow('mibEditor.restoreConfirm'),
+          translateNow('mibEditor.restoreBecomesDraft'),
         ))
       )
         return;
       const generation = viewGeneration.current;
       const operation = ++operationSequence.current;
-      setBusy(`Restoring revision ${revision}…`);
+      setBusy(translateNow('mibEditor.restoring', { revision }));
       try {
         // Save what is on screen first, so it stays in history and the revision is current.
         const flushed = await modelRef.current?.flush();
         if (!flushed || !['confirmed', 'success'].includes(flushed.state)) {
-          setMessage('Wait for the draft to finish saving, or reconcile its remote state first.');
+          setMessage(translateNow('mibEditor.waitBeforeValidate'));
           return;
         }
         const next = await engine.mibs.workspace.restore(
@@ -597,7 +600,7 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
           flushed.draftRevision,
         );
         if (documentId !== selectedId || generation !== viewGeneration.current) return;
-        setMessage(`Revision ${revision} restored as a new draft.`);
+        setMessage(translateNow('mibEditor.restored', { revision }));
         setDocuments((current) =>
           current.map((document) => (document.id === next.id ? next : document)),
         );
@@ -617,7 +620,7 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
     if (!documentId) return;
     const generation = viewGeneration.current;
     const operation = ++operationSequence.current;
-    setBusy('Preparing source export…');
+    setBusy(translateNow('mibEditor.preparingExport'));
     try {
       const model = modelRef.current;
       if (!model) return;
@@ -627,8 +630,7 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
         generation !== viewGeneration.current ||
         !['confirmed', 'success'].includes(flushed.state)
       ) {
-        if (documentId === selectedId)
-          setMessage('Wait for the draft to finish saving, or reconcile its remote state first.');
+        if (documentId === selectedId) setMessage(translateNow('mibEditor.waitBeforeValidate'));
         return;
       }
       const exported = await engine.mibs.workspace.export(documentId, flushed.draftRevision);
@@ -648,7 +650,10 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
         });
       }
       setMessage(
-        `Export ready: ${exported.fileName} (${exported.byteLength.toLocaleString()} bytes).`,
+        translateNow('mibEditor.exportReady', {
+          name: exported.fileName,
+          bytes: exported.byteLength.toLocaleString(activeLocale()),
+        }),
       );
     } catch (cause) {
       if (documentId === selectedId && generation === viewGeneration.current)
@@ -664,7 +669,9 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
         const gate = canEditNatively(text, mibWorkspacePreferences.nativeEditorLimitBytes);
         if (!gate.allowed) {
           setMessage(
-            `Native editing is limited to ${gate.limitBytes.toLocaleString()} bytes; export or open this source on desktop.`,
+            translateNow('mibEditor.nativeLimit', {
+              bytes: gate.limitBytes.toLocaleString(activeLocale()),
+            }),
           );
           return;
         }
@@ -686,9 +693,7 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
   }, [invalidatePreview]);
 
   const openOnDesktop = useCallback(() => {
-    setMessage(
-      'Open MIB Workspace on the desktop/appliance to edit sources above the native limit.',
-    );
+    setMessage(translateNow('mibEditor.openDesktop'));
   }, []);
 
   const editorDisabled = Boolean(snapshot && ['uncertain', 'conflict'].includes(snapshot.state));
@@ -717,36 +722,36 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
     () => [
       keyboardAction(
         'mib-workspace:open',
-        'Open MIB workspace',
-        'MIB workspace',
+        t('mibEditor.openWorkspace'),
+        t('mibEditor.workspaceName'),
         () => {
-          setMessage('MIB workspace is open.');
+          setMessage(t('mibEditor.workspaceOpen'));
           return true;
         },
-        { keywords: ['mib', 'workspace', 'source', 'editor', 'open'] },
+        { keywords: t('mibEditor.keywordsOpen').split(' ') },
       ),
       keyboardAction(
         'mib-workspace:new',
-        'New MIB workspace document',
-        'MIB workspace',
+        t('mibEditor.newDocumentCmd'),
+        t('mibEditor.workspaceName'),
         createBlank,
-        { keywords: ['mib', 'workspace', 'new', 'blank'] },
+        { keywords: t('mibEditor.keywordsNew').split(' ') },
       ),
       keyboardAction(
         'mib-workspace:clone-selected',
-        'Clone selected loaded module',
-        'MIB workspace',
+        t('mibEditor.cloneSelected'),
+        t('mibEditor.workspaceName'),
         () => (cloneTarget ? cloneModule(cloneTarget.name) : undefined),
         {
           enabled: cloneTarget
             ? { value: true }
-            : { value: false, reason: 'Load a user module before cloning it into a workspace.' },
+            : { value: false, reason: t('mibEditor.loadUserFirst') },
         },
       ),
       keyboardAction(
         'mib-workspace:validate',
-        'Validate MIB workspace draft',
-        'MIB workspace',
+        t('mibEditor.validateCmd'),
+        t('mibEditor.workspaceName'),
         () => runPreview(),
         {
           enabled:
@@ -755,26 +760,26 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
               : {
                   value: false,
                   reason: !selectedId
-                    ? 'Select a workspace document first.'
-                    : 'Wait for the draft save or reconcile its remote state first.',
+                    ? t('mibEditor.selectDocumentFirst')
+                    : t('mibEditor.waitSaveOrReconcile'),
                 },
         },
       ),
       keyboardAction(
         'mib-workspace:compare-active',
-        'Compare MIB draft with active revision',
-        'MIB workspace',
+        t('mibEditor.compareCmd'),
+        t('mibEditor.workspaceName'),
         () => runPreview(true),
         {
           enabled: editorStable
             ? { value: true }
-            : { value: false, reason: 'Wait for the draft to finish saving before comparing.' },
+            : { value: false, reason: t('mibEditor.waitBeforeCompare') },
         },
       ),
       keyboardAction(
         'mib-workspace:activate',
-        'Activate validated MIB draft',
-        'MIB workspace',
+        t('mibEditor.activateCmd'),
+        t('mibEditor.workspaceName'),
         () => activate(true),
         {
           enabled:
@@ -785,19 +790,19 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
               ? { value: true }
               : {
                   value: false,
-                  reason: 'Validate the latest draft successfully before activating.',
+                  reason: t('mibEditor.validateBeforeActivate'),
                 },
           confirmation: {
             kind: 'remote',
-            title: 'Activate MIB draft?',
-            description: 'This replaces the active user module atomically.',
+            title: t('mibEditor.activateConfirm'),
+            description: t('mibEditor.activateReplaces'),
           },
         },
       ),
       keyboardAction(
         'mib-workspace:export',
-        'Export MIB workspace source',
-        'MIB workspace',
+        t('mibEditor.exportCmd'),
+        t('mibEditor.workspaceName'),
         exportSource,
         {
           enabled:
@@ -806,71 +811,83 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
               : {
                   value: false,
                   reason: !selectedId
-                    ? 'Select a workspace document first.'
-                    : 'Wait for the draft save or reconcile its remote state first.',
+                    ? t('mibEditor.selectDocumentFirst')
+                    : t('mibEditor.waitSaveOrReconcile'),
                 },
         },
       ),
-      keyboardAction('mib-workspace:undo', 'Undo local MIB edit', 'MIB workspace', undoLocal, {
-        enabled:
-          snapshot && !editorDisabled
-            ? { value: true }
-            : { value: false, reason: 'Reconcile the remote editor state before editing.' },
-      }),
-      keyboardAction('mib-workspace:discard', 'Discard MIB draft', 'MIB workspace', discardDraft, {
-        enabled:
-          snapshot && !editorDisabled
-            ? { value: true }
-            : { value: false, reason: 'Reconcile the remote editor state before discarding.' },
-      }),
+      keyboardAction(
+        'mib-workspace:undo',
+        t('mibEditor.undoCmd'),
+        t('mibEditor.workspaceName'),
+        undoLocal,
+        {
+          enabled:
+            snapshot && !editorDisabled
+              ? { value: true }
+              : { value: false, reason: t('mibEditor.reconcileBeforeEdit') },
+        },
+      ),
+      keyboardAction(
+        'mib-workspace:discard',
+        t('mibEditor.discardCmd'),
+        t('mibEditor.workspaceName'),
+        discardDraft,
+        {
+          enabled:
+            snapshot && !editorDisabled
+              ? { value: true }
+              : { value: false, reason: t('mibEditor.reconcileBeforeDiscard') },
+        },
+      ),
       keyboardAction(
         'mib-workspace:reconcile',
-        'Reconcile uncertain MIB save',
-        'MIB workspace',
+        t('mibEditor.reconcileCmd'),
+        t('mibEditor.workspaceName'),
         reconcileRemote,
         {
           enabled:
             snapshot?.state === 'uncertain' || pendingActivation
               ? { value: true }
-              : { value: false, reason: 'No uncertain remote save needs reconciliation.' },
+              : { value: false, reason: t('mibEditor.noUncertain') },
         },
       ),
       keyboardAction(
         'mib-workspace:search',
-        'Find and replace in MIB source',
-        'MIB workspace',
+        t('mibEditor.findReplaceCmd'),
+        t('mibEditor.workspaceName'),
         () => setSearchRequest((current) => current + 1),
         {
-          keywords: ['mib', 'workspace', 'find', 'search', 'replace', 'editor'],
+          keywords: t('mibEditor.keywordsFind').split(' '),
           enabled:
             selectedId && Platform.OS === 'web'
               ? { value: true }
-              : { value: false, reason: 'Search needs the desktop or web editor.' },
+              : { value: false, reason: t('mibEditor.searchNeedsWeb') },
         },
       ),
       keyboardAction(
         'mib-workspace:restore',
-        'Restore previous MIB revision',
-        'MIB workspace',
+        t('mibEditor.restorePreviousCmd'),
+        t('mibEditor.workspaceName'),
         () => (restorableRevision === undefined ? undefined : restore(restorableRevision, true)),
         {
           enabled:
             restorableRevision === undefined
-              ? { value: false, reason: 'No previous server revision is available.' }
+              ? { value: false, reason: t('mibEditor.noPrevious') }
               : editorBusy || editorDisabled
-                ? { value: false, reason: 'Wait for the current editor operation to finish.' }
+                ? { value: false, reason: t('mibEditor.waitOperation') }
                 : { value: true },
           confirmation: {
             kind: 'remote',
-            title: 'Restore MIB revision?',
-            description: 'The selected server revision will become the current draft.',
+            title: t('mibEditor.restoreConfirm'),
+            description: t('mibEditor.restoreBecomesDraft'),
           },
         },
       ),
       keyboardAction(
         'mib-workspace:delete',
-        'Delete MIB workspace document',
-        'MIB workspace',
+        t('mibEditor.deleteDocumentCmd'),
+        t('mibEditor.workspaceName'),
         () => remove(true),
         {
           enabled:
@@ -879,18 +896,19 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
               : {
                   value: false,
                   reason: !selectedId
-                    ? 'Select a workspace document first.'
-                    : 'Reconcile the remote editor state before deleting.',
+                    ? t('mibEditor.selectDocumentFirst')
+                    : t('mibEditor.reconcileBeforeDelete'),
                 },
           confirmation: {
             kind: 'destructive',
-            title: 'Delete workspace?',
-            description: 'The draft and its server history will be removed.',
+            title: t('mibEditor.deleteConfirm'),
+            description: t('mibEditor.deleteRemoves'),
           },
         },
       ),
     ],
     [
+      t,
       activate,
       cloneModule,
       cloneTarget,
@@ -922,19 +940,26 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
     return (
       <ScrollView contentContainerStyle={styles.emptyContent}>
         <Card>
-          <SectionTitle>MIB source workspace</SectionTitle>
-          <Text style={styles.heading}>Safely edit and validate source</Text>
-          <Label tone="dim">
-            Create a blank draft, upload a source, or paste SMI text. Invalid drafts never replace
-            the active catalog.
-          </Label>
+          <SectionTitle>{t('mibEditor.sourceWorkspace')}</SectionTitle>
+          <Text style={styles.heading}>{t('mibEditor.safelyEdit')}</Text>
+          <Label tone="dim">{t('mibEditor.startHint')}</Label>
           <View style={styles.actions}>
-            <Button title="New blank document" small onPress={() => void createBlank()} />
-            <Button title="Upload MIB" small variant="ghost" onPress={() => void upload()} />
+            <Button title={t('mibEditor.newBlank')} small onPress={() => void createBlank()} />
+            <Button
+              title={t('mibEditor.uploadMib')}
+              small
+              variant="ghost"
+              onPress={() => void upload()}
+            />
           </View>
-          <Field label="Paste source" value={uploadText} onChangeText={setUploadText} multiline />
+          <Field
+            label={t('mibEditor.pasteSource')}
+            value={uploadText}
+            onChangeText={setUploadText}
+            multiline
+          />
           <Button
-            title="Create from pasted source"
+            title={t('mibEditor.createFromPaste')}
             small
             variant="ghost"
             disabled={!uploadText.trim()}
@@ -944,7 +969,7 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
         {busy ? <Label tone="dim">{busy}</Label> : null}
         {message ? <Label tone="warn">{message}</Label> : null}
         {onClose ? (
-          <Button title="Back to catalog" small variant="ghost" onPress={onClose} />
+          <Button title={t('mibEditor.backToCatalog')} small variant="ghost" onPress={onClose} />
         ) : null}
       </ScrollView>
     );
@@ -958,18 +983,16 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
     >
       <View style={styles.header}>
         <View style={styles.headerCopy}>
-          <SectionTitle>MIB source workspace</SectionTitle>
-          <Text style={styles.heading}>Edit · validate · compare · activate</Text>
-          <Label tone="dim">
-            Draft text stays isolated until a successful preview and explicit confirmation.
-          </Label>
+          <SectionTitle>{t('mibEditor.sourceWorkspace')}</SectionTitle>
+          <Text style={styles.heading}>{t('mibEditor.flowSummary')}</Text>
+          <Label tone="dim">{t('mibEditor.draftIsolated')}</Label>
         </View>
         <View style={styles.headerActions}>
           {onClose ? (
-            <Button title="Back to catalog" small variant="ghost" onPress={onClose} />
+            <Button title={t('mibEditor.backToCatalog')} small variant="ghost" onPress={onClose} />
           ) : null}
           <Pill
-            text={`${documents.length} DOCUMENT${documents.length === 1 ? '' : 'S'}`}
+            text={t('mibEditor.documentCount', { count: documents.length })}
             color={theme.kind.module}
           />
         </View>
@@ -978,13 +1001,18 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
       <View style={[styles.columns, mode === 'compact' ? styles.compactColumns : null]}>
         <Card style={styles.documentPane}>
           <View style={styles.rowBetween}>
-            <SectionTitle>Documents</SectionTitle>
-            <Button title="New" small onPress={() => void createBlank()} />
+            <SectionTitle>{t('mibEditor.documents')}</SectionTitle>
+            <Button title={t('mibEditor.new')} small onPress={() => void createBlank()} />
           </View>
           <View style={styles.actions}>
-            <Button title="Upload" small variant="ghost" onPress={() => void upload()} />
             <Button
-              title="Paste"
+              title={t('mibEditor.upload')}
+              small
+              variant="ghost"
+              onPress={() => void upload()}
+            />
+            <Button
+              title={t('mibEditor.paste')}
               small
               variant="ghost"
               onPress={() => setUploadText((current) => current || '')}
@@ -994,7 +1022,7 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
             <Pressable
               key={document.id}
               accessibilityRole="button"
-              accessibilityLabel={`Select ${document.title}`}
+              accessibilityLabel={t('mibEditor.selectDocument', { title: document.title })}
               {...a11yState({ selected: document.id === selectedId })}
               onPress={() => setSelectedId(document.id)}
               style={({ pressed }) => [
@@ -1009,21 +1037,24 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
               <View style={styles.documentCopy}>
                 <Text style={{ color: theme.text, fontWeight: '800' }}>{document.title}</Text>
                 <Mono dim size={10}>
-                  {document.moduleName ?? document.source} · draft r{document.draftRevision}
+                  {t('mibEditor.documentMeta', {
+                    source: document.moduleName ?? document.source,
+                    revision: document.draftRevision,
+                  })}
                 </Mono>
               </View>
               {document.dirty ? (
-                <Pill text="draft" color={theme.warn} />
+                <Pill text={t('mibEditor.draftPill')} color={theme.warn} />
               ) : (
-                <Pill text="confirmed" color={theme.ok} />
+                <Pill text={t('mibEditor.state_confirmed')} color={theme.ok} />
               )}
             </Pressable>
           ))}
           {loadedModules.length > 0 ? (
             <View style={styles.cloneSection}>
-              <SectionTitle>Clone loaded module</SectionTitle>
+              <SectionTitle>{t('mibEditor.cloneLoaded')}</SectionTitle>
               <Label tone="dim" size={11}>
-                User-loaded sources can be copied into an isolated draft.
+                {t('mibEditor.cloneHint')}
               </Label>
               <View style={styles.actions}>
                 {loadedModules
@@ -1051,11 +1082,17 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
                   <View style={styles.headerCopy}>
                     <SectionTitle>{record.document.title}</SectionTitle>
                     <Mono dim size={10}>
-                      confirmed r{snapshot.confirmedRevision} · draft r{snapshot.draftRevision} ·{' '}
-                      {record.document.dirty ? 'unsaved changes' : 'clean'}
+                      {t('mibEditor.recordMeta', {
+                        confirmed: snapshot.confirmedRevision,
+                        draft: snapshot.draftRevision,
+                        state: t(record.document.dirty ? 'mibEditor.unsaved' : 'mibEditor.clean'),
+                      })}
                     </Mono>
                   </View>
-                  <Pill text={snapshot.state} color={theme[mibEditorStateTone(snapshot.state)]} />
+                  <Pill
+                    text={t(`mibEditor.state_${snapshot.state}`)}
+                    color={theme[mibEditorStateTone(snapshot.state)]}
+                  />
                 </View>
               </Card>
               <MibSourceEditor
@@ -1076,24 +1113,24 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
                 onOpenDesktop={openOnDesktop}
               />
               <Card>
-                <SectionTitle>Actions</SectionTitle>
+                <SectionTitle>{t('mibEditor.actions')}</SectionTitle>
                 <View style={styles.actions}>
                   <Button
-                    title="Validate draft"
+                    title={t('mibEditor.validateDraft')}
                     small
                     loading={busy === 'Validating draft…'}
                     disabled={editorBusy || editorDisabled}
                     onPress={() => void dispatchWorkspaceAction('mib-workspace:validate')}
                   />
                   <Button
-                    title="Compare with active"
+                    title={t('mibEditor.compareActive')}
                     small
                     variant="ghost"
                     disabled={editorBusy || editorDisabled}
                     onPress={() => void dispatchWorkspaceAction('mib-workspace:compare-active')}
                   />
                   <Button
-                    title="Activate"
+                    title={t('mibEditor.activate')}
                     small
                     disabled={
                       Boolean(pendingActivation) ||
@@ -1108,21 +1145,21 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
                     onPress={() => void dispatchWorkspaceAction('mib-workspace:activate')}
                   />
                   <Button
-                    title="Export"
+                    title={t('mibEditor.export')}
                     small
                     variant="ghost"
                     disabled={editorBusy || editorDisabled}
                     onPress={() => void dispatchWorkspaceAction('mib-workspace:export')}
                   />
                   <Button
-                    title="Undo local edit"
+                    title={t('mibEditor.undoLocal')}
                     small
                     variant="ghost"
                     disabled={editorDisabled}
                     onPress={undoLocal}
                   />
                   <Button
-                    title="Discard draft"
+                    title={t('mibEditor.discardDraft')}
                     small
                     variant="ghost"
                     disabled={editorDisabled}
@@ -1130,7 +1167,7 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
                   />
                   {snapshot.state === 'uncertain' ? (
                     <Button
-                      title="Reconcile remote save"
+                      title={t('mibEditor.reconcileSave')}
                       small
                       variant="ghost"
                       onPress={() => void reconcileRemote()}
@@ -1146,14 +1183,14 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
                   ) : null}
                   {snapshot.state === 'conflict' ? (
                     <Button
-                      title="Reload remote draft"
+                      title={t('mibEditor.reloadRemote')}
                       small
                       variant="ghost"
                       onPress={() => void reloadSelected()}
                     />
                   ) : null}
                   <Button
-                    title="Delete"
+                    title={t('mibEditor.delete')}
                     small
                     variant="danger"
                     onPress={() => void dispatchWorkspaceAction('mib-workspace:delete')}
@@ -1161,26 +1198,25 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
                 </View>
                 {snapshot.state === 'uncertain' ? (
                   <Label tone="warn" size={11}>
-                    The last save outcome is uncertain. Reconcile before editing or retrying.
+                    {t('mibEditor.saveUncertain')}
                   </Label>
                 ) : null}
                 {snapshot.state === 'conflict' ? (
                   <Label tone="error" size={11}>
-                    A newer remote draft exists. Reconcile if this save may have succeeded, or
-                    reload it before making another change.
+                    {t('mibEditor.newerRemote')}
                   </Label>
                 ) : null}
               </Card>
               {uploadText !== '' ? (
                 <Card>
                   <Field
-                    label="Paste source to add"
+                    label={t('mibEditor.pasteToAdd')}
                     value={uploadText}
                     onChangeText={setUploadText}
                     multiline
                   />
                   <Button
-                    title="Create pasted workspace"
+                    title={t('mibEditor.createPasted')}
                     small
                     onPress={() => void createFromPastedUpload()}
                   />
@@ -1198,11 +1234,11 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
                 onRestore={(revision) => void restore(revision)}
               />
               <Card>
-                <SectionTitle>Source state</SectionTitle>
+                <SectionTitle>{t('mibEditor.sourceState')}</SectionTitle>
                 <Label tone="dim" size={11}>
                   {activeModule
-                    ? `${activeModule.name} is loaded in the active catalog.`
-                    : 'This draft is not currently associated with a loaded module.'}
+                    ? t('mibEditor.loadedInCatalog', { name: activeModule.name })
+                    : t('mibEditor.notAssociated')}
                 </Label>
                 {snapshot.error ? (
                   <Label tone={snapshot.state === 'error' ? 'error' : 'warn'} size={11}>
@@ -1212,7 +1248,7 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
               </Card>
             </>
           ) : (
-            <EmptyState title="Loading workspace" />
+            <EmptyState title={t('mibEditor.loadingWorkspace')} />
           )}
         </View>
       </View>
@@ -1233,19 +1269,22 @@ function PreviewCard({
   theme: ReturnType<typeof useTheme>;
   includeDescriptions: boolean;
 }) {
+  const translate = useTranslate();
   if (!preview) return null;
   const all = preview.diff?.symbols ?? [];
   const symbols = all.filter((symbol) => symbol.kind !== 'unchanged');
   return (
     <Card>
       <View style={styles.rowBetween}>
-        <SectionTitle>{preview.diff ? 'Semantic diff' : 'Preview'}</SectionTitle>
+        <SectionTitle>
+          {preview.diff ? translate('mibEditor.semanticDiff') : translate('mibEditor.preview')}
+        </SectionTitle>
         <Pill text={preview.state} color={preview.state === 'success' ? theme.ok : theme.error} />
       </View>
       <Label tone="dim" size={11}>
         {preview.preview.modules.length
-          ? `Modules: ${preview.preview.modules.join(', ')}`
-          : 'No module parsed'}
+          ? translate('mibEditor.modulesList', { names: preview.preview.modules.join(', ') })
+          : translate('mibEditor.noModuleParsed')}
       </Label>
       {preview.activeChanged ? (
         <Label tone="warn" size={12}>
@@ -1279,7 +1318,7 @@ function PreviewCard({
                 <Label key={change.field} tone="dim" size={11}>
                   {change.field === 'description' && !includeDescriptions
                     ? t('mibWorkspaceUi.descriptionChanged')
-                    : `${change.field}: ${diffValue(change.before)} → ${diffValue(change.after)}`}
+                    : `${change.field}: ${diffValue(change.before)} ${directionalGlyph('→')} ${diffValue(change.after)}`}
                 </Label>
               ))}
             </View>
@@ -1296,7 +1335,7 @@ function PreviewCard({
       ) : null}
       {preview.lastSuccessfulPreview && preview.state === 'error' ? (
         <Label tone="warn" size={11}>
-          The last successful preview remains available; the invalid draft cannot be activated.
+          {translate('mibEditor.lastGoodPreview')}
         </Label>
       ) : null}
     </Card>
@@ -1312,11 +1351,12 @@ function HistoryCard({
   currentRevision: number;
   onRestore: (revision: number) => void;
 }) {
+  const translate = useTranslate();
   return (
     <Card>
-      <SectionTitle>Server revision history</SectionTitle>
+      <SectionTitle>{translate('mibEditor.serverHistory')}</SectionTitle>
       <Label tone="dim" size={11}>
-        Local Undo is separate from these immutable server revisions.
+        {translate('mibEditor.undoSeparate')}
       </Label>
       <ScrollView
         style={styles.history}
@@ -1329,13 +1369,20 @@ function HistoryCard({
           .map((revision) => (
             <View key={revision.revision} style={styles.historyRow}>
               <View style={styles.documentCopy}>
-                <Mono size={11}>Revision {revision.revision}</Mono>
+                <Mono size={11}>
+                  {translate('mibEditor.revision', { revision: revision.revision })}
+                </Mono>
                 <Label tone="dim" size={10}>
-                  {revision.operation} · {new Date(revision.createdAt).toLocaleString()}
+                  {translate(`mibEditor.operation_${revision.operation}`)} ·{' '}
+                  {new Date(revision.createdAt).toLocaleString(activeLocale())}
                 </Label>
               </View>
               <Button
-                title={revision.revision === currentRevision ? 'Current' : 'Restore'}
+                title={
+                  revision.revision === currentRevision
+                    ? translate('mibEditor.current')
+                    : translate('mibEditor.restore')
+                }
                 small
                 variant="ghost"
                 disabled={revision.revision === currentRevision}
@@ -1356,8 +1403,8 @@ async function confirmAction(title: string, description: string): Promise<boolea
       title,
       description,
       [
-        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-        { text: 'Continue', onPress: () => resolve(true) },
+        { text: translateNow('mibEditor.cancel'), style: 'cancel', onPress: () => resolve(false) },
+        { text: translateNow('mibEditor.continue'), onPress: () => resolve(true) },
       ],
       { cancelable: true, onDismiss: () => resolve(false) },
     ),
@@ -1374,7 +1421,9 @@ function formatDiagnostic(diagnostic: {
 }): MibSourceEditorDiagnostic {
   const location = [
     diagnostic.file,
-    diagnostic.line ? `line ${diagnostic.line}` : undefined,
+    diagnostic.line
+      ? translateNow('mibEditor.diagnosticLine', { line: diagnostic.line })
+      : undefined,
     diagnostic.module,
     diagnostic.symbol,
   ]
@@ -1391,7 +1440,7 @@ function formatDiagnostic(diagnostic: {
     severity,
     ...(diagnostic.line ? { line: diagnostic.line } : {}),
     ...(diagnostic.symbol ? { symbol: diagnostic.symbol.split(',')[0]!.trim() } : {}),
-    text: `${diagnostic.severity.toUpperCase()}${location ? ` · ${location}` : ''}: ${diagnostic.message}`,
+    text: `${translateNow(`mibEditor.severity_${severity === 'warn' ? 'warning' : severity}`)}${location ? ` · ${location}` : ''}: ${diagnostic.message}`,
   };
 }
 

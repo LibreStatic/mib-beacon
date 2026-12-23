@@ -9,7 +9,7 @@ import {
   type PointerEvent as NativePointerEvent,
   type ViewStyle,
 } from 'react-native';
-import { Button, useTheme } from '@mibbeacon/ui';
+import { Button, isRtlLayout, useTheme } from '@mibbeacon/ui';
 import {
   adjustSplitRatio,
   canFitSplit,
@@ -19,6 +19,7 @@ import {
   splitAccessibilityDelta,
   type WorkspaceKey,
 } from '../responsive-layout';
+import { useTranslate } from '../i18n/context';
 
 interface SplitWorkspaceProps {
   workspace: WorkspaceKey;
@@ -266,6 +267,7 @@ export function SplitWorkspace({
   primaryDrawer,
 }: SplitWorkspaceProps) {
   const t = useTheme();
+  const translate = useTranslate();
   const windowNamespace =
     Platform.OS === 'web' && typeof window !== 'undefined'
       ? (new URLSearchParams(window.location.search).get('windowId') ?? 'browser')
@@ -314,7 +316,9 @@ export function SplitWorkspace({
     Platform.OS === 'web'
       ? {
           onKeyDown: (event: { key: string; preventDefault: () => void }) => {
-            const delta = event.key === 'ArrowRight' ? 24 : event.key === 'ArrowLeft' ? -24 : 0;
+            // Arrows move the divider as seen; a right-to-left layout puts the first pane on the right.
+            const step = isRtlLayout() ? -24 : 24;
+            const delta = event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0;
             if (event.key === 'Home') updateRatio(0);
             else if (event.key === 'End') updateRatio(1);
             else if (delta) {
@@ -348,7 +352,7 @@ export function SplitWorkspace({
         adjustSplitRatio({
           containerSize: splitContentSize,
           ratio: dragStart.current.ratio,
-          delta: event.nativeEvent.pageX - dragStart.current.pageX,
+          delta: (event.nativeEvent.pageX - dragStart.current.pageX) * (isRtlLayout() ? -1 : 1),
           minPrimary,
           minSecondary,
         }),
@@ -374,7 +378,7 @@ export function SplitWorkspace({
     : inactiveMode === 'primary' || inactiveMode === 'stack'
       ? styles.unsplitPane
       : drawerOpen
-        ? [styles.drawerPane, { backgroundColor: t.bg, borderRightColor: t.border }]
+        ? [styles.drawerPane, { backgroundColor: t.bg, borderEndColor: t.border }]
         : styles.hiddenPane;
   const secondaryStyle =
     active || inactiveMode === 'secondary' || inactiveMode === 'stack'
@@ -482,7 +486,7 @@ export function SplitWorkspace({
         <Pressable
           key="drawer-backdrop"
           accessibilityRole="button"
-          accessibilityLabel={`Close ${primaryDrawer.accessibilityLabel}`}
+          accessibilityLabel={translate('queryUi.closeNamed', { name: primaryDrawer.accessibilityLabel })}
           onPress={primaryDrawer.onClose}
           style={styles.drawerBackdrop}
         />
@@ -513,7 +517,7 @@ export function SplitWorkspace({
           key="divider"
           ref={dividerRef}
           accessibilityRole="adjustable"
-          accessibilityLabel={accessibilityLabel ?? `Resize ${workspace} workspace panes`}
+          accessibilityLabel={accessibilityLabel ?? translate('queryUi.resizeWorkspace', { workspace: workspace })}
           accessibilityValue={{ min: 0, max: 100, now: dividerValue }}
           {...webDividerValueProps}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
@@ -578,12 +582,12 @@ const styles = StyleSheet.create({
   drawerPane: {
     position: 'absolute',
     zIndex: 11,
-    left: 0,
+    start: 0,
     top: 0,
     bottom: 0,
     width: '82%',
     maxWidth: 520,
-    borderRightWidth: 1,
+    borderEndWidth: 1,
   },
   drawerHeader: {
     minHeight: 48,

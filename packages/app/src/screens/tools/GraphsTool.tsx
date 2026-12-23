@@ -17,6 +17,7 @@ import {
   Pill,
   Row,
   SectionTitle,
+  SegmentedControl,
   Text,
   useTheme,
 } from '@mibbeacon/ui';
@@ -28,20 +29,15 @@ import {
   type ToolLineChartHandle,
 } from '../../components/ToolLineChart';
 import { useTranslate, type Translate } from '../../i18n/context';
+import { activeLocale } from '../../i18n/runtime';
 import type { PatternPersistentCollectionsController } from '../../pattern-persistent-collections';
 import { shareText } from '../../share-text';
-import { GRAPH_RANGES, useAppStore, type GraphRange } from '../../store';
+import { GRAPH_RANGE_LABELS, GRAPH_RANGES, useAppStore, type GraphRange } from '../../store';
 import { formatCompact, seriesQuantity } from '../../tool-chart';
 import type { ToolsPersistentCollectionsController } from '../../tools-persistent-collections';
 import { errorMessage, styles, toggle, ToolTargetSelector, type ToolContext } from './shared';
 
 const MODES = ['raw', 'delta', 'rate-per-sec'] as const;
-const RANGE_LABELS = {
-  '5m': 'toolsUi.range5m',
-  '30m': 'toolsUi.range30m',
-  '24h': 'toolsUi.range24h',
-  all: 'toolsUi.rangeAll',
-} as const;
 /** Content width from which the series panel sits beside the chart. */
 const SIDE_BY_SIDE_WIDTH = 900;
 
@@ -84,7 +80,7 @@ export function useGraphsTool(
   const patternTraceColor = useAppStore((state) => state.patternTraceColor);
   const range = useAppStore((state) => state.graphRange);
   const setRange = useAppStore((state) => state.setGraphRange);
-  const [seriesName, setSeriesName] = useState('New series');
+  const [seriesName, setSeriesName] = useState(translate('toolScreens.newSeries'));
   const [seriesAgent, setSeriesAgent] = useState('');
   const [seriesOid, setSeriesOid] = useState('1.3.6.1.2.1.1.3.0');
   const [interval, setIntervalText] = useState('5000');
@@ -98,7 +94,7 @@ export function useGraphsTool(
   const [sampling, setSampling] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [patternMode, setPatternMode] = useState<'active' | 'passive'>('active');
-  const [patternName, setPatternName] = useState('Pattern trace');
+  const [patternName, setPatternName] = useState(translate('toolScreens.patternTrace'));
   const [patternCadence, setPatternCadence] = useState('500');
   const [patternDuration, setPatternDuration] = useState('60000');
   const [patternStart, setPatternStart] = useState(() =>
@@ -216,7 +212,12 @@ export function useGraphsTool(
   const activeChart = charts.find((chart) => chart.id === activeChartId);
   const saveChart = async (asNew: boolean) => {
     const target = asNew ? undefined : activeChart;
-    let name = chartName.trim() || target?.name || `Chart ${new Date().toLocaleTimeString()}`;
+    let name =
+      chartName.trim() ||
+      target?.name ||
+      translate('toolScreens.chartDefaultName', {
+        time: new Date().toLocaleTimeString(activeLocale()),
+      });
     if (asNew && charts.some((chart) => chart.name === name)) name = `${name} (2)`;
     const known = new Set(charts.map((chart) => chart.id));
     await persistent.saveChart(
@@ -393,47 +394,49 @@ export function GraphsTool({
     <View style={local.column}>
       <ToolTargetSelector
         agents={context.agents}
-        description="Graphs query a saved SNMP agent. Select the device that should receive this poll."
-        emptyTitle="Start a graph"
+        description={translate('toolScreens.graphsNeedAgent')}
+        emptyTitle={translate('toolScreens.startGraph')}
         onAddTarget={onAddTarget}
         onToggle={tool.setSeriesAgent}
         selected={[tool.seriesAgent]}
-        title="1. Choose where to poll"
+        title={translate('toolScreens.stepWhere')}
       />
       <Card>
-        <SectionTitle>2. Configure the series</SectionTitle>
+        <SectionTitle>{translate('toolScreens.stepSeries')}</SectionTitle>
         {tool.seriesAgent ? (
           <>
             <Row style={styles.wrap}>
-              <Field label="Name" value={tool.seriesName} onChangeText={tool.setSeriesName} />
-              <Field label="Numeric OID" value={tool.seriesOid} onChangeText={tool.setSeriesOid} />
               <Field
-                label="Interval ms"
+                label={translate('toolScreens.name')}
+                value={tool.seriesName}
+                onChangeText={tool.setSeriesName}
+              />
+              <Field
+                label={translate('toolScreens.numericOid')}
+                value={tool.seriesOid}
+                onChangeText={tool.setSeriesOid}
+              />
+              <Field
+                label={translate('toolScreens.intervalMs')}
                 value={tool.interval}
                 onChangeText={tool.setIntervalText}
                 keyboardType="numeric"
               />
             </Row>
-            <Row style={styles.wrap}>
-              {MODES.map((value) => (
-                <Chip
-                  key={value}
-                  label={value}
-                  active={tool.mode === value}
-                  onPress={() => tool.setMode(value)}
-                />
-              ))}
-            </Row>
+            <SegmentedControl
+              label={translate('toolScreens.sampleMode')}
+              options={MODES.map((value) => ({ value, label: value }))}
+              value={tool.mode}
+              onChange={tool.setMode}
+            />
             <Button
-              title="Create series"
+              title={translate('toolScreens.createSeries')}
               disabled={persistentBlocked}
               onPress={tool.createSeries}
             />
           </>
         ) : (
-          <Label tone="dim">
-            Choose a poll target above to configure the OID, interval, and mode.
-          </Label>
+          <Label tone="dim">{translate('toolScreens.choosePollTarget')}</Label>
         )}
       </Card>
     </View>
@@ -470,15 +473,16 @@ export function GraphsTool({
           disabled={!tool.plotted.length}
           onPress={() => tool.setExportOpen(!tool.exportOpen)}
         />
-        <View style={local.ranges} accessibilityLabel={translate('toolsUi.timeRange')}>
-          {(Object.keys(GRAPH_RANGES) as GraphRange[]).map((value) => (
-            <Chip
-              key={value}
-              label={translate(RANGE_LABELS[value])}
-              active={tool.range === value}
-              onPress={() => tool.setRange(value)}
-            />
-          ))}
+        <View style={local.ranges}>
+          <SegmentedControl
+            label={translate('toolsUi.timeRange')}
+            options={(Object.keys(GRAPH_RANGES) as GraphRange[]).map((value) => ({
+              value,
+              label: translate(GRAPH_RANGE_LABELS[value]),
+            }))}
+            value={tool.range}
+            onChange={tool.setRange}
+          />
         </View>
       </Row>
       {tool.exportOpen && tool.plotted.length ? (
@@ -813,21 +817,15 @@ function SeriesTable({
                       color={state === 'degraded' ? t.error : state === 'paused' ? t.textDim : t.ok}
                     />
                   </Row>
-                  <Row style={styles.wrap}>
-                    {MODES.map((value) => (
-                      <Chip
-                        key={value}
-                        label={value}
-                        active={item.mode === value}
-                        disabled={persistentBlocked}
-                        onPress={() =>
-                          void persistent
-                            .updatePoll(item.id, { mode: value }, ownsEngine)
-                            .catch(report)
-                        }
-                      />
-                    ))}
-                  </Row>
+                  <SegmentedControl
+                    label={translate('toolScreens.sampleMode')}
+                    options={MODES.map((value) => ({ value, label: value }))}
+                    value={item.mode}
+                    disabled={persistentBlocked}
+                    onChange={(value) =>
+                      void persistent.updatePoll(item.id, { mode: value }, ownsEngine).catch(report)
+                    }
+                  />
                   <Row style={styles.wrap}>
                     <Button
                       title={translate(item.paused ? 'toolsUi.resume' : 'toolsUi.pause')}
@@ -864,7 +862,8 @@ function SeriesTable({
   );
 }
 
-const format = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+const format = (value: number) =>
+  value.toLocaleString(activeLocale(), { maximumFractionDigits: 2 });
 
 /** The chart values as a table, newest first. */
 function RecentSamples({ series }: { series: (ToolChartSeries & { unit: string })[] }) {
@@ -892,7 +891,7 @@ function RecentSamples({ series }: { series: (ToolChartSeries & { unit: string }
       {times.map((time) => (
         <View key={time} style={[local.tableRow, { borderBottomColor: t.border }]}>
           <View style={local.nameCell}>
-            <Mono size={11}>{new Date(time).toLocaleTimeString()}</Mono>
+            <Mono size={11}>{new Date(time).toLocaleTimeString(activeLocale())}</Mono>
           </View>
           {series.map((item) => {
             const value = item.samples.find((sample) => sample.sampledAt === time)?.value;

@@ -46,7 +46,7 @@ export function ThemePreview({
 const styles = StyleSheet.create({
   card: { width: 260, alignSelf: 'flex-start' },
   frame: { flexDirection: 'row', borderWidth: 1, borderRadius: 8, overflow: 'hidden' },
-  side: { width: 56, borderRightWidth: 1, padding: 6, gap: 8 },
+  side: { width: 56, borderEndWidth: 1, padding: 6, gap: 8 },
   sideRow: { height: 14, borderRadius: 4 },
   line: { height: 6, borderRadius: 3 },
   body: { flex: 1, padding: 10, gap: 8 },

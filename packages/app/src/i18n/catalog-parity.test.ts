@@ -24,9 +24,14 @@ describe('locale catalog parity', () => {
       expect(Object.keys(translated).sort(), `${locale} keys`).toEqual(Object.keys(english).sort());
       for (const key of Object.keys(english)) {
         expect(translated[key], `${locale}.${key}`).toBeTruthy();
-        expect(placeholders(translated[key]!), `${locale}.${key} placeholders`).toEqual(
-          placeholders(english[key]!),
-        );
+        const expected = placeholders(english[key]!);
+        const actual = placeholders(translated[key]!);
+        // Arabic zero, one and two name the quantity in words, without the digit.
+        if (/_(zero|one|two)$/.test(key) && !actual.includes('count')) {
+          expect(actual, `${locale}.${key} placeholders`).toEqual(
+            expected.filter((name) => name !== 'count'),
+          );
+        } else expect(actual, `${locale}.${key} placeholders`).toEqual(expected);
       }
     }
   });

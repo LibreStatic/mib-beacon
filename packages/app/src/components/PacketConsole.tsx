@@ -14,6 +14,7 @@ import {
   Button,
   Chip,
   consolePalette,
+  LtrText,
   Text,
   useMotionResolution,
 } from '@mibbeacon/ui';
@@ -21,11 +22,13 @@ import type { PacketTraceEvent } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { clearPacketHistory, resumePacketHistory } from '../engine-manual-actions';
 import { useResponsiveLayout } from '../responsive-context';
+import { useTranslate } from '../i18n/context';
 import { useAppStore } from '../store';
 import {
   formatPacketHexDump,
   getPacketActivityLights,
   getPacketConsoleLayout,
+  packetDockHeight,
 } from '../packet-console';
 import type { AppHostAdapter, PacketCaptureExportReader } from '../AppRoot';
 import {
@@ -44,6 +47,8 @@ const CONSOLE_DIM = consolePalette.dim;
 const CONSOLE_OK = consolePalette.ok;
 const CONSOLE_ERROR = consolePalette.error;
 
+const PACKET_DOCK_HEIGHT = packetDockHeight(Platform.OS);
+
 export function PacketActivityLights({
   compact = false,
   labelColor,
@@ -59,9 +64,14 @@ export function PacketActivityLights({
     return () => clearTimeout(timer);
   }, [packets]);
   const lights = getPacketActivityLights(packets);
+  const translate = useTranslate();
   return (
     <View
-      accessibilityLabel={`Packet activity: transmit ${lights.tx ? 'active' : 'idle'}, receive ${lights.rx ? 'active' : 'idle'}, errors ${lights.error ? 'active' : 'idle'}`}
+      accessibilityLabel={translate('shellUi.packet.activity', {
+        tx: translate(lights.tx ? 'shellUi.packet.active' : 'shellUi.packet.idle'),
+        rx: translate(lights.rx ? 'shellUi.packet.active' : 'shellUi.packet.idle'),
+        errors: translate(lights.error ? 'shellUi.packet.active' : 'shellUi.packet.idle'),
+      })}
       style={styles.lights}
     >
       <ActivityDot
@@ -142,13 +152,19 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
   const paused = useAppStore((state) => state.packetFeedPaused);
   const packets = useAppStore((state) => state.packetEvents);
   const status = useAppStore((state) => state.packetStatus);
-  const layout = getPacketConsoleLayout(mode, height, mode === 'compact' ? 0.68 : 0.42);
+  const layout = getPacketConsoleLayout(
+    mode,
+    height,
+    mode === 'compact' ? 0.68 : 0.42,
+    PACKET_DOCK_HEIGHT,
+  );
   const [size, setSize] = useState(layout.size);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [direction, setDirection] = useState<'all' | 'tx' | 'rx'>('all');
   const [validity, setValidity] = useState<'all' | 'valid' | 'invalid'>('all');
   const [exporting, setExporting] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const translate = useTranslate();
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const dragStart = useRef(size);
   useEffect(
     () => setSize((value) => Math.max(layout.minSize, Math.min(layout.maxSize, value))),
@@ -216,67 +232,77 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
       if (host?.savePacketCapture) await host.savePacketCapture(reader);
       else if (Platform.OS === 'web' && typeof document !== 'undefined')
         await downloadInBrowser(reader);
-      else throw new Error('This host does not provide a packet-capture file exporter.');
+      else throw new Error(translate('shellUi.packet.noExporter'));
       if (ownsEngine() && exportAttempt.current === attempt)
-        setMessage(`Exported ${descriptor.fileName}`);
+        setMessage({
+          ok: true,
+          text: translate('shellUi.packet.exported', { name: descriptor.fileName }),
+        });
     } catch (error) {
       if (ownsEngine() && exportAttempt.current === attempt)
-        setMessage(error instanceof Error ? error.message : String(error));
+        setMessage({ ok: false, text: error instanceof Error ? error.message : String(error) });
     } finally {
       if (id) await engine.packets.export.dispose(id).catch(() => undefined);
       if (ownsEngine() && exportAttempt.current === attempt) setExporting(false);
     }
-  }, [engine, host, ownsEngine]);
-  const reportActionError = useCallback((message: string) => setMessage(message), []);
+  }, [engine, host, ownsEngine, translate]);
+  const reportActionError = useCallback((text: string) => setMessage({ ok: false, text }), []);
   const dispatchAction = useRegisteredActionDispatcher(reportActionError);
   const hasPackets = packets.length > 0;
   const packetActions = useMemo(
     () => [
       keyboardAction(
         'packets:toggle-console',
-        open ? 'Collapse packet console' : 'Open packet console',
+        translate(open ? 'shellUi.packet.collapse' : 'shellUi.packet.open'),
         'Packet Console',
         () => useAppStore.getState().setPacketConsoleOpen(!open),
       ),
       keyboardAction(
         'packets:toggle-pause',
-        paused ? 'Resume packet feed' : 'Pause packet feed',
+        translate(paused ? 'shellUi.packet.resumeFeed' : 'shellUi.packet.pauseFeed'),
         'Packet Console',
         togglePause,
       ),
-      keyboardAction('packets:clear', 'Clear packet history', 'Packet Console', clear, {
-        enabled: hasPackets
-          ? { value: true }
-          : { value: false, reason: 'Packet history is already empty.' },
-        confirmation: {
-          kind: 'destructive',
-          title: 'Clear packet history?',
-          description: 'Captured packet records will be removed from the current engine.',
+      keyboardAction(
+        'packets:clear',
+        translate('shellUi.packet.clearHistory'),
+        'Packet Console',
+        clear,
+        {
+          enabled: hasPackets
+            ? { value: true }
+            : { value: false, reason: translate('shellUi.packet.alreadyEmpty') },
+          confirmation: {
+            kind: 'destructive',
+            title: translate('shellUi.packet.clearTitle'),
+            description: translate('shellUi.packet.clearDescription'),
+          },
+          glyph: '⌫',
         },
-        glyph: '⌫',
-      }),
+      ),
       keyboardAction(
         'packets:export-pcapng',
-        'Export packet capture as PCAPNG',
+        translate('shellUi.packet.exportCapture'),
         'Packet Console',
         exportCapture,
         {
           enabled: exporting
-            ? { value: false, reason: 'A packet export is already running.' }
+            ? { value: false, reason: translate('shellUi.packet.exportRunning') }
             : hasPackets
               ? { value: true }
-              : { value: false, reason: 'Capture at least one packet before exporting.' },
+              : { value: false, reason: translate('shellUi.packet.captureFirst') },
           glyph: '⇩',
         },
       ),
     ],
-    [clear, exportCapture, exporting, hasPackets, open, paused, togglePause],
+    [clear, exportCapture, exporting, hasPackets, open, paused, togglePause, translate],
   );
   useRegisteredCatalogActions('packets', packetActions);
 
   const shellStyle = layout.overlay
     ? [styles.mobileShell, { height: open ? size : layout.collapsedSize }]
-    : [styles.desktopShell, { height: open ? size : layout.collapsedSize }];
+    : // One more pixel for the top border, so the collapsed tab is not clipped.
+      [styles.desktopShell, { height: open ? size : layout.collapsedSize + 1 }];
   return (
     <View nativeID="packet-console" style={shellStyle} pointerEvents="box-none">
       <View
@@ -285,14 +311,14 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={open ? 'Collapse packet console' : 'Open packet console'}
+          accessibilityLabel={translate(open ? 'shellUi.packet.collapse' : 'shellUi.packet.open')}
           {...a11yState({ expanded: open })}
           onPress={() => void dispatchAction('packets:toggle-console')}
           hitSlop={{ top: 10, bottom: 10, left: 0, right: 0 }}
           style={styles.pullTab}
         >
           <View style={styles.grip} />
-          <Text style={styles.pullLabel}>PACKETS</Text>
+          <Text style={styles.pullLabel}>{translate('shellUi.packet.tab')}</Text>
           <PacketActivityLights compact />
           <Text style={styles.packetCount}>{packets.length}</Text>
         </Pressable>
@@ -305,7 +331,7 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
                 mibbeacon://wire
               </Text>
               {mode !== 'compact' ? (
-                <Text style={styles.consoleMeta}>UDP PAYLOAD INSPECTOR · LIVE</Text>
+                <Text style={styles.consoleMeta}>{translate('shellUi.packet.inspector')}</Text>
               ) : null}
             </View>
             <View
@@ -315,19 +341,19 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
               ]}
             >
               <Button
-                title={paused ? 'Resume' : 'Pause'}
+                title={translate(paused ? 'shellUi.packet.resume' : 'shellUi.packet.pause')}
                 small
                 variant="ghost"
                 onPress={() => void dispatchAction('packets:toggle-pause')}
               />
               <Button
-                title="Clear"
+                title={translate('shellUi.packet.clear')}
                 small
                 variant="ghost"
                 onPress={() => void dispatchAction('packets:clear')}
               />
               <Button
-                title={exporting ? 'Exporting…' : 'PCAPNG'}
+                title={exporting ? translate('shellUi.packet.exporting') : 'PCAPNG'}
                 small
                 disabled={exporting || packets.length === 0}
                 onPress={() => void dispatchAction('packets:export-pcapng')}
@@ -339,7 +365,7 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
               {(['all', 'tx', 'rx'] as const).map((value) => (
                 <Chip
                   key={value}
-                  label={value.toUpperCase()}
+                  label={value === 'all' ? translate('shellUi.packet.all') : value.toUpperCase()}
                   active={direction === value}
                   onPress={() => setDirection(value)}
                 />
@@ -349,24 +375,32 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
               {(['all', 'valid', 'invalid'] as const).map((value) => (
                 <Chip
                   key={`validity-${value}`}
-                  label={value === 'all' ? 'ANY' : value === 'valid' ? 'OK' : 'ERR'}
+                  label={translate(
+                    value === 'all'
+                      ? 'shellUi.packet.any'
+                      : value === 'valid'
+                        ? 'shellUi.packet.ok'
+                        : 'shellUi.packet.errors',
+                  )}
                   active={validity === value}
                   onPress={() => setValidity(value)}
                 />
               ))}
             </View>
-            {paused ? <Text style={styles.paused}>FEED PAUSED</Text> : null}
+            {paused ? (
+              <Text style={styles.paused}>{translate('shellUi.packet.paused')}</Text>
+            ) : null}
           </View>
           {status?.warning ? <Text style={styles.warning}>{status.warning}</Text> : null}
           {message ? (
             <Text
               style={{
-                color: message.startsWith('Exported') ? CONSOLE_OK : CONSOLE_ERROR,
+                color: message.ok ? CONSOLE_OK : CONSOLE_ERROR,
                 fontSize: 10,
                 paddingHorizontal: 10,
               }}
             >
-              {message}
+              {message.text}
             </Text>
           ) : null}
           <View style={[styles.workspace, mode === 'compact' ? styles.workspaceMobile : null]}>
@@ -374,7 +408,9 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
               style={[styles.packetList, mode === 'compact' ? styles.packetListMobile : null]}
               data={[...filtered].reverse()}
               keyExtractor={({ id }) => id}
-              ListEmptyComponent={<Text style={styles.empty}>Waiting for SNMP datagrams…</Text>}
+              ListEmptyComponent={
+                <Text style={styles.empty}>{translate('shellUi.packet.waiting')}</Text>
+              }
               renderItem={({ item }) => (
                 <PacketRow
                   packet={item}
@@ -389,7 +425,7 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
                   <View style={styles.hexHead}>
                     <Text style={styles.hexTitle}>
                       {selected.direction.toUpperCase()} · {selected.operation.toUpperCase()} ·{' '}
-                      {selected.byteLength} BYTES
+                      {translate('shellUi.packet.bytes', { count: selected.byteLength })}
                     </Text>
                     <Text
                       style={[
@@ -404,7 +440,7 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
                         },
                       ]}
                     >
-                      {selected.status.toUpperCase()}
+                      {translate(`shellUi.packet.status_${selected.status}`)}
                     </Text>
                   </View>
                   <ScrollView
@@ -417,20 +453,24 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
                       contentContainerStyle={styles.hexScroll}
                       nestedScrollEnabled
                     >
-                      <Text style={styles.hexDump}>{formatPacketHexDump(selected.rawHex)}</Text>
+                      <LtrText style={styles.hexDump}>
+                        {formatPacketHexDump(selected.rawHex)}
+                      </LtrText>
                     </ScrollView>
                   </ScrollView>
                   {selected.error ? <Text style={styles.packetError}>{selected.error}</Text> : null}
                 </>
               ) : (
-                <Text style={styles.empty}>Select a packet to inspect its exact wire payload.</Text>
+                <Text style={styles.empty}>{translate('shellUi.packet.select')}</Text>
               )}
             </View>
           </View>
           <View style={[styles.footer, mode === 'compact' ? styles.footerMobile : null]}>
             <Text style={styles.footerText}>
-              Raw SNMP may expose community strings or unencrypted values. History:{' '}
-              {status?.persistence ?? 'loading'} · {status?.retentionMiB ?? 32} MiB cap.
+              {translate('shellUi.packet.footer', {
+                mode: translate(`shellUi.packet.persistence_${status?.persistence ?? 'loading'}`),
+                size: status?.retentionMiB ?? 32,
+              })}
             </Text>
           </View>
         </View>
@@ -448,6 +488,7 @@ function PacketRow({
   selected: boolean;
   onPress: () => void;
 }) {
+  const translate = useTranslate();
   const color =
     packet.status === 'invalid'
       ? CONSOLE_ERROR
@@ -459,18 +500,19 @@ function PacketRow({
       onPress={onPress}
       style={[styles.packetRow, selected ? styles.packetRowSelected : null]}
     >
-      <Text style={[styles.direction, { color }]}>
+      <LtrText style={[styles.direction, { color }]}>
         {packet.direction === 'tx' ? '→ TX' : '← RX'}
-      </Text>
+      </LtrText>
       <View style={{ flex: 1 }}>
-        <Text style={styles.packetHeadline} numberOfLines={1}>
-          {packet.operation.toUpperCase()} · {packet.remoteAddress ?? 'unknown'}:
+        <LtrText style={styles.packetHeadline} numberOfLines={1}>
+          {packet.operation.toUpperCase()} ·{' '}
+          {packet.remoteAddress ?? translate('shellUi.packet.unknownHost')}:
           {packet.remotePort ?? '—'}
-        </Text>
-        <Text style={styles.packetMeta}>
+        </LtrText>
+        <LtrText style={styles.packetMeta}>
           {new Date(packet.timestamp).toLocaleTimeString()} · {packet.transport} ·{' '}
           {packet.byteLength} B
-        </Text>
+        </LtrText>
       </View>
     </Pressable>
   );
@@ -527,7 +569,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    height: 24,
+    height: PACKET_DOCK_HEIGHT,
     zIndex: 3,
     alignItems: 'center',
   },
@@ -535,7 +577,7 @@ const styles = StyleSheet.create({
   dragBottom: { top: 0 },
   pullTab: {
     minWidth: 168,
-    height: 24,
+    height: PACKET_DOCK_HEIGHT,
     paddingHorizontal: 10,
     backgroundColor: CONSOLE_PANEL,
     borderColor: CONSOLE_LINE,
@@ -561,7 +603,7 @@ const styles = StyleSheet.create({
   lightItem: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   lightDot: { width: 7, height: 7, borderRadius: 4, shadowOpacity: 0.9, shadowRadius: 5 },
   lightLabel: { color: CONSOLE_DIM, fontFamily: 'monospace', fontSize: 11 },
-  consoleBody: { flex: 1, paddingTop: 24, backgroundColor: CONSOLE_BG },
+  consoleBody: { flex: 1, paddingTop: PACKET_DOCK_HEIGHT, backgroundColor: CONSOLE_BG },
   toolbar: {
     minHeight: 44,
     paddingHorizontal: 10,
@@ -613,8 +655,8 @@ const styles = StyleSheet.create({
   },
   workspace: { flex: 1, minHeight: 0, flexDirection: 'row' },
   workspaceMobile: { flexDirection: 'column', minHeight: 0, overflow: 'hidden' },
-  packetList: { flex: 0.42, minHeight: 80, borderRightWidth: 1, borderRightColor: CONSOLE_LINE },
-  packetListMobile: { flex: 1, minHeight: 0, borderRightWidth: 0, overflow: 'hidden' },
+  packetList: { flex: 0.42, minHeight: 80, borderEndWidth: 1, borderEndColor: CONSOLE_LINE },
+  packetListMobile: { flex: 1, minHeight: 0, borderEndWidth: 0, overflow: 'hidden' },
   packetRow: {
     minHeight: 44,
     paddingHorizontal: 9,

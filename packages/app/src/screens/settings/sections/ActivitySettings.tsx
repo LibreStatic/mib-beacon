@@ -3,8 +3,10 @@ import { Button, Card, Field, Label, Mono, Pill, Row, SectionTitle, Text } from 
 import { packetRetentionStatusText } from '../../../packet-retention-transaction';
 import { styles } from '../shared';
 import type { SettingsModel } from '../model';
+import { useTranslate } from '../../../i18n/context';
 
 export function ActivitySettings({ model }: { model: SettingsModel }) {
+  const tr = useTranslate();
   const {
     t,
     history,
@@ -21,23 +23,22 @@ export function ActivitySettings({ model }: { model: SettingsModel }) {
   return (
     <>
       <Card>
-        <SectionTitle>Packet capture storage</SectionTitle>
+        <SectionTitle>{tr('settingsPages.packetStorage')}</SectionTitle>
         <Label tone="dim" size={11}>
-          The live console keeps a bounded RAM feed. Final packet records are also stored as rolling
-          JSON Lines text up to this limit; 0 disables disk persistence.
+          {tr('settingsPages.packetStorageNote')}
         </Label>
         {packetRetentionReadiness.phase === 'loading' ||
         packetRetentionReadiness.phase === 'unloaded' ? (
           <Label tone="dim" size={11}>
-            Loading the authoritative packet retention status…
+            {tr('settingsPages.retentionLoading')}
           </Label>
         ) : packetRetentionReadiness.phase === 'error' ? (
           <>
             <Label tone="error" size={11}>
-              Packet retention could not be loaded. {packetRetentionReadiness.error}
+              {tr('settingsPages.retentionFailed', { error: packetRetentionReadiness.error })}
             </Label>
             <Button
-              title="Retry loading"
+              title={tr('settingsPages.liveRetryLoading')}
               small
               variant="ghost"
               onPress={() =>
@@ -51,14 +52,14 @@ export function ActivitySettings({ model }: { model: SettingsModel }) {
           <>
             <Row style={styles.wrap}>
               <Field
-                label="Retention (MiB, 0–256)"
+                label={tr('settingsPages.retentionLabel')}
                 value={packetRetention}
                 onChangeText={(text) => packetRetentionController.edit(text)}
                 editable={!['uncertain', 'error-reverted'].includes(packetRetentionState.phase)}
                 keyboardType="number-pad"
               />
               <Button
-                title="Save limit"
+                title={tr('settingsPages.saveLimit')}
                 small
                 disabled={
                   packetRetentionState.phase !== 'dirty' || !packetRetentionValidation.valid
@@ -66,7 +67,7 @@ export function ActivitySettings({ model }: { model: SettingsModel }) {
                 onPress={() => void dispatchRegistered('settings:save-packet-retention')}
               />
               <Button
-                title="Cancel / revert"
+                title={tr('settingsPages.cancelRevert')}
                 small
                 variant="ghost"
                 disabled={!packetRetentionController.canCancel()}
@@ -75,13 +76,13 @@ export function ActivitySettings({ model }: { model: SettingsModel }) {
               {packetRetentionState.phase === 'error-reverted' ? (
                 <>
                   <Button
-                    title="Retry"
+                    title={tr('settingsPages.retry')}
                     small
                     variant="ghost"
                     onPress={() => void dispatchRegistered('settings:retry-packet-retention')}
                   />
                   <Button
-                    title="Acknowledge"
+                    title={tr('settingsPages.acknowledge')}
                     small
                     variant="ghost"
                     onPress={() => void dispatchRegistered('settings:acknowledge-packet-retention')}
@@ -90,14 +91,14 @@ export function ActivitySettings({ model }: { model: SettingsModel }) {
               ) : null}
               {packetRetentionState.phase === 'uncertain' ? (
                 <Button
-                  title="Check remote value"
+                  title={tr('settingsPages.checkRemote')}
                   small
                   variant="ghost"
                   onPress={() => void dispatchRegistered('settings:reconcile-packet-retention')}
                 />
               ) : null}
               <Button
-                title="Open packet console"
+                title={tr('settingsPages.openConsole')}
                 small
                 variant="ghost"
                 onPress={() => void dispatchRegistered('settings:open-packet-console')}
@@ -106,8 +107,8 @@ export function ActivitySettings({ model }: { model: SettingsModel }) {
                 <Button
                   title={
                     packetStatusOperation.phase === 'updating'
-                      ? 'Retrying disk writes…'
-                      : 'Retry disk writes'
+                      ? tr('settingsPages.retryingDisk')
+                      : tr('settingsPages.retryDisk')
                   }
                   small
                   variant="ghost"
@@ -143,7 +144,10 @@ export function ActivitySettings({ model }: { model: SettingsModel }) {
             {packetStatusOperation.phase === 'error' ||
             packetStatusOperation.phase === 'uncertain' ? (
               <Label tone="error" size={11}>
-                Disk-write retry {packetStatusOperation.phase}. {packetStatusOperation.error}
+                {tr('settingsPages.diskRetryStatus', {
+                  phase: tr(`settingsPages.diskPhase_${packetStatusOperation.phase}`),
+                  error: packetStatusOperation.error,
+                })}
               </Label>
             ) : null}
           </>
@@ -160,8 +164,9 @@ export function ActivitySettings({ model }: { model: SettingsModel }) {
             }
           />
           <Label tone="dim" size={10}>
-            {((authoritativePacketStatus?.persistedBytes ?? 0) / 1024 / 1024).toFixed(2)} MiB
-            persisted
+            {tr('settingsPages.persisted', {
+              value: ((authoritativePacketStatus?.persistedBytes ?? 0) / 1024 / 1024).toFixed(2),
+            })}
           </Label>
         </Row>
         {authoritativePacketStatus?.warning ? (
@@ -170,15 +175,14 @@ export function ActivitySettings({ model }: { model: SettingsModel }) {
           </Label>
         ) : null}
         <Label tone="warn" size={10}>
-          Raw SNMP can contain community strings and unencrypted values. PCAPNG exports keep exact
-          UDP payload bytes and mark reconstructed IP/UDP headers in packet comments.
+          {tr('settingsPages.rawSnmpWarning')}
         </Label>
       </Card>
       <Card>
-        <SectionTitle>Recent resolver activity</SectionTitle>
+        <SectionTitle>{tr('settingsPages.resolverActivity')}</SectionTitle>
         {!history.length ? (
           <Label tone="dim" size={12}>
-            No resolver operations yet.
+            {tr('settingsPages.noResolverOps')}
           </Label>
         ) : null}
         {history.slice(0, 30).map((entry) => (

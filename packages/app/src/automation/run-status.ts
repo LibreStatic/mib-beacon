@@ -1,16 +1,13 @@
-import type { AutomationRunState, AutomationAction, AutomationRun, AutomationTrigger } from '@mibbeacon/core/client';
-
-const LABELS: Record<AutomationRunState, string> = {
-  queued: 'Queued',
-  running: 'Running',
-  succeeded: 'Succeeded',
-  failed: 'Failed',
-  uncertain: 'Outcome unknown',
-  cancelled: 'Cancelled',
-};
+import { translateNow } from '../i18n/runtime';
+import type {
+  AutomationRunState,
+  AutomationAction,
+  AutomationRun,
+  AutomationTrigger,
+} from '@mibbeacon/core/client';
 
 export function automationRunStatusLabel(state: AutomationRunState): string {
-  return LABELS[state]!;
+  return translateNow(`automationUi.run_${state}`);
 }
 
 export function automationRunStatusTone(

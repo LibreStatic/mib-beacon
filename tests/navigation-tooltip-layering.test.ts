@@ -17,7 +17,7 @@ describe('tablet navigation tooltips', () => {
       'utf8',
     );
 
-    expect(source).toMatch(/navTooltip:\s*\{[^}]*left:\s*64[^}]*alignItems:\s*'center'[^}]*\}/s);
+    expect(source).toMatch(/navTooltip:\s*\{[^}]*start:\s*64[^}]*alignItems:\s*'center'[^}]*\}/s);
     expect(source).toMatch(/navTooltipText:\s*\{[^}]*textAlign:\s*'center'[^}]*\}/s);
   });
 });

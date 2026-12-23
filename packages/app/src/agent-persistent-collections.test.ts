@@ -335,9 +335,9 @@ describe('AgentPersistentCollectionsController', () => {
       join(__dirname, 'components', 'AgentCollectionRecovery.tsx'),
       'utf8',
     );
-    expect(recovery).toContain('Reconcile agents');
-    expect(recovery).toContain('Acknowledge and re-enter');
-    expect(recovery).toContain('Acknowledge uncertainty');
+    expect(recovery).toContain("translate('agentsUi.reconcileAgents')");
+    expect(recovery).toContain("translate('agentsUi.acknowledgeReenter')");
+    expect(recovery).toContain("translate('agentsUi.acknowledgeUncertainty')");
   });
 
   it('drops queued credential commands when the active credential write fails', async () => {

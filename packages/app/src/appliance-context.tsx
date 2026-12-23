@@ -4,6 +4,12 @@ import type { AppAction } from './action-registry';
 import type { AdminSection } from './appliance-admin-state';
 import type { ApplianceTenant } from './appliance-client';
 
+export type BackupCommand = 'create' | 'verify' | 'refresh';
+export interface BackupIntent {
+  readonly kind: BackupCommand;
+  readonly sequence: number;
+}
+
 /** Present only when the app is served by the multi-user server. */
 export interface ApplianceSessionContextValue {
   tenants: readonly ApplianceTenant[];
@@ -12,6 +18,11 @@ export interface ApplianceSessionContextValue {
   /** Administration sections this person may open. */
   sections: readonly { id: AdminSection; label: string }[];
   openAdmin(section: AdminSection): void;
+  /** Opens the backup screen and runs one of its actions; absent without that section. */
+  backup?: {
+    run(command: BackupCommand): void;
+    labels: Record<BackupCommand, string>;
+  };
   switchTenant(tenantId: string): void;
   signOut(): void;
 }
@@ -40,6 +51,18 @@ export function applianceActions(session: ApplianceSessionContextValue): AppActi
           execute: () => session.switchTenant(tenant.id),
         }),
       ),
+    ...(session.backup
+      ? (['create', 'verify', 'refresh'] as const).map(
+          (command): AppAction => ({
+            ...base,
+            id: `appliance.backup.${command}`,
+            label: session.backup!.labels[command],
+            glyph: '⤓',
+            keywords: ['backup', 'archive', command],
+            execute: () => session.backup!.run(command),
+          }),
+        )
+      : []),
     ...session.sections.map(
       (section): AppAction => ({
         ...base,

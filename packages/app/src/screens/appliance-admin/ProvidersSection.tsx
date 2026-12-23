@@ -219,6 +219,19 @@ function ProviderForm({
         value={draft.groupsClaim}
         onChangeText={(groupsClaim) => set({ groupsClaim })}
       />
+      <Choices
+        label={t('secondFactor')}
+        options={[
+          { value: 'admins', label: t('secondFactorAdmins') },
+          { value: 'everyone', label: t('secondFactorEveryone') },
+          { value: 'off', label: t('secondFactorOff') },
+        ]}
+        selected={[draft.localSecondFactor ?? 'admins']}
+        onSelect={(localSecondFactor) => set({ localSecondFactor })}
+      />
+      <Label tone="dim" size={12}>
+        {t('secondFactorHint')}
+      </Label>
       <Label>{t('mappings')}</Label>
       <Label tone="dim" size={12}>
         {t('mappingHint')}

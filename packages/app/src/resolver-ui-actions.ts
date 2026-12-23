@@ -1,4 +1,5 @@
 import type { AppAction } from './action-registry';
+import { translateNow } from './i18n/runtime';
 import type { PendingResolverCommand, ResolverUiCommandPanels } from './resolver-ui-commands';
 
 export interface ResolverUiActionsInput {
@@ -49,60 +50,63 @@ export function createResolverUiActions({
     health ? health[command] : () => open({ panel: 'health', command });
 
   return [
-    action('resolver:browse-source', 'Browse resolver source', ['source', 'browse', 'remote'], () =>
-      open(null),
+    action(
+      'resolver:browse-source',
+      translateNow('shellUi.command.browseSource'),
+      ['source', 'browse', 'remote'],
+      () => open(null),
     ),
     action(
       'resolver:test-source',
-      named('Test resolver source', browser?.sourceName),
+      named(translateNow('shellUi.command.testSource'), browser?.sourceName),
       ['source', 'test', 'connection'],
       browser?.test,
     ),
     action(
       'resolver:refresh-listing',
-      'Refresh resolver source listing',
+      translateNow('shellUi.command.refreshListing'),
       ['source', 'refresh', 'reload'],
       browser?.refresh,
     ),
     action(
       'resolver:copy-path',
-      'Copy selected resolver path',
+      translateNow('shellUi.command.copyPath'),
       ['source', 'copy', 'path'],
       browser?.copyPath,
     ),
     action(
       'resolver:import-selected-mib',
-      'Import selected remote MIB',
+      translateNow('shellUi.command.importSelectedMib'),
       ['source', 'import', 'mib'],
       browser?.importSelected,
     ),
     action(
       'resolver:check-source-health',
-      named('Check selected source health', health?.sourceName),
+      named(translateNow('shellUi.command.checkSourceHealth'), health?.sourceName),
       ['health', 'check', 'source'],
       healthCommand('checkSource'),
     ),
     action(
       'resolver:check-all-source-health',
-      'Check all resolver source health',
+      translateNow('shellUi.command.checkAllSourceHealth'),
       ['health', 'check', 'all'],
       healthCommand('checkAll'),
     ),
     action(
       'resolver:cancel-source-health',
-      'Cancel resolver health checks',
+      translateNow('shellUi.command.cancelSourceHealth'),
       ['health', 'cancel'],
       health?.cancel,
     ),
     action(
       'resolver:open-health-history',
-      named('Open resolver health history', health?.sourceName),
+      named(translateNow('shellUi.command.openHealthHistory'), health?.sourceName),
       ['health', 'history'],
       healthCommand('openHistory'),
     ),
     action(
       'resolver:toggle-health-schedule',
-      'Enable or disable resolver health schedule',
+      translateNow('shellUi.command.toggleHealthSchedule'),
       ['health', 'schedule'],
       healthCommand('toggleSchedule'),
     ),

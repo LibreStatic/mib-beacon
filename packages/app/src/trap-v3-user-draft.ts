@@ -4,6 +4,7 @@ import type {
   SecurityLevel,
   TrapV3UserDraft,
 } from '@mibbeacon/core/client';
+import { translateNow } from './i18n/runtime';
 
 export type TrapCredentialIntent = 'retain' | 'replace' | 'clear';
 
@@ -25,19 +26,19 @@ export function buildTrapV3UserDraft(input: TrapV3UserDraftInput): TrapV3UserDra
   const authKeyPresent = Boolean(input.authKey.trim());
   const privKeyPresent = Boolean(input.privKey.trim());
   if (input.level !== 'noAuthNoPriv' && input.authIntent === 'replace' && !authKeyPresent)
-    throw new Error('Enter an authentication replacement key');
+    throw new Error(translateNow('trapsUi.enterAuthReplacement'));
   if (input.level === 'authPriv' && input.privIntent === 'replace' && !privKeyPresent)
-    throw new Error('Enter a privacy replacement key');
+    throw new Error(translateNow('trapsUi.enterPrivReplacement'));
   if (
     input.level !== 'noAuthNoPriv' &&
     (input.authIntent === 'clear' || (input.authIntent === 'retain' && !input.hasAuthKey))
   )
-    throw new Error('This security level requires an authentication key; choose Replace');
+    throw new Error(translateNow('trapsUi.needAuthKey'));
   if (
     input.level === 'authPriv' &&
     (input.privIntent === 'clear' || (input.privIntent === 'retain' && !input.hasPrivKey))
   )
-    throw new Error('This security level requires a privacy key; choose Replace');
+    throw new Error(translateNow('trapsUi.needPrivKey'));
   return {
     name: input.name,
     level: input.level,

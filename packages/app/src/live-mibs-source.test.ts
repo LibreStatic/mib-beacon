@@ -1,4 +1,5 @@
 // Test-only source inspection; application code still uses the EngineAPI seam.
+import { inlineEnglish } from './i18n/english-source.test-helper';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -13,33 +14,43 @@ describe('Live MIB source guards', () => {
   });
 
   it('keeps the FlatList viewability callback stable across refresh renders', () => {
-    const liveMibs = readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8');
+    const liveMibs = inlineEnglish(
+      readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8'),
+    );
     expect(liveMibs).toContain('onViewableItemsChanged={onViewableItemsChanged}');
     expect(liveMibs).not.toContain('onViewableItemsChanged={({ viewableItems }) =>');
   });
 
   it('reconciles terminal scan status when an event races a reconnect', () => {
-    const liveMibs = readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8');
+    const liveMibs = inlineEnglish(
+      readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8'),
+    );
     expect(liveMibs).toContain('engine.liveMibs.scan.status(handleId)');
     expect(liveMibs).toContain("['started', 'running'].includes(scan.state)");
   });
 
   it('keeps compact tree and document panes independently reachable', () => {
-    const liveMibs = readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8');
+    const liveMibs = inlineEnglish(
+      readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8'),
+    );
     expect(liveMibs).toContain("mode === 'compact' ? styles.compactWorkspace : null");
     expect(liveMibs).toContain("nestedScrollEnabled={mode === 'compact'}");
     expect(liveMibs).toContain('compactGridPane: { flex: 1, minHeight: 0 }');
   });
 
   it('renders live values as an editable document tree instead of a pivot grid', () => {
-    const liveMibs = readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8');
+    const liveMibs = inlineEnglish(
+      readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8'),
+    );
     expect(liveMibs).toContain('function LiveMibDocumentTree');
-    expect(liveMibs).toContain('&quot;{propertyKey}&quot;');
+    expect(liveMibs).toContain('{`"${propertyKey}"`}');
     expect(liveMibs).not.toContain('function LiveMibPivot');
   });
 
   it('keeps transactional cell state above collapsible virtualized rows', () => {
-    const liveMibs = readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8');
+    const liveMibs = inlineEnglish(
+      readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8'),
+    );
     const tree = liveMibs.split('function LiveMibDocumentTree')[1]?.split('function LiveMibRow')[0];
     const row = liveMibs.split('function LiveMibRow')[1];
     expect(tree).toContain('const [cellStates, setCellStates]');
@@ -49,7 +60,9 @@ describe('Live MIB source guards', () => {
   });
 
   it('keeps agent prerequisites actionable when no saved profiles exist', () => {
-    const liveMibs = readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8');
+    const liveMibs = inlineEnglish(
+      readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8'),
+    );
     const agentStrip = liveMibs.split('style={styles.agentStrip}')[1]?.split('</ScrollView>')[0];
     expect(liveMibs).toContain('adHocHost ? (');
     expect(liveMibs).toContain(
@@ -62,7 +75,9 @@ describe('Live MIB source guards', () => {
   });
 
   it('auto-selects newly created profiles without exposing saved credentials', () => {
-    const liveMibs = readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8');
+    const liveMibs = inlineEnglish(
+      readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8'),
+    );
     expect(liveMibs).toMatch(
       /saveAgentProfile\(\s*engine,\s*null,\s*agentDraftFromEditor\(profileEditor\)/,
     );
@@ -71,7 +86,9 @@ describe('Live MIB source guards', () => {
   });
 
   it('detaches the previous scan before switching live targets', () => {
-    const liveMibs = readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8');
+    const liveMibs = inlineEnglish(
+      readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8'),
+    );
     const targetReset = liveMibs
       .split('const previousHandle = handleRef.current;')[1]
       ?.split('}, [engine, scope?.oid, selectedAgentId]);')[0];
@@ -84,7 +101,9 @@ describe('Live MIB source guards', () => {
   });
 
   it('waits for the selected profile settings before restarting a scan', () => {
-    const liveMibs = readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8');
+    const liveMibs = inlineEnglish(
+      readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8'),
+    );
     expect(liveMibs).toContain('settingsAgentId !== selectedAgentId');
     expect(liveMibs).toContain('setSettingsAgentId(selectedAgentId)');
     expect(liveMibs).toContain("setError('Loading settings for the selected agent.');");
@@ -94,14 +113,18 @@ describe('Live MIB source guards', () => {
   });
 
   it('routes asynchronous scan starts through the latest-request guard', () => {
-    const liveMibs = readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8');
+    const liveMibs = inlineEnglish(
+      readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8'),
+    );
     expect(liveMibs).toContain('runLatestLiveMibScanRequest');
     expect(liveMibs).toContain('currentHandle: () => handleRef.current');
     expect(liveMibs).toContain('startingRequestRef.current');
   });
 
   it('searches the full MIB catalog instead of filtering only expanded tree rows', () => {
-    const liveMibs = readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8');
+    const liveMibs = inlineEnglish(
+      readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8'),
+    );
     expect(liveMibs).toContain('.search(query, 60)');
     expect(liveMibs).toContain('treeSearchHits');
     expect(liveMibs).toContain('openTreeSearchHit');
@@ -109,22 +132,26 @@ describe('Live MIB source guards', () => {
   });
 
   it('lets Stop invalidate pending starts and pauses automatic refreshes', () => {
-    const liveMibs = readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8');
+    const liveMibs = inlineEnglish(
+      readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8'),
+    );
     const stopScan = liveMibs
       .split('const stopScan = useCallback')[1]
       ?.split('useEffect(() => {')[0];
     expect(stopScan).toContain('scanRequestSequence.current += 1');
     expect(stopScan).toContain('handleRef.current = null');
     expect(stopScan).toContain('setAutoRefreshPaused(true)');
-    expect(liveMibs).toContain(
-      "title={autoRefreshPaused ? 'Resume' : scanActive ? 'Stop' : 'Refresh'}",
+    expect(liveMibs).toMatch(
+      /autoRefreshPaused\s*\?\s*'Resume'\s*:\s*scanActive\s*\?\s*'Stop'\s*:\s*'Refresh'/,
     );
     expect(liveMibs).toContain("scanStateRef.current ?? 'done'");
     expect(liveMibs).not.toContain('scan?.state,\n  ]);');
   });
 
   it('consumes palette create requests so navigation does not reopen a dismissed dialog', () => {
-    const liveMibs = readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8');
+    const liveMibs = inlineEnglish(
+      readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8'),
+    );
     expect(liveMibs).toContain('onCreateProfileRequestHandled();');
   });
 });

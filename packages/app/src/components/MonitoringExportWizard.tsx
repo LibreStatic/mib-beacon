@@ -21,6 +21,7 @@ import {
   Row,
   SectionTitle,
   useTheme,
+  directionalGlyph,
 } from '@mibbeacon/ui';
 import type { PacketCaptureExportReader } from '../AppRoot';
 import type { AppAction } from '../action-registry';
@@ -39,6 +40,7 @@ import {
 } from '../monitoring-export-draft';
 import { useAppStore } from '../store';
 
+const TARGET_LABELS = { prometheus: 'SNMP EXPORTER 0.30.1', zabbix: 'ZABBIX 7.4' } as const;
 const OVERRIDE_TYPES = ['', 'gauge', 'counter', 'DisplayString', 'OctetString'] as const;
 const EXPORTABLE = new Set(['scalar', 'column', 'table', 'entry']);
 
@@ -101,15 +103,7 @@ export function MonitoringExportWizard({
       ...(Object.keys(labels.labels).length ? { labels: labels.labels } : {}),
       ...(lookups.length ? { lookups } : {}),
     };
-  }, [
-    format,
-    includeDescriptions,
-    intervalSeconds,
-    labels,
-    lookupTargets,
-    name,
-    selection,
-  ]);
+  }, [format, includeDescriptions, intervalSeconds, labels, lookupTargets, name, selection]);
   const serialized = draft ? JSON.stringify(draft) : '';
   const dirty = Boolean(current && draft && JSON.stringify(current.draft) !== serialized);
 
@@ -137,8 +131,7 @@ export function MonitoringExportWizard({
 
   useEffect(
     () => () => {
-      if (artifact)
-        void engine.exports.monitoring.dispose(artifact.id).catch(() => undefined);
+      if (artifact) void engine.exports.monitoring.dispose(artifact.id).catch(() => undefined);
     },
     [artifact, engine],
   );
@@ -235,8 +228,7 @@ export function MonitoringExportWizard({
 
   const download = async () => {
     if (!artifact) return;
-    const readChunk = (offset: number) =>
-      engine.exports.monitoring.readChunk(artifact.id, offset);
+    const readChunk = (offset: number) => engine.exports.monitoring.readChunk(artifact.id, offset);
     try {
       if (Platform.OS === 'web') {
         const parts: ArrayBuffer[] = [];
@@ -319,8 +311,8 @@ export function MonitoringExportWizard({
       id,
       label: tr(key),
       group: tr('monitoring.title'),
-      glyph: '›',
-      keywords: ['monitoring', 'export', 'prometheus', 'zabbix', tr(key).toLowerCase()],
+      glyph: directionalGlyph('›'),
+      keywords: [...tr('toolExports.monitoringKeywords').split(' '), tr(key).toLowerCase()],
       keyboard: { suitable: true },
       palette: { exposed: true },
       enabled: enabled ? { value: true } : { value: false, reason: tr('monitoring.empty') },
@@ -354,7 +346,7 @@ export function MonitoringExportWizard({
           <Row style={[styles.wrap, styles.between]}>
             <SectionTitle>{tr('monitoring.title')}</SectionTitle>
             <Pill
-              text={format === 'prometheus' ? 'SNMP EXPORTER 0.30.1' : 'ZABBIX 7.4'}
+              text={TARGET_LABELS[format === 'prometheus' ? 'prometheus' : 'zabbix']}
               color={t.accent}
             />
           </Row>

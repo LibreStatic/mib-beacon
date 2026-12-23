@@ -1,4 +1,6 @@
 import type { EngineInfoStatus } from '../../capabilities';
+import { ENGLISH_CATALOG } from '../../i18n/types';
+import { translateNow } from '../../i18n/runtime';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CODE_OSS_DEFAULT_THEMES, useTheme } from '@mibbeacon/ui';
 import type {
@@ -57,6 +59,7 @@ import {
 } from '../../notification-delivery';
 import { toUpdatePreferenceSnapshot } from './shared';
 import type { MutableRefObject } from 'react';
+import { useTranslate } from '../../i18n/context';
 
 export interface SettingsModelProps {
   host?: AppHostAdapter;
@@ -72,7 +75,16 @@ export interface SettingsModelProps {
   automationOffset: MutableRefObject<number>;
 }
 
+/** Command Palette search words in the display language and in English. */
+function paletteKeywords(key: 'kwMotion' | 'kwDirection' | 'kwNotify'): string[] {
+  return [
+    ...translateNow(`settingsPages.${key}`).split(/[,،] */),
+    ...ENGLISH_CATALOG.settingsPages[key].split(', '),
+  ];
+}
+
 export function useSettingsModel(props: SettingsModelProps) {
+  const tr = useTranslate();
   const {
     infoStatus,
     onRetryInfo,
@@ -160,6 +172,7 @@ export function useSettingsModel(props: SettingsModelProps) {
   const [testModule, setTestModule] = useState('IF-MIB');
   const [configTransfer, setConfigTransfer] = useState('');
   const [transferMessage, setTransferMessage] = useState<string | null>(null);
+  const [transferSucceeded, setTransferSucceeded] = useState(false);
   const [activeSection, setActiveSection] = useState<SettingsSectionId>('appearance');
   const [updateStatus, setUpdateStatus] = useState<HostUpdateStatus | null>(null);
   const [, setUpdatePreferenceRevision] = useState(0);
@@ -284,9 +297,10 @@ export function useSettingsModel(props: SettingsModelProps) {
       useAppStore.getState().installThemes(imported.themes);
       setThemeImportMessage({
         tone: imported.warnings.length ? 'warn' : 'ok',
-        text: `Installed ${imported.themes.length} theme${imported.themes.length === 1 ? '' : 's'}${
-          imported.warnings.length ? ` · ${imported.warnings[0]}` : ''
-        }`,
+        text: [
+          tr('settingsPages.themesInstalled', { count: imported.themes.length }),
+          ...imported.warnings.slice(0, 1),
+        ].join(' · '),
       });
     } catch (cause) {
       setThemeImportMessage({
@@ -441,12 +455,12 @@ export function useSettingsModel(props: SettingsModelProps) {
   const resolverDraft = resolverController.display();
   const resolverAvailability =
     resolverReadiness.phase === 'error'
-      ? { text: 'LOAD ERROR', color: t.error }
+      ? { text: tr('settingsPages.loadError'), color: t.error }
       : resolverReadiness.phase !== 'ready'
-        ? { text: 'LOADING', color: t.textDim }
+        ? { text: tr('settingsPages.loadingCaps'), color: t.textDim }
         : resolverDraft.enabled
-          ? { text: 'ONLINE', color: t.ok }
-          : { text: 'DISABLED', color: t.textDim };
+          ? { text: tr('settingsPages.online'), color: t.ok }
+          : { text: tr('settingsPages.disabledCaps'), color: t.textDim };
   const resolverTransport = useCallback(
     () => ({
       write: (value: typeof resolverDraft) => engine.resolver.settings.update(value),
@@ -642,14 +656,16 @@ export function useSettingsModel(props: SettingsModelProps) {
 
   const importConfiguration = async () => {
     setTransferMessage(null);
+    setTransferSucceeded(false);
     try {
       const parsed = JSON.parse(configTransfer) as { sources?: unknown[] };
-      if (!Array.isArray(parsed.sources)) throw new Error('Expected an exported sources array.');
+      if (!Array.isArray(parsed.sources)) throw new Error(tr('settingsPages.expectedSources'));
       await sourceCollectionController.importCustom(configTransfer, ownsEngine);
       const settled = sourceCollectionController.snapshot();
       if (settled.phase === 'uncertain' || settled.phase === 'conflict')
         throw new Error(resolverSourceCollectionStatusText(settled));
-      setTransferMessage(`Imported ${parsed.sources.length} custom source definition(s).`);
+      setTransferSucceeded(true);
+      setTransferMessage(tr('settingsPages.importedSources', { count: parsed.sources.length }));
     } catch (cause) {
       setTransferMessage(cause instanceof Error ? cause.message : String(cause));
     }
@@ -658,7 +674,8 @@ export function useSettingsModel(props: SettingsModelProps) {
   const exportConfiguration = async () => {
     try {
       setConfigTransfer(await engine.resolver.sources.exportCustom());
-      setTransferMessage('Export ready. Passwords, tokens, and secret headers are excluded.');
+      setTransferSucceeded(true);
+      setTransferMessage(tr('settingsPages.exportReady'));
     } catch (cause) {
       setTransferMessage(cause instanceof Error ? cause.message : String(cause));
     }
@@ -668,7 +685,7 @@ export function useSettingsModel(props: SettingsModelProps) {
     setNotificationPermissionMessage(null);
     if (!notificationAdapter) {
       setNotificationPermission('unsupported');
-      setNotificationPermissionMessage('Notifications are not supported by this host.');
+      setNotificationPermissionMessage(tr('settingsPages.notifyNotSupported'));
       return;
     }
     try {
@@ -677,10 +694,10 @@ export function useSettingsModel(props: SettingsModelProps) {
       setNotificationPermission('unsupported');
       setNotificationPermissionMessage(cause instanceof Error ? cause.message : String(cause));
     }
-  }, [notificationAdapter]);
+  }, [notificationAdapter, tr]);
 
   const restartLayoutDirection = useCallback(async () => {
-    if (!layoutDirectionAdapter) throw new Error('Layout restart is unavailable on this host.');
+    if (!layoutDirectionAdapter) throw new Error(tr('settingsPages.restartUnavailable'));
     setLayoutRestartBusy(true);
     setLayoutRestartError(null);
     try {
@@ -691,7 +708,7 @@ export function useSettingsModel(props: SettingsModelProps) {
     } finally {
       setLayoutRestartBusy(false);
     }
-  }, [layoutDirectionAdapter]);
+  }, [layoutDirectionAdapter, tr]);
 
   const reportActionError = useCallback((message: string) => {
     useAppStore.getState().pushToast({ tone: 'error', message });
@@ -715,17 +732,17 @@ export function useSettingsModel(props: SettingsModelProps) {
             | 'settings:show-transfer'
             | 'settings:show-activity'
             | 'settings:show-about',
-          `Show ${section.label} settings`,
+          tr('settingsPages.cmdShowSection', { label: tr(`settingsUi.${section.id}Title`) }),
           'Settings',
           () => scrollToSection(section.id),
         ),
       ),
       keyboardAction(
         'settings:show-motion',
-        'Preferences: Motion',
+        tr('settingsPages.cmdMotion'),
         'Settings',
         () => scrollToSection('appearance'),
-        { keywords: ['appearance', 'accessibility', 'reduced motion', 'animation'] },
+        { keywords: paletteKeywords('kwMotion') },
       ),
       keyboardAction(
         'settings:restart-layout-direction',
@@ -734,119 +751,127 @@ export function useSettingsModel(props: SettingsModelProps) {
         restartLayoutDirection,
         {
           enabled: layoutRestartBusy
-            ? { value: false, reason: 'MIB Beacon is restarting.' }
+            ? { value: false, reason: tr('settingsPages.restarting') }
             : layoutDirectionRestartRequired
               ? { value: true }
               : {
                   value: false,
-                  reason: 'The selected language direction is already active.',
+                  reason: tr('settingsPages.directionActive'),
                 },
           confirmation: {
             kind: 'destructive',
             title: translate('settings.layoutDirectionRestartTitle'),
             description: translate('settings.layoutDirectionRestartDescription'),
           },
-          keywords: ['settings', 'language', 'locale', 'rtl', 'ltr', 'restart'],
+          keywords: paletteKeywords('kwDirection'),
           platforms: ['native'],
         },
       ),
       keyboardAction(
         'settings:request-notification-permission',
-        'Request notification permission',
+        tr('settingsPages.requestPermission'),
         'Settings',
         requestNotificationPermission,
         {
           enabled: !notificationAdapter
-            ? { value: false, reason: 'Notifications are not supported by this host.' }
+            ? { value: false, reason: tr('settingsPages.notifyNotSupported') }
             : notificationPermission === 'granted'
-              ? { value: false, reason: 'Notification permission is already granted.' }
+              ? { value: false, reason: tr('settingsPages.permissionAlready') }
               : { value: true },
         },
       ),
       keyboardAction(
         'settings:send-test-notification',
-        'Send test notification',
+        tr('settingsPages.testNotification'),
         'Settings',
         async () => {
           if (!notificationAdapter) return;
           if ((await notificationAdapter.getPermission()) !== 'granted') {
-            throw new Error('Grant notification permission before sending a test.');
+            throw new Error(tr('settingsPages.grantBeforeTest'));
           }
           await notificationAdapter.show({
-            title: 'MIB Beacon test notification',
-            body: 'Local notification delivery is working.',
+            title: tr('settingsPages.testTitle'),
+            body: tr('settingsPages.testBody'),
           });
-          useAppStore.getState().pushToast({ tone: 'success', message: 'Test notification sent' });
+          useAppStore
+            .getState()
+            .pushToast({ tone: 'success', message: tr('settingsPages.testSent') });
         },
         {
           enabled: !notificationAdapter
-            ? { value: false, reason: 'Notifications are not supported by this host.' }
+            ? { value: false, reason: tr('settingsPages.notifyNotSupported') }
             : notificationPermission !== 'granted'
-              ? { value: false, reason: 'Grant notification permission first.' }
+              ? { value: false, reason: tr('settingsPages.grantFirst') }
               : { value: true },
           glyph: '◉',
-          keywords: ['settings', 'notification', 'test', 'alert'],
+          keywords: paletteKeywords('kwNotify'),
         },
       ),
       keyboardAction(
         'settings:reset-split-layout',
-        'Reset split pane layout',
+        tr('settingsPages.cmdResetSplit'),
         'Settings',
         () => {
           resetSplitWorkspaceLayouts();
           useAppStore
             .getState()
-            .pushToast({ tone: 'success', message: 'Split pane layout defaults restored' });
+            .pushToast({ tone: 'success', message: tr('settingsPages.splitRestored') });
         },
         {
           confirmation: {
             kind: 'destructive',
-            title: 'Reset split pane layout?',
-            description: 'Saved split-pane sizes will return to their defaults.',
+            title: tr('settingsPages.confirmResetSplit'),
+            description: tr('settingsPages.splitSizesDefault'),
           },
         },
       ),
       keyboardAction(
         'settings:reset-packet-dock',
-        'Reset packet dock layout',
+        tr('settingsPages.cmdResetDock'),
         'Settings',
         () => {
           resetVerticalDockLayouts();
           useAppStore
             .getState()
-            .pushToast({ tone: 'success', message: 'Packet dock layout defaults restored' });
+            .pushToast({ tone: 'success', message: tr('settingsPages.dockRestored') });
         },
         {
           confirmation: {
             kind: 'destructive',
-            title: 'Reset packet dock layout?',
-            description: 'The saved packet dock size will return to its default.',
+            title: tr('settingsPages.confirmResetDock'),
+            description: tr('settingsPages.dockSizeDefault'),
           },
         },
       ),
-      keyboardAction('settings:open-packet-console', 'Open packet console', 'Settings', () =>
-        useAppStore.getState().setPacketConsoleOpen(true),
+      keyboardAction(
+        'settings:open-packet-console',
+        tr('settingsPages.openConsole'),
+        'Settings',
+        () => useAppStore.getState().setPacketConsoleOpen(true),
       ),
-      keyboardAction('settings:open-diagnostics', 'Open local diagnostics', 'Settings', () =>
-        scrollToSection('privacy'),
+      keyboardAction(
+        'settings:open-diagnostics',
+        tr('settingsPages.cmdOpenDiagnostics'),
+        'Settings',
+        () => scrollToSection('privacy'),
       ),
       keyboardAction(
         'settings:check-update',
-        'Check for application updates',
+        tr('settingsPages.cmdCheckUpdates'),
         'Settings',
         () => updates && runUpdateStatusAction(() => updates.check()),
         {
           enabled: !updates
-            ? { value: false, reason: 'Application updates are unavailable on this host.' }
+            ? { value: false, reason: tr('settingsPages.updatesUnavailable') }
             : updateStatus?.phase === 'checking'
-              ? { value: false, reason: 'An update check is already running.' }
+              ? { value: false, reason: tr('settingsPages.updateRunning') }
               : { value: true },
           platforms: ['desktop'],
         },
       ),
       keyboardAction(
         'settings:save-live-mibs',
-        'Save Live MIB settings',
+        tr('settingsPages.cmdSaveLive'),
         'Settings',
         saveLiveSettings,
         {
@@ -854,20 +879,20 @@ export function useSettingsModel(props: SettingsModelProps) {
             liveState.phase !== 'dirty'
               ? {
                   value: false,
-                  reason: 'The current Live MIB settings scope has no unsaved changes.',
+                  reason: tr('settingsPages.liveNoChanges'),
                 }
               : !liveNumericValidation.valid
                 ? {
                     value: false,
-                    reason: liveNumericValidationReason ?? 'Live MIB settings are invalid.',
+                    reason: liveNumericValidationReason ?? tr('settingsPages.liveInvalid'),
                   }
                 : { value: true },
-          confirmation: { kind: 'remote', title: 'Save Live MIB settings?' },
+          confirmation: { kind: 'remote', title: tr('settingsPages.confirmSaveLive') },
         },
       ),
       keyboardAction(
         'settings:cancel-live-mibs',
-        'Cancel Live MIB settings changes',
+        tr('settingsPages.cmdCancelLive'),
         'Settings',
         () => {
           liveController.cancel(liveScopeKey);
@@ -878,13 +903,13 @@ export function useSettingsModel(props: SettingsModelProps) {
             ? { value: true }
             : {
                 value: false,
-                reason: 'The current Live MIB settings scope has no cancellable draft.',
+                reason: tr('settingsPages.liveNoDraft'),
               },
         },
       ),
       keyboardAction(
         'settings:retry-live-mibs',
-        'Retry Live MIB settings change',
+        tr('settingsPages.cmdRetryLive'),
         'Settings',
         () => liveController.retry(liveScopeKey, liveTransport()),
         {
@@ -893,26 +918,26 @@ export function useSettingsModel(props: SettingsModelProps) {
               ? { value: true }
               : {
                   value: false,
-                  reason: 'The current Live MIB settings scope has no rejected change to retry.',
+                  reason: tr('settingsPages.liveNoRejected'),
                 },
-          confirmation: { kind: 'remote', title: 'Retry Live MIB settings change?' },
+          confirmation: { kind: 'remote', title: tr('settingsPages.confirmRetryLive') },
         },
       ),
       keyboardAction(
         'settings:reconcile-live-mibs',
-        'Reconcile Live MIB settings',
+        tr('settingsPages.cmdReconcileLive'),
         'Settings',
         () => liveController.reconcile(liveScopeKey, liveTransport().read),
         {
           enabled:
             liveState.phase === 'uncertain'
               ? { value: true }
-              : { value: false, reason: 'The current Live MIB settings scope is not uncertain.' },
+              : { value: false, reason: tr('settingsPages.liveNotUncertain') },
         },
       ),
       keyboardAction(
         'settings:acknowledge-live-mibs',
-        'Acknowledge Live MIB settings rejection',
+        tr('settingsPages.cmdAckLive'),
         'Settings',
         () => {
           liveController.acknowledge(liveScopeKey);
@@ -924,206 +949,207 @@ export function useSettingsModel(props: SettingsModelProps) {
               ? { value: true }
               : {
                   value: false,
-                  reason: 'The current Live MIB settings scope has no rejection to acknowledge.',
+                  reason: tr('settingsPages.liveNoAck'),
                 },
-          confirmation: { kind: 'remote', title: 'Acknowledge and resume Live MIB settings?' },
+          confirmation: { kind: 'remote', title: tr('settingsPages.confirmAckLive') },
         },
       ),
       keyboardAction(
         'settings:save-update-preference',
-        'Save update preference',
+        tr('settingsPages.cmdSaveUpdatePref'),
         'Settings',
         () => updatePreferenceController.save(updatePreferenceTransport()),
         {
           enabled:
             updatePreferenceState.phase === 'dirty'
               ? { value: true }
-              : { value: false, reason: 'The update preference has no unsaved change.' },
-          confirmation: { kind: 'remote', title: 'Save update preference?' },
+              : { value: false, reason: tr('settingsPages.updateNoChange') },
+          confirmation: { kind: 'remote', title: tr('settingsPages.confirmSaveUpdate') },
           platforms: ['desktop'],
         },
       ),
       keyboardAction(
         'settings:cancel-update-preference',
-        'Cancel update preference change',
+        tr('settingsPages.cmdCancelUpdate'),
         'Settings',
         () => updatePreferenceController.cancel(),
         {
           enabled: updatePreferenceController.canCancel()
             ? { value: true }
-            : { value: false, reason: 'The update preference has no cancellable draft.' },
+            : { value: false, reason: tr('settingsPages.updateNoDraft') },
           platforms: ['desktop'],
         },
       ),
       keyboardAction(
         'settings:retry-update-preference',
-        'Retry update preference change',
+        tr('settingsPages.cmdRetryUpdate'),
         'Settings',
         () => updatePreferenceController.retry(updatePreferenceTransport()),
         {
           enabled:
             updatePreferenceState.phase === 'error-reverted'
               ? { value: true }
-              : { value: false, reason: 'The update preference has no rejected change to retry.' },
-          confirmation: { kind: 'remote', title: 'Retry update preference change?' },
+              : { value: false, reason: tr('settingsPages.updateNoRejected') },
+          confirmation: { kind: 'remote', title: tr('settingsPages.confirmRetryUpdate') },
           platforms: ['desktop'],
         },
       ),
       keyboardAction(
         'settings:reconcile-update-preference',
-        'Reconcile update preference',
+        tr('settingsPages.cmdReconcileUpdate'),
         'Settings',
         () => updatePreferenceController.reconcile(updatePreferenceTransport().read),
         {
           enabled:
             updatePreferenceState.phase === 'uncertain'
               ? { value: true }
-              : { value: false, reason: 'The update preference is not uncertain.' },
+              : { value: false, reason: tr('settingsPages.updateNotUncertain') },
           platforms: ['desktop'],
         },
       ),
       keyboardAction(
         'settings:acknowledge-update-preference',
-        'Acknowledge update preference rejection',
+        tr('settingsPages.cmdAckUpdate'),
         'Settings',
         () => updatePreferenceController.acknowledgeAndResume(),
         {
           enabled:
             updatePreferenceState.phase === 'error-reverted'
               ? { value: true }
-              : { value: false, reason: 'The update preference has no rejection to acknowledge.' },
+              : { value: false, reason: tr('settingsPages.updateNoAck') },
           platforms: ['desktop'],
         },
       ),
       keyboardAction(
         'settings:save-resolver',
-        'Save resolver settings',
+        tr('settingsPages.cmdSaveResolver'),
         'Settings',
         () => resolverController.save(resolverTransport()),
         {
           enabled:
             resolverState.phase === 'dirty'
               ? { value: true }
-              : { value: false, reason: 'Resolver settings have no unsaved changes.' },
-          confirmation: { kind: 'remote', title: 'Save resolver settings?' },
+              : { value: false, reason: tr('settingsPages.resolverNoChanges') },
+          confirmation: { kind: 'remote', title: tr('settingsPages.confirmSaveResolver') },
         },
       ),
       keyboardAction(
         'settings:cancel-resolver',
-        'Cancel resolver settings changes',
+        tr('settingsPages.cmdCancelResolver'),
         'Settings',
         () => resolverController.cancel(),
         {
           enabled: resolverController.canCancel()
             ? { value: true }
-            : { value: false, reason: 'Resolver settings have no cancellable draft.' },
+            : { value: false, reason: tr('settingsPages.resolverNoDraft') },
         },
       ),
       keyboardAction(
         'settings:retry-resolver',
-        'Retry resolver settings change',
+        tr('settingsPages.cmdRetryResolver'),
         'Settings',
         () => resolverController.retry(resolverTransport()),
         {
           enabled:
             resolverState.phase === 'error-reverted'
               ? { value: true }
-              : { value: false, reason: 'Resolver settings have no rejected change to retry.' },
-          confirmation: { kind: 'remote', title: 'Retry resolver settings change?' },
+              : { value: false, reason: tr('settingsPages.resolverNoRejected') },
+          confirmation: { kind: 'remote', title: tr('settingsPages.confirmRetryResolver') },
         },
       ),
       keyboardAction(
         'settings:reconcile-resolver',
-        'Reconcile resolver settings',
+        tr('settingsPages.cmdReconcileResolver'),
         'Settings',
         () => resolverController.reconcile(resolverTransport().read),
         {
           enabled:
             resolverState.phase === 'uncertain'
               ? { value: true }
-              : { value: false, reason: 'Resolver settings are not uncertain.' },
+              : { value: false, reason: tr('settingsPages.resolverNotUncertain') },
         },
       ),
       keyboardAction(
         'settings:acknowledge-resolver',
-        'Acknowledge resolver settings rejection',
+        tr('settingsPages.cmdAckResolver'),
         'Settings',
         () => resolverController.acknowledgeAndResume(),
         {
           enabled:
             resolverState.phase === 'error-reverted'
               ? { value: true }
-              : { value: false, reason: 'Resolver settings have no rejection to acknowledge.' },
+              : { value: false, reason: tr('settingsPages.resolverNoAck') },
         },
       ),
       keyboardAction(
         'settings:save-packet-retention',
-        'Save packet retention limit',
+        tr('settingsPages.cmdSaveRetention'),
         'Settings',
         () => packetRetentionController.save(packetRetentionTransport()),
         {
           enabled:
             packetRetentionState.phase !== 'dirty'
-              ? { value: false, reason: 'Packet retention has no unsaved change.' }
+              ? { value: false, reason: tr('settingsPages.retentionNoChange') }
               : packetRetentionValidation.valid
                 ? { value: true }
                 : {
                     value: false,
-                    reason: packetRetentionValidationReason ?? 'Packet retention is invalid.',
+                    reason: packetRetentionValidationReason ?? tr('settingsPages.retentionInvalid'),
                   },
-          confirmation: { kind: 'remote', title: 'Save packet retention limit?' },
+          confirmation: { kind: 'remote', title: tr('settingsPages.confirmSaveRetention') },
         },
       ),
       keyboardAction(
         'settings:cancel-packet-retention',
-        'Cancel packet retention change',
+        tr('settingsPages.cmdCancelRetention'),
         'Settings',
         () => packetRetentionController.cancel(),
         {
           enabled: packetRetentionController.canCancel()
             ? { value: true }
-            : { value: false, reason: 'Packet retention has no cancellable draft.' },
+            : { value: false, reason: tr('settingsPages.retentionNoDraft') },
         },
       ),
       keyboardAction(
         'settings:retry-packet-retention',
-        'Retry packet retention change',
+        tr('settingsPages.cmdRetryRetention'),
         'Settings',
         () => packetRetentionController.retry(packetRetentionTransport()),
         {
           enabled:
             packetRetentionState.phase === 'error-reverted'
               ? { value: true }
-              : { value: false, reason: 'Packet retention has no rejected change to retry.' },
-          confirmation: { kind: 'remote', title: 'Retry packet retention change?' },
+              : { value: false, reason: tr('settingsPages.retentionNoRejected') },
+          confirmation: { kind: 'remote', title: tr('settingsPages.confirmRetryRetention') },
         },
       ),
       keyboardAction(
         'settings:reconcile-packet-retention',
-        'Reconcile packet retention',
+        tr('settingsPages.cmdReconcileRetention'),
         'Settings',
         () => packetRetentionController.reconcile(packetRetentionTransport().read),
         {
           enabled:
             packetRetentionState.phase === 'uncertain'
               ? { value: true }
-              : { value: false, reason: 'Packet retention is not uncertain.' },
+              : { value: false, reason: tr('settingsPages.retentionNotUncertain') },
         },
       ),
       keyboardAction(
         'settings:acknowledge-packet-retention',
-        'Acknowledge packet retention rejection',
+        tr('settingsPages.cmdAckRetention'),
         'Settings',
         () => packetRetentionController.acknowledgeAndResume(),
         {
           enabled:
             packetRetentionState.phase === 'error-reverted'
               ? { value: true }
-              : { value: false, reason: 'Packet retention has no rejection to acknowledge.' },
+              : { value: false, reason: tr('settingsPages.retentionNoAck') },
         },
       ),
     ],
     [
+      tr,
       liveController,
       liveNumericValidationReason,
       liveNumericValidation.valid,
@@ -1277,6 +1303,7 @@ export function useSettingsModel(props: SettingsModelProps) {
     configTransfer,
     setConfigTransfer,
     transferMessage,
+    transferSucceeded,
     setTransferMessage,
     activeSection,
     setActiveSection,

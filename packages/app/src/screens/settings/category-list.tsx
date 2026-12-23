@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { a11yState, Label, Text, useTheme } from '@mibbeacon/ui';
+import { a11yState, directionalGlyph, Label, Text, useTheme } from '@mibbeacon/ui';
 import { useTranslate } from '../../i18n/context';
+import { ENGLISH_CATALOG } from '../../i18n/types';
 import type { SettingsSectionId } from '../../settings-navigation';
 import { matchesSettingsQuery, SETTINGS_GROUPS } from './categories';
 
@@ -27,6 +28,9 @@ export function CategoryList({
         query,
         translate(`settingsUi.${id}Title`),
         translate(`settingsUi.${id}Keywords`),
+        // English words keep working whatever the display language is.
+        ENGLISH_CATALOG.settingsUi[`${id}Title`],
+        ENGLISH_CATALOG.settingsUi[`${id}Keywords`],
       ),
     ),
   })).filter((group) => group.sections.length);
@@ -112,7 +116,7 @@ function CategoryRow({
         </Text>
       ) : null}
       <Text aria-hidden style={{ color: colors?.foreground ?? t.textDim }}>
-        ›
+        {directionalGlyph('›')}
       </Text>
     </Pressable>
   );

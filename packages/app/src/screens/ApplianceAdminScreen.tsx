@@ -1,6 +1,7 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Chip, Label, Text, useTheme } from '@mibbeacon/ui';
 import { adminSections, type AdminSection } from '../appliance-admin-state';
+import type { BackupIntent } from '../appliance-context';
 import { AccountSection } from './appliance-admin/AccountSection';
 import {
   AuditSection,
@@ -11,6 +12,7 @@ import {
   UsersSection,
 } from './appliance-admin/ApplianceSections';
 import { ProvidersSection } from './appliance-admin/ProvidersSection';
+import { BackupsSection } from './appliance-admin/BackupsSection';
 import { MembersSection, ServiceAccountsSection } from './appliance-admin/TenantSections';
 import type { AdminContext } from './appliance-admin/kit';
 
@@ -21,12 +23,14 @@ export function ApplianceAdminScreen({
   origin,
   onSection,
   onClose,
+  backupIntent,
 }: {
   context: AdminContext;
   section: AdminSection;
   origin: string;
   onSection: (section: AdminSection) => void;
   onClose: () => void;
+  backupIntent?: BackupIntent | null;
 }) {
   const theme = useTheme();
   const sections = adminSections({
@@ -64,6 +68,9 @@ export function ApplianceAdminScreen({
           ) : null}
           {active === 'account' ? <AccountSection context={context} /> : null}
           {active === 'status' ? <StatusSection context={context} /> : null}
+          {active === 'backups' ? (
+            <BackupsSection context={context} intent={backupIntent} />
+          ) : null}
           {active === 'tenants' ? <TenantsSection context={context} /> : null}
           {active === 'users' ? <UsersSection context={context} /> : null}
           {active === 'members' ? <MembersSection context={context} /> : null}

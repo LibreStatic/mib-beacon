@@ -2,8 +2,10 @@ import { View } from 'react-native';
 import { Button, Card, Label, Pill, Row, SectionTitle } from '@mibbeacon/ui';
 import { SettingToggle, styles } from '../shared';
 import type { SettingsModel } from '../model';
+import { useTranslate } from '../../../i18n/context';
 
 export function NotificationsSettings({ model }: { model: SettingsModel }) {
+  const tr = useTranslate();
   const {
     t,
     notificationPreferences,
@@ -18,9 +20,9 @@ export function NotificationsSettings({ model }: { model: SettingsModel }) {
       <Card>
         <View style={styles.sectionHead}>
           <View style={styles.sectionHeadCopy}>
-            <SectionTitle>Notifications</SectionTitle>
+            <SectionTitle>{tr('settingsUi.notificationsTitle')}</SectionTitle>
             <Label tone="dim" size={11}>
-              Explicit opt-in controls for local trap-rule and watch-alert notifications.
+              {tr('settingsPages.notifyIntro')}
             </Label>
           </View>
           <Pill
@@ -36,39 +38,38 @@ export function NotificationsSettings({ model }: { model: SettingsModel }) {
         </View>
         {!notificationAdapter ? (
           <Label tone="warn" size={11}>
-            Notifications are not supported by this host. Rule and watch notifications stay disabled
-            until the platform provides a notification adapter.
+            {tr('settingsPages.notifyUnsupported')}
           </Label>
         ) : (
           <>
             <SettingToggle
-              label="Trap rule notifications"
-              hint="Show a local notification when a received trap matches a saved rule."
+              label={tr('settingsPages.trapNotify')}
+              hint={tr('settingsPages.trapNotifyHint')}
               value={notificationPreferences.trapRules}
               disabled={notificationPermission !== 'granted'}
               onChange={(enabled) => setNotificationPreference('trapRules', enabled)}
             />
             <SettingToggle
-              label="Watch alert notifications"
-              hint="Show a local notification when a Tool watch threshold fires."
+              label={tr('settingsPages.watchNotify')}
+              hint={tr('settingsPages.watchNotifyHint')}
               value={notificationPreferences.watchAlerts}
               disabled={notificationPermission !== 'granted'}
               onChange={(enabled) => setNotificationPreference('watchAlerts', enabled)}
             />
             {notificationPermission !== 'granted' ? (
               <Label tone={notificationPermission === 'denied' ? 'error' : 'warn'} size={11}>
-                Permission is {notificationPermission}. Enable notifications explicitly before
-                notification toggles can be changed.
+                {tr('settingsPages.permissionState', {
+                  notificationPermission: tr(`settingsPages.permission_${notificationPermission}`),
+                })}
               </Label>
             ) : (
               <Label tone="ok" size={11}>
-                Permission granted. Enabled classes can notify without requesting permission from
-                trap or watch events.
+                {tr('settingsPages.permissionGranted')}
               </Label>
             )}
             <Row style={styles.wrap}>
               <Button
-                title="Request notification permission"
+                title={tr('settingsPages.requestPermission')}
                 small
                 variant="ghost"
                 disabled={notificationPermission === 'granted'}
@@ -76,7 +77,7 @@ export function NotificationsSettings({ model }: { model: SettingsModel }) {
               />
               <Pill text={notificationAdapter.label.toUpperCase()} color={t.textDim} />
               <Button
-                title="Send test notification"
+                title={tr('settingsPages.testNotification')}
                 small
                 variant="ghost"
                 disabled={notificationPermission !== 'granted'}

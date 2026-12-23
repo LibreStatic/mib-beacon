@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { inlineEnglish } from './i18n/english-source.test-helper';
 import { toolsScreenSource } from './tools-screen-source.test-helper';
 
 const tool = (name: string) =>
-  readFileSync(new URL(`./screens/tools/${name}.tsx`, import.meta.url), 'utf8');
+  inlineEnglish(readFileSync(new URL(`./screens/tools/${name}.tsx`, import.meta.url), 'utf8'));
 
 describe('Tools target onboarding', () => {
   it('offers target setup before graph configuration', () => {

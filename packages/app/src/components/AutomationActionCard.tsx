@@ -20,6 +20,7 @@ import {
   validateAutomationAction,
 } from '../automation/action-draft';
 import { useTranslate } from '../i18n/context';
+import { translateNow } from '../i18n/runtime';
 
 export type AutomationProfileKind = 'smtp' | 'command-template' | 'shell-script' | 'sound';
 
@@ -52,6 +53,10 @@ export const ACTION_KIND_LABELS: Record<AutomationAction['kind'], string> = {
   shell: 'Shell script',
 };
 
+export function actionKindLabel(kind: AutomationAction['kind']): string {
+  return translateNow(`automationUi.kind_${kind}`);
+}
+
 const SECRET_KEY = /(secret|password|token|community|authkey|privkey|credential)/i;
 
 export interface AutomationActionCardProps {
@@ -82,17 +87,17 @@ export interface AutomationActionCardProps {
 function summarize(action: AutomationAction): string {
   switch (action.kind) {
     case 'notify':
-      return action.titleTemplate || 'Untitled notification';
+      return action.titleTemplate || translateNow('automationUi.untitledNotification');
     case 'sound':
-      return `${action.soundId || 'No sound'} · ${action.repeat} repeat${action.repeat === 1 ? '' : 's'}`;
+      return `${action.soundId || translateNow('automationUi.noSound')} · ${translateNow('automationUi.repeats', { count: action.repeat })}`;
     case 'email':
-      return `${action.profileId || 'No SMTP profile'} · ${action.to.length} recipient${action.to.length === 1 ? '' : 's'}`;
+      return `${action.profileId || translateNow('automationUi.noSmtpShort')} · ${translateNow('automationUi.recipientCount', { count: action.to.length })}`;
     case 'forward-trap':
-      return `${action.agentId || 'No agent'} · ${action.mode}`;
+      return `${action.agentId || translateNow('automationUi.noAgent')} · ${action.mode}`;
     case 'command':
-      return action.templateId || 'No allowlisted template';
+      return action.templateId || translateNow('automationUi.noTemplate');
     case 'shell':
-      return action.scriptId || 'No saved script';
+      return action.scriptId || translateNow('automationUi.noScript');
   }
 }
 
@@ -168,6 +173,7 @@ function GateMessage({
   action: AutomationAction;
   onOpenSettings?: (settingsTarget: string) => void;
 }) {
+  const tr = useTranslate();
   const capabilityKey = actionCapability(action.kind);
   const capabilityMessage = capabilityKey
     ? actionCapabilityMessage(action.kind, capability)
@@ -180,17 +186,21 @@ function GateMessage({
       style={styles.gate}
       accessibilityLiveRegion="polite"
       accessibilityRole="alert"
-      accessibilityLabel={`${ACTION_KIND_LABELS[action.kind]} availability`}
+      accessibilityLabel={tr('automationUi.availability', {
+        value: actionKindLabel(action.kind),
+      })}
     >
-      <SectionTitle>Action gate</SectionTitle>
+      <SectionTitle>{tr('automationUi.actionGate')}</SectionTitle>
       {capabilityMessage ? <Label tone="warn">{capabilityMessage}</Label> : null}
       {authorization?.allowed === false ? <Label tone="warn">{authorization.reason}</Label> : null}
       {authorization?.alternative ? (
-        <Label tone="dim">Alternative: {authorization.alternative}</Label>
+        <Label tone="dim">
+          {tr('automationUi.alternative', { alternative: authorization.alternative })}
+        </Label>
       ) : null}
       {settingsTarget && onOpenSettings ? (
         <Button
-          title="Open Settings"
+          title={tr('automationUi.openSettings')}
           small
           variant="ghost"
           onPress={() => onOpenSettings(settingsTarget)}
@@ -220,6 +230,7 @@ export function AutomationActionCard({
   onCreateProfile,
   onOpenSettings,
 }: AutomationActionCardProps) {
+  const tr = useTranslate();
   const t = useTheme();
   const translate = useTranslate();
   const [creatingProfile, setCreatingProfile] = useState(false);
@@ -276,12 +287,12 @@ export function AutomationActionCard({
         return (
           <>
             <Field
-              label="Title template"
+              label={tr('automationUi.titleTemplate')}
               value={action.titleTemplate}
               onChangeText={(value) => update({ ...action, titleTemplate: value })}
             />
             <Field
-              label="Body template"
+              label={tr('automationUi.bodyTemplate')}
               multiline
               value={action.bodyTemplate}
               onChangeText={(value) => update({ ...action, bodyTemplate: value })}
@@ -292,12 +303,12 @@ export function AutomationActionCard({
         return (
           <>
             <Field
-              label="Configured sound"
+              label={tr('automationUi.configuredSound')}
               value={action.soundId}
               onChangeText={(value) => update({ ...action, soundId: value })}
             />
             <Label tone="dim" size={11}>
-              Repeat count
+              {tr('automationUi.repeatCount')}
             </Label>
             <Row style={styles.wrap}>
               {([1, 2, 3] as const).map((repeat) => (
@@ -319,9 +330,12 @@ export function AutomationActionCard({
         return (
           <>
             <Label tone="dim" size={11}>
-              SMTP profile
+              {tr('automationUi.smtpProfile')}
             </Label>
-            <View accessibilityRole="radiogroup" accessibilityLabel="SMTP profiles">
+            <View
+              accessibilityRole="radiogroup"
+              accessibilityLabel={tr('automationUi.smtpProfiles')}
+            >
               <Row style={styles.wrap}>
                 {smtpProfiles.map((profile) => (
                   <Chip
@@ -334,11 +348,11 @@ export function AutomationActionCard({
                 ))}
                 {onCreateProfile ? (
                   <Button
-                    title="Create SMTP profile"
+                    title={tr('automationUi.createSmtp')}
                     small
                     variant="ghost"
                     loading={creatingProfile}
-                    loadingTitle="Creating…"
+                    loadingTitle={tr('automationUi.creating')}
                     onPress={() => void createSmtpProfile()}
                   />
                 ) : null}
@@ -346,24 +360,22 @@ export function AutomationActionCard({
             </View>
             {profileError ? <Label tone="error">{profileError}</Label> : null}
             {!smtpProfiles.length && !onCreateProfile ? (
-              <Label tone="warn">
-                No SMTP profile is configured. Create one in context before enabling this action.
-              </Label>
+              <Label tone="warn">{tr('automationUi.noSmtp')}</Label>
             ) : null}
             <ParsedField
-              label="Recipients (comma separated)"
+              label={tr('automationUi.recipients')}
               value={action.to}
               format={formatRecipients}
               parse={parseRecipients}
               onChange={(to) => update({ ...action, to })}
             />
             <Field
-              label="Subject template"
+              label={tr('automationUi.subjectTemplate')}
               value={action.subjectTemplate}
               onChangeText={(value) => update({ ...action, subjectTemplate: value })}
             />
             <Field
-              label="Body template"
+              label={tr('automationUi.bodyTemplate')}
               multiline
               value={action.bodyTemplate}
               onChangeText={(value) => update({ ...action, bodyTemplate: value })}
@@ -394,13 +406,13 @@ export function AutomationActionCard({
               </>
             ) : (
               <Field
-                label="Saved agent ID"
+                label={tr('automationUi.savedAgentId')}
                 value={action.agentId}
                 onChangeText={(value) => update({ ...action, agentId: value })}
               />
             )}
             <Label tone="dim" size={11}>
-              Forward mode
+              {tr('automationUi.forwardMode')}
             </Label>
             <Row style={styles.wrap}>
               {(['trap', 'inform'] as const).map((mode) => (
@@ -422,7 +434,7 @@ export function AutomationActionCard({
               update({ ...action, templateId }),
             )}
             <ParsedField
-              label="Argument values (key=value per line)"
+              label={tr('automationUi.argumentValues')}
               multiline
               value={action.arguments}
               format={formatArguments}
@@ -438,7 +450,7 @@ export function AutomationActionCard({
               update({ ...action, scriptId }),
             )}
             <ParsedField
-              label="Environment inputs (key=value per line)"
+              label={tr('automationUi.envInputs')}
               multiline
               value={action.arguments}
               format={formatArguments}
@@ -454,7 +466,7 @@ export function AutomationActionCard({
     <Card style={[styles.card, { borderColor: errors.length ? t.error : t.border }]}>
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <SectionTitle>{`${index + 1}. ${ACTION_KIND_LABELS[action.kind]}`}</SectionTitle>
+          <SectionTitle>{`${index + 1}. ${actionKindLabel(action.kind)}`}</SectionTitle>
           <Text numberOfLines={collapsed ? 1 : undefined} style={{ color: t.text }}>
             {summarize(action)}
           </Text>
@@ -465,44 +477,58 @@ export function AutomationActionCard({
         <ThemedSwitch
           value={action.enabled !== false}
           disabled={operationBlocked}
-          accessibilityLabel={`Enable ${ACTION_KIND_LABELS[action.kind]} action`}
+          accessibilityLabel={tr('automationUi.enableAction', {
+            value: actionKindLabel(action.kind),
+          })}
           onValueChange={(enabled) => update({ ...action, enabled })}
         />
       </View>
       <Row style={styles.wrap}>
         <Button
-          title={collapsed ? 'Expand' : 'Collapse'}
+          title={collapsed ? tr('automationUi.expand') : tr('automationUi.collapse')}
           small
           variant="ghost"
           onPress={onToggleCollapsed ?? (() => undefined)}
         />
         <Button
-          title="Move up"
+          title={tr('automationUi.moveUp')}
           small
           variant="ghost"
           disabled={index === 0 || disabled}
           onPress={() => onMove(index - 1)}
         />
         <Button
-          title="Move down"
+          title={tr('automationUi.moveDown')}
           small
           variant="ghost"
           disabled={index === total - 1 || disabled}
           onPress={() => onMove(index + 1)}
         />
         {onPreview ? (
-          <Button title="Preview" small variant="ghost" disabled={disabled} onPress={onPreview} />
+          <Button
+            title={tr('automationUi.preview')}
+            small
+            variant="ghost"
+            disabled={disabled}
+            onPress={onPreview}
+          />
         ) : null}
         {onTest ? (
           <Button
-            title="Manual test"
+            title={tr('automationUi.manualTest')}
             small
             variant="ghost"
             disabled={operationBlocked || action.enabled === false}
             onPress={() => void onTest()}
           />
         ) : null}
-        <Button title="Remove" small variant="danger" disabled={disabled} onPress={onRemove} />
+        <Button
+          title={tr('automationUi.remove')}
+          small
+          variant="danger"
+          disabled={disabled}
+          onPress={onRemove}
+        />
       </Row>
       <GateMessage
         capability={capability}
@@ -510,11 +536,7 @@ export function AutomationActionCard({
         action={action}
         onOpenSettings={onOpenSettings}
       />
-      {action.importRequired ? (
-        <Label tone="warn">
-          This imported action needs configuration and remains disabled until repaired.
-        </Label>
-      ) : null}
+      {action.importRequired ? <Label tone="warn">{tr('automationUi.needsRepair')}</Label> : null}
       {!collapsed ? <View style={styles.fields}>{renderFields()}</View> : null}
       {errors.length ? (
         <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errors}>

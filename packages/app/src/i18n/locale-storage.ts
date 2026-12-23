@@ -7,7 +7,8 @@ export interface LocaleStorageAdapter {
   setItem(key: string, value: string): void | Promise<void>;
 }
 
-export type LocalePersistencePhase = 'idle' | 'queued' | 'updating' | 'success' | 'error' | 'uncertain';
+export type LocalePersistencePhase =
+  'idle' | 'queued' | 'updating' | 'success' | 'error' | 'uncertain';
 
 export interface LocalePreferenceSnapshot {
   confirmed: LocalePreference;
@@ -42,7 +43,9 @@ export function serializeLocalePreference(preference: LocalePreference): string 
   return JSON.stringify(preference.mode === 'explicit' ? preference : { mode: 'system' });
 }
 
-export async function readLocalePreference(storage?: LocaleStorageAdapter): Promise<LocalePreference> {
+export async function readLocalePreference(
+  storage?: LocaleStorageAdapter,
+): Promise<LocalePreference> {
   try {
     return parseLocalePreference((await storage?.getItem(LOCALE_STORAGE_KEY)) ?? null);
   } catch {
@@ -82,7 +85,9 @@ export function createLocalePreferenceController(
       notify();
       let write: Promise<void>;
       try {
-        write = Promise.resolve(storage.setItem(LOCALE_STORAGE_KEY, serializeLocalePreference(draft)));
+        write = Promise.resolve(
+          storage.setItem(LOCALE_STORAGE_KEY, serializeLocalePreference(draft)),
+        );
       } catch (error) {
         write = Promise.reject(error);
       }

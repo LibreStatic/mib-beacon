@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { a11yState, Text, useTheme } from '@mibbeacon/ui';
 import type { EngineInfo } from '@mibbeacon/core/client';
+import { useTranslate } from '../i18n/context';
 import type { NavigationTab } from '../navigation';
 import type { Tab } from '../store';
 import { MibBeaconMark } from './MibBeaconMark';
@@ -142,9 +143,15 @@ export function AppNavigation({
   onShortcuts: () => void;
 }) {
   const t = useTheme();
+  const translate = useTranslate();
+  const commandsLabel = translate('shellUi.nav.commandPalette');
+  const shortcutsLabel = translate('shellUi.nav.shortcuts');
+  const newWindowLabel = translate('shellUi.nav.newWindow');
   const [scrollRegionY, setScrollRegionY] = useState(0);
   const [scrollOffsetY, setScrollOffsetY] = useState(0);
-  const [itemLayouts, setItemLayouts] = useState<Record<string, { y: number; height: number }>>({});
+  const [itemLayouts, setItemLayouts] = useState<
+    Record<string, { y: number; height: number; footer?: boolean }>
+  >({});
   const [hoveredLabel, setHoveredLabel] = useState<string | null>(null);
   const [footerY, setFooterY] = useState(0);
   const hoveredLayout = hoveredLabel ? itemLayouts[hoveredLabel] : undefined;
@@ -154,14 +161,18 @@ export function AppNavigation({
       const { y, height } = event.nativeEvent.layout;
       setItemLayouts((current) => {
         const previous = current[label];
-        const top = footerY + y;
-        if (previous?.y === top && previous.height === height) return current;
-        return { ...current, [label]: { y: top, height } };
+        if (previous?.y === y && previous.height === height) return current;
+        return { ...current, [label]: { y, height, footer: true } };
       });
     },
   });
+  // The footer offset is added here: web reports each layout once, in no fixed order.
   const tooltipTop = hoveredLayout
-    ? scrollRegionY + hoveredLayout.y - scrollOffsetY + (hoveredLayout.height - 36) / 2
+    ? scrollRegionY +
+      (hoveredLayout.footer ? footerY : 0) +
+      hoveredLayout.y -
+      scrollOffsetY +
+      (hoveredLayout.height - 36) / 2
     : null;
   return (
     <View
@@ -173,7 +184,7 @@ export function AppNavigation({
           backgroundColor: expanded
             ? t.workbench.sideBarBackground
             : t.workbench.activityBarBackground,
-          borderRightColor: t.workbench.panelBorder,
+          borderEndColor: t.workbench.panelBorder,
         },
       ]}
     >
@@ -184,13 +195,15 @@ export function AppNavigation({
             <Text style={[styles.brandTitle, { color: t.workbench.sideBarForeground }]}>
               MIB Beacon
             </Text>
-            <Text style={[styles.brandKicker, { color: t.textDim }]}>Network workbench</Text>
+            <Text style={[styles.brandKicker, { color: t.textDim }]}>
+              {translate('shellUi.nav.brandKicker')}
+            </Text>
           </View>
         ) : null}
       </View>
       <ScrollView
         nativeID="app-navigation-scroll-region"
-        accessibilityLabel="Workbench navigation and actions"
+        accessibilityLabel={translate('shellUi.nav.regionLabel')}
         style={styles.navigationScroll}
         contentContainerStyle={styles.navigationScrollContent}
         showsVerticalScrollIndicator
@@ -232,23 +245,25 @@ export function AppNavigation({
             <PacketActivityLights compact={!expanded} labelColor={t.workbench.sideBarForeground} />
           </View>
           <NavigationAction
-            label="Command palette"
-            {...actionProps('Command palette')}
+            label={commandsLabel}
+            shortLabel={translate('shellUi.nav.commandsShort')}
+            {...actionProps(commandsLabel)}
             glyph="⌘"
             expanded={expanded}
             onPress={onCommands}
           />
           <NavigationAction
-            label="Keyboard shortcuts"
-            {...actionProps('Keyboard shortcuts')}
+            label={shortcutsLabel}
+            shortLabel={translate('shellUi.nav.shortcutsShort')}
+            {...actionProps(shortcutsLabel)}
             glyph="?"
             expanded={expanded}
             onPress={onShortcuts}
           />
           {onNewWindow ? (
             <NavigationAction
-              label="New window"
-              {...actionProps('New window')}
+              label={newWindowLabel}
+              {...actionProps(newWindowLabel)}
               glyph="＋"
               expanded={expanded}
               onPress={onNewWindow}
@@ -258,7 +273,9 @@ export function AppNavigation({
             <View style={[styles.engineStatus, { borderTopColor: t.border }]}>
               <View style={[styles.statusDot, { backgroundColor: t.ok }]} />
               <View style={{ flex: 1 }}>
-                <Text style={[styles.engineTitle, { color: t.text }]}>Engine ready</Text>
+                <Text style={[styles.engineTitle, { color: t.text }]}>
+                  {translate('shellUi.nav.engineReady')}
+                </Text>
                 <Text style={[styles.engineMeta, { color: t.textDim }]} numberOfLines={1}>
                   {info.platform} · net-snmp {info.netSnmpVersion}
                 </Text>
@@ -287,6 +304,7 @@ export function AppNavigation({
 
 function NavigationAction({
   label,
+  shortLabel = label,
   glyph,
   expanded,
   onPress,
@@ -294,6 +312,8 @@ function NavigationAction({
   onLayout,
 }: {
   label: string;
+  /** Visible text in the expanded sidebar when the full name does not fit. */
+  shortLabel?: string;
   glyph: string;
   expanded: boolean;
   onPress: () => void;
@@ -320,22 +340,14 @@ function NavigationAction({
       ]}
     >
       <Text style={[styles.navigationActionGlyph, { color: t.accent }]}>{glyph}</Text>
-      {expanded ? (
-        <Text style={[styles.navLabel, { color: t.text }]}>
-          {label === 'Command palette'
-            ? 'Commands'
-            : label === 'Keyboard shortcuts'
-              ? 'Shortcuts'
-              : label}
-        </Text>
-      ) : null}
+      {expanded ? <Text style={[styles.navLabel, { color: t.text }]}>{shortLabel}</Text> : null}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   sidebar: {
-    borderRightWidth: 1,
+    borderEndWidth: 1,
     paddingVertical: 14,
     alignItems: 'center',
     minHeight: 0,
@@ -370,7 +382,7 @@ const styles = StyleSheet.create({
   navGlyph: { fontSize: 20, lineHeight: 24, fontWeight: '700' },
   navTooltip: {
     position: 'absolute',
-    left: 64,
+    start: 64,
     minHeight: 36,
     minWidth: 96,
     borderWidth: 1,
@@ -405,7 +417,7 @@ const styles = StyleSheet.create({
   badge: {
     position: 'absolute',
     top: -4,
-    right: -12,
+    end: -12,
     minWidth: 16,
     height: 16,
     borderRadius: 8,

@@ -7,7 +7,7 @@ describe('layout settings', () => {
     const settings = settingsSource();
     const navigation = fs.readFileSync('packages/app/src/settings-navigation.ts', 'utf8');
 
-    expect(navigation).toContain("{ id: 'layout', label: 'Layout' }");
+    expect(navigation).toContain("{ id: 'layout', name: 'Layout' }");
     expect(settings).toContain('<SectionTitle>Layout</SectionTitle>');
     expect(settings).toContain('Reset split panes');
     expect(settings).toContain('Reset packet dock');

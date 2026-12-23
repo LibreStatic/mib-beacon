@@ -135,6 +135,41 @@ export interface ApplianceAdminMessages {
   securityText: string;
   ssoWith: string;
   ssoFailed: string;
+  backups: string;
+  backupsHint: string;
+  backupRecipient: string;
+  backupRecipientHelp: string;
+  backupScope: string;
+  backupWhole: string;
+  backupKeep: string;
+  backupKeepDefault: string;
+  backupFolder: string;
+  createBackup: string;
+  backupRunning: string;
+  backupKind: string;
+  backupCreated: string;
+  backupSize: string;
+  backupVerify: string;
+  backupIntact: string;
+  backupDamaged: string;
+  backupShowCopy: string;
+  backupNewest: string;
+  backupOffline: string;
+  backupOfflineHint: string;
+  backupCmdCopy: string;
+  backupCmdVerify: string;
+  backupCmdRehearse: string;
+  backupCmdRestore: string;
+  backupCmdUpgrade: string;
+  backupCmdRollback: string;
+  errorNoSpace: string;
+  errorRecipient: string;
+  errorBackupRunning: string;
+  secondFactor: string;
+  secondFactorHint: string;
+  secondFactorAdmins: string;
+  secondFactorEveryone: string;
+  secondFactorOff: string;
 }
 
 export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceAdminMessages> = {
@@ -279,6 +314,41 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
       'Command templates and shell scripts run code on this server. Only appliance administrators can create or change rules, watches, and profiles that use them. Service accounts never can.',
     ssoWith: 'Sign in with',
     ssoFailed: 'Single sign-on was not completed. Try again or use your password.',
+    backups: "Backups",
+    backupsHint: "Archives are encrypted to your public age recipient. The private identity file never goes to the server.",
+    backupRecipient: "Recipient (age1…)",
+    backupRecipientHelp: "No recipient yet? Create a key pair on a trusted workstation and paste the public key here:",
+    backupScope: "What to back up",
+    backupWhole: "Whole appliance",
+    backupKeep: "Archives of this kind to keep",
+    backupKeepDefault: "Default",
+    backupFolder: "Server folder",
+    createBackup: "Create backup",
+    backupRunning: "A backup is running. API writes wait a few moments.",
+    backupKind: "Contents",
+    backupCreated: "Created",
+    backupSize: "Size",
+    backupVerify: "Verify checksum",
+    backupIntact: "The file matches its checksum. To check that it decrypts, run verify offline.",
+    backupDamaged: "The file does not match its checksum. Do not rely on it.",
+    backupShowCopy: "Show commands",
+    backupNewest: "Newest",
+    backupOffline: "Restore and upgrade",
+    backupOfflineHint: "These run offline on the host, with the server stopped where noted. Set up compose, cli, offline and ID as the operations guide describes.",
+    backupCmdCopy: "Copy it off the host",
+    backupCmdVerify: "Decrypt and check every byte",
+    backupCmdRehearse: "Rehearse a restore (server stopped)",
+    backupCmdRestore: "Restore (server stopped)",
+    backupCmdUpgrade: "Upgrade to a new release",
+    backupCmdRollback: "Roll back the last switch",
+    errorNoSpace: "There is not enough free disk space on the server.",
+    errorRecipient: "Enter a valid age recipient (age1…).",
+    errorBackupRunning: "A backup with that request is already running or already exists.",
+    secondFactor: "Require local second factor",
+    secondFactorHint: "After signing in through this provider, a linked local account with two-factor authentication must also enter its code.",
+    secondFactorAdmins: "Appliance administrators",
+    secondFactorEveryone: "Everyone who has it",
+    secondFactorOff: "Never",
   },
   es: {
     open: 'Administración',
@@ -423,6 +493,41 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
       'Las plantillas de comandos y los scripts de shell ejecutan código en este servidor. Solo los administradores del servidor pueden crear o cambiar reglas, vigilancias y perfiles que los usen. Las cuentas de servicio nunca.',
     ssoWith: 'Iniciar sesión con',
     ssoFailed: 'No se completó el inicio de sesión único. Inténtalo de nuevo o usa tu contraseña.',
+    backups: "Copias de seguridad",
+    backupsHint: "Los archivos se cifran para tu destinatario público de age. El archivo de identidad privada nunca llega al servidor.",
+    backupRecipient: "Destinatario (age1…)",
+    backupRecipientHelp: "¿Todavía no tenés destinatario? Creá un par de claves en una estación de confianza y pegá acá la clave pública:",
+    backupScope: "Qué respaldar",
+    backupWhole: "Todo el appliance",
+    backupKeep: "Archivos de este tipo que se conservan",
+    backupKeepDefault: "Predeterminado",
+    backupFolder: "Carpeta del servidor",
+    createBackup: "Crear copia",
+    backupRunning: "Hay una copia en curso. Las escrituras de la API esperan unos instantes.",
+    backupKind: "Contenido",
+    backupCreated: "Creada",
+    backupSize: "Tamaño",
+    backupVerify: "Verificar suma",
+    backupIntact: "El archivo coincide con su suma de verificación. Para comprobar que se descifra, ejecutá verify sin conexión.",
+    backupDamaged: "El archivo no coincide con su suma de verificación. No confíes en él.",
+    backupShowCopy: "Mostrar comandos",
+    backupNewest: "Más reciente",
+    backupOffline: "Restauración y actualización",
+    backupOfflineHint: "Se ejecutan fuera de línea en el host, con el servidor detenido donde se indica. Definí compose, cli, offline e ID como explica la guía de operaciones.",
+    backupCmdCopy: "Copiarla fuera del host",
+    backupCmdVerify: "Descifrar y comprobar cada byte",
+    backupCmdRehearse: "Ensayar una restauración (servidor detenido)",
+    backupCmdRestore: "Restaurar (servidor detenido)",
+    backupCmdUpgrade: "Actualizar a una versión nueva",
+    backupCmdRollback: "Revertir el último cambio",
+    errorNoSpace: "No hay suficiente espacio libre en el servidor.",
+    errorRecipient: "Ingresá un destinatario age válido (age1…).",
+    errorBackupRunning: "Ya hay una copia en curso o ya existe una igual.",
+    secondFactor: "Exigir segundo factor local",
+    secondFactorHint: "Después de ingresar con este proveedor, una cuenta local vinculada con autenticación de dos factores también debe ingresar su código.",
+    secondFactorAdmins: "Administradores del appliance",
+    secondFactorEveryone: "Todos los que lo tengan",
+    secondFactorOff: "Nunca",
   },
   pt: {
     open: 'Administração',
@@ -568,6 +673,41 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     ssoWith: 'Iniciar sessão com',
     ssoFailed:
       'O início de sessão único não foi concluído. Tente novamente ou use a palavra-passe.',
+    backups: "Backups",
+    backupsHint: "Os arquivos são criptografados para o seu destinatário público age. O arquivo de identidade privada nunca vai para o servidor.",
+    backupRecipient: "Destinatário (age1…)",
+    backupRecipientHelp: "Ainda não tem destinatário? Crie um par de chaves em uma estação confiável e cole aqui a chave pública:",
+    backupScope: "O que copiar",
+    backupWhole: "Appliance inteiro",
+    backupKeep: "Arquivos deste tipo a manter",
+    backupKeepDefault: "Padrão",
+    backupFolder: "Pasta do servidor",
+    createBackup: "Criar backup",
+    backupRunning: "Um backup está em andamento. As gravações da API aguardam alguns instantes.",
+    backupKind: "Conteúdo",
+    backupCreated: "Criado",
+    backupSize: "Tamanho",
+    backupVerify: "Verificar soma",
+    backupIntact: "O arquivo corresponde à soma de verificação. Para confirmar que ele pode ser descriptografado, execute verify offline.",
+    backupDamaged: "O arquivo não corresponde à soma de verificação. Não confie nele.",
+    backupShowCopy: "Mostrar comandos",
+    backupNewest: "Mais recente",
+    backupOffline: "Restauração e atualização",
+    backupOfflineHint: "São executados offline no host, com o servidor parado onde indicado. Defina compose, cli, offline e ID como descreve o guia de operações.",
+    backupCmdCopy: "Copiar para fora do host",
+    backupCmdVerify: "Descriptografar e conferir cada byte",
+    backupCmdRehearse: "Ensaiar uma restauração (servidor parado)",
+    backupCmdRestore: "Restaurar (servidor parado)",
+    backupCmdUpgrade: "Atualizar para uma nova versão",
+    backupCmdRollback: "Reverter a última troca",
+    errorNoSpace: "Não há espaço livre suficiente no servidor.",
+    errorRecipient: "Informe um destinatário age válido (age1…).",
+    errorBackupRunning: "Já existe um backup em andamento ou igual a esse.",
+    secondFactor: "Exigir segundo fator local",
+    secondFactorHint: "Depois de entrar por este provedor, uma conta local vinculada com autenticação de dois fatores também precisa informar o código.",
+    secondFactorAdmins: "Administradores do appliance",
+    secondFactorEveryone: "Todos que o tiverem",
+    secondFactorOff: "Nunca",
   },
   fr: {
     open: 'Administration',
@@ -714,6 +854,41 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     ssoWith: 'Se connecter avec',
     ssoFailed:
       'L’authentification unique n’a pas abouti. Réessayez ou utilisez votre mot de passe.',
+    backups: "Sauvegardes",
+    backupsHint: "Les archives sont chiffrées pour votre destinataire age public. Le fichier d’identité privée n’est jamais envoyé au serveur.",
+    backupRecipient: "Destinataire (age1…)",
+    backupRecipientHelp: "Pas encore de destinataire ? Créez une paire de clés sur un poste de confiance et collez ici la clé publique :",
+    backupScope: "Contenu à sauvegarder",
+    backupWhole: "Appliance complète",
+    backupKeep: "Archives de ce type à conserver",
+    backupKeepDefault: "Par défaut",
+    backupFolder: "Dossier du serveur",
+    createBackup: "Créer une sauvegarde",
+    backupRunning: "Une sauvegarde est en cours. Les écritures de l’API patientent quelques instants.",
+    backupKind: "Portée",
+    backupCreated: "Créée",
+    backupSize: "Taille",
+    backupVerify: "Vérifier l’empreinte",
+    backupIntact: "Le fichier correspond à son empreinte. Pour vérifier qu’il se déchiffre, exécutez verify hors ligne.",
+    backupDamaged: "Le fichier ne correspond pas à son empreinte. Ne vous y fiez pas.",
+    backupShowCopy: "Afficher les commandes",
+    backupNewest: "La plus récente",
+    backupOffline: "Restauration et mise à niveau",
+    backupOfflineHint: "Ces commandes s’exécutent hors ligne sur l’hôte, serveur arrêté lorsque c’est indiqué. Définissez compose, cli, offline et ID comme le décrit le guide d’exploitation.",
+    backupCmdCopy: "Copier hors de l’hôte",
+    backupCmdVerify: "Déchiffrer et contrôler chaque octet",
+    backupCmdRehearse: "Répéter une restauration (serveur arrêté)",
+    backupCmdRestore: "Restaurer (serveur arrêté)",
+    backupCmdUpgrade: "Passer à une nouvelle version",
+    backupCmdRollback: "Annuler le dernier basculement",
+    errorNoSpace: "L’espace libre du serveur est insuffisant.",
+    errorRecipient: "Saisissez un destinataire age valide (age1…).",
+    errorBackupRunning: "Une sauvegarde est déjà en cours ou existe déjà.",
+    secondFactor: "Exiger le second facteur local",
+    secondFactorHint: "Après une connexion par ce fournisseur, un compte local associé avec double authentification doit aussi saisir son code.",
+    secondFactorAdmins: "Administrateurs de l’appliance",
+    secondFactorEveryone: "Tous ceux qui l’ont activé",
+    secondFactorOff: "Jamais",
   },
   ar: {
     open: 'الإدارة',
@@ -853,5 +1028,40 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
       'تنفّذ قوالب الأوامر ونصوص الصدفة شيفرة على هذا الخادم. يمكن لمسؤولي الخادم فقط إنشاء أو تغيير القواعد والمراقبات والملفات التي تستخدمها. ولا يمكن ذلك لحسابات الخدمة.',
     ssoWith: 'تسجيل الدخول عبر',
     ssoFailed: 'لم يكتمل تسجيل الدخول الموحد. حاول مرة أخرى أو استخدم كلمة المرور.',
+    backups: "النسخ الاحتياطية",
+    backupsHint: "تُشفَّر الأرشيفات لمستلم age العام الخاص بك. ولا يصل ملف الهوية الخاصة إلى الخادم أبدًا.",
+    backupRecipient: "المستلم (age1…)",
+    backupRecipientHelp: "لا يوجد مستلم بعد؟ أنشئ زوج مفاتيح على محطة موثوقة والصق المفتاح العام هنا:",
+    backupScope: "ما الذي تُنسخ منه نسخة",
+    backupWhole: "الجهاز بأكمله",
+    backupKeep: "عدد الأرشيفات المحتفظ بها من هذا النوع",
+    backupKeepDefault: "الافتراضي",
+    backupFolder: "مجلد الخادم",
+    createBackup: "إنشاء نسخة احتياطية",
+    backupRunning: "توجد عملية نسخ احتياطي جارية. تنتظر عمليات الكتابة عبر الواجهة لحظات.",
+    backupKind: "المحتوى",
+    backupCreated: "تاريخ الإنشاء",
+    backupSize: "الحجم",
+    backupVerify: "التحقق من المجموع",
+    backupIntact: "يطابق الملف مجموعه الاختباري. للتأكد من إمكانية فك تشفيره شغّل verify دون اتصال.",
+    backupDamaged: "لا يطابق الملف مجموعه الاختباري. لا تعتمد عليه.",
+    backupShowCopy: "إظهار الأوامر",
+    backupNewest: "الأحدث",
+    backupOffline: "الاستعادة والترقية",
+    backupOfflineHint: "تُنفَّذ هذه الأوامر دون اتصال على المضيف، مع إيقاف الخادم حيث يُذكر ذلك. عرّف compose وcli وoffline وID كما يشرح دليل التشغيل.",
+    backupCmdCopy: "انسخها خارج المضيف",
+    backupCmdVerify: "فك التشفير والتحقق من كل بايت",
+    backupCmdRehearse: "تجربة الاستعادة (الخادم متوقف)",
+    backupCmdRestore: "الاستعادة (الخادم متوقف)",
+    backupCmdUpgrade: "الترقية إلى إصدار جديد",
+    backupCmdRollback: "التراجع عن آخر تبديل",
+    errorNoSpace: "لا توجد مساحة خالية كافية على الخادم.",
+    errorRecipient: "أدخل مستلم age صالحًا (age1…).",
+    errorBackupRunning: "توجد نسخة احتياطية جارية أو مماثلة بالفعل.",
+    secondFactor: "طلب العامل الثاني المحلي",
+    secondFactorHint: "بعد تسجيل الدخول عبر هذا المزوّد، يجب على الحساب المحلي المرتبط الذي يستخدم المصادقة الثنائية إدخال رمزه أيضًا.",
+    secondFactorAdmins: "مسؤولو الجهاز",
+    secondFactorEveryone: "كل من فعّله",
+    secondFactorOff: "أبدًا",
   },
 };

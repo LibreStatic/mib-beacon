@@ -7,18 +7,17 @@ describe('compact agent profile management', () => {
   it('separates profiles and groups into reachable compact sections', () => {
     expect(source).toContain('useResponsiveLayout()');
     expect(source).toContain("useState<AgentManagementSection>('profiles')");
-    expect(source).toContain('accessibilityRole="radiogroup"');
-    expect(source).toContain('accessibilityRole="radio"');
-    expect(source).toContain('a11yState({ checked: selected }');
-    expect(source).toContain('aria-checked={selected}');
+    // The shared control provides the radio group semantics.
+    expect(source).toContain('<SegmentedControl');
+    expect(source).toContain("label={translate('agentsUi.section')}");
     expect(source).toContain("managementSection === 'profiles'");
     expect(source).toContain("managementSection === 'groups'");
   });
 
   it('keeps profile actions explicit and independently busy', () => {
-    expect(source).toContain('title="Edit"');
-    expect(source).toContain('title="Test"');
-    expect(source).toContain('title="Delete"');
+    expect(source).toContain("title={translate('agentsUi.edit')}");
+    expect(source).toContain("title={translate('agentsUi.test')}");
+    expect(source).toContain("title={translate('agentsUi.delete')}");
     expect(source).toContain('testingId');
     expect(source).toContain('deletingId');
     expect(source).toContain('editorBusy');
@@ -26,7 +25,7 @@ describe('compact agent profile management', () => {
 
   it('uses the shared cross-platform dialog for destructive confirmation', () => {
     expect(source).toContain('deleteCandidate');
-    expect(source).toContain('title="Delete agent profile?"');
+    expect(source).toContain("title={translate('agentsUi.deleteTitle')}");
     expect(source).not.toContain('Alert.alert');
   });
 });

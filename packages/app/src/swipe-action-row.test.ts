@@ -26,6 +26,7 @@ vi.mock('@mibbeacon/ui', () => ({
   a11yState: (state: object) => ({ accessibilityState: state }),
   useMotionResolution: () => 'full',
   useModalAnimation: (animation: string) => animation,
+  isRtlLayout: () => false,
   Text: 'Text',
   useTheme: () => ({ bg: '#101820', semantic: { status: { up: '#0f0', down: '#f00' } } }),
 }));

@@ -1,3 +1,4 @@
+import { CapabilityGate } from '../../components/CapabilityGate';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import {
   KeyboardAvoidingView,
@@ -26,6 +27,7 @@ import {
   useModalAnimation,
 } from '@mibbeacon/ui';
 import type {
+  EngineInfo,
   ResolverSourceDraft,
   SourceConfig,
   SourceKind,
@@ -35,7 +37,7 @@ import { SshHostKeyProbe } from '../../components/SshHostKeyProbe';
 import { CatalogDownloadHosts } from '../../components/CatalogDownloadHosts';
 import { parseHostList } from '../../resolver-hosts';
 import { type CapabilityKey } from '../../capabilities';
-import type { SupportedLocale } from '../../i18n/types';
+import { LOCALE_OPTIONS } from '../../i18n/locale-names';
 import { useEngine, useEngineOwnership } from '../../engine-context';
 import { useAppStore } from '../../store';
 import {
@@ -55,16 +57,26 @@ import {
   resolverSourceCollectionStatusText,
   resolverSourceEditorRecovery,
 } from '../../resolver-source-collection';
+import { useTranslate } from '../../i18n/context';
+import { translateNow } from '../../i18n/runtime';
 
-export const CUSTOM_KINDS: { kind: Exclude<SourceKind, 'cache'>; label: string }[] = [
-  { kind: 'http-template', label: 'HTTP template' },
+const URL_TEMPLATE_EXAMPLE = 'https://example/mibs/@mib@';
+
+const WEBDAV_EXAMPLE = 'https://dav.example/';
+
+const PRIVATE_KEY_EXAMPLE = '-----BEGIN OPENSSH PRIVATE KEY-----';
+const PUBLIC_HEADERS_EXAMPLE = '{"Accept":"text/plain"}';
+const SECRET_HEADERS_EXAMPLE = '{"Authorization":"Bearer …"}';
+
+export const CUSTOM_KINDS = [
+  { kind: 'http-template', labelKey: 'settingsPages.kindHttp' },
   { kind: 'ftp', label: 'FTP / FTPS' },
-  { kind: 'json-catalog', label: 'JSON catalog' },
-  { kind: 'github-tree', label: 'GitHub tree' },
+  { kind: 'json-catalog', labelKey: 'settingsPages.kindJson' },
+  { kind: 'github-tree', labelKey: 'settingsPages.kindGithub' },
   { kind: 'webdav', label: 'WebDAV' },
   { kind: 'sftp', label: 'SFTP' },
   { kind: 'scp', label: 'SCP' },
-];
+] as const;
 
 export const CAPABILITY_KEYS: CapabilityKey[] = [
   'trapReceive',
@@ -82,24 +94,17 @@ export const CAPABILITY_KEYS: CapabilityKey[] = [
   'diagnosticsExport',
 ];
 
-export const LOCALE_OPTIONS: { value: SupportedLocale | 'system'; label: string }[] = [
-  { value: 'system', label: 'System default' },
-  { value: 'en', label: 'English' },
-  { value: 'es', label: 'Español' },
-  { value: 'pt', label: 'Português' },
-  { value: 'fr', label: 'Français' },
-  { value: 'ar', label: 'العربية' },
-];
+export { LOCALE_OPTIONS };
 
-export const CISCO_SNAPSHOT_SECTIONS: { value: CiscoSnapshotCollectorSection; label: string }[] = [
-  { value: 'inventory', label: 'Inventory' },
-  { value: 'sensors', label: 'Sensors' },
-  { value: 'cpu', label: 'CPU' },
-  { value: 'memory', label: 'Memory' },
-  { value: 'software', label: 'Software' },
-  { value: 'neighbors', label: 'Neighbors' },
-  { value: 'stack', label: 'Stack' },
-];
+export const CISCO_SNAPSHOT_SECTIONS = [
+  'inventory',
+  'sensors',
+  'cpu',
+  'memory',
+  'software',
+  'neighbors',
+  'stack',
+] as const satisfies readonly CiscoSnapshotCollectorSection[];
 
 export function normalizeMonitoringInterval(value: string): number | null {
   const parsed = Number(value.trim());
@@ -172,6 +177,7 @@ export function SourceRow({
   testModule: string;
   onEdit: () => void;
 }) {
+  const tr = useTranslate();
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
@@ -214,8 +220,8 @@ export function SourceRow({
             <View
               {...dragResponder.panHandlers}
               accessible
-              accessibilityLabel={`Drag ${source.name} to change source priority`}
-              accessibilityHint="Drag vertically; keyboard and screen-reader users can use the arrow buttons"
+              accessibilityLabel={tr('settingsPages.dragSource', { name: source.name })}
+              accessibilityHint={tr('settingsPages.dragSourceHint')}
               style={styles.dragHandle}
             >
               <Text style={{ color: t.textDim, fontSize: 14 }}>↕</Text>
@@ -223,7 +229,7 @@ export function SourceRow({
             <Pressable
               disabled={first || blocked}
               accessibilityRole="button"
-              accessibilityLabel={`Move ${source.name} earlier`}
+              accessibilityLabel={tr('settingsPages.moveEarlier', { name: source.name })}
               {...a11yState({ disabled: first || blocked })}
               onPress={() =>
                 void moveResolverSource(engine, source.id, -1, ownsEngine).catch(() => undefined)
@@ -235,7 +241,7 @@ export function SourceRow({
             <Pressable
               disabled={last || blocked}
               accessibilityRole="button"
-              accessibilityLabel={`Move ${source.name} later`}
+              accessibilityLabel={tr('settingsPages.moveLater', { name: source.name })}
               {...a11yState({ disabled: last || blocked })}
               onPress={() =>
                 void moveResolverSource(engine, source.id, 1, ownsEngine).catch(() => undefined)
@@ -251,7 +257,9 @@ export function SourceRow({
         <Row style={styles.wrap}>
           <Text style={{ color: t.text, fontSize: 13, fontWeight: '800' }}>{source.name}</Text>
           <Pill text={source.kind} />
-          {source.builtIn ? <Pill text="built-in" color={t.kind.module} /> : null}
+          {source.builtIn ? (
+            <Pill text={tr('settingsPages.builtIn')} color={t.kind.module} />
+          ) : null}
           {sourceMutationStatus ? (
             <Pill
               text={sourceMutationStatus.toUpperCase()}
@@ -265,12 +273,14 @@ export function SourceRow({
         {source.stats ? (
           <Label tone="dim" size={9}>
             {source.stats.lastUsedAt
-              ? `Last used ${new Date(source.stats.lastUsedAt).toLocaleString()}`
-              : 'Never used'}
+              ? tr('settingsPages.lastUsed', {
+                  when: new Date(source.stats.lastUsedAt).toLocaleString(),
+                })
+              : tr('settingsPages.neverUsed')}
             {' · '}
-            {source.stats.lastResult ?? 'No result'}
+            {source.stats.lastResult ?? tr('settingsPages.noResult')}
             {' · '}
-            {source.stats.cacheHits} cache hits
+            {tr('settingsPages.cacheHits', { count: source.stats.cacheHits })}
           </Label>
         ) : null}
         {source.validationError ? (
@@ -282,8 +292,8 @@ export function SourceRow({
           <View style={{ gap: 2 }}>
             <Label tone={test.ok ? 'ok' : test.state === 'started' ? 'dim' : 'error'} size={10}>
               {test.ok
-                ? `Found at ${test.location ?? source.name}`
-                : `${test.stage ? `${test.stage}${test.httpStatus ? ` · HTTP ${test.httpStatus}` : ''}: ` : ''}${test.message ?? test.state}`}
+                ? tr('settingsPages.foundAt', { location: test.location ?? source.name })
+                : `${test.stage ? `${test.stage}${test.httpStatus ? tr('settingsPages.httpStatus', { httpStatus: test.httpStatus }) : ''}: ` : ''}${test.message ?? test.state}`}
             </Label>
             {test.responseExcerpt ? (
               <Mono dim size={9} numberOfLines={4}>
@@ -294,10 +304,10 @@ export function SourceRow({
         ) : null}
       </View>
       {fixedCache ? (
-        <Pill text="ALWAYS FIRST" color={t.ok} />
+        <Pill text={tr('settingsPages.alwaysFirst')} color={t.ok} />
       ) : (
         <ThemedSwitch
-          accessibilityLabel={`Enable ${source.name}`}
+          accessibilityLabel={tr('settingsPages.enableSource', { name: source.name })}
           value={source.enabled}
           disabled={blocked}
           onValueChange={() =>
@@ -308,7 +318,7 @@ export function SourceRow({
       <View style={styles.sourceActions}>
         {source.kind !== 'cache' ? (
           <Button
-            title={testing ? 'Testing…' : 'Test'}
+            title={testing ? tr('settingsPages.testing') : tr('settingsPages.testSource')}
             small
             variant="ghost"
             disabled={testing || !source.enabled || !testModule.trim()}
@@ -320,7 +330,13 @@ export function SourceRow({
           />
         ) : null}
         {!source.builtIn ? (
-          <Button title="Edit" small variant="ghost" disabled={blocked} onPress={onEdit} />
+          <Button
+            title={tr('settingsPages.edit')}
+            small
+            variant="ghost"
+            disabled={blocked}
+            onPress={onEdit}
+          />
         ) : null}
       </View>
     </View>
@@ -369,11 +385,19 @@ export interface FormState {
   allowPrivateNetwork: boolean;
 }
 
+/** Source kinds that depend on a host capability. */
+export const SOURCE_KIND_CAPABILITY: Partial<Record<SourceKind, 'resolverSsh' | 'resolverWebDav'>> =
+  { sftp: 'resolverSsh', scp: 'resolverSsh', webdav: 'resolverWebDav' };
+
 export function SourceEditor({
   source,
   visible,
   onClose,
+  capabilities,
+  onOpenSettings,
 }: {
+  capabilities?: EngineInfo['capabilities'];
+  onOpenSettings?: (settingsTarget: string) => void;
   source?: SourceConfig;
   visible: boolean;
   onClose: () => void;
@@ -382,7 +406,13 @@ export function SourceEditor({
   return (
     <Modal visible={visible} animationType={slideAnimation} onRequestClose={onClose}>
       {visible ? (
-        <SourceEditorBody key={source?.id ?? 'new'} source={source} onClose={onClose} />
+        <SourceEditorBody
+          key={source?.id ?? 'new'}
+          source={source}
+          onClose={onClose}
+          capabilities={capabilities}
+          onOpenSettings={onOpenSettings}
+        />
       ) : null}
     </Modal>
   );
@@ -391,10 +421,15 @@ export function SourceEditor({
 export function SourceEditorBody({
   source,
   onClose,
+  capabilities,
+  onOpenSettings,
 }: {
+  capabilities?: EngineInfo['capabilities'];
+  onOpenSettings?: (settingsTarget: string) => void;
   source?: SourceConfig;
   onClose: () => void;
 }) {
+  const tr = useTranslate();
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
@@ -410,6 +445,9 @@ export function SourceEditorBody({
   const [saving, setSaving] = useState(false);
   const [failedOperation, setFailedOperation] = useState<'save' | 'delete'>('save');
   const [localCommand, setLocalCommand] = useState<string | null>(null);
+  const capability = SOURCE_KIND_CAPABILITY[form.kind];
+  const availability = capability ? capabilities?.[capability] : undefined;
+  const unavailable = availability !== undefined && availability.state !== 'available';
   const previewing = Boolean(useAppStore((state) => state.sourcePreviewHandle));
   const catalogPreview = useAppStore((state) => state.sourcePreview);
   const editorRecovery = resolverSourceEditorRecovery(
@@ -449,7 +487,7 @@ export function SourceEditorBody({
     try {
       const draft = buildSourceDraft(form, source);
       if (draft.config.kind !== 'json-catalog')
-        throw new Error('Preview is available for JSON catalogs only.');
+        throw new Error(tr('settingsPages.previewJsonOnly'));
       await previewResolverSource(engine, draft, ownsEngine);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -479,50 +517,66 @@ export function SourceEditorBody({
     >
       <View style={[styles.editorHead, { borderBottomColor: t.border }]}>
         <View>
-          <SectionTitle>{source ? 'Edit custom source' : 'New custom source'}</SectionTitle>
+          <SectionTitle>
+            {source ? tr('settingsPages.editSource') : tr('settingsPages.newSource')}
+          </SectionTitle>
           <Text style={[styles.editorTitle, { color: t.text }]}>
-            {source?.name ?? 'Connect a catalog'}
+            {source?.name ?? tr('settingsPages.connectCatalog')}
           </Text>
         </View>
-        <Button title="Close" small variant="ghost" onPress={onClose} />
+        <Button title={tr('settingsUi.close')} small variant="ghost" onPress={onClose} />
       </View>
       <ScrollView contentContainerStyle={styles.editorContent} keyboardShouldPersistTaps="handled">
         {!source ? (
           <SegmentedControl
-            label="Source type"
+            label={tr('settingsPages.sourceType')}
             value={form.kind}
-            options={CUSTOM_KINDS.map((item) => ({ value: item.kind, label: item.label }))}
+            options={CUSTOM_KINDS.map((item) => ({
+              value: item.kind,
+              label: 'labelKey' in item ? tr(item.labelKey) : item.label,
+            }))}
             onChange={(kind) => patch({ kind })}
+          />
+        ) : null}
+        {capability && availability ? (
+          <CapabilityGate
+            capability={capability}
+            availability={availability}
+            onOpenSettings={onOpenSettings}
           />
         ) : null}
         <Row>
           <Field
-            label="Source ID"
+            label={tr('settingsPages.sourceId')}
             value={form.id}
             editable={!source}
             onChangeText={(id) => patch({ id })}
             placeholder="lab-catalog"
           />
-          <Field label="Display name" value={form.name} onChangeText={(name) => patch({ name })} />
+          <Field
+            label={tr('settingsPages.displayName')}
+            value={form.name}
+            onChangeText={(name) => patch({ name })}
+          />
         </Row>
 
         {form.kind === 'http-template' ? (
           <>
             <Field
-              label="URL template"
+              label={tr('settingsPages.urlTemplate')}
               value={form.urlTemplate}
               onChangeText={(urlTemplate) => patch({ urlTemplate })}
-              placeholder="https://example/mibs/@mib@"
+              placeholder={URL_TEMPLATE_EXAMPLE}
             />
             <Row>
               <Field
-                label="Fixed extension"
+                label={tr('settingsPages.fixedExtension')}
                 value={form.fixedExtension}
                 onChangeText={(fixedExtension) => patch({ fixedExtension })}
                 placeholder=".mib"
               />
               <Field
-                label="Module regex (optional)"
+                label={tr('settingsPages.moduleRegex')}
                 value={form.modulePattern}
                 onChangeText={(modulePattern) => patch({ modulePattern })}
               />
@@ -534,23 +588,22 @@ export function SourceEditorBody({
         {form.kind === 'webdav' ? (
           <>
             <Field
-              label="WebDAV base URL"
+              label={tr('settingsPages.webdavUrl')}
               value={form.baseUrl}
               onChangeText={(baseUrl) => patch({ baseUrl })}
-              placeholder="https://dav.example/"
+              placeholder={WEBDAV_EXAMPLE}
               autoCapitalize="none"
               keyboardType="url"
             />
             <Field
-              label="Remote root"
+              label={tr('settingsPages.remoteRoot')}
               value={form.root}
               onChangeText={(root) => patch({ root })}
               placeholder="/mibs/"
               autoCapitalize="none"
             />
             <Label tone="dim" size={11}>
-              WebDAV browsing is bounded to one directory level; paths stay inside this root and
-              never execute remote content.
+              {tr('settingsPages.webdavNote')}
             </Label>
             <HttpAuthFields form={form} patch={patch} />
           </>
@@ -559,9 +612,13 @@ export function SourceEditorBody({
         {form.kind === 'ftp' ? (
           <>
             <Row>
-              <Field label="Host" value={form.host} onChangeText={(host) => patch({ host })} />
               <Field
-                label="Port"
+                label={tr('settingsPages.host')}
+                value={form.host}
+                onChangeText={(host) => patch({ host })}
+              />
+              <Field
+                label={tr('settingsPages.port')}
                 keyboardType="number-pad"
                 value={form.port}
                 onChangeText={(port) => patch({ port })}
@@ -570,20 +627,20 @@ export function SourceEditorBody({
             </Row>
             <View style={styles.editorChoices}>
               <SegmentedControl
-                label="Transport security"
+                label={tr('settingsPages.transportSecurity')}
                 value={form.secure}
                 options={[
                   { value: 'none', label: 'FTP' },
                   {
                     value: 'ftps-explicit',
-                    label: 'Explicit FTPS',
+                    label: tr('settingsPages.explicitFtps'),
                     disabled: Platform.OS !== 'web',
                   },
                 ]}
                 onChange={(secure) => patch({ secure })}
               />
               <SettingToggle
-                label="Anonymous"
+                label={tr('settingsPages.anonymous')}
                 hint=""
                 value={form.anonymous}
                 onChange={(anonymous) => patch({ anonymous })}
@@ -591,34 +648,33 @@ export function SourceEditorBody({
             </View>
             {Platform.OS !== 'web' ? (
               <Label tone="error" size={10}>
-                Explicit FTPS is unavailable on mobile because certificate and hostname verification
-                is not supported. Use FTP or configure this source on a Node/Electron engine host.
+                {tr('settingsPages.ftpsMobile')}
               </Label>
             ) : null}
             {!form.anonymous ? (
               <Row>
                 <Field
-                  label="Username"
+                  label={tr('settingsPages.username')}
                   value={form.username}
                   onChangeText={(username) => patch({ username })}
                 />
                 <Field
-                  label="Password"
+                  label={tr('settingsPages.password')}
                   secureTextEntry
                   value={form.password}
                   onChangeText={(password) => patch({ password })}
-                  placeholder={source && 'Leave blank to keep existing'}
+                  placeholder={source && tr('settingsPages.keepExisting')}
                 />
               </Row>
             ) : null}
             <Field
-              label="Path template"
+              label={tr('settingsPages.pathTemplate')}
               value={form.pathTemplate}
               onChangeText={(pathTemplate) => patch({ pathTemplate })}
               placeholder="/pub/mibs/@mib@"
             />
             <Field
-              label="Fixed extension"
+              label={tr('settingsPages.fixedExtension')}
               value={form.fixedExtension}
               onChangeText={(fixedExtension) => patch({ fixedExtension })}
               placeholder=".mib"
@@ -629,9 +685,13 @@ export function SourceEditorBody({
         {form.kind === 'sftp' || form.kind === 'scp' ? (
           <>
             <Row>
-              <Field label="Host" value={form.host} onChangeText={(host) => patch({ host })} />
               <Field
-                label="Port"
+                label={tr('settingsPages.host')}
+                value={form.host}
+                onChangeText={(host) => patch({ host })}
+              />
+              <Field
+                label={tr('settingsPages.port')}
                 keyboardType="number-pad"
                 value={form.port}
                 onChangeText={(port) => patch({ port })}
@@ -640,13 +700,13 @@ export function SourceEditorBody({
             </Row>
             <Row>
               <Field
-                label="Username"
+                label={tr('settingsPages.username')}
                 value={form.username}
                 onChangeText={(username) => patch({ username })}
                 autoCapitalize="none"
               />
               <Field
-                label="Remote root"
+                label={tr('settingsPages.remoteRoot')}
                 value={form.root}
                 onChangeText={(root) => patch({ root })}
                 autoCapitalize="none"
@@ -654,11 +714,11 @@ export function SourceEditorBody({
               />
             </Row>
             <SegmentedControl
-              label="Credential type"
+              label={tr('settingsPages.credentialType')}
               value={form.credentialKind}
               options={[
-                { value: 'password', label: 'Password' },
-                { value: 'private-key', label: 'Private key' },
+                { value: 'password', label: tr('settingsPages.password') },
+                { value: 'private-key', label: tr('settingsPages.privateKey') },
               ]}
               onChange={(credentialKind) =>
                 patch(
@@ -670,46 +730,46 @@ export function SourceEditorBody({
             />
             {form.credentialKind === 'password' ? (
               <Field
-                label="SSH password (write-only)"
+                label={tr('settingsPages.sshPassword')}
                 secureTextEntry
                 value={form.password}
                 onChangeText={(password) => patch({ password, clearStoredCredential: false })}
-                placeholder={form.storedCredential ? 'Stored securely · leave blank to keep' : ''}
+                placeholder={form.storedCredential ? tr('settingsPages.storedKeep') : ''}
               />
             ) : (
               <Field
-                label="Private key (write-only)"
+                label={tr('settingsPages.privateKeyWrite')}
                 secureTextEntry
                 multiline
                 value={form.privateKey}
                 onChangeText={(privateKey) => patch({ privateKey, clearStoredCredential: false })}
                 placeholder={
-                  form.storedCredential
-                    ? 'Stored securely · leave blank to keep'
-                    : '-----BEGIN OPENSSH PRIVATE KEY-----'
+                  form.storedCredential ? tr('settingsPages.storedKeep') : PRIVATE_KEY_EXAMPLE
                 }
               />
             )}
             <Field
-              label="Passphrase (write-only, optional)"
+              label={tr('settingsPages.passphrase')}
               secureTextEntry
               value={form.passphrase}
               onChangeText={(passphrase) => patch({ passphrase })}
-              placeholder="Leave blank to keep existing"
+              placeholder={tr('settingsPages.keepExisting')}
             />
             {form.storedCredential ? (
               <Row style={styles.wrap}>
                 <Pill
                   text={
-                    form.clearStoredCredential ? 'CREDENTIAL WILL BE CLEARED' : 'CREDENTIAL STORED'
+                    form.clearStoredCredential
+                      ? tr('settingsPages.credentialWillClear')
+                      : tr('settingsPages.credentialStored')
                   }
                   color={form.clearStoredCredential ? t.warn : t.ok}
                 />
                 <Button
                   title={
                     form.clearStoredCredential
-                      ? 'Keep stored credential'
-                      : 'Clear stored credential'
+                      ? tr('settingsPages.keepCredential')
+                      : tr('settingsPages.clearCredential')
                   }
                   small
                   variant="ghost"
@@ -726,17 +786,17 @@ export function SourceEditorBody({
             ) : null}
             {form.kind === 'scp' ? (
               <Field
-                label="SCP path template"
+                label={tr('settingsPages.scpTemplate')}
                 value={form.pathTemplate}
                 onChangeText={(pathTemplate) => patch({ pathTemplate })}
                 placeholder="/srv/mibs/@mib@"
               />
             ) : null}
             <Field
-              label="Pinned host-key SHA-256 fingerprint"
+              label={tr('settingsPages.hostFingerprint')}
               value={form.hostKeySha256}
               onChangeText={(hostKeySha256) => patch({ hostKeySha256 })}
-              placeholder="base64 fingerprint, without sha256:"
+              placeholder={tr('settingsPages.fingerprintPlaceholder')}
               autoCapitalize="none"
             />
             <SshHostKeyProbe
@@ -752,24 +812,24 @@ export function SourceEditorBody({
         {form.kind === 'json-catalog' ? (
           <>
             <Field
-              label="Catalog URL"
+              label={tr('settingsPages.catalogUrl')}
               value={form.catalogUrl}
               onChangeText={(catalogUrl) => patch({ catalogUrl })}
             />
             <Field
-              label="URL JSONPath"
+              label={tr('settingsPages.urlJsonPath')}
               value={form.urlQuery}
               onChangeText={(urlQuery) => patch({ urlQuery })}
               placeholder="$.modules[*].url"
             />
             <Field
-              label="Name JSONPath (optional)"
+              label={tr('settingsPages.nameJsonPath')}
               value={form.nameQuery}
               onChangeText={(nameQuery) => patch({ nameQuery })}
               placeholder="$.modules[*].name"
             />
             <Field
-              label="Index refresh days"
+              label={tr('settingsPages.indexRefresh')}
               keyboardType="number-pad"
               value={form.refreshDays}
               onChangeText={(refreshDays) => patch({ refreshDays })}
@@ -783,14 +843,18 @@ export function SourceEditorBody({
               unapproved={catalogPreview?.result?.unapprovedHosts}
             />
             <Button
-              title={previewing ? 'Fetching preview…' : 'Preview catalog mapping'}
+              title={
+                previewing
+                  ? tr('settingsPages.fetchingPreview')
+                  : tr('settingsPages.previewMapping')
+              }
               small
               variant="ghost"
               disabled={previewing || saving}
               onPress={() => void previewCatalog()}
             />
             <Label tone="dim" size={11}>
-              Preview uses the live catalog endpoint without saving this source.
+              {tr('settingsPages.previewLiveNote')}
             </Label>
             {catalogPreview?.error ? (
               <Label tone="error" size={11}>
@@ -799,7 +863,7 @@ export function SourceEditorBody({
             ) : null}
             {catalogPreview?.result ? (
               <Card>
-                <SectionTitle>Live catalog preview</SectionTitle>
+                <SectionTitle>{tr('settingsPages.livePreview')}</SectionTitle>
                 {catalogPreview.result.entries.slice(0, 20).map((entry) => (
                   <View key={`${entry.name}-${entry.url}`} style={{ gap: 2 }}>
                     <Mono size={11}>{entry.name}</Mono>
@@ -810,13 +874,13 @@ export function SourceEditorBody({
                 ))}
                 {!catalogPreview.result.entries.length ? (
                   <Label tone="dim" size={11}>
-                    The catalog returned no mapped entries.
+                    {tr('settingsPages.noMapped')}
                   </Label>
                 ) : null}
                 {catalogPreview.result.rawSnippet ? (
                   <View style={styles.rawSnippet}>
                     <Label tone="dim" size={10}>
-                      RAW JSON SNIPPET (FIRST 4 KIB)
+                      {tr('settingsPages.rawSnippet')}
                     </Label>
                     <Mono dim size={9}>
                       {catalogPreview.result.rawSnippet}
@@ -831,44 +895,56 @@ export function SourceEditorBody({
         {form.kind === 'github-tree' ? (
           <>
             <Row>
-              <Field label="Owner" value={form.owner} onChangeText={(owner) => patch({ owner })} />
               <Field
-                label="Repository"
+                label={tr('settingsPages.owner')}
+                value={form.owner}
+                onChangeText={(owner) => patch({ owner })}
+              />
+              <Field
+                label={tr('settingsPages.repository')}
                 value={form.repo}
                 onChangeText={(repo) => patch({ repo })}
               />
             </Row>
             <Row>
               <Field
-                label="Branch"
+                label={tr('settingsPages.branch')}
                 value={form.branch}
                 onChangeText={(branch) => patch({ branch })}
               />
               <Field
-                label="Path prefix"
+                label={tr('settingsPages.pathPrefix')}
                 value={form.pathPrefix}
                 onChangeText={(pathPrefix) => patch({ pathPrefix })}
               />
             </Row>
             <Field
-              label="GitHub token (optional)"
+              label={tr('settingsPages.githubToken')}
               secureTextEntry
               value={form.token}
               onChangeText={(token) => patch({ token, clearStoredToken: false })}
               placeholder={
                 form.storedToken && !form.clearStoredToken
-                  ? 'Stored securely · leave blank to keep'
-                  : 'Optional token'
+                  ? tr('settingsPages.storedKeep')
+                  : tr('settingsPages.optionalToken')
               }
             />
             {form.storedToken ? (
               <Row style={styles.wrap}>
                 <Pill
-                  text={form.clearStoredToken ? 'TOKEN WILL BE CLEARED' : 'TOKEN STORED'}
+                  text={
+                    form.clearStoredToken
+                      ? tr('settingsPages.tokenWillClear')
+                      : tr('settingsPages.tokenStored')
+                  }
                   color={form.clearStoredToken ? t.warn : t.ok}
                 />
                 <Button
-                  title={form.clearStoredToken ? 'Keep stored token' : 'Clear stored token'}
+                  title={
+                    form.clearStoredToken
+                      ? tr('settingsPages.keepToken')
+                      : tr('settingsPages.clearToken')
+                  }
                   small
                   variant="ghost"
                   onPress={() => patch({ clearStoredToken: !form.clearStoredToken, token: '' })}
@@ -876,7 +952,7 @@ export function SourceEditorBody({
               </Row>
             ) : null}
             <Field
-              label="Tree refresh days"
+              label={tr('settingsPages.treeRefresh')}
               keyboardType="number-pad"
               value={form.refreshDays}
               onChangeText={(refreshDays) => patch({ refreshDays })}
@@ -893,13 +969,13 @@ export function SourceEditorBody({
         {editorRecovery === 'retry-local' ? (
           <Row style={styles.wrap}>
             <Button
-              title="Acknowledge"
+              title={tr('settingsPages.acknowledge')}
               small
               variant="ghost"
               onPress={() => sourceController.acknowledge()}
             />
             <Button
-              title="Retry rejected change"
+              title={tr('settingsPages.retryRejected')}
               small
               onPress={() => {
                 sourceController.prepareRetry();
@@ -911,7 +987,7 @@ export function SourceEditorBody({
         ) : null}
         {editorRecovery === 'acknowledge-queued' ? (
           <Button
-            title="Acknowledge and resume queued save"
+            title={tr('settingsPages.ackResume')}
             small
             variant="ghost"
             onPress={() => sourceController.acknowledge()}
@@ -919,20 +995,20 @@ export function SourceEditorBody({
         ) : null}
         {editorRecovery === 'reconcile' ? (
           <Button
-            title="Reconcile with engine"
+            title={tr('settingsPages.reconcileEngine')}
             small
             variant="ghost"
             onPress={() => void sourceController.reconcile().catch(() => undefined)}
           />
         ) : null}
         <Button
-          title={saving ? 'Saving…' : 'Save source'}
-          disabled={saving || editorBlocked}
+          title={saving ? tr('settingsPages.saving') : tr('settingsPages.saveSource')}
+          disabled={saving || editorBlocked || unavailable}
           onPress={() => void save()}
         />
         {source && !source.builtIn ? (
           <Button
-            title={saving ? 'Working…' : 'Delete source'}
+            title={saving ? tr('settingsPages.working') : tr('settingsPages.deleteSource')}
             variant="danger"
             disabled={saving || editorBlocked}
             onPress={() => void remove()}
@@ -951,51 +1027,54 @@ export function HttpAuthFields({
   form: FormState;
   patch: (next: Partial<FormState>) => void;
 }) {
+  const tr = useTranslate();
   const t = useTheme();
   return (
     <>
       <SegmentedControl
-        label="Authentication"
+        label={tr('settingsPages.authentication')}
         value={form.authKind}
         options={[
-          { value: 'none', label: 'No authentication' },
-          { value: 'basic', label: 'Basic authentication' },
+          { value: 'none', label: tr('settingsPages.noAuth') },
+          { value: 'basic', label: tr('settingsPages.basicAuth') },
         ]}
         onChange={(authKind) => patch({ authKind })}
       />
       {form.authKind === 'basic' ? (
         <Row>
           <Field
-            label="Username"
+            label={tr('settingsPages.username')}
             value={form.username}
             onChangeText={(username) => patch({ username })}
           />
           <Field
-            label="Password"
+            label={tr('settingsPages.password')}
             secureTextEntry
             value={form.password}
             onChangeText={(password) => patch({ password })}
-            placeholder="Leave blank to keep existing"
+            placeholder={tr('settingsPages.keepExisting')}
           />
         </Row>
       ) : null}
       <Field
-        label="Public headers (JSON)"
+        label={tr('settingsPages.publicHeaders')}
         multiline
         value={form.headers}
         onChangeText={(headers) => patch({ headers })}
-        placeholder={'{"Accept":"text/plain"}'}
+        placeholder={PUBLIC_HEADERS_EXAMPLE}
       />
       <Field
-        label="Secret headers (JSON)"
+        label={tr('settingsPages.secretHeaders')}
         multiline
         secureTextEntry
         value={form.secretHeaders}
         onChangeText={(secretHeaders) => patch({ secretHeaders, clearStoredSecretHeaders: false })}
         placeholder={
           form.storedSecretHeaders && !form.clearStoredSecretHeaders
-            ? `${form.storedSecretHeaders} secret header(s) stored · enter JSON to replace`
-            : '{"Authorization":"Bearer …"}'
+            ? tr('settingsPages.headersStoredHint', {
+                storedSecretHeaders: form.storedSecretHeaders,
+              })
+            : SECRET_HEADERS_EXAMPLE
         }
       />
       {form.storedSecretHeaders ? (
@@ -1003,13 +1082,19 @@ export function HttpAuthFields({
           <Pill
             text={
               form.clearStoredSecretHeaders
-                ? 'HEADERS WILL BE CLEARED'
-                : `${form.storedSecretHeaders} SECRET HEADER(S) STORED`
+                ? tr('settingsPages.headersWillClear')
+                : tr('settingsPages.headersStored', {
+                    storedSecretHeaders: form.storedSecretHeaders,
+                  })
             }
             color={form.clearStoredSecretHeaders ? t.warn : t.ok}
           />
           <Button
-            title={form.clearStoredSecretHeaders ? 'Keep stored headers' : 'Clear stored headers'}
+            title={
+              form.clearStoredSecretHeaders
+                ? tr('settingsPages.keepHeaders')
+                : tr('settingsPages.clearHeaders')
+            }
             small
             variant="ghost"
             onPress={() =>
@@ -1143,7 +1228,7 @@ export function sourceToForm(source?: SourceConfig): FormState {
 
 export function buildSourceDraft(form: FormState, source?: SourceConfig): ResolverSourceDraft {
   const id = slug(form.id || form.name);
-  if (!id || !form.name.trim()) throw new Error('Source ID and name are required.');
+  if (!id || !form.name.trim()) throw new Error(translateNow('settingsPages.errIdName'));
   const base = {
     id,
     name: form.name.trim(),
@@ -1165,7 +1250,7 @@ export function buildSourceDraft(form: FormState, source?: SourceConfig): Resolv
   let config: SourceConfig;
   if (form.kind === 'http-template') {
     if (!form.urlTemplate.includes('@mib@'))
-      throw new Error('HTTP URL template must contain @mib@.');
+      throw new Error(translateNow('settingsPages.errHttpTemplate'));
     config = {
       ...base,
       kind: form.kind,
@@ -1178,11 +1263,9 @@ export function buildSourceDraft(form: FormState, source?: SourceConfig): Resolv
     };
   } else if (form.kind === 'ftp') {
     if (!form.host.trim() || !form.pathTemplate.includes('@mib@'))
-      throw new Error('FTP host and a path containing @mib@ are required.');
+      throw new Error(translateNow('settingsPages.errFtp'));
     if (Platform.OS !== 'web' && form.secure === 'ftps-explicit')
-      throw new Error(
-        'Explicit FTPS is unavailable on mobile because certificate and hostname verification is not supported.',
-      );
+      throw new Error(translateNow('settingsPages.errFtpsMobile'));
     config = {
       ...base,
       kind: form.kind,
@@ -1196,11 +1279,10 @@ export function buildSourceDraft(form: FormState, source?: SourceConfig): Resolv
     };
   } else if (form.kind === 'sftp' || form.kind === 'scp') {
     if (!form.host.trim() || !form.username.trim() || !form.root.trim())
-      throw new Error('SSH host, username, and root are required.');
-    if (!form.hostKeySha256.trim())
-      throw new Error('Confirm the observed SSH host-key SHA-256 fingerprint before saving.');
+      throw new Error(translateNow('settingsPages.errSsh'));
+    if (!form.hostKeySha256.trim()) throw new Error(translateNow('settingsPages.errFingerprint'));
     if (form.kind === 'scp' && !form.pathTemplate.includes('@mib@'))
-      throw new Error('SCP path template must contain @mib@.');
+      throw new Error(translateNow('settingsPages.errScp'));
     const sshBase = {
       ...base,
       host: form.host.trim(),
@@ -1216,7 +1298,7 @@ export function buildSourceDraft(form: FormState, source?: SourceConfig): Resolv
         : { ...sshBase, kind: 'scp', pathTemplate: form.pathTemplate.trim() };
   } else if (form.kind === 'json-catalog') {
     if (!form.catalogUrl.trim() || !form.urlQuery.trim())
-      throw new Error('Catalog URL and URL JSONPath are required.');
+      throw new Error(translateNow('settingsPages.errCatalog'));
     config = {
       ...base,
       kind: form.kind,
@@ -1232,9 +1314,9 @@ export function buildSourceDraft(form: FormState, source?: SourceConfig): Resolv
     };
   } else if (form.kind === 'webdav') {
     if (!form.baseUrl.trim() || !form.root.trim())
-      throw new Error('WebDAV base URL and remote root are required.');
+      throw new Error(translateNow('settingsPages.errWebdav'));
     if (!/^https?:\/\//i.test(form.baseUrl.trim()))
-      throw new Error('WebDAV base URL must use HTTP or HTTPS.');
+      throw new Error(translateNow('settingsPages.errWebdavScheme'));
     config = {
       ...base,
       kind: form.kind,
@@ -1248,7 +1330,7 @@ export function buildSourceDraft(form: FormState, source?: SourceConfig): Resolv
     };
   } else {
     if (!form.owner.trim() || !form.repo.trim() || !form.branch.trim())
-      throw new Error('GitHub owner, repository, and branch are required.');
+      throw new Error(translateNow('settingsPages.errGithub'));
     config = {
       ...base,
       kind: form.kind,
@@ -1275,7 +1357,7 @@ export function parseHeaders(value: string): Record<string, string> {
     typeof parsed !== 'object' ||
     Object.values(parsed).some((item) => typeof item !== 'string')
   )
-    throw new Error('Headers must be a JSON object with string values.');
+    throw new Error(translateNow('settingsPages.errHeaders'));
   return parsed as Record<string, string>;
 }
 
@@ -1301,7 +1383,7 @@ export function formatBytes(bytes: number): string {
       : `${(bytes / 1024 / 1024).toFixed(1)} MiB`;
 }
 export function sourceLocation(source: SourceConfig): string {
-  if (source.kind === 'cache') return 'Private content-addressed engine cache';
+  if (source.kind === 'cache') return translateNow('settingsPages.privateCache');
   if (source.kind === 'http-template') return source.urlTemplate;
   if (source.kind === 'github-tree')
     return `github.com/${source.owner}/${source.repo}/${source.branch}/${source.pathPrefix ?? ''}`;
@@ -1321,7 +1403,7 @@ export const styles = StyleSheet.create({
   settingsStripContent: { paddingHorizontal: 10, paddingVertical: 7, gap: 6 },
   settingsIndex: {
     width: 176,
-    borderRightWidth: 1,
+    borderEndWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 16,
     gap: 7,
@@ -1399,7 +1481,7 @@ export const styles = StyleSheet.create({
   sourceOrder: { width: 44, alignItems: 'center' },
   dragHandle: { paddingHorizontal: 5, paddingVertical: 2 },
   reorderButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  sourceActions: { flexDirection: 'row', gap: 5, marginLeft: 30 },
+  sourceActions: { flexDirection: 'row', gap: 5, marginStart: 30 },
   historyRow: {
     flexDirection: 'row',
     alignItems: 'center',

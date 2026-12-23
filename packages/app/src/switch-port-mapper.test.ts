@@ -1,8 +1,11 @@
+import { inlineEnglish } from './i18n/english-source.test-helper';
 import { toolsScreenSource as toolsSource } from './tools-screen-source.test-helper';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const component = readFileSync(new URL('./components/SwitchPortMapper.tsx', import.meta.url), 'utf8');
+const component = inlineEnglish(
+  readFileSync(new URL('./components/SwitchPortMapper.tsx', import.meta.url), 'utf8'),
+);
 const screen = toolsSource;
 const catalog = readFileSync(new URL('./keyboard-action-catalog.ts', import.meta.url), 'utf8');
 

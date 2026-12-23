@@ -4,21 +4,22 @@ import { RELEASE_INFO } from '../../../generated/release-info';
 import licenseInventory from '../../../generated/third-party-licenses.json';
 import { styles } from '../shared';
 import type { SettingsModel } from '../model';
+import { useTranslate } from '../../../i18n/context';
 
 export function AboutSettings({ model }: { model: SettingsModel }) {
+  const tr = useTranslate();
   const { t, showLicenses, setShowLicenses } = model;
   return (
     <>
       <Card>
-        <SectionTitle>About MIB Beacon</SectionTitle>
-        <Label size={12}>Version {RELEASE_INFO.version}</Label>
+        <SectionTitle>{tr('settingsPages.aboutHeading')}</SectionTitle>
+        <Label size={12}>{tr('settingsPages.version', { version: RELEASE_INFO.version })}</Label>
         <Label tone="dim" size={11}>
-          Copyright LibreStatic contributors. Licensed under {RELEASE_INFO.license}. This software
-          comes with no warranty.
+          {tr('settingsPages.copyright', { license: RELEASE_INFO.license })}
         </Label>
         <Row style={styles.wrap}>
           <Button
-            title="Source for this exact version"
+            title={tr('settingsPages.sourceForVersion')}
             small
             variant="ghost"
             onPress={() => void Linking.openURL(RELEASE_INFO.exactSourceUrl)}
@@ -26,8 +27,8 @@ export function AboutSettings({ model }: { model: SettingsModel }) {
           <Button
             title={
               showLicenses
-                ? 'Hide dependency licenses'
-                : `Dependency licenses (${licenseInventory.packages.length})`
+                ? tr('settingsPages.hideLicenses')
+                : tr('settingsPages.showLicenses', { length: licenseInventory.packages.length })
             }
             small
             variant="ghost"
@@ -53,8 +54,7 @@ export function AboutSettings({ model }: { model: SettingsModel }) {
         ) : null}
         {licenseInventory.buildOnlyExceptions.length ? (
           <Label tone="dim" size={9}>
-            Build-only exclusions are recorded in the generated inventory and are not linked into
-            release applications.
+            {tr('settingsPages.buildExclusions')}
           </Label>
         ) : null}
       </Card>

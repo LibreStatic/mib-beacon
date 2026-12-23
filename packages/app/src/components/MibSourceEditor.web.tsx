@@ -67,6 +67,15 @@ const PHRASE_KEYS = {
   replace: 'mibWorkspaceUi.searchReplace',
   'replace all': 'mibWorkspaceUi.searchReplaceAll',
   close: 'mibWorkspaceUi.searchClose',
+  'current match': 'mibEditor.cmCurrentMatch',
+  'on line': 'mibEditor.cmOnLine',
+  'replaced match on line $': 'mibEditor.cmReplacedOnLine',
+  'replaced $ matches': 'mibEditor.cmReplacedMatches',
+  'Go to line': 'mibEditor.cmGoToLine',
+  go: 'mibEditor.cmGo',
+  Diagnostics: 'mibEditor.cmDiagnostics',
+  'No diagnostics': 'mibEditor.cmNoDiagnostics',
+  'Control character': 'mibEditor.cmControlCharacter',
 } as const;
 
 function phrases(t: Translate): Record<string, string> {
@@ -133,12 +142,15 @@ export function MibSourceEditor({
     <Card style={styles.card}>
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <SectionTitle>MIB source editor</SectionTitle>
+          <SectionTitle>{t('mibEditor.sourceEditor')}</SectionTitle>
           <Mono dim size={10}>
-            Plain text only · no source is executed in the editor
+            {t('mibEditor.plainText')}
           </Mono>
         </View>
-        <Pill text={syncState.replace('-', ' ')} color={theme[mibEditorStateTone(syncState)]} />
+        <Pill
+          text={t(`mibEditor.state_${syncState}`)}
+          color={theme[mibEditorStateTone(syncState)]}
+        />
       </View>
       <EditorBoundary fallback={plain}>
         <Suspense fallback={plain}>
@@ -164,13 +176,15 @@ export function MibSourceEditor({
       </View>
       <View style={styles.toolbar}>
         <Label tone="dim" size={11}>
-          {byteLength ?? new TextEncoder().encode(text).byteLength} bytes ·{' '}
-          {text.split(/\r?\n/).length} lines
+          {t('mibEditor.sizeLines', {
+            bytes: byteLength ?? new TextEncoder().encode(text).byteLength,
+            count: text.split(/\r?\n/).length,
+          })}
         </Label>
         <View style={styles.actions}>
           {onUndo ? (
             <Button
-              title="Undo local edit"
+              title={t('mibEditor.undoLocal')}
               small
               variant="ghost"
               onPress={onUndo}
@@ -179,7 +193,7 @@ export function MibSourceEditor({
           ) : null}
           {onDiscard ? (
             <Button
-              title="Discard draft"
+              title={t('mibEditor.discardDraft')}
               small
               variant="ghost"
               onPress={onDiscard}
@@ -190,7 +204,7 @@ export function MibSourceEditor({
       </View>
       {diagnostics.length > 0 ? (
         <ScrollView style={styles.problems} contentContainerStyle={styles.problemsContent}>
-          <Text style={{ color: theme.error, fontWeight: '800' }}>Problems</Text>
+          <Text style={{ color: theme.error, fontWeight: '800' }}>{t('mibEditor.problems')}</Text>
           {located.map((diagnostic, index) => (
             <Pressable
               key={`${index}-${diagnostic.text}`}

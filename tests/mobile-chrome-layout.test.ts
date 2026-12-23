@@ -19,8 +19,6 @@ describe('mobile application chrome', () => {
 
     expect(packetLayout).toContain('export const MOBILE_PACKET_CONSOLE_COLLAPSED_SIZE = 24;');
     expect(appRoot).toContain("mode === 'compact' ? styles.mobileBody : null");
-    expect(appRoot).toMatch(
-      /mobileBody:\s*\{[^}]*paddingTop:\s*MOBILE_PACKET_CONSOLE_COLLAPSED_SIZE[^}]*\}/s,
-    );
+    expect(appRoot).toContain('mobileBody: { paddingTop: packetDockHeight(Platform.OS) }');
   });
 });

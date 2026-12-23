@@ -3,8 +3,10 @@ import { RELEASE_INFO } from '../../../generated/release-info';
 import { updatePreferenceStatusText } from '../../../update-preference-transaction';
 import { toUpdatePreferenceSnapshot, SettingToggle, styles } from '../shared';
 import type { SettingsModel } from '../model';
+import { useTranslate } from '../../../i18n/context';
 
 export function UpdatesSettings({ model }: { model: SettingsModel }) {
+  const tr = useTranslate();
   const {
     host,
     t,
@@ -20,21 +22,21 @@ export function UpdatesSettings({ model }: { model: SettingsModel }) {
   return (
     <>
       <Card>
-        <SectionTitle>Desktop updates</SectionTitle>
+        <SectionTitle>{tr('settingsPages.desktopUpdates')}</SectionTitle>
         {host?.updates ? (
           <>
             {updatePreferenceReadiness.phase === 'loading' ||
             updatePreferenceReadiness.phase === 'unloaded' ? (
               <Label tone="dim" size={11}>
-                Loading the authoritative update preference…
+                {tr('settingsPages.updatePrefLoading')}
               </Label>
             ) : updatePreferenceReadiness.phase === 'error' ? (
               <>
                 <Label tone="error" size={11}>
-                  Update preference could not be loaded. {updatePreferenceReadiness.error}
+                  {tr('settingsPages.updatePrefFailed', { error: updatePreferenceReadiness.error })}
                 </Label>
                 <Button
-                  title="Retry loading"
+                  title={tr('settingsPages.liveRetryLoading')}
                   small
                   variant="ghost"
                   onPress={() =>
@@ -54,8 +56,8 @@ export function UpdatesSettings({ model }: { model: SettingsModel }) {
             ) : (
               <>
                 <SettingToggle
-                  label="Check for updates automatically"
-                  hint="Off by default. Enabling this permits packaged desktop builds to contact GitHub Releases after startup."
+                  label={tr('settingsPages.autoCheck')}
+                  hint={tr('settingsPages.autoCheckHint')}
                   value={automaticChecks}
                   disabled={['uncertain', 'error-reverted'].includes(updatePreferenceState.phase)}
                   onChange={(enabled) => updatePreferenceController.edit(enabled)}
@@ -78,13 +80,13 @@ export function UpdatesSettings({ model }: { model: SettingsModel }) {
                 </Label>
                 <Row style={styles.wrap}>
                   <Button
-                    title="Save preference"
+                    title={tr('settingsPages.savePreference')}
                     small
                     disabled={updatePreferenceState.phase !== 'dirty'}
                     onPress={() => void dispatchRegistered('settings:save-update-preference')}
                   />
                   <Button
-                    title="Cancel / revert"
+                    title={tr('settingsPages.cancelRevert')}
                     small
                     variant="ghost"
                     disabled={!updatePreferenceController.canCancel()}
@@ -93,13 +95,13 @@ export function UpdatesSettings({ model }: { model: SettingsModel }) {
                   {updatePreferenceState.phase === 'error-reverted' ? (
                     <>
                       <Button
-                        title="Retry"
+                        title={tr('settingsPages.retry')}
                         small
                         variant="ghost"
                         onPress={() => void dispatchRegistered('settings:retry-update-preference')}
                       />
                       <Button
-                        title="Acknowledge"
+                        title={tr('settingsPages.acknowledge')}
                         small
                         variant="ghost"
                         onPress={() =>
@@ -110,7 +112,7 @@ export function UpdatesSettings({ model }: { model: SettingsModel }) {
                   ) : null}
                   {updatePreferenceState.phase === 'uncertain' ? (
                     <Button
-                      title="Check remote value"
+                      title={tr('settingsPages.checkRemote')}
                       small
                       variant="ghost"
                       onPress={() =>
@@ -133,7 +135,11 @@ export function UpdatesSettings({ model }: { model: SettingsModel }) {
                 }
               />
               <Button
-                title={updateStatus?.phase === 'checking' ? 'Checking…' : 'Check now'}
+                title={
+                  updateStatus?.phase === 'checking'
+                    ? tr('settingsPages.checking')
+                    : tr('settingsPages.checkNow')
+                }
                 small
                 variant="ghost"
                 disabled={updateStatus?.phase === 'checking'}
@@ -141,23 +147,25 @@ export function UpdatesSettings({ model }: { model: SettingsModel }) {
               />
               {updateStatus?.phase === 'available' ? (
                 <Button
-                  title="Download update"
+                  title={tr('settingsPages.downloadUpdate')}
                   small
                   onPress={() => runUpdateStatusAction(() => host.updates!.download())}
                 />
               ) : null}
               {updateStatus?.phase === 'downloaded' ? (
                 <Button
-                  title="Restart and install"
+                  title={tr('settingsPages.restartInstall')}
                   small
                   onPress={() => void host.updates?.install()}
                 />
               ) : null}
             </Row>
             <Label tone="dim" size={11}>
-              Current {updateStatus?.currentVersion ?? RELEASE_INFO.version}
+              {tr('settingsPages.currentVersion', {
+                version: updateStatus?.currentVersion ?? RELEASE_INFO.version,
+              })}
               {updateStatus?.availableVersion
-                ? ` · available ${updateStatus.availableVersion}`
+                ? ` · ${tr('settingsPages.availableVersion', { version: updateStatus.availableVersion })}`
                 : ''}
               {typeof updateStatus?.percent === 'number'
                 ? ` · ${updateStatus.percent.toFixed(0)}%`
@@ -169,13 +177,12 @@ export function UpdatesSettings({ model }: { model: SettingsModel }) {
               </Label>
             ) : null}
             <Label tone="dim" size={10}>
-              AppImage, NSIS, and dmg builds use this updater. deb/rpm update manually; Flatpak
-              updates through Flathub.
+              {tr('settingsPages.updaterNote')}
             </Label>
           </>
         ) : (
           <Label tone="dim" size={11}>
-            Application updates are managed by this platform's package or app-store mechanism.
+            {tr('settingsPages.platformUpdates')}
           </Label>
         )}
       </Card>

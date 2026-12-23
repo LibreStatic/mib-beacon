@@ -44,37 +44,47 @@ export function PatternTracer({
       forceOpen={Boolean(patternHandle) || failed}
       badge={
         patternHandle ? (
-          <Pill text={patternStopping ? 'STOPPING' : 'RUNNING'} color={t.warn} />
+          <Pill
+            text={
+              patternStopping
+                ? translate('toolScreens.stopping')
+                : translate('toolScreens.runningUpper')
+            }
+            color={t.warn}
+          />
         ) : null
       }
     >
       <Label tone="dim" size={10}>
-        Mark repeated requests over the graph and overlay measured response time. Active runs use
-        fixed cadence; history mode adds markers without sending traffic.
+        {translate('toolScreens.patternIntro')}
       </Label>
       <Row style={styles.wrap}>
         <Chip
-          label="Active test"
+          label={translate('toolScreens.activeTest')}
           active={tool.patternMode === 'active'}
           onPress={() => tool.setPatternMode('active')}
         />
         <Chip
-          label="Annotate history"
+          label={translate('toolScreens.annotate')}
           active={tool.patternMode === 'passive'}
           onPress={() => tool.setPatternMode('passive')}
         />
       </Row>
       <Row style={styles.wrap}>
-        <Field label="Name" value={tool.patternName} onChangeText={tool.setPatternName} />
         <Field
-          label="Cadence ms"
+          label={translate('toolScreens.name')}
+          value={tool.patternName}
+          onChangeText={tool.setPatternName}
+        />
+        <Field
+          label={translate('toolScreens.cadenceMs')}
           value={tool.patternCadence}
           onChangeText={tool.setPatternCadence}
           keyboardType="numeric"
         />
         {tool.patternMode === 'active' ? (
           <Field
-            label="Duration ms"
+            label={translate('toolScreens.durationMs')}
             value={tool.patternDuration}
             onChangeText={tool.setPatternDuration}
             keyboardType="numeric"
@@ -82,24 +92,36 @@ export function PatternTracer({
         ) : (
           <>
             <Field
-              label="Start ISO time"
+              label={translate('toolScreens.startIso')}
               value={tool.patternStart}
               onChangeText={tool.setPatternStart}
             />
-            <Field label="End ISO time" value={tool.patternEnd} onChangeText={tool.setPatternEnd} />
+            <Field
+              label={translate('toolScreens.endIso')}
+              value={tool.patternEnd}
+              onChangeText={tool.setPatternEnd}
+            />
           </>
         )}
       </Row>
       <Row style={styles.wrap}>
         <Button
-          title={tool.patternMode === 'active' ? 'Start pattern' : 'Annotate history'}
+          title={
+            tool.patternMode === 'active'
+              ? translate('toolScreens.startPatternShort')
+              : translate('toolScreens.annotate')
+          }
           small
           disabled={!selected.length || Boolean(patternHandle) || patternBlocked}
           onPress={onStart}
         />
         {patternHandle ? (
           <Button
-            title={patternStopping ? 'Stopping…' : 'Stop'}
+            title={
+              patternStopping
+                ? translate('toolScreens.stoppingButton')
+                : translate('toolScreens.stop')
+            }
             small
             variant="danger"
             disabled={patternStopping || patternBlocked}
@@ -107,7 +129,7 @@ export function PatternTracer({
           />
         ) : null}
         <Label tone="dim" size={10}>
-          Marker color: {tool.patternTraceColor}
+          {translate('toolScreens.markerColor', { color: tool.patternTraceColor })}
         </Label>
       </Row>
       {patternSnapshot.phase !== 'confirmed' ? (
@@ -120,29 +142,32 @@ export function PatternTracer({
           size={10}
         >
           {patternSnapshot.phase === 'queued'
-            ? `${patternSnapshot.queued} pattern change(s) queued`
+            ? translate('toolScreens.patternsQueued', { count: patternSnapshot.queued })
             : patternSnapshot.phase === 'updating'
-              ? `Updating ${patternSnapshot.active ?? 'patterns'}…`
-              : (patternSnapshot.error ?? `Pattern persistence ${patternSnapshot.phase}`)}
+              ? translate('toolScreens.updatingPatterns', {
+                  name: patternSnapshot.active ?? translate('toolScreens.patterns'),
+                })
+              : (patternSnapshot.error ??
+                translate('toolScreens.patternPersistence', { phase: patternSnapshot.phase }))}
         </Label>
       ) : null}
       {patternSnapshot.readiness.phase === 'error' ? (
         <Button
-          title="Retry pattern load"
+          title={translate('toolScreens.retryPatterns')}
           small
           variant="ghost"
           onPress={() => void patterns.load().catch(report)}
         />
       ) : patternSnapshot.phase === 'uncertain' ? (
         <Button
-          title="Reconcile pattern state"
+          title={translate('toolScreens.reconcilePatterns')}
           small
           variant="ghost"
           onPress={() => void patterns.reconcile().catch(report)}
         />
       ) : ['error-reverted', 'conflict'].includes(patternSnapshot.phase) ? (
         <Button
-          title="Acknowledge pattern error"
+          title={translate('toolScreens.ackPatternError')}
           small
           variant="ghost"
           onPress={() => patterns.acknowledge()}
@@ -154,11 +179,15 @@ export function PatternTracer({
             <Row key={session.id} style={local.row}>
               <View style={[local.dot, { backgroundColor: session.color }]} />
               <Label size={10}>
-                {session.name} · {session.mode} · {session.successCount}/{session.hitCount}{' '}
-                successful
+                {translate('toolScreens.successful', {
+                  name: session.name,
+                  mode: session.mode,
+                  success: session.successCount,
+                  total: session.hitCount,
+                })}
               </Label>
               <Button
-                title="Delete"
+                title={translate('toolScreens.delete')}
                 small
                 variant="danger"
                 disabled={patternBlocked}

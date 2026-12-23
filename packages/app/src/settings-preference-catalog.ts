@@ -2,7 +2,7 @@ export type PreferenceClassification = 'settings-backed' | 'contextual-only' | '
 
 export interface PreferenceCatalogEntry {
   id: string;
-  label: string;
+  name: string;
   classification: PreferenceClassification;
   owner:
     | 'appearance'
@@ -29,7 +29,7 @@ export const PREFERENCE_CATALOG = [
     id: 'appearance.theme-mode',
     storageKeys: ['mibbeacon:theme', 'mibbeacon:theme-light', 'mibbeacon:theme-dark'],
     renderedText: 'Color mode',
-    label: 'Color mode and theme selection',
+    name: 'Color mode and theme selection',
     classification: 'settings-backed',
     owner: 'appearance',
     settingsSection: 'appearance',
@@ -39,7 +39,7 @@ export const PREFERENCE_CATALOG = [
     id: 'appearance.density',
     storageKeys: ['mibbeacon:density'],
     renderedText: 'Density',
-    label: 'Interface density',
+    name: 'Interface density',
     classification: 'settings-backed',
     owner: 'appearance',
     settingsSection: 'appearance',
@@ -49,7 +49,7 @@ export const PREFERENCE_CATALOG = [
     id: 'notifications.trap-rules',
     storageKeys: ['mibbeacon:notifications:trap-rules'],
     renderedText: 'Trap rule notifications',
-    label: 'Trap rule notifications',
+    name: 'Trap rule notifications',
     classification: 'settings-backed',
     owner: 'notifications',
     settingsSection: 'notifications',
@@ -59,7 +59,7 @@ export const PREFERENCE_CATALOG = [
     id: 'notifications.watch-alerts',
     storageKeys: ['mibbeacon:notifications:watch-alerts'],
     renderedText: 'Watch alert notifications',
-    label: 'Watch alert notifications',
+    name: 'Watch alert notifications',
     classification: 'settings-backed',
     owner: 'notifications',
     settingsSection: 'notifications',
@@ -69,7 +69,7 @@ export const PREFERENCE_CATALOG = [
     id: 'layout.split-panes',
     storageKeys: ['mibbeacon:split:'],
     renderedText: 'Reset split panes',
-    label: 'Split pane ratios',
+    name: 'Split pane ratios',
     classification: 'settings-backed',
     owner: 'layout',
     settingsSection: 'layout',
@@ -79,7 +79,7 @@ export const PREFERENCE_CATALOG = [
     id: 'layout.packet-dock',
     storageKeys: ['mibbeacon:window-2:dock:mib-navigation'],
     renderedText: 'Reset packet dock',
-    label: 'Packet dock size',
+    name: 'Packet dock size',
     classification: 'settings-backed',
     owner: 'layout',
     settingsSection: 'layout',
@@ -88,7 +88,7 @@ export const PREFERENCE_CATALOG = [
   {
     id: 'activity.packet-retention',
     renderedText: 'Packet capture storage',
-    label: 'Packet capture disk retention',
+    name: 'Packet capture disk retention',
     classification: 'settings-backed',
     owner: 'activity',
     settingsSection: 'activity',
@@ -97,7 +97,7 @@ export const PREFERENCE_CATALOG = [
   {
     id: 'resolver.external-sources',
     renderedText: 'Add source',
-    label: 'Resolver external source priority',
+    name: 'Resolver external source priority',
     classification: 'settings-backed',
     owner: 'resolver',
     settingsSection: 'sources',
@@ -106,7 +106,7 @@ export const PREFERENCE_CATALOG = [
   {
     id: 'live-mibs.refresh-policy',
     renderedText: 'Refresh strategy',
-    label: 'Live MIB refresh policy',
+    name: 'Live MIB refresh policy',
     classification: 'settings-backed',
     owner: 'live-mibs',
     settingsSection: 'liveMibs',
@@ -114,7 +114,7 @@ export const PREFERENCE_CATALOG = [
   },
   {
     id: 'tools.active-section',
-    label: 'Tools active section',
+    name: 'Tools active section',
     classification: 'contextual-only',
     owner: 'tools',
     rationale: 'Ephemeral page navigation state; it is not persisted or reused outside Tools.',
@@ -123,7 +123,7 @@ export const PREFERENCE_CATALOG = [
     id: 'tools.export-format',
     storageKeys: ['mibbeacon:monitoring-exports:v1'],
     renderedText: 'Default monitoring export format',
-    label: 'Monitoring export defaults',
+    name: 'Monitoring export defaults',
     classification: 'settings-backed',
     owner: 'tools',
     settingsSection: 'tools',
@@ -133,7 +133,7 @@ export const PREFERENCE_CATALOG = [
     id: 'mib-workspace.editor',
     storageKeys: ['mibbeacon:mib-workspace:v1'],
     renderedText: 'Include descriptions in default diff',
-    label: 'MIB workspace draft editor behavior',
+    name: 'MIB workspace draft editor behavior',
     classification: 'settings-backed',
     owner: 'mib-workspace',
     settingsSection: 'tools',
@@ -142,7 +142,7 @@ export const PREFERENCE_CATALOG = [
   },
   {
     id: 'resolver.consent-prompt-response',
-    label: 'Per-prompt external access consent response',
+    name: 'Per-prompt external access consent response',
     classification: 'constrained',
     owner: 'resolver',
     rationale:
@@ -150,7 +150,7 @@ export const PREFERENCE_CATALOG = [
   },
   {
     id: 'appearance.motion',
-    label: 'Motion',
+    name: 'Motion',
     classification: 'settings-backed',
     owner: 'appearance',
     settingsSection: 'appearance',
@@ -160,7 +160,7 @@ export const PREFERENCE_CATALOG = [
   },
   {
     id: 'appearance.pattern-trace-color',
-    label: 'Pattern tracer marker color',
+    name: 'Pattern tracer marker color',
     classification: 'settings-backed',
     owner: 'appearance',
     settingsSection: 'appearance',
@@ -170,7 +170,7 @@ export const PREFERENCE_CATALOG = [
   },
   {
     id: 'appearance.theme-catalog',
-    label: 'Online theme catalog',
+    name: 'Online theme catalog',
     classification: 'settings-backed',
     owner: 'appearance',
     settingsSection: 'appearance',
@@ -180,7 +180,7 @@ export const PREFERENCE_CATALOG = [
   },
   {
     id: 'appearance.installed-themes',
-    label: 'Imported themes',
+    name: 'Imported themes',
     classification: 'settings-backed',
     owner: 'appearance',
     settingsSection: 'appearance',
@@ -190,7 +190,7 @@ export const PREFERENCE_CATALOG = [
   },
   {
     id: 'language.locale',
-    label: 'Language',
+    name: 'Language',
     classification: 'settings-backed',
     owner: 'language',
     settingsSection: 'language',
@@ -200,7 +200,7 @@ export const PREFERENCE_CATALOG = [
   },
   {
     id: 'updates.automatic-checks',
-    label: 'Automatic update checks',
+    name: 'Automatic update checks',
     classification: 'settings-backed',
     owner: 'updates',
     settingsSection: 'updates',
@@ -209,7 +209,7 @@ export const PREFERENCE_CATALOG = [
   },
   {
     id: 'tools.switch-map',
-    label: 'Switch map defaults',
+    name: 'Switch map defaults',
     classification: 'settings-backed',
     owner: 'tools',
     settingsSection: 'tools',
@@ -219,7 +219,7 @@ export const PREFERENCE_CATALOG = [
   },
   {
     id: 'tools.cisco-snapshot',
-    label: 'Cisco snapshot defaults',
+    name: 'Cisco snapshot defaults',
     classification: 'settings-backed',
     owner: 'tools',
     settingsSection: 'tools',
@@ -229,15 +229,17 @@ export const PREFERENCE_CATALOG = [
   },
   {
     id: 'tools.graph-range',
-    label: 'Graph time range',
-    classification: 'contextual-only',
+    name: 'Graph time range',
+    classification: 'settings-backed',
     owner: 'tools',
+    settingsSection: 'tools',
+    renderedText: 'Default graph time range',
     storageKeys: ['mibbeacon:graph-range'],
-    rationale: 'Chosen on the graph itself and only affects that view.',
+    rationale: 'Range graphs open with; the chart control changes the same preference.',
   },
   {
     id: 'query.result-limit',
-    label: 'Query result limit',
+    name: 'Query result limit',
     classification: 'contextual-only',
     owner: 'query',
     storageKeys: ['mibbeacon:query:result-limit'],
@@ -245,11 +247,19 @@ export const PREFERENCE_CATALOG = [
   },
   {
     id: 'appearance.palette-recents',
-    label: 'Command Palette recents',
+    name: 'Command Palette recents',
     classification: 'contextual-only',
     owner: 'appearance',
     storageKeys: ['mibbeacon:command-palette:recents:v1'],
     rationale: 'Usage history, not a choice.',
+  },
+  {
+    id: 'language.audit-pseudo-locale',
+    name: 'Pseudo-locale audit mode',
+    classification: 'contextual-only',
+    owner: 'language',
+    storageKeys: ['mibbeacon:i18n-audit'],
+    rationale: 'Developer aid for layout audits; read only and deliberately not offered to users.',
   },
 ] as const satisfies readonly PreferenceCatalogEntry[];
 
@@ -260,18 +270,4 @@ export function settingsBackedPreferenceIds(
     .filter((entry) => entry.classification === 'settings-backed')
     .map((entry) => entry.id)
     .sort();
-}
-
-export function assertPreferenceCatalogCoverage(
-  entries: readonly PreferenceCatalogEntry[] = PREFERENCE_CATALOG,
-): void {
-  const ids = new Set<string>();
-  for (const entry of entries) {
-    if (ids.has(entry.id)) throw new Error(`Duplicate preference catalog id: ${entry.id}`);
-    ids.add(entry.id);
-    if (!entry.rationale.trim()) throw new Error(`Missing rationale for ${entry.id}`);
-    if (entry.classification === 'settings-backed' && !entry.settingsSection) {
-      throw new Error(`Settings-backed preference ${entry.id} needs a settingsSection`);
-    }
-  }
 }

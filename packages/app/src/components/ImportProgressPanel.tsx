@@ -2,9 +2,20 @@ import { useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Label, Mono, Pill, useTheme } from '@mibbeacon/ui';
 import { useEngine, useEngineOwnership } from '../engine-context';
+import { useTranslate } from '../i18n/context';
 import { useAppStore } from '../store';
-import { cancelActiveParserImport, getParserProgressSnapshot, subscribeParserProgress } from '../file-import';
+import {
+  cancelActiveParserImport,
+  getParserProgressSnapshot,
+  subscribeParserProgress,
+} from '../file-import';
 import { cancelImport } from '../actions';
+
+function importStateKey<T extends string>(state: T) {
+  return state.replaceAll('-', '_') as T extends `${infer Head}-${infer Tail}`
+    ? `${Head}_${Tail}`
+    : T;
+}
 
 /** Live import progress plus the last import outcome, fed from the shared store. */
 export function ImportProgressPanel() {
@@ -17,12 +28,18 @@ export function ImportProgressPanel() {
   const progress = useAppStore((s) => s.importProgress);
   const completed = useAppStore((s) => s.importCompleted);
   const total = useAppStore((s) => s.importTotal);
+  const translate = useTranslate();
+  const stageName = (stage: NonNullable<typeof parser.stage>) =>
+    translate(`shellUi.importPanel.stage.${stage}`);
+  const stateName = (state: NonNullable<typeof importStatus>['state']) =>
+    translate(`shellUi.importPanel.state.${importStateKey(state)}`);
   const parser = useSyncExternalStore(
     subscribeParserProgress,
     getParserProgressSnapshot,
     getParserProgressSnapshot,
   );
-  const parserBusy = parser.stage === 'queued' || parser.stage === 'parsing' || parser.stage === 'applying';
+  const parserBusy =
+    parser.stage === 'queued' || parser.stage === 'parsing' || parser.stage === 'applying';
   const visible = busy || importStatus || parser.stage;
   const parserCount = parser.total > 0 ? `${parser.completed}/${parser.total}` : null;
   return (
@@ -32,25 +49,42 @@ export function ImportProgressPanel() {
           style={[styles.progressPanel, { borderColor: t.border, backgroundColor: t.surfaceAlt }]}
         >
           <View style={styles.eyebrowRow}>
-            <Label tone={parser.stage === 'failed' || importStatus?.state === 'error' ? 'error' : 'dim'} size={11}>
+            <Label
+              tone={parser.stage === 'failed' || importStatus?.state === 'error' ? 'error' : 'dim'}
+              size={11}
+            >
               {parserBusy
-                ? `parser ${parser.stage}`
+                ? translate('shellUi.importPanel.parser', { stage: stageName(parser.stage!) })
                 : busy
-                  ? (importStatus?.state ?? 'starting resolver')
-                  : (parser.stage ?? importStatus?.state ?? 'finished')}
+                  ? importStatus?.state
+                    ? stateName(importStatus.state)
+                    : translate('shellUi.importPanel.startingResolver')
+                  : parser.stage
+                    ? stageName(parser.stage)
+                    : importStatus?.state
+                      ? stateName(importStatus.state)
+                      : translate('shellUi.importPanel.finished')}
             </Label>
-            {parserCount ? <Pill text={parserCount} color={t.accent} /> : total > 0 ? <Pill text={`${completed}/${total}`} color={t.accent} /> : null}
+            {parserCount ? (
+              <Pill text={parserCount} color={t.accent} />
+            ) : total > 0 ? (
+              <Pill text={`${completed}/${total}`} color={t.accent} />
+            ) : null}
           </View>
           {parser.stage ? (
             <>
               <View style={styles.progressRow}>
-                <Pill text={parser.mode ?? 'direct'} color={parser.mode === 'fallback' ? t.warn : t.accent} />
+                <Pill
+                  text={translate(`mibs.mode.${parser.mode ?? 'direct'}`)}
+                  color={parser.mode === 'fallback' ? t.warn : t.accent}
+                />
                 <Mono dim size={10} numberOfLines={1}>
-                  {[parser.file, parser.message].filter(Boolean).join(' · ') || 'Parser review'}
+                  {[parser.file, parser.message].filter(Boolean).join(' · ') ||
+                    translate('shellUi.importPanel.review')}
                 </Mono>
               </View>
               <Label tone="dim" size={11}>
-                Confirmed catalog remains visible; the review is applied atomically by the engine.
+                {translate('shellUi.importPanel.reviewHint')}
               </Label>
             </>
           ) : null}
@@ -66,7 +100,9 @@ export function ImportProgressPanel() {
           ))}
           {importStatus?.loadedModules.length ? (
             <Label tone="ok" size={11}>
-              Resolved: {importStatus.loadedModules.join(', ')}
+              {translate('shellUi.importPanel.resolved', {
+                modules: importStatus.loadedModules.join(', '),
+              })}
             </Label>
           ) : null}
           {importStatus?.failures.map((failure, index) => (
@@ -77,17 +113,17 @@ export function ImportProgressPanel() {
           ))}
           {parserBusy ? (
             <Button
-              title="Cancel parser"
+              title={translate('shellUi.importPanel.cancelParser')}
               small
               variant="danger"
               onPress={() => {
-                cancelActiveParserImport('Parser cancelled by the user');
+                cancelActiveParserImport(translate('shellUi.importPanel.cancelledByUser'));
                 if (busy) void cancelImport(engine, ownsEngine);
               }}
             />
           ) : busy ? (
             <Button
-              title="Cancel resolution"
+              title={translate('shellUi.importPanel.cancelResolution')}
               small
               variant="danger"
               onPress={() => void cancelImport(engine, ownsEngine)}
@@ -99,7 +135,7 @@ export function ImportProgressPanel() {
         <View style={styles.importResult}>
           {lastImport.loaded.length ? (
             <Label tone="ok" size={12}>
-              Loaded: {lastImport.loaded.join(', ')}
+              {translate('shellUi.importPanel.loaded', { modules: lastImport.loaded.join(', ') })}
             </Label>
           ) : null}
           {lastImport.errors.map((e, i) => (

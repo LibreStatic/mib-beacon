@@ -162,33 +162,46 @@ export function CompareTool({
     <>
       <ToolTargetSelector
         agents={context.agents}
-        description="Compare needs two saved SNMP agents. Choose A, then B."
-        emptyTitle="Start a comparison"
+        description={translate('toolScreens.compareNeeds')}
+        emptyTitle={translate('toolScreens.startComparison')}
         onAddTarget={onAddTarget}
         onToggle={tool.toggleAgent}
         selected={[agentA, agentB].filter(Boolean)}
-        title="1. Choose two poll targets"
+        title={translate('toolScreens.stepTwoTargets')}
       />
       <Card>
-        <SectionTitle>2. Configure live comparison</SectionTitle>
+        <SectionTitle>{translate('toolScreens.stepLive')}</SectionTitle>
         {agentA && agentB ? (
           <>
-            <Field label="Subtree OID" value={tool.oid} onChangeText={tool.setOid} />
+            <Field
+              label={translate('toolScreens.subtreeOid')}
+              value={tool.oid}
+              onChangeText={tool.setOid}
+            />
             <Row>
               <Button
-                title={tool.handle ? 'Comparing…' : 'Compare live walks'}
+                title={
+                  tool.handle
+                    ? translate('toolScreens.comparing')
+                    : translate('toolScreens.compareWalks')
+                }
                 disabled={Boolean(tool.handle)}
                 onPress={onStart}
               />
-              <Button title="Cancel" variant="ghost" disabled={!tool.handle} onPress={onCancel} />
+              <Button
+                title={translate('toolScreens.cancel')}
+                variant="ghost"
+                disabled={!tool.handle}
+                onPress={onCancel}
+              />
             </Row>
           </>
         ) : (
-          <Label tone="dim">Choose two poll targets above to compare live SNMP walks.</Label>
+          <Label tone="dim">{translate('toolScreens.compareAbove')}</Label>
         )}
       </Card>
       <Card>
-        <SectionTitle>Saved snapshot diff</SectionTitle>
+        <SectionTitle>{translate('toolScreens.snapshotDiff')}</SectionTitle>
         <Row style={styles.wrap}>
           {tool.snapshots.map((snapshot) => (
             <Chip
@@ -200,7 +213,7 @@ export function CompareTool({
           ))}
         </Row>
         <Button
-          title="Compare snapshots"
+          title={translate('toolScreens.compareSnapshots')}
           disabled={!tool.snapshotA || !tool.snapshotB}
           onPress={tool.compareSnapshots}
         />
@@ -209,15 +222,15 @@ export function CompareTool({
         ) : null}
       </Card>
       <Card>
-        <SectionTitle>Offline snmpwalk diff</SectionTitle>
+        <SectionTitle>{translate('toolScreens.offlineDiff')}</SectionTitle>
         <Field
-          label="Walk A (-On numeric output)"
+          label={translate('toolScreens.walkA')}
           value={tool.walkA}
           onChangeText={tool.setWalkA}
           multiline
         />
         <Field
-          label="Walk B (-On numeric output)"
+          label={translate('toolScreens.walkB')}
           value={tool.walkB}
           onChangeText={tool.setWalkB}
           multiline
@@ -230,7 +243,7 @@ export function CompareTool({
         <Label tone="dim" size={10}>
           {translate('toolsUi.keyColumnHint')}
         </Label>
-        <Button title="Parse & diff" onPress={tool.compareText} />
+        <Button title={translate('toolScreens.parseDiff')} onPress={tool.compareText} />
         {tool.unrecognized && (tool.unrecognized.a || tool.unrecognized.b) ? (
           <Label tone="error">
             {translate('toolsUi.unrecognized', {
@@ -280,13 +293,18 @@ function DiffTable({
   onExportError: (cause: unknown) => void;
 }) {
   const t = useTheme();
+  const translate = useTranslate();
   const visible = differencesOnly ? rows.filter((row) => row.status !== 'equal') : rows;
   return (
     <Card>
       <Row style={[styles.between, styles.wrap]}>
-        <SectionTitle>Aligned diff · {visible.length} rows</SectionTitle>
+        <SectionTitle>{translate('toolScreens.diffRows', { count: visible.length })}</SectionTitle>
         <Row>
-          <Chip label="Differences only" active={differencesOnly} onPress={onToggle} />
+          <Chip
+            label={translate('toolScreens.differencesOnly')}
+            active={differencesOnly}
+            onPress={onToggle}
+          />
           <Button
             title="CSV"
             small

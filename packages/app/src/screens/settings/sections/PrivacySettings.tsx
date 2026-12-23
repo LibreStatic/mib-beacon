@@ -7,8 +7,10 @@ import { resolverSettingsStatusText } from '../../../resolver-settings-transacti
 import { SettingToggle, styles } from '../shared';
 import type { SettingsModel } from '../model';
 import { settingsSectionFor } from '../../../settings-target';
+import { useTranslate } from '../../../i18n/context';
 
 export function PrivacySettings({ model }: { model: SettingsModel }) {
+  const tr = useTranslate();
   const {
     host,
     info,
@@ -29,27 +31,29 @@ export function PrivacySettings({ model }: { model: SettingsModel }) {
     <>
       <View style={styles.hero}>
         <View style={styles.heroCopy}>
-          <Text style={[styles.heroTitle, { color: t.text }]}>Resolver control room</Text>
+          <Text style={[styles.heroTitle, { color: t.text }]}>
+            {tr('settingsPages.resolverRoom')}
+          </Text>
           <Text style={{ color: t.textDim, fontSize: 12 }}>
-            Privacy, source order, cache, and external evidence
+            {tr('settingsPages.resolverRoomSubtitle')}
           </Text>
         </View>
         <Pill text={resolverAvailability.text} color={resolverAvailability.color} />
       </View>
 
       <Card>
-        <SectionTitle>Privacy & automation</SectionTitle>
+        <SectionTitle>{tr('settingsPages.privacyHeading')}</SectionTitle>
         {resolverReadiness.phase === 'loading' || resolverReadiness.phase === 'unloaded' ? (
           <Label tone="dim" size={11}>
-            Loading the authoritative resolver settings…
+            {tr('settingsPages.resolverSettingsLoading')}
           </Label>
         ) : resolverReadiness.phase === 'error' ? (
           <>
             <Label tone="error" size={11}>
-              Resolver settings could not be loaded. {resolverReadiness.error}
+              {tr('settingsPages.resolverSettingsFailed', { error: resolverReadiness.error })}
             </Label>
             <Button
-              title="Retry loading"
+              title={tr('settingsPages.liveRetryLoading')}
               small
               variant="ghost"
               onPress={() =>
@@ -62,15 +66,15 @@ export function PrivacySettings({ model }: { model: SettingsModel }) {
         ) : (
           <>
             <SettingToggle
-              label="Enable resolver"
-              hint="Allow cache and configured sources to resolve modules."
+              label={tr('settingsPages.enableResolver')}
+              hint={tr('settingsPages.enableResolverHint')}
               value={resolverDraft.enabled}
               disabled={['uncertain', 'error-reverted'].includes(resolverState.phase)}
               onChange={(enabled) => resolverController.edit({ enabled })}
             />
             <SettingToggle
-              label="Resolve missing imports automatically"
-              hint="Runs only after a local import reports missing dependencies."
+              label={tr('settingsPages.autoResolve')}
+              hint={tr('settingsPages.autoResolveHint')}
               value={resolverDraft.autoResolveImports}
               disabled={
                 !resolverDraft.enabled ||
@@ -81,23 +85,22 @@ export function PrivacySettings({ model }: { model: SettingsModel }) {
             <View style={styles.settingRow}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={{ color: t.text, fontSize: 13, fontWeight: '700' }}>
-                  External access consent
+                  {tr('settingsPages.externalConsent')}
                 </Text>
                 <Text style={{ color: t.textDim, fontSize: 11, lineHeight: 16 }}>
-                  Consent can only be remembered from the disclosure prompt. Revoke it here at any
-                  time.
+                  {tr('settingsPages.consentNote')}
                 </Text>
               </View>
               {resolverDraft.externalConsentRemembered ? (
                 <Button
-                  title="Revoke"
+                  title={tr('settingsPages.revoke')}
                   small
                   variant="danger"
                   disabled={['uncertain', 'error-reverted'].includes(resolverState.phase)}
                   onPress={() => resolverController.edit({ externalConsentRemembered: false })}
                 />
               ) : (
-                <Pill text="ASK EVERY TIME" color={t.textDim} />
+                <Pill text={tr('settingsPages.askEveryTime')} color={t.textDim} />
               )}
             </View>
             <Label
@@ -114,13 +117,13 @@ export function PrivacySettings({ model }: { model: SettingsModel }) {
             </Label>
             <Row style={styles.wrap}>
               <Button
-                title="Save changes"
+                title={tr('settingsPages.saveChanges')}
                 small
                 disabled={resolverState.phase !== 'dirty'}
                 onPress={() => void dispatchRegistered('settings:save-resolver')}
               />
               <Button
-                title="Cancel / revert"
+                title={tr('settingsPages.cancelRevert')}
                 small
                 variant="ghost"
                 disabled={!resolverController.canCancel()}
@@ -129,13 +132,13 @@ export function PrivacySettings({ model }: { model: SettingsModel }) {
               {resolverState.phase === 'error-reverted' ? (
                 <>
                   <Button
-                    title="Retry"
+                    title={tr('settingsPages.retry')}
                     small
                     variant="ghost"
                     onPress={() => void dispatchRegistered('settings:retry-resolver')}
                   />
                   <Button
-                    title="Acknowledge"
+                    title={tr('settingsPages.acknowledge')}
                     small
                     variant="ghost"
                     onPress={() => void dispatchRegistered('settings:acknowledge-resolver')}
@@ -144,7 +147,7 @@ export function PrivacySettings({ model }: { model: SettingsModel }) {
               ) : null}
               {resolverState.phase === 'uncertain' ? (
                 <Button
-                  title="Check remote value"
+                  title={tr('settingsPages.checkRemote')}
                   small
                   variant="ghost"
                   onPress={() => void dispatchRegistered('settings:reconcile-resolver')}
@@ -167,7 +170,7 @@ export function PrivacySettings({ model }: { model: SettingsModel }) {
         availability={
           info?.capabilities.diagnosticsExport ?? {
             state: 'requires-configuration',
-            reason: 'Engine capability information is still loading.',
+            reason: tr('settingsPages.capsLoading'),
             settingsTarget: 'runtime',
           }
         }

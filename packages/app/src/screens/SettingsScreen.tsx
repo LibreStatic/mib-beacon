@@ -1,7 +1,7 @@
 import type { EngineInfoStatus } from '../capabilities';
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Field, Label, Pill, Text, useTheme } from '@mibbeacon/ui';
+import { Field, Label, Pill, Text, directionalGlyph, useTheme } from '@mibbeacon/ui';
 import type { EngineInfo } from '@mibbeacon/core/client';
 import type { AppHostAdapter } from '../AppRoot';
 import type { I18nInstance } from '../i18n';
@@ -11,7 +11,7 @@ import { useResolverUiCommands } from '../resolver-ui-commands';
 import type { SettingsSectionId } from '../settings-navigation';
 import { useResponsiveLayout } from '../responsive-context';
 import { WorkspaceHeader } from '../components/WorkspaceHeader';
-import { useSettingsTarget } from '../settings-target';
+import { settingsSectionFor, useSettingsTarget } from '../settings-target';
 import { useAppStore } from '../store';
 import { CategoryList } from './settings/category-list';
 import { useSettingsModel, type SettingsModel } from './settings/model';
@@ -145,7 +145,7 @@ export function SettingsScreen(props: {
                 style={[styles.back, { minHeight: t.density.controlMinHeight }]}
               >
                 <Text style={{ color: t.text, fontWeight: '700' }}>
-                  ‹ {translate('settingsUi.back')}
+                  {directionalGlyph('‹')} {translate('settingsUi.back')}
                 </Text>
               </Pressable>
             ) : null}
@@ -173,6 +173,11 @@ export function SettingsScreen(props: {
         source={editing === 'new' ? undefined : (editing ?? undefined)}
         visible={editing !== null}
         onClose={closeEditor}
+        capabilities={props.info?.capabilities}
+        onOpenSettings={(target) => {
+          closeEditor();
+          scrollToSection(settingsSectionFor(target));
+        }}
       />
     </View>
   );

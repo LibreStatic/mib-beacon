@@ -158,7 +158,8 @@ export default function CodeMirrorSource(props: CodeMirrorSourceProps) {
     editor.focus();
   }, [props.goTo]);
 
-  return createElement('div', { ref: host, style: { minWidth: 0 } });
+  // Source code stays left to right inside a right-to-left interface.
+  return createElement('div', { ref: host, dir: 'ltr', style: { minWidth: 0 } });
 }
 
 function keys(tabIndents: boolean) {
@@ -214,7 +215,7 @@ function appearance(theme: Theme) {
       '.cm-cursor': { borderLeftColor: text },
       '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground':
         { background: theme.accentSoft },
-      '.cm-gutters': { background, color: dim, borderRight: `1px solid ${theme.border}` },
+      '.cm-gutters': { background, color: dim, borderInlineEnd: `1px solid ${theme.border}` },
       // Outlines, not fills, so the text keeps its own contrast over matches.
       '.cm-matchingBracket, &.cm-focused .cm-matchingBracket': {
         background: 'transparent',

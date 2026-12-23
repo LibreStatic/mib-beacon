@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { englishSource } from './settings-source.testkit';
 
-const source = readFileSync(new URL('./components/ResolverHealthDashboard.tsx', import.meta.url), 'utf8');
+const source = englishSource(
+  readFileSync(new URL('./components/ResolverHealthDashboard.tsx', import.meta.url), 'utf8'),
+);
 
 describe('ResolverHealthDashboard contracts', () => {
   it('keeps the prerequisite and consent gates actionable', () => {
@@ -12,7 +15,12 @@ describe('ResolverHealthDashboard contracts', () => {
   });
 
   it('exposes manual, cancellation, history, and schedule operations', () => {
-    for (const method of ['health.check', 'health.cancel', 'health.history', 'health.updateSchedule']) {
+    for (const method of [
+      'health.check',
+      'health.cancel',
+      'health.history',
+      'health.updateSchedule',
+    ]) {
       expect(source).toContain(method);
     }
     expect(source).toContain('Scheduled checks');

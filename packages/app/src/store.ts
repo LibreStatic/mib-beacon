@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { translateNow } from './i18n/runtime';
 import { matchesTrapQuery, TRAP_LIVE_WINDOW } from './trap-query';
 import type { FileImportReview } from './file-import';
 import type {
@@ -85,6 +86,13 @@ export type AppDensityMode = 'auto' | 'compact' | 'comfortable';
 export type MonitoringExportFormat = 'prometheus' | 'zabbix';
 export const GRAPH_RANGES = { '5m': 300_000, '30m': 1_800_000, '24h': 86_400_000, all: null };
 export type GraphRange = keyof typeof GRAPH_RANGES;
+/** Catalog keys of the range names, shared by the chart and Settings. */
+export const GRAPH_RANGE_LABELS = {
+  '5m': 'toolsUi.range5m',
+  '30m': 'toolsUi.range30m',
+  '24h': 'toolsUi.range24h',
+  all: 'toolsUi.rangeAll',
+} as const satisfies Record<GraphRange, string>;
 export const parseGraphRange = (value: string | null | undefined): GraphRange =>
   value && value in GRAPH_RANGES ? (value as GraphRange) : '30m';
 
@@ -156,7 +164,6 @@ export interface AppNotificationPreferences {
   trapRules: boolean;
   watchAlerts: boolean;
 }
-
 
 export interface AgentForm {
   host: string;
@@ -422,10 +429,7 @@ export interface AppState {
   trapHasMore: boolean;
   unreadTrapCount: number;
   setReceiver: (r: AppState['receiver']) => void;
-  setTrapRecords: (
-    records: TrapRecord[],
-    page?: { query?: TrapQuery; hasMore?: boolean },
-  ) => void;
+  setTrapRecords: (records: TrapRecord[], page?: { query?: TrapQuery; hasMore?: boolean }) => void;
   addTrap: (rec: TrapRecord) => void;
   markTrapRead: (id: string, read?: boolean) => void;
   removeTrap: (id: string) => void;
@@ -650,27 +654,57 @@ export function readSwitchMapPreferences(raw: string | null): SwitchMapPreferenc
 }
 
 export function readCiscoSnapshotPreferences(raw: string | null): CiscoSnapshotPreferences {
-  if (!raw) return { ...DEFAULT_CISCO_SNAPSHOT_PREFERENCES, enabledSections: [...DEFAULT_CISCO_SNAPSHOT_PREFERENCES.enabledSections] };
+  if (!raw)
+    return {
+      ...DEFAULT_CISCO_SNAPSHOT_PREFERENCES,
+      enabledSections: [...DEFAULT_CISCO_SNAPSHOT_PREFERENCES.enabledSections],
+    };
   try {
     const value = JSON.parse(raw) as Partial<CiscoSnapshotPreferences>;
     const numberValue = (input: unknown, fallback: number, min: number, max: number) => {
       const parsed = Number(input);
       return Number.isFinite(parsed) ? Math.min(max, Math.max(min, Math.trunc(parsed))) : fallback;
     };
-    const validSections = new Set<CiscoSnapshotCollectorSection>(DEFAULT_CISCO_SNAPSHOT_PREFERENCES.enabledSections);
+    const validSections = new Set<CiscoSnapshotCollectorSection>(
+      DEFAULT_CISCO_SNAPSHOT_PREFERENCES.enabledSections,
+    );
     const enabledSections = Array.isArray(value.enabledSections)
-      ? [...new Set(value.enabledSections.filter((section): section is CiscoSnapshotCollectorSection => validSections.has(section)))]
+      ? [
+          ...new Set(
+            value.enabledSections.filter((section): section is CiscoSnapshotCollectorSection =>
+              validSections.has(section),
+            ),
+          ),
+        ]
       : [...DEFAULT_CISCO_SNAPSHOT_PREFERENCES.enabledSections];
     return {
       enabledSections,
       maxRows: numberValue(value.maxRows, DEFAULT_CISCO_SNAPSHOT_PREFERENCES.maxRows, 100, 100_000),
-      sectionTimeoutMs: numberValue(value.sectionTimeoutMs, DEFAULT_CISCO_SNAPSHOT_PREFERENCES.sectionTimeoutMs, 1_000, 120_000),
-      snapshotRetention: numberValue(value.snapshotRetention, DEFAULT_CISCO_SNAPSHOT_PREFERENCES.snapshotRetention, 1, 100),
+      sectionTimeoutMs: numberValue(
+        value.sectionTimeoutMs,
+        DEFAULT_CISCO_SNAPSHOT_PREFERENCES.sectionTimeoutMs,
+        1_000,
+        120_000,
+      ),
+      snapshotRetention: numberValue(
+        value.snapshotRetention,
+        DEFAULT_CISCO_SNAPSHOT_PREFERENCES.snapshotRetention,
+        1,
+        100,
+      ),
       includeRawOids: value.includeRawOids !== false,
-      volatileDiffThreshold: numberValue(value.volatileDiffThreshold, DEFAULT_CISCO_SNAPSHOT_PREFERENCES.volatileDiffThreshold, 0, 100),
+      volatileDiffThreshold: numberValue(
+        value.volatileDiffThreshold,
+        DEFAULT_CISCO_SNAPSHOT_PREFERENCES.volatileDiffThreshold,
+        0,
+        100,
+      ),
     };
   } catch {
-    return { ...DEFAULT_CISCO_SNAPSHOT_PREFERENCES, enabledSections: [...DEFAULT_CISCO_SNAPSHOT_PREFERENCES.enabledSections] };
+    return {
+      ...DEFAULT_CISCO_SNAPSHOT_PREFERENCES,
+      enabledSections: [...DEFAULT_CISCO_SNAPSHOT_PREFERENCES.enabledSections],
+    };
   }
 }
 
@@ -1406,28 +1440,30 @@ export const useAppStore = create<AppState>((set) => ({
     set({ importStatus, lastImport, importBusy: false, importHandle: null });
     const loaded = lastImport?.loaded.length ?? 0;
     const failed = lastImport?.errors.length ?? 0;
-    const modules = (n: number) => `${n} module${n === 1 ? '' : 's'}`;
     const toast = useAppStore.getState().pushToast;
     switch (importStatus.state) {
       case 'done':
-        toast({ tone: 'success', message: `Imported ${modules(loaded)}` });
+        toast({ tone: 'success', message: translateNow('shellUi.import.done', { count: loaded }) });
         break;
       case 'partial':
-        toast({ tone: 'warn', message: `Imported ${modules(loaded)} · ${failed} failed` });
+        toast({
+          tone: 'warn',
+          message: translateNow('shellUi.import.partial', { count: loaded, failed }),
+        });
         break;
       case 'incomplete':
         toast({
           tone: 'warn',
-          message: 'Import incomplete: missing dependencies, the catalog was not changed',
+          message: translateNow('shellUi.import.incomplete'),
         });
         break;
       case 'expired':
-        toast({ tone: 'warn', message: 'Import expired before completing' });
+        toast({ tone: 'warn', message: translateNow('shellUi.import.expired') });
         break;
       case 'error':
         toast({
           tone: 'error',
-          message: lastImport?.errors[0]?.message ?? 'Import failed',
+          message: lastImport?.errors[0]?.message ?? translateNow('shellUi.import.failed'),
         });
         break;
       // 'cancelled' is user-initiated; stay quiet.
@@ -1448,7 +1484,10 @@ export const useAppStore = create<AppState>((set) => ({
       if (!draft) return {};
       const terminal = state.importStatus?.handleId === handleId ? state.importStatus.state : null;
       if (terminal === 'done') return { fileImportDraft: null };
-      if (terminal && ['partial', 'incomplete', 'error', 'cancelled', 'expired'].includes(terminal)) {
+      if (
+        terminal &&
+        ['partial', 'incomplete', 'error', 'cancelled', 'expired'].includes(terminal)
+      ) {
         return {
           fileImportDraft: {
             ...draft,

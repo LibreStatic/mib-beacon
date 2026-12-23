@@ -116,7 +116,8 @@ export const settingsUiEn: SettingsUiMessages = {
   liveMibsTitle: 'Live MIBs',
   liveMibsKeywords: 'polling, refresh, scan, write, set, adaptive, file transfer',
   toolsTitle: 'Tools and exports',
-  toolsKeywords: 'export, prometheus, zabbix, switch map, cisco snapshot, editor, autosave, diff',
+  toolsKeywords:
+    'export, prometheus, zabbix, switch map, cisco snapshot, editor, autosave, diff, graphs, graph time range',
   sourcesTitle: 'MIB sources',
   sourcesKeywords:
     'resolver, priority, web, ftp, sftp, webdav, packs, publishers, health, credentials',
@@ -213,7 +214,7 @@ export const settingsUiEs: SettingsUiMessages = {
     'sondeo, actualización, escaneo, escritura, set, adaptativo, transferencia de archivos',
   toolsTitle: 'Herramientas y exportaciones',
   toolsKeywords:
-    'exportación, prometheus, zabbix, mapa de switch, instantánea cisco, editor, autoguardado, diferencias',
+    'exportación, prometheus, zabbix, mapa de switch, instantánea cisco, editor, autoguardado, diferencias, gráficos, rango de tiempo',
   sourcesTitle: 'Fuentes de MIB',
   sourcesKeywords:
     'resolutor, prioridad, web, ftp, sftp, webdav, paquetes, editores, estado, credenciales',
@@ -312,7 +313,7 @@ export const settingsUiPt: SettingsUiMessages = {
     'consulta, atualização, varredura, escrita, set, adaptativo, transferência de arquivos',
   toolsTitle: 'Ferramentas e exportações',
   toolsKeywords:
-    'exportação, prometheus, zabbix, mapa de switch, snapshot cisco, editor, salvamento automático, diferenças',
+    'exportação, prometheus, zabbix, mapa de switch, snapshot cisco, editor, salvamento automático, diferenças, gráficos, intervalo de tempo',
   sourcesTitle: 'Fontes de MIB',
   sourcesKeywords:
     'resolvedor, prioridade, web, ftp, sftp, webdav, pacotes, publicadores, integridade, credenciais',
@@ -410,7 +411,7 @@ export const settingsUiFr: SettingsUiMessages = {
     'interrogation, actualisation, balayage, écriture, set, adaptatif, transfert de fichiers',
   toolsTitle: 'Outils et exportations',
   toolsKeywords:
-    'exportation, prometheus, zabbix, carte de commutateur, instantané cisco, éditeur, enregistrement automatique, différences',
+    'exportation, prometheus, zabbix, carte de commutateur, instantané cisco, éditeur, enregistrement automatique, différences, graphiques, plage de temps',
   sourcesTitle: 'Sources de MIB',
   sourcesKeywords:
     'résolveur, priorité, web, ftp, sftp, webdav, paquets, éditeurs, état, identifiants',
@@ -507,7 +508,7 @@ export const settingsUiAr: SettingsUiMessages = {
   liveMibsKeywords: 'الاستطلاع، التحديث، المسح، الكتابة، الضبط، التكيفي، نقل الملفات',
   toolsTitle: 'الأدوات والتصدير',
   toolsKeywords:
-    'التصدير، prometheus، zabbix، خريطة المبدل، لقطة cisco، المحرر، الحفظ التلقائي، الفروق',
+    'التصدير، prometheus، zabbix، خريطة المبدل، لقطة cisco، المحرر، الحفظ التلقائي، الفروق, الرسوم البيانية، النطاق الزمني',
   sourcesTitle: 'مصادر MIB',
   sourcesKeywords:
     'المحلل، الأولوية، الويب، ftp، sftp، webdav، الحزم، الناشرون، السلامة، بيانات الاعتماد',

@@ -46,7 +46,7 @@ export function QueryResultsTable({
           {
             height: rowHeight,
             borderBottomColor: t.border,
-            borderLeftColor: selected ? t.accent : 'transparent',
+            borderStartColor: selected ? t.accent : 'transparent',
             backgroundColor: selected || pressed ? t.accentSoft : 'transparent',
           },
         ]}
@@ -169,11 +169,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     minHeight: ROW_HEIGHT,
     borderBottomWidth: 1,
-    paddingLeft: 3,
+    paddingStart: 3,
   },
   headText: { fontWeight: '700' },
   list: { flex: 1, minHeight: 0 },
-  row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderLeftWidth: 3 },
+  row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderStartWidth: 3 },
   name: { flex: 1.3, minWidth: 0, paddingHorizontal: 8, fontSize: 13 },
   oid: { flex: 1.5, minWidth: 0, paddingHorizontal: 8, fontSize: 13 },
   type: { flex: 0.9, minWidth: 0, paddingHorizontal: 8, fontSize: 13 },

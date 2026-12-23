@@ -787,13 +787,13 @@ describe('TrapPersistentCollectionsController', () => {
       screen.indexOf('function HistoryRow'),
     );
     expect(sendWorkspace).toContain("collection.readiness.phase === 'error'");
-    expect(sendWorkspace).toContain('title="Retry load"');
+    expect(sendWorkspace).toContain("title={translate('trapsUi.retryLoad')}");
     expect(screen).toContain("useState<'starting' | 'stopping' | null>(null)");
     expect(screen).toContain('editable={!receiver.running && !receiverPending}');
     expect(screen).toContain('type TrapCredentialIntent');
-    expect(screen).toContain("intent === 'retain' ? 'Retain stored'");
-    expect(screen).toContain("disabled={intent === 'replace' && userLevel === 'noAuthNoPriv'}");
-    expect(screen).toContain("disabled={intent === 'replace' && userLevel !== 'authPriv'}");
+    expect(screen).toContain("{ value: 'retain', label: translate('trapsUi.retainStored') }");
+    expect(screen).toContain("disabled: userLevel === 'noAuthNoPriv'");
+    expect(screen).toContain("disabled: userLevel !== 'authPriv'");
     expect(screen).toContain(
       'if (pendingRecordIdsRef.current.size || clearPendingRef.current) return;',
     );

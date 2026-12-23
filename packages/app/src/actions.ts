@@ -1,4 +1,5 @@
 import { inferWireType, normalizeNumericOid, validateVarbindInput } from '@mibbeacon/core/client';
+import { translateNow } from './i18n/runtime';
 import { publishEngineParserProgress } from './file-import';
 import type {
   AgentCreateDraft,
@@ -108,7 +109,7 @@ export async function numericOid(engine: EngineAPI, value: string): Promise<stri
   const trimmed = value.trim();
   if (/^\d+(?:\.\d+)+$/.test(trimmed)) return trimmed;
   const translated = await engine.mibs.translate(trimmed);
-  if (!translated) throw new Error(`OID or symbol "${trimmed}" could not be resolved`);
+  if (!translated) throw new Error(translateNow('shellUi.actions.unresolved', { value: trimmed }));
   return translated.oid;
 }
 
@@ -143,7 +144,7 @@ async function runOneShot(
   const agentTarget = buildAgentTarget(s.agent, s.selectedAgentId);
   const target = groupId ? ({ groupId } as const) : agentTarget;
   if (!groupId && !s.selectedAgentId && !s.agent.host.trim()) {
-    s.setQueryError('Enter an agent host first.');
+    s.setQueryError(translateNow('shellUi.actions.enterAgentHost'));
     return;
   }
   s.setQueryError(null);
@@ -198,7 +199,7 @@ export async function runSet(
   const agentTarget = buildAgentTarget(s.agent, s.selectedAgentId);
   const target = groupId ? ({ groupId } as const) : agentTarget;
   if (!groupId && !s.selectedAgentId && !s.agent.host.trim()) {
-    s.setQueryError('Enter an agent host first.');
+    s.setQueryError(translateNow('shellUi.actions.enterAgentHost'));
     return;
   }
   s.setQueryError(null);
@@ -226,7 +227,7 @@ export async function runSet(
     s.clearSetStaging();
     s.pushToast({
       tone: 'success',
-      message: `Set request sent (${varbinds.length} varbind${varbinds.length === 1 ? '' : 's'})`,
+      message: translateNow('shellUi.actions.setSent', { count: varbinds.length }),
     });
   } catch (e) {
     if (!engineStartArbitration.isCurrent(startClaim, owns)) return;
@@ -283,7 +284,7 @@ export async function runWalk(
   const agentTarget = buildAgentTarget(s.agent, s.selectedAgentId);
   const target = groupId ? ({ groupId } as const) : agentTarget;
   if (!groupId && !s.selectedAgentId && !s.agent.host.trim()) {
-    s.setQueryError('Enter an agent host first.');
+    s.setQueryError(translateNow('shellUi.actions.enterAgentHost'));
     return;
   }
   s.setQueryError(null);
@@ -341,7 +342,8 @@ export async function openTableView(
     entry = await engine.mibs.node(node.oid.split('.').slice(0, -1).join('.'), node.module);
   }
   if (!owns()) return;
-  if (!entry || entry.kind !== 'entry') throw new Error(`${node.name} is not a table or entry`);
+  if (!entry || entry.kind !== 'entry')
+    throw new Error(translateNow('shellUi.actions.notTable', { name: node.name }));
 
   const childSummaries = await engine.mibs.tree(entry.oid);
   if (!owns()) return;
@@ -361,7 +363,8 @@ export async function openTableView(
       textualConventionChain,
       displayHint,
     }));
-  if (columns.length === 0) throw new Error(`${entry.name} does not expose any table columns`);
+  if (columns.length === 0)
+    throw new Error(translateNow('shellUi.actions.noColumns', { name: entry.name }));
 
   // AUGMENTS entries inherit the base entry's INDEX clause. Follow that chain
   // before resolving descriptors so composite and IMPLIED indexes decode in
@@ -378,7 +381,7 @@ export async function openTableView(
   const indexes = await Promise.all(
     (indexOwner.indexes ?? []).map(async (name) => {
       const detail = await engine.mibs.node(name, indexOwner.module);
-      if (!detail?.syntax) throw new Error(`Unable to resolve table index ${name}`);
+      if (!detail?.syntax) throw new Error(translateNow('shellUi.actions.noIndex', { name }));
       return {
         name: detail.name,
         syntax: detail.syntax,
@@ -498,7 +501,7 @@ export async function saveAgentProfile(
   draft: AgentCreateDraft,
   owns: StoreWriteOwnership = alwaysOwnsStoreWrite,
 ): Promise<AgentProfileSaveOutcome> {
-  if (!owns()) throw new Error('Agent command lost engine ownership');
+  if (!owns()) throw new Error(translateNow('shellUi.actions.commandLostOwnership'));
   const controller = agentPersistentCollectionsController(engine, owns);
   const profile = editingId
     ? await controller.updateProfile(editingId, draft, owns)
@@ -523,9 +526,9 @@ export async function testAgentProfile(
   id: string,
   owns: StoreWriteOwnership = alwaysOwnsStoreWrite,
 ): Promise<AgentProfileTestOutcome> {
-  if (!owns()) throw new Error('Agent test lost engine ownership');
+  if (!owns()) throw new Error(translateNow('shellUi.actions.testLostOwnership'));
   const result = await engine.agents.test(id);
-  if (!owns()) throw new Error('Agent test lost engine ownership');
+  if (!owns()) throw new Error(translateNow('shellUi.actions.testLostOwnership'));
   try {
     await refreshAgentProfiles(engine, owns);
     return { result, refreshError: null };
@@ -629,9 +632,9 @@ export function performTrapRecordMutation(
   const mutation = queue.tail
     .catch(() => undefined)
     .then(async () => {
-      if (!owns()) throw new Error('Trap record mutation lost engine ownership');
+      if (!owns()) throw new Error(translateNow('shellUi.actions.trapMutationLostOwnership'));
       await remote();
-      if (!owns()) throw new Error('Trap record mutation lost engine ownership');
+      if (!owns()) throw new Error(translateNow('shellUi.actions.trapMutationLostOwnership'));
       invalidateTrapRecordAuthority(engine);
       apply();
     })
@@ -742,10 +745,12 @@ export async function loadMoreTrapRecords(
   const current = useAppStore.getState();
   if (!owns() || trapRecordRefreshGeneration.get(engine) !== generation) return;
   if (current.trapQuery !== trapQuery) return;
-  useAppStore.getState().setTrapRecords(
-    [...current.records, ...page.filter(({ id }) => !loaded.has(id))],
-    { query: trapQuery, hasMore: page.length === limit },
-  );
+  useAppStore
+    .getState()
+    .setTrapRecords([...current.records, ...page.filter(({ id }) => !loaded.has(id))], {
+      query: trapQuery,
+      hasMore: page.length === limit,
+    });
 }
 
 /** Every stored trap matching the filter, read from the engine rather than the loaded list. */
@@ -802,7 +807,7 @@ export async function sendNotification(
   const selectedProfile = s.agentProfiles.find((profile) => profile.id === s.notificationAgentId);
   const sendsV1 = selectedProfile ? selectedProfile.version === 'v1' : form.target.version === 'v1';
   if (!s.notificationAgentId && !target.host) {
-    s.setSendError('Enter a destination host first.');
+    s.setSendError(translateNow('shellUi.actions.enterDestination'));
     return;
   }
   const payload = {
@@ -833,7 +838,12 @@ export async function sendNotification(
     const result = await engine.traps.send(request);
     if (!owns()) return;
     s.addSendHistory({ id, request, result });
-    s.pushToast({ tone: 'success', message: `${form.kind === 'inform' ? 'Inform' : 'Trap'} sent` });
+    s.pushToast({
+      tone: 'success',
+      message: translateNow(
+        form.kind === 'inform' ? 'shellUi.actions.informSent' : 'shellUi.actions.trapSent',
+      ),
+    });
   } catch (e) {
     if (!owns()) return;
     const error = describeError(e);
@@ -1183,7 +1193,8 @@ async function syncResolverOperation(
 ): Promise<void> {
   const status = await engine.resolver.status(handleId);
   if (!owns()) return;
-  if (!status) throw new Error(`Resolver operation status is unavailable: ${handleId}`);
+  if (!status)
+    throw new Error(translateNow('shellUi.actions.resolverStatusUnavailable', { id: handleId }));
   const s = useAppStore.getState();
   if (status.state === 'awaiting-consent') {
     s.setBrowserImportOpen(false);
@@ -1561,7 +1572,12 @@ export async function saveResolverSource(
     else await controller.create(draft, retry, owns);
     assertResolverSourceMutationSettled(controller);
     if (owns())
-      s.pushToast({ tone: 'success', message: existingId ? 'Source updated' : 'Source added' });
+      s.pushToast({
+        tone: 'success',
+        message: translateNow(
+          existingId ? 'shellUi.actions.sourceUpdated' : 'shellUi.actions.sourceAdded',
+        ),
+      });
   } catch (e) {
     if (owns()) s.setResolverError(describeError(e));
     throw e;
@@ -1636,7 +1652,7 @@ export async function testResolverSource(
       if (useAppStore.getState().sourceTestHandles[sourceId] === priorHandle)
         useAppStore.getState().finishSourceTest(sourceId, {
           state: 'cancelled',
-          message: 'Superseded by a newer source test.',
+          message: translateNow('shellUi.actions.testSuperseded'),
         });
     }
     const { handleId } = await engine.resolver.sources.test(sourceId, module.trim());
@@ -2016,7 +2032,7 @@ export async function openSearchHit(
   try {
     const detail = await selectNode(engine, oid, owns);
     if (!owns()) return;
-    if (!detail) throw new Error(`MIB object is no longer available: ${oid}`);
+    if (!detail) throw new Error(translateNow('shellUi.actions.objectGone', { oid }));
     await revealOid(engine, oid, owns);
     const current = useAppStore.getState();
     if (owns() && current.search === activeQuery) {
@@ -2037,7 +2053,7 @@ export class MibObjectNotFoundError extends Error {
   readonly code = 'MIB_OBJECT_NOT_FOUND';
 
   constructor(readonly oid: string) {
-    super(`MIB object is no longer available: ${oid}`);
+    super(translateNow('shellUi.actions.objectGone', { oid }));
     this.name = 'MibObjectNotFoundError';
   }
 }
@@ -2110,7 +2126,7 @@ export function getNodeOperationPlan(
       allowed: false,
       oid: detail.oid,
       requiresInstance: false,
-      reason: 'Get and Set require a scalar or column object.',
+      reason: translateNow('shellUi.actions.needsScalarOrColumn'),
     };
   }
   if (operation === 'get' && detail.access === 'not-accessible') {
@@ -2118,7 +2134,7 @@ export function getNodeOperationPlan(
       allowed: false,
       oid: detail.oid,
       requiresInstance: false,
-      reason: 'This object is not directly readable.',
+      reason: translateNow('shellUi.actions.notReadable'),
     };
   }
   if (operation === 'set' && !isWritable(detail)) {
@@ -2126,7 +2142,7 @@ export function getNodeOperationPlan(
       allowed: false,
       oid: detail.oid,
       requiresInstance: false,
-      reason: 'This object is not writable.',
+      reason: translateNow('shellUi.actions.notWritable'),
     };
   }
   if ((operation === 'get' || operation === 'set') && detail.kind === 'column') {
@@ -2137,7 +2153,7 @@ export function getNodeOperationPlan(
           allowed: false,
           oid: `${detail.oid}.`,
           requiresInstance: true,
-          reason: 'Enter the row instance suffix before running this operation.',
+          reason: translateNow('shellUi.actions.needsInstance'),
         };
   }
   const oid =
@@ -2160,13 +2176,15 @@ export async function prepareNodeOperation(
   s.setQueryPane('setup');
   s.setBrowserConsoleOpen(true);
   if (s.running) {
-    s.setQueryError('Stop the running walk before starting another operation.');
+    s.setQueryError(translateNow('shellUi.actions.walkRunning'));
     return;
   }
   s.setQueryOperation(operation);
   s.setOid(plan.oid);
   s.setOidName(detail.name);
-  s.setQueryError(plan.allowed ? null : (plan.reason ?? 'This operation is unavailable.'));
+  s.setQueryError(
+    plan.allowed ? null : (plan.reason ?? translateNow('shellUi.actions.operationUnavailable')),
+  );
   if (operation === 'set') {
     s.updateSetDraft({ oid: plan.oid, type: inferWireType(detail.syntax), value: '' });
   }
