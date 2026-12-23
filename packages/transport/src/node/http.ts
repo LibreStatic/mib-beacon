@@ -54,7 +54,7 @@ export const nodeHttpClient: HttpClient = {
 };
 
 /** Attach the failing stage to network errors raised by the platform fetch. */
-function classify(error: unknown, signal?: AbortSignal): unknown {
+export function classify(error: unknown, signal?: AbortSignal): unknown {
   if (!(error instanceof Error) || error instanceof TransportError || signal?.aborted) return error;
   if (error.name === 'AbortError')
     return new TransportError('request timed out', 'timeout', undefined, { cause: error });

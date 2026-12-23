@@ -14,7 +14,7 @@ describe('notification settings integration', () => {
     expect(settings).toContain('Request notification permission');
     expect(settings).toContain('Notifications are not supported by this host');
     expect(appRootSource).toContain('showIfPermitted(');
-    expect(appRootSource).toContain('trapNotifications: notificationPreferences.trapRules');
+    expect(appRootSource).toContain('syncNotificationPreferences(');
     expect(appRootSource).not.toContain('NotificationApi.requestPermission()');
   });
 

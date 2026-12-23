@@ -102,6 +102,18 @@ export const CONTROL_PLANE_OPENAPI_DOCUMENT = {
       post: {
         operationId: 'beginTotpEnrollment',
         security: [{ sessionCookie: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['currentPassword'],
+                properties: { currentPassword: { type: 'string', format: 'password' } },
+              },
+            },
+          },
+        },
         responses: {
           '200': { description: 'A new TOTP secret; inactive until confirmed.' },
           '401': { $ref: '#/components/responses/Unauthorized' },

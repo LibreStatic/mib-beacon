@@ -1,4 +1,5 @@
 /** Accounts, tenants, memberships, tokens, sign-in providers, sessions, and audit. */
+import { parseNetwork } from '@mibbeacon/transport/node';
 import {
   ControlConflictError,
   PERMISSIONS,
@@ -29,6 +30,10 @@ import {
   type ApiContext,
   type ApiRoute,
 } from './router';
+import {
+  DESTINATION_POLICY_KEY,
+  readDestinationPolicy,
+} from './destination-policy';
 import { count, flag, list, nullable, object, oneOf, secret, text, type Schema } from './schema';
 import {
   ROLES,
@@ -56,9 +61,17 @@ export interface AdminRouteDependencies {
   readonly oidcStateCookie: (state: string | null) => string;
   readonly stopTenantWorker?: (tenantId: string) => Promise<unknown>;
   readonly readiness: () => unknown;
+  /** Hands a changed network policy to the running tenant workers. */
+  readonly networkPolicyChanged: () => Promise<void>;
 }
 
 export const OIDC_STATE_COOKIE = 'mib_oidc';
+
+const networkPolicy = object({
+  privateNetworks: oneOf('allow', 'restrict'),
+  allowed: list(text(64), 64),
+  revision: count(),
+});
 
 /** Unknown usernames one administrator may try to add before being slowed down. */
 const MAX_UNKNOWN_MEMBERS = 20;
@@ -345,11 +358,14 @@ export function adminRoutes(deps: AdminRouteDependencies): ApiRoute[] {
       method: 'POST',
       path: '/api/v1/me/totp',
       operationId: 'beginTotpEnrollment',
-      summary: 'Start authenticator enrolment; the factor stays off until confirmed.',
+      summary: 'Prove the password and start enrolment; the factor stays off until confirmed.',
       tag: 'account',
       access: 'session',
+      body: object({ currentPassword: password }),
       response: object({ secret: secret(), uri: secret(1_024) }),
-      handler: (context) => {
+      handler: async (context) => {
+        // An authenticator enrolled from an open browser would lock the owner out.
+        await reauthenticate(context, context.body.currentPassword);
         const identity = requireLocal(identityOf(context));
         if (auth.totpStatus(identity.id).enabled)
           throw new ApiError(409, 'conflict', 'Two-factor authentication is already enabled.');
@@ -460,9 +476,12 @@ export function adminRoutes(deps: AdminRouteDependencies): ApiRoute[] {
       status: 204,
       handler: (context) => {
         const identity = requireLocal(identityOf(context));
-        if (!store.unlinkExternalIdentity(identity.id, context.params.linkId!))
+        const linkId = context.params.linkId!;
+        if (!store.unlinkExternalIdentity(identity.id, linkId))
           throw new ApiError(404, 'not_found', 'The linked account does not exist.');
-        return {};
+        // Sessions opened through the removed link must not outlive it.
+        store.revokeOtherSessions(identity.id, sessionOf(context).id);
+        return { target: { type: 'external-identity', id: linkId } };
       },
     },
     {
@@ -480,6 +499,59 @@ export function adminRoutes(deps: AdminRouteDependencies): ApiRoute[] {
         const identity = requireLocal(identityOf(context));
         const flow = await deps.oidc.start(context.body.providerId as string, identity.id);
         return { body: { url: flow.url }, cookies: [deps.oidcStateCookie(flow.state)] };
+      },
+    },
+
+    // ---- Outbound destinations (appliance administrators) ---------------------------
+    {
+      method: 'GET',
+      path: '/api/v1/appliance/network-policy',
+      operationId: 'getNetworkPolicy',
+      summary: 'Which private networks tenants may connect to.',
+      tag: 'appliance',
+      access: PERMISSIONS.manageApplianceSettings,
+      response: networkPolicy,
+      handler: () => {
+        const current = readDestinationPolicy(store);
+        return { body: current, revision: current.revision };
+      },
+    },
+    {
+      method: 'PUT',
+      path: '/api/v1/appliance/network-policy',
+      operationId: 'setNetworkPolicy',
+      summary:
+        'Allow private networks, or restrict them to a list. Loopback, link-local, and metadata addresses are always refused.',
+      tag: 'appliance',
+      access: PERMISSIONS.manageApplianceSettings,
+      body: object({
+        privateNetworks: oneOf('allow', 'restrict'),
+        allowed: list(text(64), 64),
+      }),
+      response: networkPolicy,
+      ifMatch: true,
+      handler: async (context) => {
+        const current = readDestinationPolicy(store);
+        checkRevision(current.revision, context.ifMatch, current);
+        const allowed = (context.body.allowed as string[]).map((value) => value.trim());
+        const invalid = allowed.find((value) => !parseNetwork(value));
+        if (invalid !== undefined)
+          throw new ApiError(
+            400,
+            'invalid_request',
+            `body.allowed: ${invalid} is not an IP address or CIDR block`,
+          );
+        const revision = store.setApplianceSetting(
+          DESTINATION_POLICY_KEY,
+          { privateNetworks: context.body.privateNetworks, allowed },
+          current.revision,
+        );
+        await deps.networkPolicyChanged();
+        return {
+          body: readDestinationPolicy(store),
+          revision,
+          target: { type: 'appliance-setting', id: DESTINATION_POLICY_KEY },
+        };
       },
     },
 

@@ -48,7 +48,7 @@ const METHOD_PERMISSIONS: ReadonlyMap<string, Permission> = new Map([
      liveMibs.uploads.append liveMibs.uploads.complete liveMibs.uploads.dispose
      liveMibs.workflows.detect liveMibs.workflows.start liveMibs.workflows.cancel
      resolver.respondConsent resolver.cancel resolver.sources.test resolver.sources.browse
-     resolver.sources.preview resolver.health.check resolver.health.cancel
+     resolver.health.check resolver.health.cancel
      resolver.resolveModules resolver.loadCachedModules resolver.lookupOid
      resolver.browseVendorMibs tools.polls.sampleNow tools.patterns.start
      tools.patterns.annotate tools.patterns.cancel tools.patterns.remove tools.discovery.start
@@ -81,6 +81,7 @@ const METHOD_PERMISSIONS: ReadonlyMap<string, Permission> = new Map([
      mibs.workspace.remove liveMibs.settings.update liveMibs.agentOverrides.update
      liveMibs.agentOverrides.reset resolver.settings.update resolver.sources.create
      resolver.sources.update resolver.sources.remove resolver.sources.reorder
+     resolver.sources.preview
      resolver.sources.exportCustom resolver.sources.importCustom resolver.health.updateSchedule
      resolver.cache.clear resolver.packs.refresh resolver.packs.previewConsent
      resolver.packs.install resolver.packs.update resolver.packs.remove resolver.packs.cancel
@@ -92,7 +93,11 @@ const METHOD_PERMISSIONS: ReadonlyMap<string, Permission> = new Map([
 ]);
 
 /** Never available remotely: it would stop the tenant worker underneath other users. */
-export const DENIED_ENGINE_METHODS: ReadonlySet<string> = new Set(['system.shutdown']);
+export const DENIED_ENGINE_METHODS: ReadonlySet<string> = new Set([
+  'system.shutdown',
+  // Belongs to the appliance, not to a tenant.
+  'system.setDestinationPolicy',
+]);
 
 /** Profile and action kinds that execute operator-supplied code inside the tenant worker. */
 const ARBITRARY_KINDS = new Set(['command-template', 'shell-script', 'command', 'shell']);

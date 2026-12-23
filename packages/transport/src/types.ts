@@ -299,7 +299,16 @@ export type RuntimeTransportHost =
 // The complete platform surface handed to the engine.
 // ---------------------------------------------------------------------------
 
+/** Which private networks an appliance may connect to; public ones are always reachable. */
+export interface DestinationPolicy {
+  privateNetworks: 'allow' | 'restrict';
+  /** IP addresses and CIDR blocks reachable under `restrict`. */
+  allowed: string[];
+}
+
 export interface Transport {
+  /** Present on appliance hosts, which refuse loopback, link-local, and metadata addresses. */
+  destinations?: { setPolicy(policy: DestinationPolicy): void };
   udp: UdpSocketFactory;
   tcp: TcpSocketFactory;
   crypto: CryptoProvider;

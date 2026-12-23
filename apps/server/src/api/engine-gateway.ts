@@ -1,6 +1,7 @@
 /** The only way curated API routes reach a tenant's engine. */
 import type { TenantWorkerIntegration } from '../workers/integration';
 import { TenantEngineClientError } from '../workers/tenant-engine-client';
+import { ensureDestinationPolicy } from './destination-policy';
 import { ApiError } from './router';
 
 export interface TenantEngineGateway {
@@ -51,7 +52,10 @@ export function createTenantEngineGateway(
   const ready = async (tenantId: string) => {
     try {
       await startWorker(tenantId);
-      return await waitForWorker(workers, tenantId);
+      const generation = await waitForWorker(workers, tenantId);
+      // Fails closed: no call runs under a policy the administrator has replaced.
+      await ensureDestinationPolicy(workers, tenantId, generation);
+      return generation;
     } catch {
       throw unavailable();
     }

@@ -46,6 +46,9 @@ export function maskSecrets<T>(value: T): T {
  */
 export function readerArguments(method: string, args: readonly unknown[]): unknown[] | null {
   if (method === 'packets.export.create') return [{ maskCommunities: true }];
+  // Or a search would reveal, one character at a time, what the answer masks.
+  if (method === 'traps.query')
+    return [{ ...(args[0] as object | undefined), hideTrapCommunity: true }, ...args.slice(1)];
   if (EXPORT_HANDLE_METHODS.has(method) && !String(args[0]).startsWith(MASKED_EXPORT_PREFIX))
     return null;
   return [...args];

@@ -1,4 +1,4 @@
-export const CONTROL_PLANE_SCHEMA_VERSION = 6 as const;
+export const CONTROL_PLANE_SCHEMA_VERSION = 7 as const;
 
 export interface ControlPlaneMigration {
   readonly id: number;
@@ -212,6 +212,18 @@ export const CONTROL_PLANE_MIGRATIONS: readonly ControlPlaneMigration[] = [
         id TEXT PRIMARY KEY,
         tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
         record_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `,
+  },
+  {
+    id: 7,
+    name: 'control-plane-appliance-settings',
+    up: `
+      CREATE TABLE IF NOT EXISTS appliance_settings (
+        key TEXT PRIMARY KEY,
+        value_json TEXT NOT NULL,
+        revision INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
     `,

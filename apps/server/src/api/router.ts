@@ -9,7 +9,9 @@ import {
   AuthorizationError,
   ControlConflictError,
   OidcSecurityError,
+  AuditCoalescer,
   PERMISSIONS,
+  type AuditRecordInput,
   type AuthorizationService,
   type ControlIdentity,
   type ControlPlaneStore,
@@ -18,13 +20,23 @@ import {
   type Permission,
 } from '@mibbeacon/control-plane';
 
+import {
+  BODY_IDLE_TIMEOUT_MS,
+  BODY_TIMEOUT_MS,
+  BodyBudget,
+  readBody,
+  type BodyLease,
+} from './body';
+import { replyVault } from './replies';
 import { validate, type Schema } from './schema';
 
 export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1_000;
 export const DEFAULT_PAGE_LIMIT = 50;
 export const MAX_PAGE_LIMIT = 200;
-/** Bodies above the normal limit that may be held at once, across every caller. */
-export const MAX_LARGE_BODY_BYTES = 96 * 1024 * 1024;
+/** Refused requests written one by one, per actor and window, before they are counted. */
+const AUDITED_REFUSALS = 5;
+/** The same for changes any signed-in account or reader can repeat at will. */
+const AUDITED_SELF_SERVICE = 20;
 
 const APPLIANCE_PERMISSIONS: ReadonlySet<Permission> = new Set([
   PERMISSIONS.manageApplianceSettings,
@@ -111,6 +123,8 @@ export interface RouterDependencies {
   /** Server key for request fingerprints; bodies may hold passwords. */
   readonly idempotencyKey: Uint8Array;
   readonly now?: () => number;
+  readonly bodyIdleTimeoutMs?: number;
+  readonly bodyTimeoutMs?: number;
 }
 
 export function createApiRouter(routes: readonly ApiRoute[], deps: RouterDependencies) {
@@ -122,7 +136,9 @@ export function createApiRouter(routes: readonly ApiRoute[], deps: RouterDepende
   }));
   // Claims held by requests that are still running in this process.
   const running = new Set<string>();
-  let largeBodyBytes = 0;
+  const bodies = new BodyBudget();
+  const replies = replyVault(deps.idempotencyKey);
+  const refusals = new AuditCoalescer(deps.store, now);
   const fingerprintKey = createHmac('sha256', deps.idempotencyKey)
     .update('mib-idempotency\0')
     .digest();
@@ -150,11 +166,11 @@ export function createApiRouter(routes: readonly ApiRoute[], deps: RouterDepende
     let actor: ApiActor | null = null;
     let claim: { scope: string; key: string } | null = null;
     let owned: string | null = null;
-    let reserved = 0;
+    let lease: BodyLease | null = null;
     const audit = (outcome: string, target?: ApiResult['target'], status?: number) => {
       if (!mutating || !actor) return;
       const tenantId = params.tenantId ?? actor.account?.tenantId ?? null;
-      deps.store.appendAudit({
+      const event: AuditRecordInput & { metadata: Record<string, unknown> } = {
         actorIdentityId: actor.identity?.id ?? null,
         authKind: actor.account
           ? 'service-account'
@@ -169,7 +185,11 @@ export function createApiRouter(routes: readonly ApiRoute[], deps: RouterDepende
         ipAddress: ip,
         requestId,
         metadata: status ? { status } : {},
-      });
+      };
+      if (outcome !== 'success') refusals.append(event, AUDITED_REFUSALS);
+      else if (['session', 'signed-in', PERMISSIONS.readTenantData].includes(definition.access))
+        refusals.append(event, AUDITED_SELF_SERVICE);
+      else deps.store.appendAudit(event);
     };
 
     try {
@@ -208,15 +228,18 @@ export function createApiRouter(routes: readonly ApiRoute[], deps: RouterDepende
       let body: Record<string, unknown> = {};
       if (definition.body) {
         const limit = definition.bodyLimitBytes ?? deps.bodyLimitBytes;
-        const declared = Number(req.headers['content-length'] ?? limit);
-        const expected = Math.min(limit, Number.isFinite(declared) ? declared : limit);
-        if (expected > deps.bodyLimitBytes) {
-          if (largeBodyBytes + expected > MAX_LARGE_BODY_BYTES)
-            throw new ApiError(503, 'busy', 'Too many large requests are in progress.');
-          reserved = expected;
-          largeBodyBytes += reserved;
-        }
-        body = await readBody(req, limit);
+        const budget = bodies.lease(
+          actor?.account?.id ?? actor?.identity?.id ?? ip,
+          params.tenantId ?? '-',
+        );
+        lease = budget;
+        body = await readBody(req, {
+          limit,
+          freeBytes: deps.bodyLimitBytes,
+          lease: budget,
+          idleTimeoutMs: deps.bodyIdleTimeoutMs ?? BODY_IDLE_TIMEOUT_MS,
+          timeoutMs: deps.bodyTimeoutMs ?? BODY_TIMEOUT_MS,
+        });
         const problem = validate(definition.body, body);
         if (problem) throw new ApiError(400, 'invalid_request', problem);
       }
@@ -265,8 +288,22 @@ export function createApiRouter(routes: readonly ApiRoute[], deps: RouterDepende
                   'uncertain',
                   'The outcome of the first request is unknown; check before retrying.',
                 );
+          if (earlier.state === 'full')
+            throw new ApiError(
+              429,
+              'too_many_idempotency_keys',
+              'Too many Idempotency-Keys are in use. Wait and try again.',
+            );
           if (earlier.state === 'done') {
-            send(res, requestId, earlier.status, earlier.body, {
+            const reply = replies.open(scope, key, earlier.body);
+            if (!reply.kept)
+              throw new ApiError(
+                409,
+                'reply_not_kept',
+                'The first request succeeded, but its reply was too large to keep.',
+                { status: earlier.status, ...(reply.id ? { id: reply.id } : {}) },
+              );
+            send(res, requestId, earlier.status, reply.body, {
               'idempotent-replayed': 'true',
             });
             return true;
@@ -297,7 +334,7 @@ export function createApiRouter(routes: readonly ApiRoute[], deps: RouterDepende
           claim.scope,
           claim.key,
           status,
-          result.replayBody ?? result.body,
+          replies.seal(claim.scope, claim.key, result.replayBody ?? result.body),
         );
       audit('success', result.target);
       send(res, requestId, status, result.body, {
@@ -316,10 +353,12 @@ export function createApiRouter(routes: readonly ApiRoute[], deps: RouterDepende
         requestId,
         failure.status,
         errorBody(requestId, failure.code, failure.message, failure.details),
+        // The rest of a slow body is not waited for.
+        failure.status === 408 ? { connection: 'close' } : {},
       );
     } finally {
       if (owned) running.delete(owned);
-      largeBodyBytes -= reserved;
+      lease?.release();
     }
     return true;
   };
@@ -430,30 +469,4 @@ function send(
     ...headers,
   });
   res.end(body === undefined || body === null ? undefined : JSON.stringify(body));
-}
-
-async function readBody(req: IncomingMessage, limit: number): Promise<Record<string, unknown>> {
-  if (
-    !String(req.headers['content-type'] ?? '')
-      .toLowerCase()
-      .startsWith('application/json')
-  )
-    throw new ApiError(415, 'unsupported_media_type', 'Send a JSON body.');
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += Buffer.byteLength(chunk);
-    if (size > limit)
-      throw new ApiError(413, 'request_too_large', 'The request body is too large.');
-    chunks.push(Buffer.from(chunk));
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
-  } catch {
-    throw new ApiError(400, 'invalid_json', 'The body is not valid JSON.');
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
-    throw new ApiError(400, 'invalid_json', 'The body must be a JSON object.');
-  return parsed as Record<string, unknown>;
 }

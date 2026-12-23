@@ -29,7 +29,7 @@ const EXPECTED: Record<string, Actor[]> = {
 for (const id of [
   'listUsers createUser getUser updateUser resetUserPassword resetUserTotp transferBreakGlass',
   'listUserExternalIdentities unlinkUserExternalIdentity',
-  'listAllTenants createTenant updateTenant listSessions revokeSession listAudit getStatus',
+  'listAllTenants createTenant updateTenant listSessions revokeSession listAudit getStatus getNetworkPolicy setNetworkPolicy',
   'listOidcProviders createOidcProvider updateOidcProvider testOidcProvider activateOidcProvider',
   'getApplianceDiagnostics listBackups createBackup verifyBackup',
 ].flatMap((line) => line.split(' ')))

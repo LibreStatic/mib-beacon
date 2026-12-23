@@ -9,7 +9,10 @@ import { nodeHttpClient } from './http';
 import { nodeCommandRunner } from './commands';
 import { createNodeEmailClient } from './email';
 import { createNodeSshFileClient } from './ssh';
+import { createDestinationGuard } from './destinations';
+import { createGuardedClients } from './guarded';
 
+export { createDestinationGuard, DestinationRefusedError, parseNetwork } from './destinations';
 export { nodeUdpFactory } from './udp';
 export { nodeTcpFactory } from './tcp';
 export { nodeCrypto } from './crypto';
@@ -32,7 +35,7 @@ export interface NodeTransportOptions {
 
 export function createNodeTransport(opts: NodeTransportOptions): Transport {
   const secrets = opts.secrets ?? createInMemorySecretStore();
-  return {
+  const base: Transport = {
     udp: nodeUdpFactory,
     tcp: nodeTcpFactory,
     crypto: nodeCrypto,
@@ -47,4 +50,8 @@ export function createNodeTransport(opts: NodeTransportOptions): Transport {
     host: opts.host,
     hostOs: process.platform,
   };
+  // An appliance connects for people who do not own its network; other hosts for their user.
+  if (opts.host !== 'appliance') return base;
+  const guard = createDestinationGuard();
+  return { ...base, ...createGuardedClients(guard, secrets), destinations: guard };
 }

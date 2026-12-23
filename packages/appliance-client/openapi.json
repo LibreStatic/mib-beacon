@@ -163,7 +163,7 @@
     "/api/v1/me/totp": {
       "post": {
         "operationId": "beginTotpEnrollment",
-        "summary": "Start authenticator enrolment; the factor stays off until confirmed.",
+        "summary": "Prove the password and start enrolment; the factor stays off until confirmed.",
         "tags": [
           "account"
         ],
@@ -173,9 +173,31 @@
             "sessionCookie": []
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "required": [
+                  "currentPassword"
+                ],
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "currentPassword": {
+                    "minLength": 1,
+                    "maxLength": 256,
+                    "writeOnly": true,
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "Start authenticator enrolment; the factor stays off until confirmed.",
+            "description": "Prove the password and start enrolment; the factor stays off until confirmed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1401,6 +1423,172 @@
                       "minLength": 1,
                       "maxLength": 4096,
                       "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/appliance/network-policy": {
+      "get": {
+        "operationId": "getNetworkPolicy",
+        "summary": "Which private networks tenants may connect to.",
+        "tags": [
+          "appliance"
+        ],
+        "x-permission": "appliance.settings.manage",
+        "responses": {
+          "200": {
+            "description": "Which private networks tenants may connect to.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "required": [
+                    "privateNetworks",
+                    "allowed",
+                    "revision"
+                  ],
+                  "additionalProperties": false,
+                  "type": "object",
+                  "properties": {
+                    "privateNetworks": {
+                      "enum": [
+                        "allow",
+                        "restrict"
+                      ],
+                      "type": "string"
+                    },
+                    "allowed": {
+                      "maxItems": 64,
+                      "minItems": 0,
+                      "type": "array",
+                      "items": {
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "type": "string"
+                      }
+                    },
+                    "revision": {
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error envelope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setNetworkPolicy",
+        "summary": "Allow private networks, or restrict them to a list. Loopback, link-local, and metadata addresses are always refused.",
+        "tags": [
+          "appliance"
+        ],
+        "x-permission": "appliance.settings.manage",
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "required": [
+                  "privateNetworks",
+                  "allowed"
+                ],
+                "additionalProperties": false,
+                "type": "object",
+                "properties": {
+                  "privateNetworks": {
+                    "enum": [
+                      "allow",
+                      "restrict"
+                    ],
+                    "type": "string"
+                  },
+                  "allowed": {
+                    "maxItems": 64,
+                    "minItems": 0,
+                    "type": "array",
+                    "items": {
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Allow private networks, or restrict them to a list. Loopback, link-local, and metadata addresses are always refused.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "required": [
+                    "privateNetworks",
+                    "allowed",
+                    "revision"
+                  ],
+                  "additionalProperties": false,
+                  "type": "object",
+                  "properties": {
+                    "privateNetworks": {
+                      "enum": [
+                        "allow",
+                        "restrict"
+                      ],
+                      "type": "string"
+                    },
+                    "allowed": {
+                      "maxItems": 64,
+                      "minItems": 0,
+                      "type": "array",
+                      "items": {
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "type": "string"
+                      }
+                    },
+                    "revision": {
+                      "minimum": 0,
+                      "maximum": 9007199254740991,
+                      "type": "integer"
                     }
                   }
                 }

@@ -9,7 +9,7 @@ import {
   verifyTotpCode,
 } from './totp';
 import { hashPassword, verifyPassword } from './passwords';
-import { isLoopbackAddress, rateAddress } from './address';
+import { hostAddress, isLoopbackAddress, rateAddress } from './address';
 import type { ControlPlaneStore, ControlIdentity, ControlSession } from './store';
 
 export const DEFAULT_IDLE_SESSION_MS = 12 * 60 * 60 * 1_000;
@@ -90,6 +90,8 @@ export class AuthService {
   private readonly maxDelayMs: number;
   private readonly rates = new Map<string, RateState>();
   private readonly inFlight = new Map<string, number>();
+  /** Hosts that signed in successfully; their neighbours cannot refuse them. */
+  private readonly trustedHosts = new Set<string>();
   private readonly verifications: Record<Pool, number> = { anonymous: 0, session: 0, host: 0 };
   private readonly refused = new Map<string, { since: number; suppressed: number }>();
   private anonymousAudits = { since: 0, count: 0, suppressed: 0 };
@@ -206,10 +208,10 @@ export class AuthService {
   async reauthenticate(identityId: string, password: string, ipAddress: string): Promise<'ok' | 'invalid_credentials' | 'rate_limited'> {
     const identity = this.requireLocalIdentity(identityId);
     const input = { username: identity.usernameNormalized, password, ipAddress };
-    const address = rateAddress(ipAddress);
+    // The session already names the account: no limit shared with anonymous callers
+    // applies, or one host could stop a whole network from confirming changes.
     const buckets: readonly RateBucket[] = [
       { key: `r\u0000${identityId}`, limit: this.maxFailures, eager: true, hard: true },
-      { key: `i\u0000${address}`, limit: this.maxFailures * 6, eager: false, hard: true },
     ];
     const pool: Pool = isLoopbackAddress(ipAddress) ? 'host' : 'session';
     if (this.reserve(buckets, pool) !== null) return 'rate_limited';
@@ -253,12 +255,7 @@ export class AuthService {
     const identity = this.requireLocalIdentity(input.identityId);
     const buckets: readonly RateBucket[] = [
       this.factorBucket(input.identityId, input.ipAddress),
-      {
-        key: `i\u0000${rateAddress(input.ipAddress)}`,
-        limit: this.maxFailures * 6,
-        eager: false,
-        hard: true,
-      },
+      ...this.addressBuckets(input.ipAddress),
     ];
     const pool: Pool = isLoopbackAddress(input.ipAddress) ? 'host' : 'session';
     if (this.reserve(buckets, pool) !== null) return 'rate_limited';
@@ -333,7 +330,7 @@ export class AuthService {
         eager: true,
         hard: true,
       },
-      { key: `i\u0000${address}`, limit: this.maxFailures * 6, eager: false, hard: true },
+      ...this.addressBuckets(input.ipAddress),
       // Break-glass access from the host must survive an attack on the account name.
       ...(host
         ? []
@@ -356,6 +353,29 @@ export class AuthService {
     // The penalty is served after the slot is free, so it cannot starve other sign-ins.
     if (verified.delay !== null) await this.refuse(verified.delay, input);
     return verified.result;
+  }
+
+  /**
+   * A hard limit per host. Behind it, one for the whole IPv6 /64 that is higher and soft:
+   * a LAN usually shares one, so one of its hosts must not refuse all the others.
+   */
+  private addressBuckets(ipAddress: string): RateBucket[] {
+    const host = hostAddress(ipAddress);
+    const network = rateAddress(ipAddress);
+    const own = { key: `i\u0000${host}`, limit: this.maxFailures * 6, eager: false, hard: true };
+    if (!network.endsWith('/64') || this.trustedHosts.has(host)) return [own];
+    return [
+      own,
+      { key: `n\u0000${network}`, limit: this.maxFailures * 60, eager: false, hard: false },
+    ];
+  }
+
+  private trustHost(ipAddress: string): void {
+    const host = hostAddress(ipAddress);
+    this.trustedHosts.delete(host);
+    this.trustedHosts.add(host);
+    if (this.trustedHosts.size > MAX_RATE_ENTRIES)
+      this.trustedHosts.delete(this.trustedHosts.values().next().value!);
   }
 
   /** Returns null when the attempt was reserved, otherwise the time it may be retried. */
@@ -444,6 +464,7 @@ export class AuthService {
       const tenant = this.store.getTenant(input.tenantId);
       if (!membership?.enabled || !tenant?.enabled) return rejected();
     }
+    this.trustHost(input.ipAddress);
     const sessionToken = randomBytes(32).toString('base64url');
     const session = this.store.createSession({ identityId: identity.id, token: sessionToken, tenantId: input.tenantId ?? null, idleExpiresAt: now + this.idleSessionMs, absoluteExpiresAt: now + this.absoluteSessionMs });
     this.audit(identity.id, 'auth.login', 'success', input.requestId ?? null, 'session', session.id, input.ipAddress);

@@ -47,7 +47,7 @@ export interface Operations {
   beginTotpEnrollment: {
     params: never;
     query: never;
-    body: never;
+    body: { currentPassword: string };
     response: { secret: string; uri: string };
   };
   confirmTotpEnrollment: {
@@ -187,6 +187,18 @@ export interface Operations {
     query: never;
     body: { providerId: string; password: string };
     response: { url: string };
+  };
+  getNetworkPolicy: {
+    params: never;
+    query: never;
+    body: never;
+    response: { privateNetworks: "allow" | "restrict"; allowed: Array<string>; revision: number };
+  };
+  setNetworkPolicy: {
+    params: never;
+    query: never;
+    body: { privateNetworks: "allow" | "restrict"; allowed: Array<string> };
+    response: { privateNetworks: "allow" | "restrict"; allowed: Array<string>; revision: number };
   };
   listUsers: {
     params: never;
@@ -1074,6 +1086,8 @@ export const OPERATIONS = {
   revokeMyOtherSessions: { method: 'DELETE', path: '/api/v1/me/sessions', idempotent: false, revisioned: false },
   unlinkMyExternalIdentity: { method: 'DELETE', path: '/api/v1/me/external-identities/{linkId}', idempotent: false, revisioned: false },
   linkMyExternalIdentity: { method: 'POST', path: '/api/v1/me/external-identities', idempotent: false, revisioned: false },
+  getNetworkPolicy: { method: 'GET', path: '/api/v1/appliance/network-policy', idempotent: false, revisioned: false },
+  setNetworkPolicy: { method: 'PUT', path: '/api/v1/appliance/network-policy', idempotent: false, revisioned: true },
   listUsers: { method: 'GET', path: '/api/v1/users', idempotent: false, revisioned: false },
   createUser: { method: 'POST', path: '/api/v1/users', idempotent: true, revisioned: false },
   getUser: { method: 'GET', path: '/api/v1/users/{userId}', idempotent: false, revisioned: false },

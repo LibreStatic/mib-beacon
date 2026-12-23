@@ -40,6 +40,26 @@ function trap(index: number, patch: Partial<TrapRecord> = {}): TrapRecord {
 }
 
 describe('TrapStore', () => {
+  it('does not let a reader search the community a proxy forwarded', () => {
+    const db = nodeStorageFactory.open(':memory:');
+    runMigrations(db);
+    const store = new TrapStore(db, createNodeTransport({ host: 'cli-local' }));
+    const forwarded = trap(1);
+    forwarded.varbinds.push({
+      oid: '1.3.6.1.6.3.18.1.4.0',
+      type: 4,
+      typeName: 'OctetString',
+      value: 'S3cret',
+      isError: false,
+    });
+    store.insert(forwarded, 100);
+    for (const field of ['search', 'text'] as const) {
+      expect(store.query({ [field]: '"value":"s3' })).toHaveLength(1);
+      expect(store.query({ [field]: '"value":"s3', hideTrapCommunity: true })).toHaveLength(0);
+      expect(store.query({ [field]: '"value":"down', hideTrapCommunity: true })).toHaveLength(1);
+    }
+  });
+
   it('persists, searches, marks read, and prunes the oldest records', () => {
     const db = nodeStorageFactory.open(':memory:');
     runMigrations(db);

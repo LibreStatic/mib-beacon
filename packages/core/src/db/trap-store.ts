@@ -144,8 +144,12 @@ export class TrapStore {
       where.push('version = ?');
       params.push(query.version);
     }
+    // The stored varbinds, or only those a reader may search.
+    const varbindsMatch = query.hideTrapCommunity
+      ? "EXISTS (SELECT 1 FROM json_each(traps.varbinds_json) AS v WHERE json_extract(v.value, '$.oid') <> '1.3.6.1.6.3.18.1.4.0' AND v.value LIKE ? ESCAPE '\\')"
+      : "varbinds_json LIKE ? ESCAPE '\\'";
     if (query.text?.trim()) {
-      where.push("varbinds_json LIKE ? ESCAPE '\\'");
+      where.push(varbindsMatch);
       params.push(`%${escapeLike(query.text.trim())}%`);
     }
     if (query.severity !== undefined) {
@@ -154,7 +158,9 @@ export class TrapStore {
     }
     if (query.search?.trim()) {
       where.push(
-        "(trap_oid LIKE ? ESCAPE '\\' OR trap_name LIKE ? ESCAPE '\\' OR source_address LIKE ? ESCAPE '\\' OR varbinds_json LIKE ? ESCAPE '\\')",
+        "(trap_oid LIKE ? ESCAPE '\\' OR trap_name LIKE ? ESCAPE '\\' OR source_address LIKE ? ESCAPE '\\' OR " +
+          varbindsMatch +
+          ')',
       );
       const term = `%${escapeLike(query.search.trim())}%`;
       params.push(term, term, term, term);

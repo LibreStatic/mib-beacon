@@ -345,6 +345,7 @@ export interface SettingsPagesMessages {
   edit: string;
   previewJsonOnly: string;
   editSource: string;
+  moveNeedsCredentials: string;
   newSource: string;
   connectCatalog: string;
   sourceType: string;
@@ -841,6 +842,7 @@ export const settingsPagesEn: SettingsPagesMessages = {
   edit: 'Edit',
   previewJsonOnly: 'Preview is available for JSON catalogs only.',
   editSource: 'Edit custom source',
+  moveNeedsCredentials: 'Changing the server, port, or protocol requires entering the stored credentials again.',
   newSource: 'New custom source',
   connectCatalog: 'Connect a catalog',
   sourceType: 'Source type',
@@ -1349,6 +1351,7 @@ export const settingsPagesEs: SettingsPagesMessages = {
   edit: 'Editar',
   previewJsonOnly: 'La vista previa solo está disponible para catálogos JSON.',
   editSource: 'Editar fuente personalizada',
+  moveNeedsCredentials: 'Al cambiar el servidor, el puerto o el protocolo hay que volver a ingresar las credenciales guardadas.',
   newSource: 'Nueva fuente personalizada',
   connectCatalog: 'Conectá un catálogo',
   sourceType: 'Tipo de fuente',
@@ -1854,6 +1857,7 @@ export const settingsPagesPt: SettingsPagesMessages = {
   edit: 'Editar',
   previewJsonOnly: 'A prévia está disponível apenas para catálogos JSON.',
   editSource: 'Editar fonte personalizada',
+  moveNeedsCredentials: 'Ao alterar o servidor, a porta ou o protocolo é necessário introduzir novamente as credenciais guardadas.',
   newSource: 'Nova fonte personalizada',
   connectCatalog: 'Conectar um catálogo',
   sourceType: 'Tipo de fonte',
@@ -2363,6 +2367,7 @@ export const settingsPagesFr: SettingsPagesMessages = {
   edit: 'Modifier',
   previewJsonOnly: 'L’aperçu n’est disponible que pour les catalogues JSON.',
   editSource: 'Modifier la source personnalisée',
+  moveNeedsCredentials: 'Si vous changez le serveur, le port ou le protocole, saisissez à nouveau les identifiants enregistrés.',
   newSource: 'Nouvelle source personnalisée',
   connectCatalog: 'Connecter un catalogue',
   sourceType: 'Type de source',
@@ -2862,6 +2867,7 @@ export const settingsPagesAr: SettingsPagesMessages = {
   edit: 'تعديل',
   previewJsonOnly: 'المعاينة متاحة لكتالوجات JSON فقط.',
   editSource: 'تعديل المصدر المخصص',
+  moveNeedsCredentials: 'عند تغيير الخادم أو المنفذ أو البروتوكول يجب إدخال بيانات الاعتماد المحفوظة من جديد.',
   newSource: 'مصدر مخصص جديد',
   connectCatalog: 'ربط كتالوج',
   sourceType: 'نوع المصدر',

@@ -10,7 +10,7 @@ import type {
   ServiceAccountService,
   SessionService,
 } from '@mibbeacon/control-plane';
-import { OidcService, PERMISSIONS, rateAddress } from '@mibbeacon/control-plane';
+import { OidcService, PERMISSIONS, hostAddress, rateAddress } from '@mibbeacon/control-plane';
 import {
   buildApplianceReadiness,
   renderApplianceMetrics,
@@ -28,6 +28,8 @@ import { TenantEventHub } from './events/tenant-events';
 import { CSRF_COOKIE, SESSION_COOKIE, deriveCsrf, safeEqual } from './http/csrf';
 
 const MAX_BEARER_FAILURES = 20;
+/** For a whole IPv6 /64, which a LAN shares. */
+const MAX_BEARER_NETWORK_FAILURES = 400;
 const BEARER_FAILURE_WINDOW_MS = 15 * 60 * 1_000;
 const MAX_TRACKED_ADDRESSES = 10_000;
 /** Argon2 verifications one address may run at once; more wait their turn. */
@@ -121,6 +123,15 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
     oidcFactorCookie: (challenge) =>
       `${OIDC_FACTOR_COOKIE}=${challenge ?? ''}; HttpOnly; Path=/api/v1/auth/oidc; SameSite=Strict; Max-Age=${challenge ? 300 : 0}${options.secureCookies === false ? '' : '; Secure'}`,
     // Lax regardless of the session cookie: the callback is a cross-site navigation.
+    networkPolicyChanged: async () => {
+      // A worker that cannot take it now is told before its next call, which fails closed.
+      await Promise.allSettled(
+        options.store
+          .listTenants()
+          .filter((tenant) => gateway.generation(tenant.id) !== null)
+          .map((tenant) => gateway.call(tenant.id, 'system.info', [], { sideEffect: false })),
+      );
+    },
     oidcStateCookie: (state) =>
       `${OIDC_STATE_COOKIE}=${state ?? ''}; HttpOnly; Path=/api/v1/auth/oidc; SameSite=Lax; Max-Age=${state ? 600 : 0}${options.secureCookies === false ? '' : '; Secure'}`,
     stopTenantWorker: options.stopTenantWorker,
@@ -571,7 +582,12 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
     else await new Promise<void>((resolve) => queue.waiting.push(resolve));
     try {
       // Checked when the turn comes, so a parallel burst cannot pass the limit together.
-      if (recentFailures(address).count >= MAX_BEARER_FAILURES) throw limited();
+      const host = hostAddress(clientAddress(req));
+      if (
+        recentFailures(host).count >= MAX_BEARER_FAILURES ||
+        (address !== host && recentFailures(address).count >= MAX_BEARER_NETWORK_FAILURES)
+      )
+        throw limited();
       const account =
         cachedAccount(digest) ??
         (await options.serviceAccounts.authenticate({ token, source: 'authorization-header' }));
@@ -581,11 +597,13 @@ export function createControlPlaneHttpHandler(options: ControlPlaneHttpOptions) 
           verifiedTokens.delete(verifiedTokens.keys().next().value!);
         return account;
       }
-      const failures = recentFailures(address);
-      failures.count += 1;
-      bearerFailures.set(address, failures);
-      if (bearerFailures.size > MAX_TRACKED_ADDRESSES)
-        bearerFailures.delete(bearerFailures.keys().next().value!);
+      for (const key of new Set([host, address])) {
+        const failures = recentFailures(key);
+        failures.count += 1;
+        bearerFailures.set(key, failures);
+        if (bearerFailures.size > MAX_TRACKED_ADDRESSES)
+          bearerFailures.delete(bearerFailures.keys().next().value!);
+      }
       options.auth.auditAnonymous('auth.bearer', 'failure', requestId(req), clientAddress(req));
       return null;
     } finally {

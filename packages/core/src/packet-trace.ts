@@ -324,7 +324,7 @@ export function maskSnmpCommunityHex(value: string): string {
   const version = berLength(bytes, outer.offset + 1);
   if (!version || version.length !== 1) return '';
   const number = bytes[version.offset];
-  if (number === 3) return value;
+  if (number === 3) return bytesToPacketHex(maskForwardedCommunity(bytes));
   const tag = version.offset + version.length;
   if ((number !== 0 && number !== 1) || bytes[tag] !== 0x04) return '';
   const community = berLength(bytes, tag + 1);
@@ -337,7 +337,29 @@ export function maskSnmpCommunityHex(value: string): string {
     for (let at = community.offset + community.length; at + secret.length <= bytes.length; at += 1)
       if (secret.every((byte, index) => bytes[at + index] === byte))
         masked.fill(0x2a, at, at + secret.length);
-  return bytesToPacketHex(masked);
+  return bytesToPacketHex(maskForwardedCommunity(masked));
+}
+
+/** The BER object identifier of snmpTrapCommunity.0. */
+const TRAP_COMMUNITY_OID_BER = [
+  0x06, 0x09, 0x2b, 0x06, 0x01, 0x06, 0x03, 0x12, 0x01, 0x04, 0x00,
+];
+
+/**
+ * A proxy forwards the original community in a varbind and uses its own in the header,
+ * so the value of that varbind is overwritten too, whatever it is.
+ */
+function maskForwardedCommunity(bytes: Uint8Array): Uint8Array {
+  const masked = bytes.slice();
+  for (let at = 0; at + TRAP_COMMUNITY_OID_BER.length < masked.length; at += 1) {
+    if (!TRAP_COMMUNITY_OID_BER.every((byte, index) => bytes[at + index] === byte)) continue;
+    const tag = at + TRAP_COMMUNITY_OID_BER.length;
+    const length = berLength(bytes, tag + 1);
+    // A value whose end cannot be found takes the rest of the datagram with it.
+    const start = length?.offset ?? tag;
+    masked.fill(0x2a, start, length ? length.offset + length.length : masked.length);
+  }
+  return masked;
 }
 
 export function isPlausibleSnmpDatagram(bytes: Uint8Array): boolean {

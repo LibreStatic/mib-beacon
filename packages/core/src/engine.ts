@@ -1,5 +1,5 @@
 import netSnmpPkg from 'net-snmp/package.json';
-import type { Transport, StorageAdapter } from '@mibbeacon/transport';
+import type { DestinationPolicy, Transport, StorageAdapter } from '@mibbeacon/transport';
 import { MibStore } from '@mibbeacon/smi';
 import type { NodeParserClient } from '@mibbeacon/smi/node';
 import { EventBus } from './events';
@@ -9,7 +9,7 @@ import { TrapReceiver, type TrapRecord, type TrapV3User } from './snmp/receiver'
 
 /** IANA snmptrap port, used when sending to a saved agent. */
 const DEFAULT_TRAP_PORT = 162;
-import { runMigrations } from './db/migrate';
+import { getSetting, runMigrations, setSetting } from './db/migrate';
 import type { AgentSpec, DecodedVarbind, SnmpVarbindInput } from './snmp/types';
 import type {
   AutomationAction,
@@ -120,6 +120,9 @@ function openEngineDatabase(transport: Transport, dbPath: string): StorageAdapte
 export function createEngine(transport: Transport, opts: EngineOptions = {}): EngineAPI {
   const dbPath = opts.dbPath ?? transport.files.join(transport.files.dataDir(), 'mibbeacon.db');
   const db = openEngineDatabase(transport, dbPath);
+  // Applied before anything can connect; the control plane sends changes.
+  const destinationPolicy = getSetting<DestinationPolicy>(db, 'network.destinationPolicy');
+  if (destinationPolicy) transport.destinations?.setPolicy(destinationPolicy);
   const bus = new EventBus();
   const packetTrace = new PacketTraceService(
     transport.files,
@@ -860,6 +863,11 @@ export function createEngine(transport: Transport, opts: EngineOptions = {}): En
         };
       },
       shutdown,
+      async setDestinationPolicy(policy) {
+        if (!transport.destinations) return;
+        setSetting(db, 'network.destinationPolicy', policy);
+        transport.destinations.setPolicy(policy);
+      },
     },
 
     packets: {

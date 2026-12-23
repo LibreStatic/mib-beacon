@@ -534,6 +534,9 @@ export function SourceEditorBody({
         <Button title={tr('settingsUi.close')} small variant="ghost" onPress={onClose} />
       </View>
       <ScrollView contentContainerStyle={styles.editorContent} keyboardShouldPersistTaps="handled">
+        {source ? (
+          <Label tone="dim">{tr('settingsPages.moveNeedsCredentials')}</Label>
+        ) : null}
         {!source ? (
           <SegmentedControl
             label={tr('settingsPages.sourceType')}

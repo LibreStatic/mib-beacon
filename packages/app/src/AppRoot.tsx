@@ -1,5 +1,5 @@
 import { useEngineInfo } from './use-engine-info';
-import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState, useRef } from 'react';
 import {
   Alert,
   Linking,
@@ -102,7 +102,8 @@ import { PacketConsole } from './components/PacketConsole';
 import { RegisteredQueryActions } from './components/RegisteredQueryActions';
 import { RegisteredResolverCacheActions } from './components/RegisteredResolverCacheActions';
 import { RegisteredResolverActions } from './components/RegisteredResolverActions';
-import { RegisteredApplianceActions } from './appliance-context';
+import { ApplianceSessionContext, RegisteredApplianceActions } from './appliance-context';
+import { syncNotificationPreferences } from './notification-engine-sync';
 import { packetDockHeight } from './packet-console';
 import {
   createInitialFileSelection,
@@ -374,15 +375,14 @@ function ResponsiveAppRoot({
   const actionRegistry = useActionRegistry();
   const actionPlatform = useActionPlatform();
   const notificationPreferences = useAppStore((state) => state.notificationPreferences);
-  // The engine delivers rule notifications, so it has to know what the user muted.
+  const sharedEngine = useContext(ApplianceSessionContext) !== null;
   useEffect(() => {
-    void engine.automation?.settings
-      ?.update({
-        trapNotifications: notificationPreferences.trapRules,
-        watchNotifications: notificationPreferences.watchAlerts,
-      })
-      .catch(() => undefined);
-  }, [engine, notificationPreferences.trapRules, notificationPreferences.watchAlerts]);
+    void syncNotificationPreferences(
+      engine.automation?.settings,
+      notificationPreferences,
+      sharedEngine,
+    ).catch(() => undefined);
+  }, [engine, notificationPreferences, sharedEngine]);
   const notificationAdapter = useMemo(
     () => host?.notifications ?? createBrowserNotificationAdapter(),
     [host?.notifications],

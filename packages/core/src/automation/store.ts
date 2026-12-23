@@ -129,6 +129,12 @@ function redacted(value: unknown, key?: string): unknown {
   return value;
 }
 
+/** The server a stored SMTP password is sent to, and whether TLS starts at once. */
+function smtpDestination(config: unknown): string {
+  const { host, port, secure } = (config ?? {}) as Record<string, unknown>;
+  return JSON.stringify([String(host ?? '').trim().toLowerCase(), Number(port), Boolean(secure)]);
+}
+
 function idFor(prefix: string): string {
   const random = globalThis.crypto?.randomUUID?.();
   return `${prefix}-${random ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`}`;
@@ -300,6 +306,18 @@ export class AutomationStore {
     }
     if (input.kind === 'smtp' && !current && input.secret === undefined) {
       throw new Error('SMTP profiles require a password when created.');
+    }
+    // The stored password was entered for one server; another one needs it entered again.
+    if (
+      input.kind === 'smtp' &&
+      current?.secret_ref &&
+      input.secret === undefined &&
+      !input.clearSecret &&
+      smtpDestination(input.config) !== smtpDestination(JSON.parse(current.config_json))
+    ) {
+      throw new Error(
+        'The mail server, port, or security of this profile changed. Enter its password again.',
+      );
     }
     const ref = `automation/${id}/secret`;
     const previousSecret = current?.secret_ref ?? null;

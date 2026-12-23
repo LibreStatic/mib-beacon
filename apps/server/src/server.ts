@@ -113,6 +113,10 @@ async function main() {
     );
   await verifyServerSecretStore(secretStoreOptions);
   const secrets = createServerSecretStore(secretStoreOptions);
+  if (production && process.env.MIB_BEACON_TENANT_WORKER_RUNTIME !== 'docker')
+    throw new Error('Production requires MIB_BEACON_TENANT_WORKER_RUNTIME=docker.');
+  // Before the store: it records the volumes of an older database while it still looks older.
+  const runtime = await createApplianceRuntime(process.env, DATA_DIR);
   const controlPlane = new ControlPlaneStore(path.join(DATA_DIR, 'control.db'));
   await writeStamp(DATA_DIR);
   const bootstrap = new BootstrapService(controlPlane, {
@@ -131,9 +135,6 @@ async function main() {
   const sessions = new SessionService(controlPlane);
   const authorization = new AuthorizationService(controlPlane);
   const serviceAccounts = new ServiceAccountService(controlPlane, authorization);
-  if (production && process.env.MIB_BEACON_TENANT_WORKER_RUNTIME !== 'docker')
-    throw new Error('Production requires MIB_BEACON_TENANT_WORKER_RUNTIME=docker.');
-  const runtime = await createApplianceRuntime(process.env, DATA_DIR);
   const tenantWorkers = await runtime.createWorkers(controlPlane, controlPlaneKey);
   const engine = legacyBridgeEnabled
     ? createEngine(createNodeTransport({ host: 'desktop-daemon', dataDir: DATA_DIR, secrets }), {

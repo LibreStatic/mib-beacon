@@ -34,6 +34,7 @@ export function AccountSection({ context }: { context: AdminContext }) {
   const [next, setNext] = useState('');
   const [proof, setProof] = useState('');
   const [linkProof, setLinkProof] = useState('');
+  const [enrolProof, setEnrolProof] = useState('');
   const [code, setCode] = useState('');
   const [enrolment, setEnrolment] = useState<{ secret: string; uri: string } | null>(null);
   const [recovery, setRecovery] = useState<string[] | null>(null);
@@ -178,12 +179,24 @@ export function AccountSection({ context }: { context: AdminContext }) {
                 ) : (
                   <>
                     <Label tone="dim">{t('totpOff')}</Label>
+                    <Label tone="dim">{t('totpConfirm')}</Label>
+                    <Field
+                      label={t('currentPassword')}
+                      value={enrolProof}
+                      onChangeText={setEnrolProof}
+                      secureTextEntry
+                      autoComplete="current-password"
+                    />
                     <Button
                       title={t('totpSetup')}
-                      disabled={factor.busy}
+                      disabled={!enrolProof || factor.busy}
                       onPress={() =>
                         void factor.run(async () => {
-                          setEnrolment((await api.call('beginTotpEnrollment')).data);
+                          const started = await api.call('beginTotpEnrollment', {
+                            body: { currentPassword: enrolProof },
+                          });
+                          setEnrolProof('');
+                          setEnrolment(started.data);
                         })
                       }
                     />

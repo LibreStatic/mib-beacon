@@ -847,6 +847,8 @@ export interface TrapQuery {
   text?: string;
   /** Matches the trap OID or name, the source address, or any varbind. */
   search?: string;
+  /** Keep `text` and `search` from matching the community a proxy forwarded in a varbind. */
+  hideTrapCommunity?: boolean;
   severity?: 'info' | 'warning' | 'critical';
   unread?: boolean;
   limit?: number;
@@ -1647,6 +1649,14 @@ export interface EngineAPI {
     info(): Promise<EngineInfo>;
     /** Host lifecycle hook; stops owned schedulers, receivers, and active sessions. */
     shutdown(): Promise<void>;
+    /**
+     * Appliance only, set by its control plane and never by a tenant: the private networks
+     * that outbound connections may reach. Kept for the next start.
+     */
+    setDestinationPolicy(policy: {
+      privateNetworks: 'allow' | 'restrict';
+      allowed: string[];
+    }): Promise<void>;
   };
   packets: {
     history(): Promise<PacketTraceEvent[]>;

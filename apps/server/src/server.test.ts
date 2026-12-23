@@ -180,7 +180,7 @@ describe('server entry point', () => {
 
   it('enrols TOTP and then requires the second factor', async () => {
     expect((await signIn()).status).toBe(200);
-    const begin = await post('/api/v1/me/totp', {}, signedIn());
+    const begin = await post('/api/v1/me/totp', { currentPassword: PASSWORD }, signedIn());
     const { secret } = (await begin.json()) as { secret: string };
     const confirmed = await post('/api/v1/me/totp/confirm', { code: totpCode(secret) }, signedIn());
     expect(confirmed.status).toBe(200);

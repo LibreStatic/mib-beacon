@@ -221,7 +221,12 @@ describe('credentials', () => {
     const f = await fixture();
     const other = f.browser(f.users.viewer.id);
     let current = f.browser(f.users.viewer.id);
-    const begin = await f.request('POST', '/api/v1/me/totp', { headers: current.headers });
+    const bare = await f.request('POST', '/api/v1/me/totp', { headers: current.headers, body: {} });
+    expect(bare.status).toBe(400);
+    const begin = await f.request('POST', '/api/v1/me/totp', {
+      headers: current.headers,
+      body: { currentPassword: PASSWORD },
+    });
     const confirmed = await f.request('POST', '/api/v1/me/totp/confirm', {
       headers: current.headers,
       body: { code: totpCode(begin.body.secret) },

@@ -579,5 +579,74 @@ export function AuditSection({ context }: { context: AdminContext }) {
 }
 
 export function SecuritySection({ context }: { context: AdminContext }) {
-  return <Panel title={context.t('security')} hint={context.t('securityText')} />;
+  return (
+    <>
+      <Panel title={context.t('security')} hint={context.t('securityText')} />
+      {context.session.identity.applianceAdmin ? <NetworkPolicyPanel context={context} /> : null}
+    </>
+  );
+}
+
+/** Which private networks tenants may connect to. The draft is kept apart from the saved rule. */
+function NetworkPolicyPanel({ context }: { context: AdminContext }) {
+  const { api, t } = context;
+  const policy = useResource(async () => (await api.call('getNetworkPolicy')).data, [api]);
+  const mutations = useMutations(context, () => policy.reload());
+  const [mode, setMode] = useState<'allow' | 'restrict' | null>(null);
+  const [list, setList] = useState<string | null>(null);
+  return (
+    <Panel title={t('networkTitle')} hint={t('networkHint')}>
+      <Loaded context={context} resource={policy}>
+        {(data) => {
+          const selected = mode ?? data.privateNetworks;
+          const text = list ?? data.allowed.join('\n');
+          return (
+            <View style={styles.form}>
+              <Choices
+                label={t('networkMode')}
+                options={[
+                  { value: 'allow', label: t('networkAllow') },
+                  { value: 'restrict', label: t('networkRestrict') },
+                ]}
+                selected={[selected]}
+                onSelect={setMode}
+                disabled={mutations.busy}
+              />
+              {selected === 'restrict' ? (
+                <Field
+                  label={t('networkAllowed')}
+                  value={text}
+                  onChangeText={setList}
+                  multiline
+                  autoCapitalize="none"
+                />
+              ) : null}
+              <Button
+                title={t('networkSave')}
+                disabled={mutations.busy || (mode === null && list === null)}
+                onPress={() =>
+                  void mutations
+                    .run(() =>
+                      api.call('setNetworkPolicy', {
+                        body: {
+                          privateNetworks: selected,
+                          allowed: text.split(/[\s,]+/).filter(Boolean),
+                        },
+                        ifMatch: data.revision,
+                      }),
+                    )
+                    // Saved or refused, the fields return to what the server confirms.
+                    .then(() => {
+                      setMode(null);
+                      setList(null);
+                    })
+                }
+              />
+              <MutationStatus context={context} state={mutations.state} />
+            </View>
+          );
+        }}
+      </Loaded>
+    </Panel>
+  );
 }

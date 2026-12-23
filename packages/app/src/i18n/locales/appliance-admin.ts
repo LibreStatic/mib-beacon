@@ -72,6 +72,14 @@ export interface ApplianceAdminMessages {
   link: string;
   unlink: string;
   linkConfirm: string;
+  totpConfirm: string;
+  networkTitle: string;
+  networkHint: string;
+  networkMode: string;
+  networkAllow: string;
+  networkRestrict: string;
+  networkAllowed: string;
+  networkSave: string;
   mySessions: string;
   thisSession: string;
   signOutOthers: string;
@@ -251,6 +259,14 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     link: 'Link',
     unlink: 'Unlink',
     linkConfirm: 'Confirm your password to link a sign-in account.',
+    totpConfirm: 'Confirm your password to set up an authenticator.',
+    networkTitle: 'Outbound connections',
+    networkHint: 'Loopback, link-local, and cloud metadata addresses are always refused for resolver sources, MIB imports, FTP, SSH, and SMTP. SNMP targets are not affected.',
+    networkMode: 'Private networks',
+    networkAllow: 'Allow all',
+    networkRestrict: 'Only those listed',
+    networkAllowed: 'Allowed addresses or CIDR blocks, one per line',
+    networkSave: 'Save network rule',
     mySessions: 'My sessions',
     thisSession: 'This session',
     signOutOthers: 'Sign out other sessions',
@@ -433,6 +449,14 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     link: 'Vincular',
     unlink: 'Desvincular',
     linkConfirm: 'Confirma tu contraseña para vincular una cuenta de acceso.',
+    totpConfirm: 'Confirma tu contraseña para configurar un autenticador.',
+    networkTitle: 'Conexiones salientes',
+    networkHint: 'Las direcciones de bucle local, de enlace local y de metadatos de la nube siempre se rechazan para fuentes del resolutor, importaciones de MIB, FTP, SSH y SMTP. Los destinos SNMP no cambian.',
+    networkMode: 'Redes privadas',
+    networkAllow: 'Permitir todas',
+    networkRestrict: 'Solo las indicadas',
+    networkAllowed: 'Direcciones o bloques CIDR permitidos, uno por línea',
+    networkSave: 'Guardar regla de red',
     mySessions: 'Mis sesiones',
     thisSession: 'Esta sesión',
     signOutOthers: 'Cerrar las demás sesiones',
@@ -615,6 +639,14 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     link: 'Associar',
     unlink: 'Desassociar',
     linkConfirm: 'Confirme a sua palavra-passe para associar uma conta de acesso.',
+    totpConfirm: 'Confirme a sua palavra-passe para configurar um autenticador.',
+    networkTitle: 'Ligações de saída',
+    networkHint: 'Os endereços de loopback, de ligação local e de metadados da nuvem são sempre recusados para fontes do resolvedor, importações de MIB, FTP, SSH e SMTP. Os destinos SNMP não são afetados.',
+    networkMode: 'Redes privadas',
+    networkAllow: 'Permitir todas',
+    networkRestrict: 'Apenas as indicadas',
+    networkAllowed: 'Endereços ou blocos CIDR permitidos, um por linha',
+    networkSave: 'Guardar regra de rede',
     mySessions: 'As minhas sessões',
     thisSession: 'Esta sessão',
     signOutOthers: 'Terminar as outras sessões',
@@ -798,6 +830,14 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     link: 'Lier',
     unlink: 'Dissocier',
     linkConfirm: 'Confirmez votre mot de passe pour lier un compte de connexion.',
+    totpConfirm: 'Confirmez votre mot de passe pour configurer un authentificateur.',
+    networkTitle: 'Connexions sortantes',
+    networkHint: 'Les adresses de bouclage, de liaison locale et de métadonnées cloud sont toujours refusées pour les sources du résolveur, les importations de MIB, FTP, SSH et SMTP. Les cibles SNMP ne changent pas.',
+    networkMode: 'Réseaux privés',
+    networkAllow: 'Tout autoriser',
+    networkRestrict: 'Seulement ceux listés',
+    networkAllowed: 'Adresses ou blocs CIDR autorisés, un par ligne',
+    networkSave: 'Enregistrer la règle réseau',
     mySessions: 'Mes sessions',
     thisSession: 'Cette session',
     signOutOthers: 'Fermer les autres sessions',
@@ -979,6 +1019,14 @@ export const applianceAdmin: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', ApplianceA
     link: 'ربط',
     unlink: 'إلغاء الربط',
     linkConfirm: 'أكّد كلمة المرور لربط حساب دخول.',
+    totpConfirm: 'أكّد كلمة المرور لإعداد تطبيق المصادقة.',
+    networkTitle: 'الاتصالات الصادرة',
+    networkHint: 'تُرفض دائمًا عناوين الاسترجاع والربط المحلي وبيانات السحابة الوصفية لمصادر المحلّل واستيراد MIB وFTP وSSH وSMTP. أهداف SNMP لا تتأثر.',
+    networkMode: 'الشبكات الخاصة',
+    networkAllow: 'السماح بالكل',
+    networkRestrict: 'المدرجة فقط',
+    networkAllowed: 'العناوين أو كتل CIDR المسموح بها، واحد في كل سطر',
+    networkSave: 'حفظ قاعدة الشبكة',
     mySessions: 'جلساتي',
     thisSession: 'هذه الجلسة',
     signOutOthers: 'إنهاء الجلسات الأخرى',

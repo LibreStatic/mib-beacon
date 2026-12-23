@@ -260,6 +260,7 @@ export function engineRoutes(deps: EngineRouteDependencies): ApiRoute[] {
     updatedAt: record.updatedAt,
     resultCount: record.resultCount,
     truncated: record.truncated,
+    truncationReason: record.truncationReason,
     resultsAvailable: record.resultsAvailable,
     error: record.error,
     statusUrl: `/api/v1/tenants/${tenantId}/operations/${record.id}`,

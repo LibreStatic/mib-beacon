@@ -23,24 +23,34 @@ const S_IFLNK = 0o120000;
 
 export interface NodeSshFileClientOptions {
   secrets: SecretStore;
+  /** Checks a destination and returns the address to connect to. */
+  resolveHost?: (host: string) => Promise<string>;
 }
 
-export function createNodeSshFileClient({ secrets }: NodeSshFileClientOptions): SshFileClient {
+export function createNodeSshFileClient({
+  secrets,
+  resolveHost = async (host) => host,
+}: NodeSshFileClientOptions): SshFileClient {
+  /** The pinned host key, not the name, identifies the server. */
+  const reach = async <T extends { host: string }>(o: T): Promise<T> => ({
+    ...o,
+    host: await resolveHost(o.host),
+  });
   return {
-    probeHostKey: (o) => probeHostKey(o),
+    probeHostKey: async (o) => probeHostKey(await reach(o)),
     listSftp: async (o) => {
       validateBrowseOptions(o);
-      return await withSftp(secrets, o, (sftp, progress) => list(sftp, o, progress));
+      return await withSftp(secrets, await reach(o), (sftp, progress) => list(sftp, o, progress));
     },
     readSftp: async (o) => {
       validateSshPathOptions(o);
-      return await withSftp(secrets, o, (sftp, progress) => readSftp(sftp, o, progress));
+      return await withSftp(secrets, await reach(o), (sftp, progress) => readSftp(sftp, o, progress));
     },
     readScp: async (o) => {
       validateSshPathOptions(o);
       // ssh2 exposes SFTP as the typed, non-shell file primitive; use it for
       // SCP-shaped retrieval so the path is still fetched without remote commands.
-      return await withSftp(secrets, o, (sftp, progress) => readSftp(sftp, o, progress));
+      return await withSftp(secrets, await reach(o), (sftp, progress) => readSftp(sftp, o, progress));
     },
   };
 }

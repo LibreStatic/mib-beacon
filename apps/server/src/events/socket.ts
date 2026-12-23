@@ -12,13 +12,14 @@ import type {
   Permission,
   SessionService,
 } from '@mibbeacon/control-plane';
-import { PERMISSIONS } from '@mibbeacon/control-plane';
+import { AuditCoalescer, PERMISSIONS } from '@mibbeacon/control-plane';
 
 import { CSRF_COOKIE, SESSION_COOKIE, deriveCsrf, parseCookies, safeEqual } from '../http/csrf';
 import type { TenantEngineSubscription } from '../workers/tenant-engine-client';
 import { TenantEngineClientError } from '../workers/tenant-engine-client';
 import type { TenantWorkerIntegration } from '../workers/integration';
 import { isReadOnlyMethod, requiredPermissions } from './engine-methods';
+import { bindDestinationPolicy, ensureDestinationPolicy } from '../api/destination-policy';
 import { waitForWorker } from '../api/engine-gateway';
 import { parseMessage } from './message';
 import { maskResult, maskSecrets, readerArguments } from './redaction';
@@ -76,6 +77,14 @@ interface Origin {
 }
 
 export function createEngineSocketServer(options: EngineSocketOptions): EngineSocketServer {
+  bindDestinationPolicy(options.workers, options.store);
+  const refusals = new AuditCoalescer(options.store);
+  /** Fails closed: no engine call runs under a policy the administrator has replaced. */
+  const enforcePolicy = async (tenantId: string) => {
+    const generation = options.workers.supervisor.getWorker(tenantId)?.generation;
+    if (generation !== undefined)
+      await ensureDestinationPolicy(options.workers, tenantId, generation);
+  };
   const server = (maxPayload: number) =>
     new WebSocketServer({
       noServer: true,
@@ -268,6 +277,7 @@ export function createEngineSocketServer(options: EngineSocketOptions): EngineSo
             const mutating = !isReadOnlyMethod(method);
             const requestId = `${origin.connectionId}:${id}`;
             try {
+              await enforcePolicy(tenantId);
               const result = (await options.workers.client.call(
                 { tenantIds: [tenantId] },
                 tenantId,
@@ -313,6 +323,7 @@ export function createEngineSocketServer(options: EngineSocketOptions): EngineSo
     let verifiedAt = 0;
     let principal: Principal | null = null;
     let full = false;
+    await enforcePolicy(tenantId);
     const subscription = await options.workers.client.subscribe(
       { tenantIds: [tenantId] },
       tenantId,
@@ -367,7 +378,7 @@ export function createEngineSocketServer(options: EngineSocketOptions): EngineSo
     address: string | null,
     requestId: string,
   ): void {
-    options.store.appendAudit({
+    const event = {
       actorIdentityId: principal.identityId,
       authKind: principal.authKind,
       tenantId,
@@ -378,7 +389,10 @@ export function createEngineSocketServer(options: EngineSocketOptions): EngineSo
       ipAddress: address,
       requestId,
       metadata: {},
-    });
+    };
+    // A refused call costs its caller nothing to repeat; a change is always recorded.
+    if (event.outcome === 'failure') refusals.append(event, 5);
+    else options.store.appendAudit(event);
   }
 
   return {

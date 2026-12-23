@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { Readable } from 'node:stream';
 import nodemailer from 'nodemailer';
 import type { EmailClient, EmailRequest, EmailResult, SmtpDeliveryError } from '../types';
@@ -11,7 +12,7 @@ export type SmtpTransportFactory = (options: {
   connectionTimeout: number;
   greetingTimeout: number;
   socketTimeout: number;
-  tls: { rejectUnauthorized: true; ca?: string };
+  tls: { rejectUnauthorized: true; ca?: string; servername?: string };
 }) => {
   sendMail(message: {
     from: string;
@@ -49,6 +50,8 @@ function classifyError(error: unknown, bodyStarted: boolean): SmtpDeliveryError 
 
 export function createNodeEmailClient(
   createTransport: SmtpTransportFactory = nodemailer.createTransport as unknown as SmtpTransportFactory,
+  /** Checks a destination and returns the address to connect to. */
+  resolveHost?: (host: string) => Promise<string>,
 ): EmailClient {
   return {
     async send(request: EmailRequest): Promise<EmailResult> {
@@ -70,8 +73,12 @@ export function createNodeEmailClient(
         },
       });
       try {
+        const address = resolveHost ? await resolveHost(request.host) : request.host;
+        // The certificate is still checked against the name, not the address.
+        const servername =
+          address !== request.host && !isIP(request.host) ? { servername: request.host } : {};
         const transport = createTransport({
-          host: request.host,
+          host: address,
           port: request.port,
           secure: request.secure,
           // Without implicit TLS, never authenticate unless STARTTLS succeeded.
@@ -80,7 +87,11 @@ export function createNodeEmailClient(
           greetingTimeout: 10_000,
           socketTimeout: 20_000,
           auth: { user: request.username, pass: request.password },
-          tls: { rejectUnauthorized: true, ...(request.ca ? { ca: request.ca } : {}) },
+          tls: {
+            rejectUnauthorized: true,
+            ...(request.ca ? { ca: request.ca } : {}),
+            ...servername,
+          },
         });
         const result = await transport.sendMail({
           from: request.username,

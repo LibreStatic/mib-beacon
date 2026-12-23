@@ -19,7 +19,12 @@ export interface SnmpMessages {
   savedWork: string;
   operation: string;
   hexBytes: string;
-  resultSummary: string;
+  resultSummary_zero: string;
+  resultSummary_one: string;
+  resultSummary_two: string;
+  resultSummary_few: string;
+  resultSummary_many: string;
+  resultSummary_other: string;
   running: string;
   searchResults: string;
   noMatches: string;
@@ -73,7 +78,12 @@ export const snmp: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', SnmpMessages> = {
     savedWork: "Saved work",
     operation: "Operation",
     hexBytes: "hex bytes",
-    resultSummary: "{{count}} results, {{seconds}} s",
+    resultSummary_zero: "{{count}} results, {{seconds}} s",
+    resultSummary_one: "{{count}} result, {{seconds}} s",
+    resultSummary_two: "{{count}} results, {{seconds}} s",
+    resultSummary_few: "{{count}} results, {{seconds}} s",
+    resultSummary_many: "{{count}} results, {{seconds}} s",
+    resultSummary_other: "{{count}} results, {{seconds}} s",
     running: "running…",
     searchResults: "Search results",
     noMatches: "No results match the search.",
@@ -125,7 +135,12 @@ export const snmp: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', SnmpMessages> = {
     savedWork: "Trabajo guardado",
     operation: "Operación",
     hexBytes: "bytes hexadecimales",
-    resultSummary: "{{count}} resultados, {{seconds}} s",
+    resultSummary_zero: "{{count}} resultados, {{seconds}} s",
+    resultSummary_one: "{{count}} resultado, {{seconds}} s",
+    resultSummary_two: "{{count}} resultados, {{seconds}} s",
+    resultSummary_few: "{{count}} resultados, {{seconds}} s",
+    resultSummary_many: "{{count}} resultados, {{seconds}} s",
+    resultSummary_other: "{{count}} resultados, {{seconds}} s",
     running: "en ejecución…",
     searchResults: "Buscar en los resultados",
     noMatches: "Ningún resultado coincide con la búsqueda.",
@@ -177,7 +192,12 @@ export const snmp: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', SnmpMessages> = {
     savedWork: "Trabalho salvo",
     operation: "Operação",
     hexBytes: "bytes hexadecimais",
-    resultSummary: "{{count}} resultados, {{seconds}} s",
+    resultSummary_zero: "{{count}} resultados, {{seconds}} s",
+    resultSummary_one: "{{count}} resultado, {{seconds}} s",
+    resultSummary_two: "{{count}} resultados, {{seconds}} s",
+    resultSummary_few: "{{count}} resultados, {{seconds}} s",
+    resultSummary_many: "{{count}} resultados, {{seconds}} s",
+    resultSummary_other: "{{count}} resultados, {{seconds}} s",
     running: "em execução…",
     searchResults: "Pesquisar resultados",
     noMatches: "Nenhum resultado corresponde à pesquisa.",
@@ -229,7 +249,12 @@ export const snmp: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', SnmpMessages> = {
     savedWork: "Travaux enregistrés",
     operation: "Opération",
     hexBytes: "octets hexadécimaux",
-    resultSummary: "{{count}} résultats, {{seconds}} s",
+    resultSummary_zero: "{{count}} résultats, {{seconds}} s",
+    resultSummary_one: "{{count}} résultat, {{seconds}} s",
+    resultSummary_two: "{{count}} résultats, {{seconds}} s",
+    resultSummary_few: "{{count}} résultats, {{seconds}} s",
+    resultSummary_many: "{{count}} résultats, {{seconds}} s",
+    resultSummary_other: "{{count}} résultats, {{seconds}} s",
     running: "en cours…",
     searchResults: "Rechercher dans les résultats",
     noMatches: "Aucun résultat ne correspond à la recherche.",
@@ -281,7 +306,12 @@ export const snmp: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', SnmpMessages> = {
     savedWork: "العمل المحفوظ",
     operation: "العملية",
     hexBytes: "بايتات ست عشرية",
-    resultSummary: "{{count}} نتيجة، {{seconds}} ث",
+    resultSummary_zero: "{{count}} نتيجة، {{seconds}} ث",
+    resultSummary_one: "{{count}} نتيجة، {{seconds}} ث",
+    resultSummary_two: "نتيجتان ({{count}})، {{seconds}} ث",
+    resultSummary_few: "{{count}} نتائج، {{seconds}} ث",
+    resultSummary_many: "{{count}} نتيجة، {{seconds}} ث",
+    resultSummary_other: "{{count}} نتيجة، {{seconds}} ث",
     running: "قيد التشغيل…",
     searchResults: "بحث في النتائج",
     noMatches: "لا توجد نتائج مطابقة للبحث.",

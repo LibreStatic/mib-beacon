@@ -90,6 +90,7 @@ const RESPONSES: Record<string, unknown> = {
   listBackups: { backups: [BACKUP], running: false, keep: 7, directory: '/backups' },
   verifyBackup: { name: BACKUP.name, sha256: 'ab', intact: false },
   listOidcProviders: { items: [] },
+  getNetworkPolicy: { privateNetworks: 'allow', allowed: [], revision: 0 },
 };
 const PAGES: Record<string, unknown[]> = {
   listAllTenants: [{ id: 't1', name: 'Alpha', slug: 'alpha', enabled: true, revision: 1 }],
@@ -161,8 +162,7 @@ describe('administration sections', () => {
   it.each(ADMIN_SECTIONS)('mounts %s and reads its data through the API', async (section) => {
     const { api, calls } = fakeApi();
     await render(screen(section, api));
-    // The security section is a static explanation; every other one loads from the API.
-    expect(calls.length > 0).toBe(section !== 'security');
+    expect(calls.length > 0).toBe(true);
     expect(text()).toContain(section === 'security' ? 'securityText' : section);
     expect(text()).not.toContain('errorUnreachable');
   });

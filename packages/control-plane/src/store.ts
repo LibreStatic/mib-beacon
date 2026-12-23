@@ -84,12 +84,18 @@ export type IdempotencyClaim =
   | { state: 'new' }
   | { state: 'mismatch' }
   | { state: 'pending' }
+  | { state: 'full' }
   | { state: 'done'; status: number; body: unknown };
+
+/** Replies are kept for a day in a database every tenant shares. */
+export const MAX_IDEMPOTENCY_KEYS_PER_CALLER = 2_000;
+export const MAX_IDEMPOTENCY_BYTES_PER_CALLER = 2 * 1024 * 1024;
+export const MAX_IDEMPOTENCY_BYTES_PER_TENANT = 16 * 1024 * 1024;
 
 /** An administrative change the store refuses because it would break an invariant. */
 export class ControlConflictError extends Error {
   constructor(
-    readonly code: 'last_admin' | 'break_glass' | 'duplicate' | 'not_found' | 'last_tenant_admin',
+    readonly code: 'last_admin' | 'break_glass' | 'duplicate' | 'not_found' | 'last_tenant_admin' | 'conflict',
     message: string,
   ) {
     super(message);
@@ -1221,6 +1227,9 @@ export class ControlPlaneStore {
         .get(input.scope, input.key) as
         { request_hash: string; status: number | null; response_json: string | null } | undefined;
       if (!row) {
+        const caller = input.scope.split('|').slice(0, 2).join('|') + '|';
+        if (this.idempotencyUsage(caller).rows >= MAX_IDEMPOTENCY_KEYS_PER_CALLER)
+          return { state: 'full' };
         this.db
           .prepare(
             'INSERT INTO idempotency_keys (scope, key, request_hash, expires_at) VALUES (?, ?, ?, ?)',
@@ -1257,16 +1266,61 @@ export class ControlPlaneStore {
     });
   }
 
+  /** Keeps the reply of a claimed key, unless its caller or tenant has no room for it. */
   completeIdempotencyKey(scope: string, key: string, status: number, body: unknown): void {
+    let json = body === undefined ? null : JSON.stringify(body);
+    if (json !== null) {
+      const [tenant, actor] = scope.split('|');
+      if (
+        this.idempotencyUsage(`${tenant}|${actor}|`).bytes + json.length >
+          MAX_IDEMPOTENCY_BYTES_PER_CALLER ||
+        this.idempotencyUsage(`${tenant}|`).bytes + json.length > MAX_IDEMPOTENCY_BYTES_PER_TENANT
+      )
+        json = JSON.stringify({ $omitted: null });
+    }
     this.db
       .prepare(
         'UPDATE idempotency_keys SET status = ?, response_json = ? WHERE scope = ? AND key = ?',
       )
-      .run(status, body === undefined ? null : JSON.stringify(body), scope, key);
+      .run(status, json, scope, key);
+  }
+
+  private idempotencyUsage(prefix: string): { rows: number; bytes: number } {
+    return this.db
+      .prepare(
+        `SELECT COUNT(*) AS rows, COALESCE(SUM(LENGTH(response_json)), 0) AS bytes
+         FROM idempotency_keys WHERE substr(scope, 1, ?) = ?`,
+      )
+      .get(prefix.length, prefix) as { rows: number; bytes: number };
   }
 
   releaseIdempotencyKey(scope: string, key: string): void {
     this.db.prepare('DELETE FROM idempotency_keys WHERE scope = ? AND key = ?').run(scope, key);
+  }
+
+  getApplianceSetting(key: string): { value: unknown; revision: number } | null {
+    const row = this.db
+      .prepare('SELECT value_json, revision FROM appliance_settings WHERE key = ?')
+      .get(key) as { value_json: string; revision: number } | undefined;
+    return row
+      ? { value: JSON.parse(row.value_json) as unknown, revision: row.revision }
+      : null;
+  }
+
+  /** Writes only over the revision the caller read; 0 stands for "not set yet". */
+  setApplianceSetting(key: string, value: unknown, expectedRevision: number): number {
+    return this.transaction(() => {
+      if ((this.getApplianceSetting(key)?.revision ?? 0) !== expectedRevision)
+        throw new ControlConflictError('conflict', 'The setting was changed in the meantime.');
+      this.db
+        .prepare(
+          `INSERT INTO appliance_settings (key, value_json, revision, updated_at) VALUES (?, ?, ?, ?)
+           ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json,
+             revision = excluded.revision, updated_at = excluded.updated_at`,
+        )
+        .run(key, JSON.stringify(value), expectedRevision + 1, this.now());
+      return expectedRevision + 1;
+    });
   }
 
   /** Remembers an asynchronous API operation, so a restart can still report it. */

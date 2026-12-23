@@ -853,6 +853,28 @@ export class ResolverSourceStore {
         next.authKind === 'basic');
     const usesSshCredential = next.kind === 'sftp' || next.kind === 'scp';
     const clears = new Set(draft.clearSecrets ?? []);
+    // Stored credentials belong to the server they were entered for: whoever points the
+    // source elsewhere must enter them again, or remove them.
+    if (current && destinationOf(current) !== destinationOf(next)) {
+      const withheld = [
+        usesPassword && currentPasswordRef && !draft.secrets?.password && !clears.has('password'),
+        usesSshCredential &&
+          currentCredentialRef &&
+          !draft.secrets?.password &&
+          !draft.secrets?.privateKey &&
+          !clears.has('password'),
+        Object.keys(currentSecretHeaders ?? {}).length > 0 &&
+          (next.kind === 'http-template' ||
+            next.kind === 'json-catalog' ||
+            next.kind === 'webdav') &&
+          !draft.secrets?.headers &&
+          !clears.has('headers'),
+      ];
+      if (withheld.some(Boolean))
+        throw new Error(
+          'The server, port, or protocol of this source changed. Enter its password, key, or secret headers again, or remove them.',
+        );
+    }
     if (
       currentCredentialRef &&
       usesSshCredential &&
@@ -1055,6 +1077,31 @@ function stripCallerSecretRefs(config: SourceConfig): SourceConfig {
   }
   delete safe.validationError;
   return safe;
+}
+
+/** The protocol, host, and port that a source sends its credentials to. */
+function destinationOf(config: SourceConfig): string {
+  const origin = (url: string) =>
+    url
+      .trim()
+      .toLowerCase()
+      .match(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/)?.[0]
+      .replace(/^(https:\/\/.*):443$|^(http:\/\/.*):80$/, '$1$2') ?? url;
+  switch (config.kind) {
+    case 'http-template':
+      return origin(config.urlTemplate);
+    case 'json-catalog':
+      return origin(config.catalogUrl);
+    case 'webdav':
+      return origin(config.baseUrl);
+    case 'ftp':
+      return `ftp ${config.secure} ${config.host.toLowerCase()} ${config.port ?? 21}`;
+    case 'sftp':
+    case 'scp':
+      return `ssh ${config.host.toLowerCase()} ${config.port ?? 22}`;
+    default:
+      return config.kind;
+  }
 }
 
 function isOwnedRef(sourceId: string, reference?: string): boolean {
