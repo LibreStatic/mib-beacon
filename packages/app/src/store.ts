@@ -762,6 +762,15 @@ let ciscoSnapshotPreferenceRevision = 0;
 let motionPreferenceRevision = 0;
 let motionStorageGeneration = 0;
 
+/**
+ * Screenshot tooling sets `__MIBBEACON_MOTION_MODE__` before the bundle runs so that
+ * captures and visual-regression runs always render without motion.
+ */
+function readHarnessMotion(): { capture: boolean; visualRegression: boolean } {
+  const mode = (globalThis as { __MIBBEACON_MOTION_MODE__?: unknown }).__MIBBEACON_MOTION_MODE__;
+  return { capture: mode === 'capture', visualRegression: mode === 'visual-regression' };
+}
+
 function motionEnvironmentFromState(
   state: Pick<
     AppState,
@@ -942,6 +951,7 @@ function fileImportReopenMessage(
 
 const initialMotionPreference = parseMotionPreference(readStoredPreference(MOTION_STORAGE_KEY));
 const initialMotionSystemReducedMotion = readSystemReducedMotion();
+const harnessMotion = readHarnessMotion();
 
 export const useAppStore = create<AppState>((set) => ({
   tab: 'browse',
@@ -960,11 +970,10 @@ export const useAppStore = create<AppState>((set) => ({
   motionSystemReducedMotion: initialMotionSystemReducedMotion,
   motionResolution: resolveMotion(initialMotionPreference, {
     systemReducedMotion: initialMotionSystemReducedMotion,
-    capture: false,
-    visualRegression: false,
+    ...harnessMotion,
   }),
-  motionCaptureMode: false,
-  motionVisualRegressionMode: false,
+  motionCaptureMode: harnessMotion.capture,
+  motionVisualRegressionMode: harnessMotion.visualRegression,
   motionHydrated: Boolean(configuredThemeStorage),
   localePreference: parseLocalePreference(readStoredPreference(LOCALE_STORAGE_KEY)),
   localeHydrated: Boolean(configuredThemeStorage),

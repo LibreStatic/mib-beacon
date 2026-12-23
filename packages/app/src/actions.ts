@@ -727,6 +727,9 @@ export async function toggleReceiver(
       s.setReceiver({ running: false });
     } else {
       try {
+        const requested = Number(port);
+        if (port.trim() && !(Number.isInteger(requested) && requested >= 1 && requested <= 65535))
+          throw new Error(translateNow('trapsUi.invalidListenPort'));
         const status = await engine.traps.startReceiver({
           ...(port.trim() ? { port: Number(port) } : {}),
           disableAuthorization: options.disableAuthorization ?? true,

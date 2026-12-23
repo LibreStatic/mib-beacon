@@ -98,6 +98,9 @@ export class TrapReceiver {
 
   async start(cfg: TrapReceiverConfig): Promise<{ port: number; transports: ('udp4' | 'udp6')[] }> {
     const port = cfg.port ?? 1162;
+    // The socket layer would silently wrap an out-of-range number onto another port.
+    if (!Number.isInteger(port) || port < 0 || port > 65535)
+      throw new Error(`Listen port must be a whole number from 0 to 65535, not ${port}.`);
     try {
       const requested = cfg.transport ?? 'dual';
       let transports: ('udp4' | 'udp6')[] =

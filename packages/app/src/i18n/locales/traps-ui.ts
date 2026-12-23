@@ -216,6 +216,7 @@ export interface TrapsUiMessages {
   starting: string;
   stopping: string;
   listenPort: string;
+  invalidListenPort: string;
   transport: string;
   dual: string;
   labMode: string;
@@ -544,6 +545,7 @@ export const trapsUiEn: TrapsUiMessages = {
   starting: 'Starting…',
   stopping: 'Stopping…',
   listenPort: 'Listen port',
+  invalidListenPort: 'Enter a listen port from 1 to 65535.',
   transport: 'Transport',
   dual: 'Dual stack',
   labMode: 'Lab accept-all',
@@ -872,6 +874,7 @@ export const trapsUiEs: TrapsUiMessages = {
   starting: 'Iniciando…',
   stopping: 'Deteniendo…',
   listenPort: 'Puerto de escucha',
+  invalidListenPort: 'Ingresá un puerto de escucha entre 1 y 65535.',
   transport: 'Transporte',
   dual: 'Doble pila',
   labMode: 'Laboratorio: aceptar todo',
@@ -1200,6 +1203,7 @@ export const trapsUiPt: TrapsUiMessages = {
   starting: 'Iniciando…',
   stopping: 'Parando…',
   listenPort: 'Porta de escuta',
+  invalidListenPort: 'Informe uma porta de escuta de 1 a 65535.',
   transport: 'Transporte',
   dual: 'Pilha dupla',
   labMode: 'Laboratório: aceitar tudo',
@@ -1528,6 +1532,7 @@ export const trapsUiFr: TrapsUiMessages = {
   starting: 'Démarrage…',
   stopping: 'Arrêt…',
   listenPort: 'Port d’écoute',
+  invalidListenPort: 'Saisissez un port d’écoute compris entre 1 et 65535.',
   transport: 'Transport',
   dual: 'Double pile',
   labMode: 'Labo : tout accepter',
@@ -1856,6 +1861,7 @@ export const trapsUiAr: TrapsUiMessages = {
   starting: 'جارٍ التشغيل…',
   stopping: 'جارٍ الإيقاف…',
   listenPort: 'منفذ الاستماع',
+  invalidListenPort: 'أدخل منفذ استماع من 1 إلى 65535.',
   transport: 'النقل',
   dual: 'مكدس مزدوج',
   labMode: 'وضع المختبر: قبول الكل',

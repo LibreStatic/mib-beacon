@@ -246,7 +246,10 @@ export function Button({
   variant = 'primary',
   small,
   accessibilityLabel,
+  testID,
 }: {
+  /** Locale-independent handle for browser and device automation. */
+  testID?: string;
   title: string;
   /** Names the target when the title alone does not, for example one row of many. */
   accessibilityLabel?: string;
@@ -282,6 +285,7 @@ export function Button({
       ]}
     >
       <Pressable
+        testID={testID}
         onPress={() => {
           if (isBusy) return;
           onPress();

@@ -435,6 +435,7 @@ function TenantWorkbench({
           </View>
           <Button
             small
+            testID="server-menu"
             variant="ghost"
             title={translate('appliance.menu')}
             onPress={() => setMenu(true)}
@@ -468,6 +469,7 @@ function TenantWorkbench({
           {admin ? null : (
             <Button
               small
+              testID="open-administration"
               variant="ghost"
               title={translate('appliance.admin.open')}
               onPress={() => openAdmin('account')}
@@ -502,6 +504,7 @@ function TenantWorkbench({
           />
         ) : null}
         <Button
+          testID="open-administration"
           variant="ghost"
           title={translate(admin ? 'appliance.admin.close' : 'appliance.admin.open')}
           onPress={choose(() => openAdmin(admin ? null : 'account'))}

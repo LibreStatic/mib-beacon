@@ -205,6 +205,17 @@ describe('non-persistent trap operation arbitration', () => {
     expect(useAppStore.getState().receiver).toMatchObject({ running: true, port: 1162 });
   });
 
+  it('refuses an out-of-range listen port instead of letting the socket wrap it', async () => {
+    useAppStore.getState().setReceiver({ running: false });
+    const startReceiver = vi.fn();
+    const engine = { traps: { startReceiver } } as unknown as EngineAPI;
+    await expect(toggleReceiver(engine, '70000')).rejects.toThrow(
+      'Enter a listen port from 1 to 65535.',
+    );
+    expect(startReceiver).not.toHaveBeenCalled();
+    expect(useAppStore.getState().receiver.running).toBe(false);
+  });
+
   it('uses sendBusy as a synchronous duplicate-send gate', async () => {
     useAppStore.getState().setSendBusy(false);
     const pending = deferred<{ acknowledged: boolean }>();

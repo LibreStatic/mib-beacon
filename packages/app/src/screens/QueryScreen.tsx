@@ -386,6 +386,7 @@ export function QueryScreen({
           />
         ) : (
           <Button
+            testID="query-run"
             title={
               operation === 'set'
                 ? translate('queryUi.reviewSet')

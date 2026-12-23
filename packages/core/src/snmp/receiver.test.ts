@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { trapOidFromPdu } from './receiver';
+import { TrapReceiver, trapOidFromPdu } from './receiver';
+
+describe('TrapReceiver port validation', () => {
+  it('rejects a port that the socket layer would wrap onto another one', async () => {
+    const receiver = new TrapReceiver(() => undefined);
+    await expect(receiver.start({ port: 70000 })).rejects.toThrow('from 0 to 65535, not 70000');
+  });
+});
 
 describe('trapOidFromPdu', () => {
   it('normalizes standard v1 generic traps to SNMPv2 notification OIDs', () => {
