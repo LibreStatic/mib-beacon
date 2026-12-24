@@ -109,12 +109,15 @@ if (bounds) {
 }
 // The receiver can be below the initial app row. Scroll the semantic chooser
 // container—not a guessed target coordinate—until its exact label is exposed.
-const container = xml.match(/<node[^>]*resource-id="[^"]*chooser_scrollable_container"[^>]*>/)?.[0];
+// Android 15 gives that container no resource id; it is the innermost scrollable node there.
+const container =
+  xml.match(/<node[^>]*resource-id="[^"]*chooser_scrollable_container"[^>]*>/)?.[0] ??
+  xml.match(/<node[^>]*scrollable="true"[^>]*>/g)?.at(-1);
 const containerBounds = container?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
 if (!containerBounds) process.exit(1);
 const [, left, top, right, bottom] = containerBounds.map(Number);
 process.stdout.write(
-  `swipe ${Math.floor((left + right) / 2)} ${bottom - 100} ${Math.floor((left + right) / 2)} ${top + 100}`,
+  `swipe ${Math.floor((left + right) / 2)} ${bottom - 200} ${Math.floor((left + right) / 2)} ${top + 100}`,
 );
 JS
   ); then
