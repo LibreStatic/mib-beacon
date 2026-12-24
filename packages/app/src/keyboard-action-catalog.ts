@@ -1,4 +1,6 @@
 import { assertActionExposureInvariants, type AppAction } from './action-registry';
+import type { shellUiEn } from './i18n/locales/shell-ui';
+import { translateNow } from './i18n/runtime';
 import type { Tab } from './store';
 
 /**
@@ -9,6 +11,17 @@ import type { Tab } from './store';
  * checking the subset that happened to be registered.
  */
 export const KEYBOARD_ACTION_IDS = {
+  query: [
+    'query:export-csv',
+    'query:export-json',
+    'query:copy-row',
+    'query:get-row',
+    'query:set-row',
+    'query:inspect-row',
+    'query:graph-row',
+    'query:edit-target',
+    'query:toggle-saved-work',
+  ],
   browse: [
     'browse:clear-module-focus',
     'browse:refresh',
@@ -22,18 +35,41 @@ export const KEYBOARD_ACTION_IDS = {
     'tools:show-discovery',
     'tools:show-compare',
     'tools:show-ports',
+    'tools:show-switch-map',
+    'tools:show-cisco',
     'tools:show-reachability',
+    'tools:show-exports',
     'tools:start-pattern',
     'tools:stop-pattern',
     'tools:sample-now',
+    'tools:add-series',
+    'tools:toggle-pause',
+    'tools:export-chart-png',
+    'tools:export-series-csv',
+    'tools:cycle-range',
     'tools:save-chart',
+    'tools:save-chart-as',
+    'tools:delete-chart',
     'tools:start-discovery',
+    'tools:edit-setup',
     'tools:start-compare',
     'tools:start-ports',
+    'tools:start-switch-map',
+    'tools:save-switch-map',
+    'tools:compare-switch-map',
+    'tools:export-switch-map',
+    'tools:focus-switch-map-filter',
     'tools:start-reachability',
     'tools:cancel-discovery',
     'tools:cancel-compare',
     'tools:cancel-ports',
+    'tools:cancel-switch-map',
+    'tools:probe-cisco-snapshot',
+    'tools:start-cisco-snapshot',
+    'tools:compare-cisco-snapshot',
+    'tools:export-cisco-snapshot',
+    'tools:focus-cisco-snapshot-filter',
+    'tools:cancel-cisco-snapshot',
     'tools:cancel-reachability',
   ],
   traps: [
@@ -43,6 +79,9 @@ export const KEYBOARD_ACTION_IDS = {
     'traps:export-csv',
     'traps:export-json',
     'traps:compose',
+    'traps:show-inbox',
+    'traps:show-rules',
+    'traps:show-v3-users',
     'traps:refresh',
     'traps:clear-capture',
   ],
@@ -68,9 +107,29 @@ export const KEYBOARD_ACTION_IDS = {
     'live-mibs:stop-scan',
     'live-mibs:resume-auto-refresh',
   ],
+  mibWorkspace: [
+    'mib-workspace:open',
+    'mib-workspace:new',
+    'mib-workspace:clone-selected',
+    'mib-workspace:validate',
+    'mib-workspace:compare-active',
+    'mib-workspace:activate',
+    'mib-workspace:export',
+    'mib-workspace:undo',
+    'mib-workspace:discard',
+    'mib-workspace:reconcile',
+    'mib-workspace:search',
+    'mib-workspace:restore',
+    'mib-workspace:delete',
+  ],
   settings: [
     'settings:show-appearance',
+    'settings:show-motion',
+    'settings:show-language',
+    'settings:restart-layout-direction',
+    'settings:show-runtime',
     'settings:show-live-mibs',
+    'settings:show-tools',
     'settings:show-updates',
     'settings:show-notifications',
     'settings:show-layout',
@@ -85,6 +144,7 @@ export const KEYBOARD_ACTION_IDS = {
     'settings:reset-split-layout',
     'settings:reset-packet-dock',
     'settings:open-packet-console',
+    'settings:open-diagnostics',
     'settings:check-update',
     'settings:save-live-mibs',
     'settings:cancel-live-mibs',
@@ -114,11 +174,13 @@ export type CatalogKeyboardActionId = (typeof KEYBOARD_ACTION_IDS)[KeyboardActio
 
 const CATALOG_OWNER_ROUTES: Record<KeyboardActionOwner, Tab> = {
   browse: 'browse',
+  query: 'query',
   tools: 'tools',
   traps: 'traps',
   packets: 'browse',
   agents: 'agents',
   liveMibs: 'liveMibs',
+  mibWorkspace: 'mibs',
   settings: 'settings',
 };
 
@@ -163,21 +225,42 @@ export function keyboardAction(
  * palette open; the screen's higher-priority registration then supplies the
  * real state, confirmation, and execution handler for a second selection.
  */
-export function catalogFallbackActions(navigate: (route: Tab) => void): AppAction[] {
+export function catalogFallbackActions(
+  navigate: (route: Tab) => void,
+  openMibWorkspace?: () => void,
+  /** Runs the screen's real action once it registers, so one selection is enough. */
+  followThrough?: (id: string) => void,
+): AppAction[] {
   return KEYBOARD_ACTION_CATALOG.map(({ id, owner }) =>
     keyboardAction(
       id,
-      `Open ${owner === 'liveMibs' ? 'Live MIBs' : owner} for ${humanizeCatalogId(id)}`,
+      translateNow('shellUi.ownerName.action', {
+        owner: translateNow(`shellUi.ownerName.${owner as KeyboardActionOwner}`),
+        name: translateNow(catalogActionNameKey(id)),
+      }),
       'Navigation',
       () => {
+        if (owner === 'mibWorkspace') openMibWorkspace?.();
         navigate(CATALOG_OWNER_ROUTES[owner]);
+        followThrough?.(id);
         return false;
       },
-      { keywords: [owner, humanizeCatalogId(id), 'open', 'navigate'] },
+      {
+        keywords: [
+          owner,
+          humanizeCatalogId(id),
+          ...translateNow('shellUi.commandKeywords.openNavigate').split(','),
+        ],
+      },
     ),
   );
 }
 
+/** `tools:show-graphs` is named by `shellUi.actionName.toolsShowGraphs`. */
+export function catalogActionNameKey(id: string) {
+  const camel = id.replace(/[:-](\w)/g, (_, letter: string) => letter.toUpperCase());
+  return `shellUi.actionName.${camel as keyof typeof shellUiEn.actionName}` as const;
+}
 function humanizeCatalogId(id: string): string {
   return id.slice(id.indexOf(':') + 1).replaceAll('-', ' ');
 }

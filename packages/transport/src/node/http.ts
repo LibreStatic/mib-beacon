@@ -1,63 +1,75 @@
-import type { HttpClient, HttpRequest, HttpResponse } from '../types';
-import { USER_AGENT } from '../types';
+import { lookup } from 'node:dns/promises';
+import { BlockList, isIP } from 'node:net';
+import { createFetchHttpClient } from '../fetch-http';
+import { TransportError, type TransportErrorStage } from '../errors';
+import type { HttpClient } from '../types';
 
-const DEFAULT_TIMEOUT = 15_000;
-const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
+const privateRanges = new BlockList();
+for (const [network, prefix] of [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
+  ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
+  ['224.0.0.0', 3],
+] as const)
+  privateRanges.addSubnet(network, prefix, 'ipv4');
+for (const [network, prefix] of [
+  ['::', 127],
+  ['64:ff9b::', 96],
+  ['fc00::', 7],
+  ['fe80::', 10],
+  ['ff00::', 8],
+] as const)
+  privateRanges.addSubnet(network, prefix, 'ipv6');
+
+export function isPrivateAddress(address: string): boolean {
+  const family = isIP(address);
+  return family === 0 || privateRanges.check(address, family === 6 ? 'ipv6' : 'ipv4');
+}
+
+async function assertPublicHost(url: URL): Promise<void> {
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  const addresses = isIP(host)
+    ? [host]
+    : (await lookup(host, { all: true })).map((entry) => entry.address);
+  if (addresses.some(isPrivateAddress))
+    throw new Error(`${url.host} is a private or link-local address and is not authorized`);
+}
+
+const client = createFetchHttpClient({ assertPublicHost });
 
 export const nodeHttpClient: HttpClient = {
-  async fetch(req: HttpRequest): Promise<HttpResponse> {
-    const controller = new AbortController();
-    const abortFromCaller = () => controller.abort();
-    if (req.signal?.aborted) controller.abort();
-    else req.signal?.addEventListener('abort', abortFromCaller, { once: true });
-    const timeout = setTimeout(() => controller.abort(), req.timeoutMs ?? DEFAULT_TIMEOUT);
+  async fetch(req) {
     try {
-      const res = await fetch(req.url, {
-        method: req.method ?? 'GET',
-        headers: { 'User-Agent': USER_AGENT, ...req.headers },
-        body: req.body,
-        signal: controller.signal,
-      });
-
-      const maxBytes = req.maxBytes ?? DEFAULT_MAX_BYTES;
-      const buf = await readCapped(res, maxBytes);
-      const text = new TextDecoder().decode(buf);
-
-      const headers: Record<string, string> = {};
-      res.headers.forEach((v, k) => (headers[k] = v));
-
-      return { status: res.status, ok: res.ok, headers, text, bytes: buf.byteLength };
-    } finally {
-      clearTimeout(timeout);
-      req.signal?.removeEventListener('abort', abortFromCaller);
+      return await client.fetch(req);
+    } catch (error) {
+      throw classify(error, req.signal);
     }
   },
 };
 
-async function readCapped(res: Response, maxBytes: number): Promise<Uint8Array> {
-  if (!res.body) {
-    const ab = await res.arrayBuffer();
-    if (ab.byteLength > maxBytes) throw new Error(`response exceeds ${maxBytes} bytes`);
-    return new Uint8Array(ab);
-  }
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel();
-      throw new Error(`response exceeds ${maxBytes} bytes`);
-    }
-    chunks.push(value);
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) {
-    out.set(c, offset);
-    offset += c.byteLength;
-  }
-  return out;
+/** Attach the failing stage to network errors raised by the platform fetch. */
+export function classify(error: unknown, signal?: AbortSignal): unknown {
+  if (!(error instanceof Error) || error instanceof TransportError || signal?.aborted) return error;
+  if (error.name === 'AbortError')
+    return new TransportError('request timed out', 'timeout', undefined, { cause: error });
+  const cause = error.cause as { code?: string; message?: string } | undefined;
+  if (!cause) return error;
+  const code = cause.code ?? '';
+  const stage: TransportErrorStage = /CERT|TLS|SSL|SELF_SIGNED|UNABLE_TO_VERIFY/.test(code)
+    ? 'tls-host-key'
+    : /TIMEOUT|TIMEDOUT/.test(code)
+      ? 'timeout'
+      : 'connect';
+  return new TransportError(
+    `${error.message}: ${cause.message ?? code}`,
+    stage,
+    undefined,
+    { cause: error },
+  );
 }

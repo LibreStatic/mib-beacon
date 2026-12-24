@@ -100,7 +100,7 @@ For a numeric OID with no loaded MIB match (from results table, trap console, or
 2. Kill network → same resolution replays entirely from cache.
 3. A module that exists nowhere → clean per-source "not found" report, no HTML garbage in cache (soft-200 fixture proves the validator).
 4. Unknown-OID flow: `1.3.6.1.4.1.9.9.x.y.z` with empty catalog → card shows "Cisco Systems (IANA #9)" + oid-base description + candidate cisco MIBs offered from tree index.
-5. Resolver fully off by default; zero network calls before opt-in (verify with a proxy/netlog during a fresh-install session).
+5. Resolver enabled by default, with automatic missing-import resolution off; zero network calls before the user consents (verify with a proxy/netlog during a fresh-install session).
 6. GitHub tree index built once and reused (proven by request counting against a mock); backoff on 429 fixture works.
 
 ## Test strategy

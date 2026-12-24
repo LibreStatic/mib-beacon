@@ -43,7 +43,10 @@ describe('non-persistent trap operation arbitration', () => {
     first.resolve([record('old')]);
     await old;
     expect(sink).toHaveBeenCalledOnce();
-    expect(sink).toHaveBeenCalledWith([record('current')]);
+    expect(sink).toHaveBeenCalledWith([record('current')], {
+      query: { source: 'current' },
+      hasMore: false,
+    });
     sink.mockRestore();
   });
 
@@ -200,6 +203,17 @@ describe('non-persistent trap operation arbitration', () => {
     stale.resolve({ running: false, port: 0, count: 0, drops: 0, transports: [] });
     await oldStatus;
     expect(useAppStore.getState().receiver).toMatchObject({ running: true, port: 1162 });
+  });
+
+  it('refuses an out-of-range listen port instead of letting the socket wrap it', async () => {
+    useAppStore.getState().setReceiver({ running: false });
+    const startReceiver = vi.fn();
+    const engine = { traps: { startReceiver } } as unknown as EngineAPI;
+    await expect(toggleReceiver(engine, '70000')).rejects.toThrow(
+      'Enter a listen port from 1 to 65535.',
+    );
+    expect(startReceiver).not.toHaveBeenCalled();
+    expect(useAppStore.getState().receiver.running).toBe(false);
   });
 
   it('uses sendBusy as a synchronous duplicate-send gate', async () => {

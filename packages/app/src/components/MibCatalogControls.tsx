@@ -1,64 +1,67 @@
-import { useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import {
+  a11yState,
   Button,
   Dialog,
   EmptyState,
   Field,
-  Label,
+  Icon,
+  IconButton,
   Mono,
   SectionTitle,
+  Select,
+  Tabs,
   Text,
   useTheme,
 } from '@mibbeacon/ui';
 import type { ModuleInfo } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
-import {
-  clearModuleFocus,
-  importPastedText,
-  importUrl,
-  selectModuleInPlace,
-  unloadModule,
-} from '../actions';
+import { clearModuleFocus, importPastedText, importUrl, selectModuleInPlace } from '../actions';
 import { FileImportFlow } from './FileImportFlow';
-import { ImportProgressPanel } from './ImportProgressPanel';
+import { MibModuleDetailsModal, useUnloadModule } from './MibModuleDetails';
+import { ImportFailureNotice, ImportProgressPanel } from './ImportProgressPanel';
 import { moduleCatalogSummary } from '../node-metadata';
+import { useTranslate } from '../i18n/context';
+
+const URL_PLACEHOLDER = 'https://…/IF-MIB.txt';
 
 export function MibCatalogPane() {
+  const translate = useTranslate();
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
   const modules = useAppStore((state) => state.modules);
   const focused = useAppStore((state) => state.moduleFocus?.module.name ?? null);
-  const userCount = modules.filter((module) => !module.isBase).length;
   return (
     <View style={styles.pane}>
-      <View style={[styles.header, { backgroundColor: t.surface, borderBottomColor: t.border }]}>
+      <View style={[styles.header, { borderBottomColor: t.components.divider }]}>
         <View style={styles.headerCopy}>
-          <SectionTitle>Loaded MIBs</SectionTitle>
-          <Label tone="dim" size={10}>
-            {userCount} user · {modules.length - userCount} base
-          </Label>
+          <SectionTitle>{translate('mibEditor.loadedMibs')}</SectionTitle>
+          <Text style={{ color: t.textDim, fontSize: 13 }}>{modules.length}</Text>
         </View>
         <Button
-          title="Import"
+          title={translate('mibEditor.import')}
+          icon="import"
           small
+          variant="ghost"
           onPress={() => useAppStore.getState().setBrowserImportOpen(true)}
         />
       </View>
+      <ImportFailureNotice />
       <FlatList
         data={modules}
         keyExtractor={(module) => module.name}
         ListHeaderComponent={
           <ModuleChoice
-            name="All loaded MIBs"
+            name={translate('mibEditor.allLoaded')}
             count={modules.reduce((total, module) => total + module.objectCount, 0)}
             selected={!focused}
             onPress={() => void clearModuleFocus(engine, ownsEngine)}
           />
         }
-        ListEmptyComponent={<EmptyState title="No MIBs loaded" />}
+        ListEmptyComponent={<EmptyState icon="module" title={translate('mibEditor.noMibs')} />}
         renderItem={({ item }) => <ModuleItem module={item} selected={focused === item.name} />}
       />
     </View>
@@ -66,28 +69,51 @@ export function MibCatalogPane() {
 }
 
 function ModuleItem({ module, selected }: { module: ModuleInfo; selected: boolean }) {
+  const translate = useTranslate();
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
+  const [showDetails, setShowDetails] = useState(false);
+  const unload = useUnloadModule();
+  const warning = !module.isBase && module.parseStatus !== 'ok';
   return (
-    <View style={[styles.moduleRow, { borderBottomColor: t.border }]}>
+    <View
+      style={[
+        styles.moduleRow,
+        {
+          borderBottomColor: t.components.divider,
+          borderStartColor: selected ? t.components.selected.border : 'transparent',
+          backgroundColor: selected ? t.components.selected.background : 'transparent',
+        },
+      ]}
+    >
       <ModuleChoice
         name={module.name}
         count={module.objectCount}
         detail={moduleCatalogSummary(module)}
         selected={selected}
+        inRow
         onPress={() => void selectModuleInPlace(engine, module.name, ownsEngine)}
       />
-      {!module.isBase ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Unload ${module.name}`}
-          onPress={() => void unloadModule(engine, module.name, ownsEngine).catch(() => undefined)}
-          style={styles.unload}
-        >
-          <Text style={{ color: t.error, fontWeight: '800' }}>×</Text>
-        </Pressable>
+      {!module.isBase && (selected || warning) ? (
+        <IconButton
+          icon={warning ? 'warning' : 'info'}
+          label={translate('mibEditor.parseDiagnostics', { name: module.name })}
+          onPress={() => setShowDetails(true)}
+        />
       ) : null}
+      {!module.isBase && selected ? (
+        <IconButton
+          icon="delete"
+          label={translate('mibEditor.unload', { name: module.name })}
+          onPress={() => unload.request(module.name)}
+        />
+      ) : null}
+      <MibModuleDetailsModal
+        module={showDetails ? module : null}
+        onClose={() => setShowDetails(false)}
+      />
+      {unload.element}
     </View>
   );
 }
@@ -97,151 +123,198 @@ function ModuleChoice({
   count,
   detail,
   selected,
+  inRow = false,
   onPress,
 }: {
   name: string;
   count: number;
   detail?: string | null;
   selected: boolean;
+  /** The surrounding row already draws the selection. */
+  inRow?: boolean;
   onPress: () => void;
 }) {
+  const translate = useTranslate();
   const t = useTheme();
+  const colors = t.components.selected;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Focus ${name}`}
-      accessibilityState={{ selected }}
+      accessibilityLabel={translate('mibEditor.focusName', { name })}
+      {...a11yState({ selected })}
       onPress={onPress}
-      style={({ pressed }) => [
+      style={[
         styles.moduleChoice,
-        { backgroundColor: selected || pressed ? t.accentSoft : 'transparent' },
+        inRow
+          ? null
+          : {
+              borderStartWidth: 3,
+              borderStartColor: selected ? colors.border : 'transparent',
+              backgroundColor: selected ? colors.background : 'transparent',
+            },
       ]}
     >
-      <View style={[styles.moduleMark, { borderColor: selected ? t.accent : t.kind.module }]}>
-        <Text style={{ color: selected ? t.accent : t.kind.module, fontWeight: '900' }}>M</Text>
-      </View>
+      <Icon name="module" size={16} color={selected ? colors.icon : t.textDim} />
       <View style={styles.moduleCopy}>
-        <Text style={{ color: t.text, fontWeight: '700' }} numberOfLines={1}>
+        <Text
+          style={{
+            color: selected ? colors.foreground : t.text,
+            fontWeight: selected ? '700' : '500',
+          }}
+          numberOfLines={1}
+        >
           {name}
         </Text>
-        <Mono dim size={9}>
-          {count} definitions
-        </Mono>
         {detail ? (
-          <Label tone="dim" size={9}>
+          <Text
+            style={{ color: selected ? colors.mutedForeground : t.textDim, fontSize: 12 }}
+            numberOfLines={1}
+          >
             {detail}
-          </Label>
+          </Text>
         ) : null}
       </View>
+      <Mono size={12}>
+        <Text style={{ color: selected ? colors.mutedForeground : t.textDim }}>{count}</Text>
+      </Mono>
     </Pressable>
   );
 }
 
-export function MibModuleStrip() {
+/** One menu instead of a chip per module: the list can hold dozens. */
+export function MibModuleSelect() {
+  const translate = useTranslate();
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
-  const t = useTheme();
   const modules = useAppStore((state) => state.modules);
   const focused = useAppStore((state) => state.moduleFocus?.module.name ?? null);
   return (
-    <View style={[styles.strip, { backgroundColor: t.surface, borderBottomColor: t.border }]}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.stripContent}
-      >
-        <ModuleFilterButton
-          label="All MIBs"
-          active={!focused}
-          onPress={() => void clearModuleFocus(engine, ownsEngine)}
-        />
-        {modules.map((module) => (
-          <ModuleFilterButton
-            key={module.name}
-            label={module.name}
-            active={focused === module.name}
-            onPress={() => void selectModuleInPlace(engine, module.name, ownsEngine)}
-          />
-        ))}
-      </ScrollView>
+    <Select
+      label={translate('mibEditor.moduleSelector')}
+      hideLabel
+      searchable={modules.length > 8}
+      searchLabel={translate('mibEditor.searchModules')}
+      value={focused ?? ''}
+      onChange={(name: string) =>
+        void (name
+          ? selectModuleInPlace(engine, name, ownsEngine)
+          : clearModuleFocus(engine, ownsEngine))
+      }
+      options={[
+        { value: '', label: translate('mibEditor.allMibs') },
+        ...modules.map((module) => ({
+          value: module.name,
+          label: module.name,
+          description: translate('mibEditor.definitions', { count: module.objectCount }),
+        })),
+      ]}
+      style={styles.select}
+    />
+  );
+}
+
+export function MibModuleStrip({
+  catalogLabel,
+  onOpenCatalog,
+}: {
+  catalogLabel: string;
+  onOpenCatalog: () => void;
+}) {
+  const translate = useTranslate();
+  const t = useTheme();
+  return (
+    <View style={[styles.strip, { borderBottomColor: t.components.divider }]}>
+      <View style={styles.select}>
+        <MibModuleSelect />
+      </View>
+      <IconButton icon="list" variant="quiet" label={catalogLabel} onPress={onOpenCatalog} />
       <Button
-        title="Import"
+        title={translate('mibEditor.import')}
+        icon="import"
         small
+        variant="ghost"
         onPress={() => useAppStore.getState().setBrowserImportOpen(true)}
       />
     </View>
   );
 }
 
-function ModuleFilterButton({
-  label,
-  active,
-  onPress,
-}: {
-  label: string;
-  active: boolean;
-  onPress: () => void;
-}) {
-  const t = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      style={[
-        styles.moduleFilterButton,
-        {
-          borderColor: active ? t.accent : t.border,
-          backgroundColor: active ? t.accentSoft : t.bg,
-        },
-      ]}
-    >
-      <Text style={{ color: active ? t.accent : t.textDim, fontSize: 11, fontWeight: '700' }}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
+type ImportSource = 'files' | 'url' | 'paste';
 
 export function MibImportModal() {
+  const translate = useTranslate();
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const open = useAppStore((state) => state.browserImportOpen);
   const busy = useAppStore((state) => state.importBusy);
+  const importState = useAppStore((state) => state.importStatus?.state);
+  const [source, setSource] = useState<ImportSource>('files');
   const [url, setUrl] = useState('');
   const [paste, setPaste] = useState('');
+  const submittedPaste = useRef(false);
   const close = () => useAppStore.getState().setBrowserImportOpen(false);
+
+  // Pasted text is kept until the engine confirms that it loaded.
+  useEffect(() => {
+    if (!submittedPaste.current || !importState) return;
+    if (importState === 'done') setPaste('');
+    if (['done', 'partial', 'incomplete', 'error', 'cancelled', 'expired'].includes(importState))
+      submittedPaste.current = false;
+  }, [importState]);
+
   return (
     <Dialog
       visible={open}
       onRequestClose={close}
-      title="Import MIB"
-      subtitle="Add files, fetch a URL, or paste SMI text."
+      title={translate('mibEditor.importMib')}
+      subtitle={translate('mibEditor.addFilesHint')}
       maxWidth={680}
       animationType="none"
     >
-      <FileImportFlow busy={busy} />
-      <Field
-        label="From URL"
-        placeholder="https://…/IF-MIB.txt"
-        value={url}
-        onChangeText={setUrl}
+      <Tabs
+        label={translate('mibEditor.importSource')}
+        value={source}
+        onChange={(next: string) => setSource(next as ImportSource)}
+        tabs={[
+          { key: 'files', label: translate('mibEditor.tabFiles'), icon: 'file' },
+          { key: 'url', label: translate('mibEditor.tabUrl'), icon: 'link' },
+          { key: 'paste', label: translate('mibEditor.tabPaste'), icon: 'edit' },
+        ]}
       />
-      <Button
-        title={busy ? 'Working…' : 'Fetch & import'}
-        small
-        disabled={busy || !url.trim()}
-        onPress={() => void importUrl(engine, url, ownsEngine)}
-      />
-      <Field label="Or paste MIB text" value={paste} onChangeText={setPaste} multiline />
-      <Button
-        title={busy ? 'Working…' : 'Import pasted text'}
-        small
-        variant="ghost"
-        disabled={busy || !paste.trim()}
-        onPress={() => void importPastedText(engine, 'pasted.mib', paste, ownsEngine)}
-      />
+      {source === 'files' ? <FileImportFlow busy={busy} /> : null}
+      {source === 'url' ? (
+        <>
+          <Field
+            label={translate('mibEditor.fromUrl')}
+            placeholder={URL_PLACEHOLDER}
+            value={url}
+            onChangeText={setUrl}
+          />
+          <Button
+            title={busy ? translate('mibEditor.working') : translate('mibEditor.fetchImport')}
+            disabled={busy || !url.trim()}
+            onPress={() => void importUrl(engine, url, ownsEngine)}
+          />
+        </>
+      ) : null}
+      {source === 'paste' ? (
+        <>
+          <Field
+            label={translate('mibEditor.pasteMib')}
+            value={paste}
+            onChangeText={setPaste}
+            multiline
+          />
+          <Button
+            title={busy ? translate('mibEditor.working') : translate('mibEditor.importPasted')}
+            disabled={busy || !paste.trim()}
+            onPress={() => {
+              submittedPaste.current = true;
+              void importPastedText(engine, 'pasted.mib', paste, ownsEngine);
+            }}
+          />
+        </>
+      ) : null}
       <ImportProgressPanel />
     </Dialog>
   );
@@ -250,53 +323,42 @@ export function MibImportModal() {
 const styles = StyleSheet.create({
   pane: { flex: 1, minWidth: 0, minHeight: 0 },
   header: {
-    minHeight: 64,
+    minHeight: 48,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 4,
     borderBottomWidth: 1,
     flexDirection: 'row',
+    // A narrow catalog moves Import below the title instead of breaking the title.
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
   },
-  headerCopy: { flex: 1, gap: 2 },
+  headerCopy: { flexGrow: 1, flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   moduleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    borderStartWidth: 3,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   moduleChoice: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
     minWidth: 0,
-    minHeight: 56,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    minHeight: 44,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
+    gap: 8,
   },
-  moduleMark: {
-    width: 28,
-    height: 28,
-    borderWidth: 1,
-    borderRadius: 7,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  moduleCopy: { flex: 1, minWidth: 0, gap: 2 },
-  unload: { width: 32, height: 40, alignItems: 'center', justifyContent: 'center' },
+  moduleCopy: { flex: 1, minWidth: 0 },
   strip: {
-    minHeight: 52,
     borderBottomWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
-  stripContent: { alignItems: 'center', gap: 6, paddingVertical: 7 },
-  moduleFilterButton: {
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
+  select: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
 });

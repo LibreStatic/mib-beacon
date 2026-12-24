@@ -1,6 +1,6 @@
+import { settingsSource } from './settings-source.testkit';
 import { describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import type { EngineAPI } from '@omc/core/client';
+import type { EngineAPI } from '@mibbeacon/core/client';
 import {
   clearResolverCache,
   disposeResolverCacheClearController,
@@ -25,7 +25,7 @@ describe('refreshResolverState', () => {
   });
 
   it('makes child-before-parent Strict replay activation independent of a coalesced refresh failure', async () => {
-    const source = readFileSync(new URL('./screens/SettingsScreen.tsx', import.meta.url), 'utf8');
+    const source = settingsSource();
     expect(source).toMatch(
       /useEffect\(\(\) => \{\s*sourceCollectionController\.activate\(\);\s*void sourceCollectionController\.load\(\)/,
     );

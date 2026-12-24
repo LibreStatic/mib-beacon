@@ -51,7 +51,7 @@ describe('source guards', () => {
 
   it('routes every app switch through the native-control-backed theme primitive', () => {
     const offenders = files
-      .filter((file) => readFileSync(file, 'utf-8').includes('<Switch'))
+      .filter((file) => /<Switch(?:\s|>)/.test(readFileSync(file, 'utf-8')))
       .map((file) => file.replace(SRC, 'src'));
     expect(offenders).toEqual([]);
     expect(themedSwitchSource).toContain('<Switch');

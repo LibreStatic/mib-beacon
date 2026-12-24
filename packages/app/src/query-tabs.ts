@@ -1,7 +1,8 @@
 import type { QueryResultTab } from './store';
+import { translateNow } from './i18n/runtime';
 
 export function queryResultTabAccessibilityLabel(tab: QueryResultTab): string {
-  return `Result tab ${tab.title}, ${tab.stats.count} varbinds, ${tab.stats.batches} batches, ${tab.stats.ms} milliseconds`;
+  return translateNow('queryUi.tabSummary', { title: tab.title, varbinds: tab.stats.count, batches: tab.stats.batches, ms: tab.stats.ms });
 }
 
 export function queryResultTabPresentation(tab: QueryResultTab, activeId: string | null) {
@@ -9,8 +10,8 @@ export function queryResultTabPresentation(tab: QueryResultTab, activeId: string
     selected: tab.id === activeId,
     pinned: tab.pinned,
     pinIcon: '📌',
-    pinLabel: `${tab.pinned ? 'Unpin' : 'Pin'} result tab ${tab.title}`,
-    closeLabel: `Close result tab ${tab.title}`,
+    pinLabel: translateNow(tab.pinned ? 'queryUi.unpinTab' : 'queryUi.pinTab', { title: tab.title }),
+    closeLabel: translateNow('queryUi.closeTab', { title: tab.title }),
     closeDisabled: tab.pinned,
   };
 }

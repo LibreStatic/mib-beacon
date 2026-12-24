@@ -1,3 +1,4 @@
+import { translateNow } from '../i18n/runtime';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Platform,
@@ -140,7 +141,7 @@ export function VerticalDockWorkspace({
       <View style={[styles.pane, { flexBasis: mainBasis }]}>{main}</View>
       <Pressable
         accessibilityRole="adjustable"
-        accessibilityLabel="Resize MIB operation console"
+        accessibilityLabel={translateNow('shellUi.misc.resizeConsole')}
         accessibilityValue={{ min: 0, max: 100, now: Math.round((1 - ratio) * 100) }}
         onAccessibilityAction={(event) => {
           const delta = event.nativeEvent.actionName === 'increment' ? -24 : 24;
@@ -155,8 +156,8 @@ export function VerticalDockWorkspace({
           { backgroundColor: pressed ? t.accentSoft : 'transparent' },
         ]}
       >
-        <View style={[styles.divider, { backgroundColor: t.border }]} />
-        <View style={[styles.grip, { backgroundColor: t.accent }]} />
+        <View style={[styles.divider, { backgroundColor: t.components.divider }]} />
+        <View style={[styles.grip, { backgroundColor: t.border }]} />
       </Pressable>
       <View style={[styles.pane, styles.dock]}>{dock}</View>
     </View>

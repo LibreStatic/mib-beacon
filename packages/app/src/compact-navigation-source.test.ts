@@ -8,7 +8,7 @@ describe('compact bottom navigation accessibility', () => {
     expect(source).toContain('nativeID="app-bottom-navigation"');
     expect(source).toContain('accessibilityRole="tablist"');
     expect(source).toContain('accessibilityRole="tab"');
-    expect(source).toContain('accessibilityState={{ selected: active }}');
+    expect(source).toContain('a11yState({ selected: active }');
     expect(source).toContain('aria-selected={active}');
   });
 });

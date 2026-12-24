@@ -93,6 +93,7 @@ describe('JsonCatalogSource', () => {
         username: 'catalog-user',
         passwordRef: 'catalog-password',
         headers: { 'X-Catalog-Key': 'catalog-secret' },
+        additionalHosts: ['attacker.example'],
       },
       http,
       async () => 'password',
@@ -106,6 +107,25 @@ describe('JsonCatalogSource', () => {
       Authorization: 'Basic Y2F0YWxvZy11c2VyOnBhc3N3b3Jk',
     });
     expect(http.requests[1]?.headers).toBeUndefined();
+  });
+
+  it('never contacts a download host that was not disclosed', async () => {
+    const contentUrl = 'http://169.254.169.254/latest/IF-MIB.mib';
+    const http = new FixtureHttpClient({
+      [CONFIG.catalogUrl]: {
+        status: 200,
+        ok: true,
+        text: JSON.stringify({ mibs: [{ name: 'IF-MIB', file: contentUrl }] }),
+      },
+    });
+    const source = new JsonCatalogSource(CONFIG, http);
+
+    await expect(source.fetch('IF-MIB')).resolves.toMatchObject({
+      status: 'not-found',
+      stage: 'configuration',
+      reason: expect.stringContaining('169.254.169.254 is not an approved download host'),
+    });
+    expect(http.requests.map((request) => request.url)).toEqual([CONFIG.catalogUrl]);
   });
 
   it('forwards catalog credentials to same-origin content URLs', async () => {

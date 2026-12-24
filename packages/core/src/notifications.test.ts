@@ -20,7 +20,7 @@ describe('notification sender', () => {
     const occupied = createSocket('udp4');
     await new Promise<void>((resolve) => occupied.bind(0, '127.0.0.1', resolve));
     const port = occupied.address().port;
-    const engine = createEngine(createNodeTransport({ dataDir: tmpdir() }), { dbPath: ':memory:' });
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: tmpdir() }), { dbPath: ':memory:' });
 
     try {
       await expect(
@@ -34,7 +34,7 @@ describe('notification sender', () => {
   });
 
   it('publishes capture-clear events for every connected view', async () => {
-    const engine = createEngine(createNodeTransport({ dataDir: tmpdir() }), { dbPath: ':memory:' });
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: tmpdir() }), { dbPath: ':memory:' });
     const events: Array<{ kind: string; payload: unknown }> = [];
     const unsubscribe = engine.events.subscribe('traps', (event) => events.push(event));
 
@@ -48,7 +48,7 @@ describe('notification sender', () => {
 
   it('round-trips a v2c trap through the engine receiver on a custom port', async () => {
     const port = await freeUdpPort();
-    const engine = createEngine(createNodeTransport({ dataDir: tmpdir() }), { dbPath: ':memory:' });
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: tmpdir() }), { dbPath: ':memory:' });
     await engine.traps.rules.create({
       name: 'Cold start alert',
       enabled: true,
@@ -83,6 +83,15 @@ describe('notification sender', () => {
         severity: 'critical',
         color: '#ef4444',
       });
+      await expect(engine.automation.runs.list()).resolves.toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            trigger: expect.objectContaining({ kind: 'trap-rule', trapId: records[0]!.id }),
+            actionKind: 'notify',
+            state: 'queued',
+          }),
+        ]),
+      );
       expect(ruleEvents).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'rule-notification' })]));
       await expect(engine.traps.status()).resolves.toMatchObject({
         transports: expect.arrayContaining(['udp4']),
@@ -126,7 +135,7 @@ describe('notification sender', () => {
 
   it('acks informs and persists malformed or unknown-user packets without stopping capture', async () => {
     const port = await freeUdpPort();
-    const engine = createEngine(createNodeTransport({ dataDir: tmpdir() }), { dbPath: ':memory:' });
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: tmpdir() }), { dbPath: ':memory:' });
     await engine.traps.v3Users.upsert({
       name: 'known-user',
       level: 'noAuthNoPriv',
@@ -208,7 +217,7 @@ describe('notification sender', () => {
     const port = await freeUdpPort();
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-trap-persistence-'));
     const dbPath = join(directory, 'mibbeacon.db');
-    const transport = createNodeTransport({ dataDir: directory });
+    const transport = createNodeTransport({ host: 'cli-local', dataDir: directory });
     const engine = createEngine(transport, { dbPath });
     await engine.mibs.importTexts([
       {
@@ -266,7 +275,7 @@ END`,
       await engine.traps.stopReceiver();
     }
 
-    const restarted = createEngine(createNodeTransport({ dataDir: directory }), { dbPath });
+    const restarted = createEngine(createNodeTransport({ host: 'cli-local', dataDir: directory }), { dbPath });
     await expect(restarted.traps.list()).resolves.toMatchObject([
       { trapName: 'fixtureNotice', missingObjects: [expect.stringContaining('fixtureMissing|')] },
     ]);

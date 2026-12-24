@@ -1,10 +1,13 @@
 import type { TrapRule, TrapRuleActions, TrapRuleCondition } from '../api/engine-api';
+import type { AutomationRunInput } from '../automation/types';
+import { renderAction } from '../automation/templates';
 import type { TrapRecord } from '../snmp/receiver';
 
 export interface TrapRuleEvaluation {
   matchedRuleIds: string[];
   actions: TrapRuleActions;
   notifyRules: TrapRule[];
+  matchedRules: TrapRule[];
 }
 
 export function matchesTrapRule(condition: TrapRuleCondition, trap: TrapRecord): boolean {
@@ -35,13 +38,91 @@ export function evaluateTrapRules(rules: readonly TrapRule[], trap: TrapRecord):
   for (const rule of matched) {
     if (rule.actions.severity !== undefined) actions.severity = rule.actions.severity;
     if (rule.actions.color !== undefined) actions.color = rule.actions.color;
-    if (rule.actions.notify) actions.notify = true;
+    if (
+      rule.actions.notify ||
+      rule.actions.actions?.some((action) => action.enabled !== false && action.kind === 'notify')
+    ) {
+      actions.notify = true;
+    }
   }
   return {
     matchedRuleIds: matched.map(({ id }) => id),
     actions,
     notifyRules: matched.filter((rule) => rule.actions.notify),
+    matchedRules: matched,
   };
+}
+
+export interface TrapAutomationBuildResult {
+  runs: AutomationRunInput[];
+  /** `run` lets a render failure be recorded in the run history. */
+  errors: { ruleId: string; actionId: string; message: string; run: AutomationRunInput }[];
+}
+
+/**
+ * Builds durable trap-action work without carrying raw varbind values or
+ * credentials into the queue. Template failures are isolated per action so a
+ * malformed action cannot prevent the trap from being stored or other actions
+ * from running.
+ */
+export function buildTrapAutomationRuns(
+  record: TrapRecord,
+  evaluation: Pick<TrapRuleEvaluation, 'matchedRules'>,
+): TrapAutomationBuildResult {
+  const context = {
+    trap: {
+      id: record.id,
+      oid: record.trapOid ?? '',
+      name: record.trapName ?? '',
+      sourceAddress: record.sourceAddress,
+      sourcePort: record.sourcePort,
+      // The protocol number (0, 1, 3) means nothing in a message, so templates get the name.
+      version: record.version === 0 ? 'v1' : record.version === 1 ? 'v2c' : record.version === 3 ? 'v3' : 'raw',
+      receivedAt: record.receivedAt,
+      severity: record.severity ?? '',
+      sysUpTime: record.sysUpTime ?? '',
+    },
+  };
+  const runs: AutomationRunInput[] = [];
+  const errors: TrapAutomationBuildResult['errors'] = [];
+  for (const rule of evaluation.matchedRules) {
+    for (const [actionOrdinal, action] of (rule.actions.actions ?? []).entries()) {
+      if (action.enabled === false || action.importRequired === true) continue;
+      const run: AutomationRunInput = {
+        trigger: { kind: 'trap-rule', trapId: record.id, ruleId: rule.id },
+        actionId: action.id,
+        actionKind: action.kind,
+        actionOrdinal,
+        snapshot: {},
+      };
+      try {
+        const snapshot = renderAction(action, context);
+        // Forwarding needs the notification itself, not only the action settings.
+        if (action.kind === 'forward-trap') {
+          snapshot.trap = {
+            trapOid: record.trapOid,
+            upTime: record.sysUpTime,
+            varbinds: record.varbinds.map(({ oid, typeName, value, rawValue, rawHex }) => ({
+              oid,
+              typeName,
+              value,
+              rawValue,
+              rawHex,
+            })),
+          };
+        }
+        runs.push({ ...run, snapshot });
+      } catch (error) {
+        errors.push({
+          ruleId: rule.id,
+          actionId: action.id,
+          message: error instanceof Error ? error.message : String(error),
+          run,
+        });
+      }
+    }
+  }
+  return { runs, errors };
 }
 
 function globMatches(pattern: string, value: string): boolean {

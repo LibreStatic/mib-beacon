@@ -1,37 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
-import type {
-  AgentProfile,
-  DiscoveryResult,
-  EngineInfo,
-  PollSample,
-  PollSeries,
-  PortViewRow,
-  WalkDiffRow,
-  WalkSnapshotSummary,
-} from '@mibbeacon/core/client';
-import {
-  Button,
-  Card,
-  Chip,
-  Field,
-  Label,
-  Mono,
-  Pill,
-  Row,
-  SectionTitle,
-  Text,
-  useTheme,
-} from '@mibbeacon/ui';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import type { EngineInfo, PollSample, PortViewRow } from '@mibbeacon/core/client';
+import { Button, Card, Label, Menu, PageHeader, Row, SectionTitle, Tabs } from '@mibbeacon/ui';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
 import { refreshAgentProfiles, saveAgentProfile } from '../actions';
 import { AgentProfileDialog } from '../components/AgentProfileDialog';
-import { ToolLineChart, ToolSparkline, type ChartPngExport } from '../components/ToolLineChart';
+import type { ChartPngExport } from '../components/ToolLineChart';
 import { agentPersistentCollectionsController } from '../agent-persistent-collections';
-import { WorkspaceHeader } from '../components/WorkspaceHeader';
 import { AgentCollectionRecovery } from '../components/AgentCollectionRecovery';
-import { useResponsiveLayout } from '../responsive-context';
 import { engineStartArbitration } from '../engine-start-arbitration';
 import {
   agentDraftFromEditor,
@@ -49,39 +26,57 @@ import {
   useRegisteredCatalogActions,
 } from '../action-registry-react';
 import { keyboardAction } from '../keyboard-action-catalog';
+import { MonitoringExportWizard } from '../components/MonitoringExportWizard';
+import type { PacketCaptureExportReader } from '../AppRoot';
+import type { I18nInstance, MessageKey } from '../i18n';
+import { useTranslate } from '../i18n/context';
+import { SwitchPortMapper } from '../components/SwitchPortMapper';
+import { CiscoSnapshot } from '../components/CiscoSnapshot';
+import { useAutomationSurface } from '../components/AutomationSurface';
+import { useWatchEditor } from '../components/useWatchEditor';
+import { CompareTool, useCompareTool } from './tools/CompareTool';
+import { DiscoveryTool, useDiscoveryTool } from './tools/DiscoveryTool';
+import { GraphsTool, useGraphsTool } from './tools/GraphsTool';
+import { PatternTracer } from './tools/PatternTracer';
+import { portSeries, PortsTool, usePortsTool } from './tools/PortsTool';
+import { ReachabilityTool, useReachabilityTool } from './tools/ReachabilityTool';
+import { toolErrorText } from '../tool-error-text';
+import { toggle, type RunToolStart, type ToolContext, type ToolSection } from './tools/shared';
+import { useWatchesTool, WatchesTool } from './tools/WatchesTool';
+import { useWorkflowTools } from './tools/workflows';
 
-interface PingSummary {
-  transmitted: number;
-  received: number;
-  lossPercent: number;
-  minMs?: number;
-  avgMs?: number;
-  maxMs?: number;
-}
-
-type ToolSection = 'graphs' | 'watches' | 'discovery' | 'compare' | 'ports' | 'reachability';
-type TargetSetupSection = Extract<ToolSection, 'graphs' | 'compare' | 'ports'>;
-const SECTIONS: { key: ToolSection; label: string }[] = [
-  { key: 'graphs', label: 'Graphs' },
-  { key: 'watches', label: 'Watches' },
-  { key: 'discovery', label: 'Discovery' },
-  { key: 'compare', label: 'Compare' },
-  { key: 'ports', label: 'Ports' },
-  { key: 'reachability', label: 'Ping / trace' },
+type TargetSetupSection = Extract<ToolSection, 'graphs' | 'compare' | 'ports' | 'cisco'>;
+const SECTIONS: { key: ToolSection; label: MessageKey }[] = [
+  { key: 'graphs', label: 'toolScreens.sectionGraphs' },
+  { key: 'watches', label: 'toolScreens.sectionWatches' },
+  { key: 'discovery', label: 'toolScreens.sectionDiscovery' },
+  { key: 'compare', label: 'toolScreens.sectionCompare' },
+  { key: 'ports', label: 'toolScreens.sectionPorts' },
+  { key: 'switch-map', label: 'toolScreens.sectionSwitchMap' },
+  { key: 'cisco', label: 'toolScreens.sectionCisco' },
+  { key: 'reachability', label: 'toolScreens.sectionReachability' },
+  { key: 'exports', label: 'toolScreens.sectionExports' },
 ];
+/** Tabs always on screen; the others are listed under More. */
+const PRIMARY_SECTIONS = 5;
 export function ToolsScreen({
   info,
   shareChartPng,
+  saveFile,
+  i18n,
 }: {
   info: EngineInfo | null;
   shareChartPng?: (capture: ChartPngExport) => Promise<void>;
+  saveFile?: (reader: PacketCaptureExportReader) => Promise<void>;
+  i18n?: I18nInstance;
 }) {
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
-  const t = useTheme();
-  const { supportsSplitView } = useResponsiveLayout();
+  const translate = useTranslate();
+  const { width } = useWindowDimensions();
   const agents = useAppStore((state) => state.agentProfiles);
-  const patternTraceColor = useAppStore((state) => state.patternTraceColor);
+  const switchMapPreferences = useAppStore((state) => state.switchMapPreferences);
+  const ciscoSnapshotPreferences = useAppStore((state) => state.ciscoSnapshotPreferences);
   const [section, setSection] = useState<ToolSection>('graphs');
   const persistent = useMemo(
     () => toolsPersistentCollectionsController(engine, ownsEngine),
@@ -122,7 +117,6 @@ export function ToolsScreen({
     patterns.snapshot.bind(patterns),
   );
   const patternSessions = patternSnapshot.sessions;
-  const patternEvents = patternSnapshot.events;
   const runningPattern = patternSessions.find((session) => session.status === 'running');
   const patternHandle = runningPattern?.operationHandleId ?? null;
   const patternStopping =
@@ -131,86 +125,14 @@ export function ToolsScreen({
     patternSnapshot.readiness.phase !== 'ready' ||
     ['error-reverted', 'uncertain', 'conflict'].includes(patternSnapshot.phase);
   const [samples, setSamples] = useState<Record<string, PollSample[]>>({});
-  const [hiddenPatternSessionIds, setHiddenPatternSessionIds] = useState<string[]>([]);
-  const [activeChartId, setActiveChartId] = useState<string | null>(null);
-  const [patternMode, setPatternMode] = useState<'active' | 'passive'>('active');
-  const [patternName, setPatternName] = useState('Pattern trace');
-  const [patternCadence, setPatternCadence] = useState('500');
-  const [patternDuration, setPatternDuration] = useState('60000');
-  const [patternStart, setPatternStart] = useState(() =>
-    new Date(Date.now() - 60_000).toISOString(),
-  );
-  const [patternEnd, setPatternEnd] = useState(() => new Date().toISOString());
   const [error, setError] = useState<string | null>(null);
   const [selectedSeries, setSelectedSeries] = useState<string[]>([]);
-  const [seriesName, setSeriesName] = useState('New series');
-  const [seriesAgent, setSeriesAgent] = useState('');
-  const [seriesOid, setSeriesOid] = useState('1.3.6.1.2.1.1.3.0');
-  const [interval, setIntervalText] = useState('5000');
-  const [mode, setMode] = useState<PollSeries['mode']>('raw');
+  const autoSelected = useRef(false);
   const [targetSetupSection, setTargetSetupSection] = useState<TargetSetupSection | null>(null);
   const [targetEditor, setTargetEditor] = useState<AgentEditorState>(EMPTY_AGENT_EDITOR);
   const [targetBusy, setTargetBusy] = useState(false);
   const [targetError, setTargetError] = useState<string | null>(null);
-  const [watchName, setWatchName] = useState('Watch');
-  const [watchSeries, setWatchSeries] = useState('');
-  const [operator, setOperator] = useState<'>' | '<' | '==' | '!='>('>');
-  const [threshold, setThreshold] = useState('0');
-  const [thresholdMode, setThresholdMode] = useState<'value' | 'raw'>('value');
-  const [target, setTarget] = useState('192.0.2.0/24');
-  const [credentialIds, setCredentialIds] = useState<string[]>([]);
-  const [communities, setCommunities] = useState('');
-  const [discoveryPrePing, setDiscoveryPrePing] = useState(false);
-  const [discoveryHandle, setDiscoveryHandle] = useState<string | null>(null);
-  const [discoveryResults, setDiscoveryResults] = useState<DiscoveryResult[]>([]);
-  const [discoveryProgress, setDiscoveryProgress] = useState('Idle');
-  const discoverySaveSequence = useRef(0);
-  const [savingDiscovery, setSavingDiscovery] = useState<{
-    id: number;
-    ip: string;
-    engine: typeof engine;
-  } | null>(null);
-  const activeDiscoverySave = savingDiscovery?.engine === engine ? savingDiscovery : null;
-  const [compareA, setCompareA] = useState('');
-  const [compareB, setCompareB] = useState('');
-  const [compareOid, setCompareOid] = useState('1.3.6.1.2.1');
-  const [diffRows, setDiffRows] = useState<WalkDiffRow[]>([]);
-  const [compareHandle, setCompareHandle] = useState<string | null>(null);
-  const [differencesOnly, setDifferencesOnly] = useState(true);
-  const [walkA, setWalkA] = useState('');
-  const [walkB, setWalkB] = useState('');
-  const [snapshots, setSnapshots] = useState<WalkSnapshotSummary[]>([]);
-  const [snapshotA, setSnapshotA] = useState('');
-  const [snapshotB, setSnapshotB] = useState('');
-  const [portAgent, setPortAgent] = useState('');
-  const [ports, setPorts] = useState<PortViewRow[]>([]);
-  const [portHandle, setPortHandle] = useState<string | null>(null);
-  const [portFilter, setPortFilter] = useState<'all' | 'up' | 'down'>('all');
-  const [portSort, setPortSort] = useState<'index' | 'name' | 'speed'>('index');
-  const [portDetail, setPortDetail] = useState<string | null>(null);
-  const [reachKind, setReachKind] = useState<'ping' | 'traceroute'>('ping');
-  const [reachTarget, setReachTarget] = useState('127.0.0.1');
-  const [reachCount, setReachCount] = useState('4');
-  const [reachInterval, setReachInterval] = useState('1000');
-  const [reachHandle, setReachHandle] = useState<string | null>(null);
-  const [reachLines, setReachLines] = useState<string[]>([]);
-  const [reachSummary, setReachSummary] = useState<PingSummary | null>(null);
-  const acceptedHandles = useRef<
-    Partial<Record<'discovery' | 'compare' | 'ports' | 'reach', string>>
-  >({});
-
-  useEffect(
-    () => () => {
-      const handles = acceptedHandles.current;
-      if (handles.discovery)
-        void engine.tools.discovery.cancel(handles.discovery).catch(() => undefined);
-      if (handles.compare) void engine.tools.compare.cancel(handles.compare).catch(() => undefined);
-      if (handles.ports) void engine.tools.ports.cancel(handles.ports).catch(() => undefined);
-      if (handles.reach)
-        void engine.tools.reachability.cancel(handles.reach).catch(() => undefined);
-    },
-    [engine],
-  );
+  const automation = useAutomationSurface('watch');
 
   const report = useCallback(
     (value: unknown) => {
@@ -245,6 +167,127 @@ export function ToolsScreen({
     setTargetEditor(EMPTY_AGENT_EDITOR);
     setTargetError(null);
   };
+
+  const context: ToolContext = { engine, ownsEngine, agents, report };
+  const runStart: RunToolStart = runToolStart;
+  const discovery = useDiscoveryTool(context, runStart, agentCollections);
+  const compare = useCompareTool(context, runStart);
+  const ports = usePortsTool(context, runStart);
+  const reachability = useReachabilityTool(context, runStart);
+  const watchesTool = useWatchesTool(context, persistent);
+  const workflows = useWorkflowTools(context, section);
+  const detailSeriesKey = portSeries(series, ports.agentId, ports.detail)
+    .map((item) => item.id)
+    .join('|');
+  const { setSnapshots } = compare;
+
+  const refresh = useCallback(async () => {
+    await refreshCoordinator.run(
+      async (isCurrent) => {
+        const [collections, nextSnapshots] = await Promise.all([
+          persistent.refresh('refresh', isCurrent),
+          engine.ops.snapshots.list(),
+        ]);
+        const initial =
+          autoSelected.current || selectedSeries.length
+            ? []
+            : collections.polls.slice(0, 1).map((item) => item.id);
+        const ids = [
+          ...new Set([
+            ...selectedSeries,
+            ...initial,
+            ...collections.watches.map((watch) => watch.seriesId),
+            ...(detailSeriesKey ? detailSeriesKey.split('|') : []),
+          ]),
+        ];
+        await patterns.refresh(isCurrent);
+        const nextSamples = Object.fromEntries(
+          await Promise.all(
+            ids.map(async (id) => [id, await engine.tools.polls.samples(id)] as const),
+          ),
+        );
+        return { initial, nextSnapshots, nextSamples };
+      },
+      ownsEngine,
+      ({ initial, nextSnapshots, nextSamples }) => {
+        setSnapshots(nextSnapshots);
+        if (initial.length) {
+          autoSelected.current = true;
+          setSelectedSeries((current) => (current.length ? current : initial));
+        }
+        setSamples(nextSamples);
+      },
+    );
+  }, [
+    detailSeriesKey,
+    engine,
+    ownsEngine,
+    patterns,
+    persistent,
+    refreshCoordinator,
+    selectedSeries,
+    setSnapshots,
+  ]);
+
+  useEffect(() => {
+    persistent.activate();
+    patterns.activate();
+    refreshCoordinator.activate();
+    void refresh().catch(report);
+    const off = engine.events.subscribe('tools', (event) => {
+      if (!ownsEngine()) return;
+      if (['sample', 'watch-alert', 'watch-clear', 'poll-error'].includes(event.kind))
+        void refresh().catch(report);
+      if (event.handleId === patternHandle) {
+        if (event.kind === 'pattern-event') refreshCoordinator.invalidate();
+        if (['done', 'error', 'pattern-finished'].includes(event.kind)) {
+          void refresh().catch(report);
+        }
+      }
+    });
+    return () => {
+      refreshCoordinator.dispose();
+      off();
+    };
+  }, [
+    engine,
+    ownsEngine,
+    patternHandle,
+    persistent,
+    patterns,
+    refreshCoordinator,
+    refresh,
+    report,
+  ]);
+
+  const persistentBlocked =
+    persistentSnapshot.readiness.phase !== 'ready' ||
+    ['error-reverted', 'uncertain', 'conflict'].includes(persistentSnapshot.phase);
+  const graphs = useGraphsTool(context, {
+    persistent,
+    patterns,
+    series,
+    charts,
+    patternSessions,
+    selected: selectedSeries,
+    setSelected: setSelectedSeries,
+    refresh,
+  });
+  const watchEditor = useWatchEditor({
+    watches,
+    ready: persistentSnapshot.readiness.phase === 'ready',
+    saving: ['queued', 'updating'].includes(persistentSnapshot.phase),
+    show: () => setSection('watches'),
+    load: watchesTool.edit,
+    reset: watchesTool.openNew,
+  });
+  const activeChartId = graphs.activeChartId;
+  const activeChartName = charts.find((chart) => chart.id === activeChartId)?.name;
+  const stopPattern = useCallback(() => {
+    if (!patternHandle || patternStopping) return;
+    void patterns.cancel(patternHandle, ownsEngine).catch(report);
+  }, [ownsEngine, patternHandle, patternStopping, patterns, report]);
+
   const createTarget = async () => {
     if (!ownsEngine()) return;
     if (!targetSetupSection || targetBusy || agentCollectionsBlocked) return;
@@ -260,13 +303,14 @@ export function ToolsScreen({
       if (!ownsEngine()) return;
       await refreshAgentProfiles(engine, ownsEngine);
       if (!ownsEngine()) return;
-      if (targetSetupSection === 'graphs') setSeriesAgent(created.id);
-      if (targetSetupSection === 'ports') setPortAgent(created.id);
-      if (targetSetupSection === 'compare') {
-        if (!compareA) setCompareA(created.id);
-        else setCompareB(created.id);
-      }
-      useAppStore.getState().pushToast({ tone: 'success', message: 'Target added' });
+      if (targetSetupSection === 'graphs') graphs.setSeriesAgent(created.id);
+      if (targetSetupSection === 'ports') ports.selectAgent(created.id);
+      if (targetSetupSection === 'ports') workflows.setSwitchMapAgentId(created.id);
+      if (targetSetupSection === 'cisco') workflows.setCiscoSnapshotAgentId(created.id);
+      if (targetSetupSection === 'compare') compare.addTarget(created.id);
+      useAppStore
+        .getState()
+        .pushToast({ tone: 'success', message: translate('toolScreens.targetAdded') });
       cancelTargetSetup();
     } catch (caught) {
       if (!ownsEngine()) return;
@@ -278,502 +322,504 @@ export function ToolsScreen({
       if (ownsEngine()) setTargetBusy(false);
     }
   };
-  const refresh = useCallback(async () => {
-    await refreshCoordinator.run(
-      async (isCurrent) => {
-        const [collections, nextSnapshots] = await Promise.all([
-          persistent.refresh('refresh', isCurrent),
-          engine.ops.snapshots.list(),
-        ]);
-        const ids = [
-          ...new Set([
-            ...(selectedSeries.length
-              ? selectedSeries
-              : collections.polls.slice(0, 1).map((item) => item.id)),
-            ...collections.watches.map((watch) => watch.seriesId),
-          ]),
-        ];
-        await patterns.refresh(isCurrent);
-        const nextSamples = Object.fromEntries(
-          await Promise.all(
-            ids.map(async (id) => [id, await engine.tools.polls.samples(id)] as const),
-          ),
-        );
-        return {
-          ids,
-          nextSnapshots,
-          nextSamples,
-        };
-      },
-      ownsEngine,
-      ({ ids, nextSnapshots, nextSamples }) => {
-        setSnapshots(nextSnapshots);
-        if (!selectedSeries.length && ids.length) setSelectedSeries(ids);
-        setSamples(nextSamples);
-      },
-    );
-  }, [engine, ownsEngine, patterns, persistent, refreshCoordinator, selectedSeries]);
 
-  useEffect(() => {
-    persistent.activate();
-    patterns.activate();
-    refreshCoordinator.activate();
-    void refresh().catch(report);
-    const off = engine.events.subscribe('tools', (event) => {
-      if (!ownsEngine()) return;
-      if (event.kind === 'sample' || event.kind === 'watch-alert' || event.kind === 'poll-error')
-        void refresh().catch(report);
-      if (event.handleId === patternHandle) {
-        if (event.kind === 'pattern-event') refreshCoordinator.invalidate();
-        if (['done', 'error', 'pattern-finished'].includes(event.kind)) {
-          void refresh().catch(report);
-        }
-      }
-      if (event.handleId === discoveryHandle) {
-        if (event.kind === 'discovery-result')
-          setDiscoveryResults((current) => [...current, event.payload as DiscoveryResult]);
-        if (event.kind === 'discovery-progress') {
-          const value = event.payload as { completed: number; total: number; found: number };
-          setDiscoveryProgress(`${value.completed}/${value.total} · ${value.found} found`);
-        }
-        if (['done', 'cancelled', 'error'].includes(event.kind)) setDiscoveryHandle(null);
-      }
-      if (event.handleId === reachHandle) {
-        if (event.kind === 'reachability-line')
-          setReachLines((current) => [
-            ...current.slice(-199),
-            (event.payload as { line: string }).line,
-          ]);
-        if (event.kind === 'done') {
-          setReachSummary((event.payload as { summary?: PingSummary }).summary ?? null);
-        }
-        if (['done', 'cancelled', 'error'].includes(event.kind)) setReachHandle(null);
-      }
-      if (event.handleId === compareHandle) {
-        if (event.kind === 'compare-result') setDiffRows(event.payload as WalkDiffRow[]);
-        if (['done', 'cancelled', 'error'].includes(event.kind)) setCompareHandle(null);
-      }
-      if (event.handleId === portHandle) {
-        if (event.kind === 'ports-result') setPorts(event.payload as PortViewRow[]);
-        if (['done', 'cancelled', 'error'].includes(event.kind)) setPortHandle(null);
-      }
-    });
-    return () => {
-      refreshCoordinator.dispose();
-      off();
-    };
-  }, [
-    engine,
-    ownsEngine,
-    discoveryHandle,
-    reachHandle,
-    compareHandle,
-    portHandle,
-    patternHandle,
-    persistent,
-    patterns,
-    refreshCoordinator,
-    refresh,
-    report,
-  ]);
+  const {
+    captureSwitchMapRef,
+    captureCiscoSnapshotRef,
+    workflowEngine,
+    switchMapAgentId,
+    setSwitchMapAgentId,
+    ciscoSnapshotAgentId,
+    setCiscoSnapshotAgentId,
+    workflowCommandNotice,
+    setWorkflowCommandNotice,
+    startSwitchMapFromCommand,
+    cancelSwitchMapFromCommand,
+    compareSwitchMapFromCommand,
+    exportSwitchMapFromCommand,
+    focusSwitchMapFilterFromCommand,
+    probeCiscoSnapshotFromCommand,
+    startCiscoSnapshotFromCommand,
+    cancelCiscoSnapshotFromCommand,
+    compareCiscoSnapshotFromCommand,
+    exportCiscoSnapshotFromCommand,
+    focusCiscoSnapshotFilterFromCommand,
+    switchMapStartAvailability,
+    switchMapCancelAvailability,
+    switchMapCompareAvailability,
+    switchMapExportAvailability,
+    switchMapFilterAvailability,
+    ciscoSnapshotProbeAvailability,
+    ciscoSnapshotStartAvailability,
+    ciscoSnapshotCancelAvailability,
+    ciscoSnapshotCompareAvailability,
+    ciscoSnapshotExportAvailability,
+    ciscoSnapshotFilterAvailability,
+  } = workflows;
 
-  const chartSeries = useMemo(
-    () =>
-      selectedSeries.flatMap((id, index) => {
-        const item = series.find((candidate) => candidate.id === id);
-        return item
-          ? [
-              {
-                id,
-                name: item.name,
-                color: t.chart.series[index % t.chart.series.length]!,
-                samples: samples[id] ?? [],
-              },
-            ]
-          : [];
-      }),
-    [samples, selectedSeries, series, t.chart.series],
-  );
-  const chartPatterns = useMemo(
-    () =>
-      patternSessions.filter((session) =>
-        session.seriesIds.some((seriesId) => selectedSeries.includes(seriesId)),
-      ),
-    [patternSessions, selectedSeries],
-  );
-  const startPattern = useCallback(async () => {
-    if (!ownsEngine()) return;
-    if (!selectedSeries.length || patternHandle) return;
-    try {
-      if (patternMode === 'active') {
-        await patterns.start(
-          {
-            name: patternName,
-            seriesIds: selectedSeries,
-            cadenceMs: Number(patternCadence),
-            durationMs: Number(patternDuration),
-            color: patternTraceColor,
-            chartId: activeChartId ?? undefined,
-          },
-          ownsEngine,
-        );
-      } else {
-        const startAt = Date.parse(patternStart);
-        const endAt = Date.parse(patternEnd);
-        await patterns.annotate(
-          {
-            name: patternName,
-            seriesIds: selectedSeries,
-            cadenceMs: Number(patternCadence),
-            startAt,
-            endAt,
-            color: patternTraceColor,
-            chartId: activeChartId ?? undefined,
-          },
-          ownsEngine,
-        );
-      }
-    } catch (caught) {
-      if (ownsEngine()) report(caught);
-    }
-  }, [
-    activeChartId,
-    ownsEngine,
-    patternCadence,
-    patternDuration,
-    patternEnd,
-    patternHandle,
-    patternMode,
-    patternName,
-    patternStart,
-    patternTraceColor,
-    patterns,
-    report,
-    selectedSeries,
-  ]);
-  const stopPattern = useCallback(() => {
-    if (!patternHandle || patternStopping) return;
-    void patterns.cancel(patternHandle, ownsEngine).catch(report);
-  }, [ownsEngine, patternHandle, patternStopping, patterns, report]);
-  const visiblePorts = useMemo(
-    () =>
-      [...ports]
-        .filter((port) =>
-          portFilter === 'all'
-            ? true
-            : portFilter === 'up'
-              ? port.operStatus === 1
-              : port.operStatus !== 1,
-        )
-        .sort((a, b) =>
-          portSort === 'name'
-            ? a.name.localeCompare(b.name)
-            : portSort === 'speed'
-              ? (b.speedBitsPerSecond ?? -1) - (a.speedBitsPerSecond ?? -1)
-              : Number(a.index) - Number(b.index),
-        ),
-    [ports, portFilter, portSort],
-  );
-  const persistentBlocked =
-    persistentSnapshot.readiness.phase !== 'ready' ||
-    ['error-reverted', 'uncertain', 'conflict'].includes(persistentSnapshot.phase);
-  const activeChartName = charts.find((chart) => chart.id === activeChartId)?.name;
-
-  const startDiscovery = useCallback(() => {
-    setDiscoveryResults([]);
-    const adhoc = communities
-      .split(',')
-      .map((value) => value.trim())
-      .filter(Boolean);
-    return runToolStart(
-      'tools-discovery',
-      () =>
-        engine.tools.discovery.start({
-          target,
-          credentials: [
-            ...credentialIds.map((agentId) => ({
-              agentId,
-              label: agents.find((agent) => agent.id === agentId)?.name ?? agentId,
-            })),
-            ...adhoc.map((community, index) => ({
-              community,
-              label: `Community #${index + 1}`,
-            })),
-          ],
-          prePing: discoveryPrePing,
-        }),
-      (id) => engine.tools.discovery.cancel(id),
-      (handleId) => {
-        acceptedHandles.current.discovery = handleId;
-        setDiscoveryHandle(handleId);
-        setDiscoveryProgress('Starting…');
-      },
-    );
-  }, [agents, communities, credentialIds, discoveryPrePing, engine, runToolStart, target]);
-  const startCompare = useCallback(
-    () =>
-      runToolStart(
-        'tools-compare',
-        () =>
-          engine.tools.compare.start({
-            agentAId: compareA,
-            agentBId: compareB,
-            baseOid: compareOid,
-          }),
-        (id) => engine.tools.compare.cancel(id),
-        (id) => {
-          acceptedHandles.current.compare = id;
-          setCompareHandle(id);
-        },
-      ),
-    [compareA, compareB, compareOid, engine, runToolStart],
-  );
-  const startPorts = useCallback(
-    () =>
-      runToolStart(
-        'tools-ports',
-        () => engine.tools.ports.start(portAgent),
-        (id) => engine.tools.ports.cancel(id),
-        (id) => {
-          acceptedHandles.current.ports = id;
-          setPortHandle(id);
-        },
-      ),
-    [engine, portAgent, runToolStart],
-  );
-  const startReachability = useCallback(() => {
-    setReachLines([]);
-    setReachSummary(null);
-    return runToolStart(
-      'tools-reachability',
-      () =>
-        engine.tools.reachability.start({
-          kind: reachKind,
-          target: reachTarget,
-          count: Number(reachCount),
-          intervalMs: Number(reachInterval),
-        }),
-      (id) => engine.tools.reachability.cancel(id),
-      (id) => {
-        acceptedHandles.current.reach = id;
-        setReachHandle(id);
-      },
-    );
-  }, [engine, reachCount, reachInterval, reachKind, reachTarget, runToolStart]);
-
+  // Command handlers reach the tools through this, so registrations stay stable while they change.
+  const latest = useRef({ graphs, discovery, compare, ports, reachability });
+  latest.current = { graphs, discovery, compare, ports, reachability };
   const reportActionError = useCallback((message: string) => setError(message), []);
   const dispatchAction = useRegisteredActionDispatcher(reportActionError);
   const toolActions = useMemo(
     () => [
       ...SECTIONS.map(({ key, label }) =>
-        keyboardAction(`tools:show-${key}`, `Show Tools ${label}`, 'Tools', () => setSection(key)),
+        keyboardAction(
+          `tools:show-${key}`,
+          translate('toolScreens.showTools', { label: translate(label) }),
+          translate('toolScreens.tools'),
+          () => setSection(key),
+        ),
       ),
       keyboardAction(
         'tools:start-pattern',
-        patternMode === 'active' ? 'Start pattern trace' : 'Annotate pattern history',
-        'Tools',
-        startPattern,
+        graphs.patternMode === 'active'
+          ? translate('toolScreens.startPattern')
+          : translate('toolScreens.annotateHistory'),
+        translate('toolScreens.tools'),
+        () => latest.current.graphs.startPattern(),
         {
           enabled: !selectedSeries.length
-            ? { value: false, reason: 'Select at least one series first.' }
+            ? { value: false, reason: translate('toolScreens.selectSeriesFirst') }
             : patternHandle
-              ? { value: false, reason: 'A pattern trace is already running.' }
+              ? { value: false, reason: translate('toolScreens.patternRunning') }
               : patternBlocked
-                ? { value: false, reason: 'Pattern state is not ready for changes.' }
+                ? { value: false, reason: translate('toolScreens.patternNotReady') }
                 : { value: true },
         },
       ),
-      keyboardAction('tools:stop-pattern', 'Stop pattern trace', 'Tools', stopPattern, {
-        enabled:
-          patternHandle && !patternStopping && !patternBlocked
-            ? { value: true }
-            : { value: false, reason: 'No stoppable pattern trace is running.' },
-        confirmation: { kind: 'remote', title: 'Stop pattern trace?' },
-      }),
+      keyboardAction(
+        'tools:stop-pattern',
+        translate('toolScreens.stopPattern'),
+        translate('toolScreens.tools'),
+        stopPattern,
+        {
+          enabled:
+            patternHandle && !patternStopping && !patternBlocked
+              ? { value: true }
+              : { value: false, reason: translate('toolScreens.noPattern') },
+          confirmation: { kind: 'remote', title: translate('toolScreens.stopPatternConfirm') },
+        },
+      ),
       keyboardAction(
         'tools:sample-now',
-        'Sample selected series now',
-        'Tools',
-        () => engine.tools.polls.sampleNow(selectedSeries).then(refresh),
+        translate('toolScreens.sampleSelected'),
+        translate('toolScreens.tools'),
+        () => latest.current.graphs.sampleNow(),
         {
           enabled: selectedSeries.length
             ? { value: true }
-            : { value: false, reason: 'Select at least one poll series first.' },
+            : { value: false, reason: translate('toolScreens.selectPollSeries') },
         },
+      ),
+      keyboardAction(
+        'tools:add-series',
+        translate('toolScreens.addGraphSeries'),
+        translate('toolScreens.tools'),
+        () => {
+          setSection('graphs');
+          latest.current.graphs.setAddOpen(
+            section === 'graphs' ? !latest.current.graphs.addOpen : true,
+          );
+        },
+      ),
+      keyboardAction(
+        'tools:toggle-pause',
+        graphs.allPaused
+          ? translate('toolScreens.resumeSeries')
+          : translate('toolScreens.pauseSeries'),
+        translate('toolScreens.tools'),
+        () => latest.current.graphs.togglePause(),
+        {
+          enabled: persistentBlocked
+            ? { value: false, reason: translate('toolScreens.savedStateNotReady') }
+            : selectedSeries.length
+              ? { value: true }
+              : { value: false, reason: translate('toolScreens.selectPollSeries') },
+        },
+      ),
+      keyboardAction(
+        'tools:export-chart-png',
+        translate('toolScreens.exportPngCmd'),
+        translate('toolScreens.tools'),
+        () => latest.current.graphs.exportPng(),
+        {
+          enabled:
+            section === 'graphs' && selectedSeries.length
+              ? { value: true }
+              : { value: false, reason: translate('toolScreens.openGraphsFirst') },
+        },
+      ),
+      keyboardAction(
+        'tools:export-series-csv',
+        translate('toolScreens.exportCsvCmd'),
+        translate('toolScreens.tools'),
+        () => latest.current.graphs.exportCsv(latest.current.graphs.plotted),
+        {
+          enabled: selectedSeries.length
+            ? { value: true }
+            : { value: false, reason: translate('toolScreens.selectPollSeries') },
+        },
+      ),
+      keyboardAction(
+        'tools:cycle-range',
+        translate('toolScreens.changeRange'),
+        translate('toolScreens.tools'),
+        () => latest.current.graphs.cycleRange(),
       ),
       keyboardAction(
         'tools:save-chart',
-        'Save selected chart',
-        'Tools',
-        () =>
-          persistent.saveChart(
-            {
-              id: activeChartId ?? undefined,
-              name: activeChartName ?? `Chart ${new Date().toLocaleTimeString()}`,
-              seriesIds: selectedSeries,
-              hiddenPatternSessionIds,
-            },
-            ownsEngine,
-          ),
+        translate('toolScreens.saveSelectedChart'),
+        translate('toolScreens.tools'),
+        () => latest.current.graphs.saveChart(false),
         {
           enabled: persistentBlocked
-            ? { value: false, reason: 'Saved Tools state is not ready for changes.' }
+            ? { value: false, reason: translate('toolScreens.savedStateNotReady') }
             : selectedSeries.length
               ? { value: true }
-              : { value: false, reason: 'Select at least one poll series first.' },
+              : { value: false, reason: translate('toolScreens.selectPollSeries') },
         },
       ),
-      keyboardAction('tools:start-discovery', 'Start discovery', 'Tools', startDiscovery, {
-        enabled: discoveryHandle
-          ? { value: false, reason: 'A discovery is already running.' }
-          : credentialIds.length || communities.trim()
+      keyboardAction(
+        'tools:save-chart-as',
+        translate('toolScreens.saveChartNew'),
+        translate('toolScreens.tools'),
+        () => latest.current.graphs.saveChart(true),
+        {
+          enabled: persistentBlocked
+            ? { value: false, reason: translate('toolScreens.savedStateNotReady') }
+            : selectedSeries.length
+              ? { value: true }
+              : { value: false, reason: translate('toolScreens.selectPollSeries') },
+        },
+      ),
+      keyboardAction(
+        'tools:delete-chart',
+        translate('toolScreens.deleteSavedChart'),
+        translate('toolScreens.tools'),
+        () => latest.current.graphs.deleteChart(),
+        {
+          enabled: activeChartName
             ? { value: true }
-            : { value: false, reason: 'Choose a saved credential or enter a community first.' },
-      }),
-      keyboardAction('tools:start-compare', 'Start live comparison', 'Tools', startCompare, {
-        enabled: compareHandle
-          ? { value: false, reason: 'A live comparison is already running.' }
-          : compareA && compareB
-            ? { value: true }
-            : { value: false, reason: 'Choose two saved agents first.' },
-      }),
-      keyboardAction('tools:start-ports', 'Load interface table', 'Tools', startPorts, {
-        enabled: portHandle
-          ? { value: false, reason: 'An interface load is already running.' }
-          : portAgent
-            ? { value: true }
-            : { value: false, reason: 'Choose a saved agent first.' },
-      }),
+            : { value: false, reason: translate('toolScreens.openSavedFirst') },
+          confirmation: { kind: 'remote', title: translate('toolScreens.deleteSavedChartConfirm') },
+        },
+      ),
+      keyboardAction(
+        'tools:start-discovery',
+        translate('toolScreens.startDiscovery'),
+        translate('toolScreens.tools'),
+        () => latest.current.discovery.start(),
+        {
+          enabled: discovery.handle
+            ? { value: false, reason: translate('toolScreens.discoveryRunning') }
+            : discovery.credentialIds.length || discovery.communities.trim()
+              ? { value: true }
+              : { value: false, reason: translate('toolScreens.credentialFirst') },
+        },
+      ),
+      keyboardAction(
+        'tools:edit-setup',
+        translate('toolsUi.editSetup'),
+        translate('toolScreens.tools'),
+        () => {
+          if (section === 'discovery') latest.current.discovery.setEditing(true);
+          else latest.current.compare.setEditing(true);
+        },
+        {
+          enabled:
+            (section === 'discovery' && discovery.results.length) ||
+            (section === 'compare' && compare.rows.length)
+              ? { value: true }
+              : { value: false, reason: translate('toolsUi.noFoldedSetup') },
+        },
+      ),
+      keyboardAction(
+        'tools:start-compare',
+        translate('toolScreens.startCompare'),
+        translate('toolScreens.tools'),
+        () => latest.current.compare.start(),
+        {
+          enabled: compare.handle
+            ? { value: false, reason: translate('toolScreens.compareRunning') }
+            : compare.agentA && compare.agentB
+              ? { value: true }
+              : { value: false, reason: translate('toolScreens.twoAgentsFirst') },
+        },
+      ),
+      keyboardAction(
+        'tools:start-ports',
+        translate('toolScreens.loadInterfaces'),
+        translate('toolScreens.tools'),
+        () => latest.current.ports.start(),
+        {
+          enabled: ports.handle
+            ? { value: false, reason: translate('toolScreens.interfacesRunning') }
+            : ports.agentId
+              ? { value: true }
+              : { value: false, reason: translate('toolScreens.agentFirst') },
+        },
+      ),
+      keyboardAction(
+        'tools:start-switch-map',
+        translate('toolScreens.runSwitchMap'),
+        translate('toolScreens.tools'),
+        startSwitchMapFromCommand,
+        { enabled: switchMapStartAvailability },
+      ),
+      keyboardAction(
+        'tools:save-switch-map',
+        translate('toolScreens.saveSwitchMap'),
+        translate('toolScreens.tools'),
+        startSwitchMapFromCommand,
+        { enabled: switchMapStartAvailability },
+      ),
+      keyboardAction(
+        'tools:compare-switch-map',
+        translate('toolScreens.compareSwitchMap'),
+        translate('toolScreens.tools'),
+        compareSwitchMapFromCommand,
+        { enabled: switchMapCompareAvailability },
+      ),
+      keyboardAction(
+        'tools:export-switch-map',
+        translate('toolScreens.exportSwitchMap'),
+        translate('toolScreens.tools'),
+        exportSwitchMapFromCommand,
+        { enabled: switchMapExportAvailability },
+      ),
+      keyboardAction(
+        'tools:focus-switch-map-filter',
+        translate('toolScreens.focusSwitchMap'),
+        translate('toolScreens.tools'),
+        focusSwitchMapFilterFromCommand,
+        { enabled: switchMapFilterAvailability },
+      ),
+      keyboardAction(
+        'tools:cancel-switch-map',
+        translate('toolScreens.cancelSwitchMap'),
+        translate('toolScreens.tools'),
+        cancelSwitchMapFromCommand,
+        {
+          enabled: switchMapCancelAvailability,
+          confirmation: { kind: 'remote', title: translate('toolScreens.cancelSwitchMapConfirm') },
+        },
+      ),
+      keyboardAction(
+        'tools:probe-cisco-snapshot',
+        translate('toolScreens.probeCisco'),
+        translate('toolScreens.tools'),
+        probeCiscoSnapshotFromCommand,
+        { enabled: ciscoSnapshotProbeAvailability },
+      ),
+      keyboardAction(
+        'tools:start-cisco-snapshot',
+        translate('toolScreens.runCisco'),
+        translate('toolScreens.tools'),
+        startCiscoSnapshotFromCommand,
+        { enabled: ciscoSnapshotStartAvailability },
+      ),
+      keyboardAction(
+        'tools:compare-cisco-snapshot',
+        translate('toolScreens.compareCisco'),
+        translate('toolScreens.tools'),
+        compareCiscoSnapshotFromCommand,
+        { enabled: ciscoSnapshotCompareAvailability },
+      ),
+      keyboardAction(
+        'tools:export-cisco-snapshot',
+        translate('toolScreens.exportCisco'),
+        translate('toolScreens.tools'),
+        exportCiscoSnapshotFromCommand,
+        { enabled: ciscoSnapshotExportAvailability },
+      ),
+      keyboardAction(
+        'tools:focus-cisco-snapshot-filter',
+        translate('toolScreens.focusCisco'),
+        translate('toolScreens.tools'),
+        focusCiscoSnapshotFilterFromCommand,
+        { enabled: ciscoSnapshotFilterAvailability },
+      ),
+      keyboardAction(
+        'tools:cancel-cisco-snapshot',
+        translate('toolScreens.cancelCisco'),
+        translate('toolScreens.tools'),
+        cancelCiscoSnapshotFromCommand,
+        {
+          enabled: ciscoSnapshotCancelAvailability,
+          confirmation: { kind: 'remote', title: translate('toolScreens.cancelCiscoConfirm') },
+        },
+      ),
       keyboardAction(
         'tools:start-reachability',
-        'Run reachability tool',
-        'Tools',
-        startReachability,
+        translate('toolScreens.runReach'),
+        translate('toolScreens.tools'),
+        () => latest.current.reachability.start(),
         {
-          enabled: reachHandle
-            ? { value: false, reason: 'A reachability operation is already running.' }
-            : reachTarget.trim()
+          enabled: reachability.handle
+            ? { value: false, reason: translate('toolScreens.reachRunning') }
+            : reachability.target.trim()
               ? { value: true }
-              : { value: false, reason: 'Enter a host or address first.' },
-          platforms: ['desktop'],
+              : { value: false, reason: translate('toolScreens.hostFirst') },
+          platforms: ['web', 'desktop'],
         },
       ),
       keyboardAction(
         'tools:cancel-discovery',
-        'Cancel discovery',
-        'Tools',
-        () => (discoveryHandle ? engine.tools.discovery.cancel(discoveryHandle) : undefined),
+        translate('toolScreens.cancelDiscovery'),
+        translate('toolScreens.tools'),
+        () => latest.current.discovery.cancel(),
         {
-          enabled: discoveryHandle
+          enabled: discovery.handle
             ? { value: true }
-            : { value: false, reason: 'No discovery is running.' },
-          confirmation: { kind: 'remote', title: 'Cancel discovery?' },
+            : { value: false, reason: translate('toolScreens.noDiscovery') },
+          confirmation: { kind: 'remote', title: translate('toolScreens.cancelDiscoveryConfirm') },
         },
       ),
       keyboardAction(
         'tools:cancel-compare',
-        'Cancel live comparison',
-        'Tools',
-        () => (compareHandle ? engine.tools.compare.cancel(compareHandle) : undefined),
+        translate('toolScreens.cancelCompare'),
+        translate('toolScreens.tools'),
+        () => latest.current.compare.cancel(),
         {
-          enabled: compareHandle
+          enabled: compare.handle
             ? { value: true }
-            : { value: false, reason: 'No live comparison is running.' },
-          confirmation: { kind: 'remote', title: 'Cancel live comparison?' },
+            : { value: false, reason: translate('toolScreens.noCompare') },
+          confirmation: { kind: 'remote', title: translate('toolScreens.cancelCompareConfirm') },
         },
       ),
       keyboardAction(
         'tools:cancel-ports',
-        'Cancel interface load',
-        'Tools',
-        () => (portHandle ? engine.tools.ports.cancel(portHandle) : undefined),
+        translate('toolScreens.cancelInterfaces'),
+        translate('toolScreens.tools'),
+        () => latest.current.ports.cancel(),
         {
-          enabled: portHandle
+          enabled: ports.handle
             ? { value: true }
-            : { value: false, reason: 'No interface load is running.' },
-          confirmation: { kind: 'remote', title: 'Cancel interface load?' },
+            : { value: false, reason: translate('toolScreens.noInterfaces') },
+          confirmation: { kind: 'remote', title: translate('toolScreens.cancelInterfacesConfirm') },
         },
       ),
       keyboardAction(
         'tools:cancel-reachability',
-        'Cancel reachability tool',
-        'Tools',
-        () => (reachHandle ? engine.tools.reachability.cancel(reachHandle) : undefined),
+        translate('toolScreens.cancelReach'),
+        translate('toolScreens.tools'),
+        () => latest.current.reachability.cancel(),
         {
-          enabled: reachHandle
+          enabled: reachability.handle
             ? { value: true }
-            : { value: false, reason: 'No reachability operation is running.' },
-          confirmation: { kind: 'remote', title: 'Cancel reachability operation?' },
+            : { value: false, reason: translate('toolScreens.noReach') },
+          confirmation: { kind: 'remote', title: translate('toolScreens.cancelReachConfirm') },
         },
       ),
     ],
     [
-      activeChartId,
       activeChartName,
-      communities,
-      compareA,
-      compareB,
-      credentialIds,
-      compareHandle,
-      discoveryHandle,
-      engine,
-      hiddenPatternSessionIds,
-      ownsEngine,
+      cancelCiscoSnapshotFromCommand,
+      cancelSwitchMapFromCommand,
+      ciscoSnapshotCancelAvailability,
+      ciscoSnapshotCompareAvailability,
+      ciscoSnapshotExportAvailability,
+      ciscoSnapshotFilterAvailability,
+      ciscoSnapshotProbeAvailability,
+      ciscoSnapshotStartAvailability,
+      compare.agentA,
+      compare.agentB,
+      compare.handle,
+      compare.rows.length,
+      discovery.results.length,
+      compareCiscoSnapshotFromCommand,
+      compareSwitchMapFromCommand,
+      discovery.communities,
+      discovery.credentialIds.length,
+      discovery.handle,
+      exportCiscoSnapshotFromCommand,
+      exportSwitchMapFromCommand,
+      focusCiscoSnapshotFilterFromCommand,
+      focusSwitchMapFilterFromCommand,
+      graphs.allPaused,
+      graphs.patternMode,
       patternBlocked,
       patternHandle,
-      patternMode,
       patternStopping,
-      persistent,
       persistentBlocked,
-      portAgent,
-      portHandle,
-      reachTarget,
-      reachHandle,
-      refresh,
-      startCompare,
-      startDiscovery,
-      selectedSeries,
-      startPattern,
-      startPorts,
-      startReachability,
+      ports.agentId,
+      ports.handle,
+      probeCiscoSnapshotFromCommand,
+      reachability.handle,
+      reachability.target,
+      section,
+      selectedSeries.length,
+      startCiscoSnapshotFromCommand,
+      startSwitchMapFromCommand,
       stopPattern,
+      switchMapCancelAvailability,
+      switchMapCompareAvailability,
+      switchMapExportAvailability,
+      switchMapFilterAvailability,
+      switchMapStartAvailability,
+      translate,
     ],
   );
   useRegisteredCatalogActions('tools', toolActions);
-
-  const choose = (current: string[], value: string, cap = Infinity) =>
-    current.includes(value)
-      ? current.filter((id) => id !== value)
-      : [...current, value].slice(-cap);
-  const communityForDiscoveryResult = (credentialLabel: string) => {
-    const match = /^Community #(\d+)$/.exec(credentialLabel);
-    return match
-      ? communities
-          .split(',')
-          .map((value) => value.trim())
-          .filter(Boolean)[Number(match[1]) - 1]
-      : undefined;
+  const commands = (id: `tools:${string}`) => void dispatchAction(id);
+  const toggleSelected = (id: string) => setSelectedSeries((current) => toggle(current, id, 8));
+  const openSetup = (next: TargetSetupSection) => () => openTargetSetup(next);
+  const openSeriesSetup = () => {
+    setSection('graphs');
+    graphs.setAddOpen(true);
   };
-
+  const monitorPort = (port: PortViewRow) =>
+    void engine.tools.ports
+      .monitor(ports.agentId, port.index, port.highCapacity)
+      .then(async (created) => {
+        setSelectedSeries(created.slice(0, 2).map((item) => item.id));
+        ports.setDetail(port.index);
+        await refresh();
+      })
+      .catch(report);
+  const extraSections = SECTIONS.slice(PRIMARY_SECTIONS);
+  // A section picked from More gets its own tab while it is open. Narrow strips scroll, so it
+  // leads there instead of landing off screen.
+  const primary = SECTIONS.slice(0, PRIMARY_SECTIONS);
+  const extra = extraSections.filter((item) => item.key === section);
+  const tabs = (width < 600 ? [...extra, ...primary] : [...primary, ...extra]).map((item) => ({
+    key: item.key,
+    label: translate(item.label),
+  }));
   return (
     <View style={styles.root}>
-      {supportsSplitView ? (
-        <WorkspaceHeader
-          title="Tools suite"
-          subtitle="POLLS · GRAPHS · WATCHES · DISCOVERY · DIFF · PORTS · REACHABILITY"
-        />
-      ) : null}
-      <AgentCollectionRecovery engine={engine} owns={ownsEngine} />
-      <View style={[styles.tabs, styles.tabContent, { borderBottomColor: t.border }]}>
-        {SECTIONS.map((item) => (
-          <Chip
-            key={item.key}
-            label={item.label}
-            active={section === item.key}
-            onPress={() => void dispatchAction(`tools:show-${item.key}`)}
+      <PageHeader title={translate('toolScreens.tools')}>
+        <View style={styles.tabs}>
+          <View style={styles.tabStrip}>
+            <Tabs
+              label={translate('toolScreens.tools')}
+              tabs={tabs}
+              value={section}
+              onChange={(key) => commands(`tools:show-${key}`)}
+            />
+          </View>
+          <Menu
+            label={translate('toolsUi.more')}
+            items={extraSections.map((item) => ({
+              key: item.key,
+              label: translate(item.label),
+              selected: item.key === section,
+              onPress: () => commands(`tools:show-${item.key}`),
+            }))}
+            renderTrigger={(open) => (
+              <Button
+                icon="chevron-down"
+                title={translate('toolsUi.more')}
+                variant="quiet"
+                onPress={open}
+              />
+            )}
           />
-        ))}
-      </View>
+        </View>
+      </PageHeader>
+      <AgentCollectionRecovery engine={engine} owns={ownsEngine} />
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={styles.content}
@@ -781,8 +827,24 @@ export function ToolsScreen({
       >
         {error ? (
           <Card>
-            <Label tone="error">{error}</Label>
-            <Button title="Dismiss" small variant="ghost" onPress={() => setError(null)} />
+            <Label tone="error">{toolErrorText(error)}</Label>
+            <Button
+              title={translate('toolScreens.dismiss')}
+              small
+              variant="ghost"
+              onPress={() => setError(null)}
+            />
+          </Card>
+        ) : null}
+        {workflowCommandNotice ? (
+          <Card>
+            <Label>{workflowCommandNotice}</Label>
+            <Button
+              title={translate('toolScreens.dismiss')}
+              small
+              variant="ghost"
+              onPress={() => setWorkflowCommandNotice(null)}
+            />
           </Card>
         ) : null}
         {persistentSnapshot.readiness.phase !== 'ready' ||
@@ -790,7 +852,7 @@ export function ToolsScreen({
           <Card>
             <Row style={styles.between}>
               <View style={{ flex: 1 }}>
-                <SectionTitle>Saved tools state</SectionTitle>
+                <SectionTitle>{translate('toolScreens.savedToolsState')}</SectionTitle>
                 <Label
                   tone={
                     ['error-reverted', 'uncertain', 'conflict'].includes(
@@ -806,12 +868,12 @@ export function ToolsScreen({
               {persistentSnapshot.phase === 'error-reverted' ? (
                 <>
                   <Button
-                    title="Retry"
+                    title={translate('toolScreens.retry')}
                     small
                     onPress={() => void persistent.retryFailed().catch(report)}
                   />
                   <Button
-                    title="Acknowledge"
+                    title={translate('toolScreens.acknowledge')}
                     small
                     variant="ghost"
                     onPress={() => persistent.acknowledge()}
@@ -820,14 +882,14 @@ export function ToolsScreen({
               ) : null}
               {persistentSnapshot.readiness.phase === 'error' ? (
                 <Button
-                  title="Retry load"
+                  title={translate('toolScreens.retryLoad')}
                   small
                   onPress={() => void persistent.load().catch(report)}
                 />
               ) : null}
               {['uncertain', 'conflict'].includes(persistentSnapshot.phase) ? (
                 <Button
-                  title="Reconcile"
+                  title={translate('toolScreens.reconcile')}
                   small
                   onPress={() => void persistent.reconcile().catch(report)}
                 />
@@ -835,882 +897,121 @@ export function ToolsScreen({
             </Row>
           </Card>
         ) : null}
+        {section === 'exports' ? (
+          <MonitoringExportWizard
+            engine={engine}
+            ownsEngine={ownsEngine}
+            saveFile={saveFile}
+            i18n={i18n}
+          />
+        ) : null}
         {section === 'graphs' ? (
-          <>
-            <ToolTargetSelector
-              agents={agents}
-              description="Graphs query a saved SNMP agent. Select the device that should receive this poll."
-              emptyTitle="Start a graph"
-              onAddTarget={() => openTargetSetup('graphs')}
-              onToggle={(id) => setSeriesAgent(id)}
-              selected={[seriesAgent]}
-              title="1. Choose where to poll"
-            />
-            <Card>
-              <SectionTitle>2. Configure the series</SectionTitle>
-              {seriesAgent ? (
-                <>
-                  <Row style={styles.wrap}>
-                    <Field label="Name" value={seriesName} onChangeText={setSeriesName} />
-                    <Field label="Numeric OID" value={seriesOid} onChangeText={setSeriesOid} />
-                    <Field
-                      label="Interval ms"
-                      value={interval}
-                      onChangeText={setIntervalText}
-                      keyboardType="numeric"
-                    />
-                  </Row>
-                  <Row style={styles.wrap}>
-                    {(['raw', 'delta', 'rate-per-sec'] as const).map((value) => (
-                      <Chip
-                        key={value}
-                        label={value}
-                        active={mode === value}
-                        onPress={() => setMode(value)}
-                      />
-                    ))}
-                  </Row>
-                  <Button
-                    title="Create series"
-                    disabled={persistentBlocked}
-                    onPress={() =>
-                      void persistent
-                        .createPoll(
-                          {
-                            name: seriesName,
-                            agentId: seriesAgent,
-                            oid: seriesOid,
-                            intervalMs: Number(interval),
-                            mode,
-                          },
-                          ownsEngine,
-                        )
-                        .catch(report)
-                    }
-                  />
-                </>
-              ) : (
-                <Label tone="dim">
-                  Choose a poll target above to configure the OID, interval, and mode.
-                </Label>
-              )}
-            </Card>
-            <Card>
-              <Row style={styles.between}>
-                <View style={{ flex: 1 }}>
-                  <SectionTitle>3. Pattern Tracer</SectionTitle>
-                  <Label tone="dim" size={10}>
-                    Mark repeated requests over the graph and overlay measured response time. Active
-                    runs use fixed cadence; history mode adds markers without sending traffic.
-                  </Label>
-                </View>
-                {patternHandle ? (
-                  <Pill text={patternStopping ? 'STOPPING' : 'RUNNING'} color={t.warn} />
-                ) : null}
-              </Row>
-              <Row style={styles.wrap}>
-                <Chip
-                  label="Active test"
-                  active={patternMode === 'active'}
-                  onPress={() => setPatternMode('active')}
-                />
-                <Chip
-                  label="Annotate history"
-                  active={patternMode === 'passive'}
-                  onPress={() => setPatternMode('passive')}
-                />
-              </Row>
-              <Row style={styles.wrap}>
-                <Field label="Name" value={patternName} onChangeText={setPatternName} />
-                <Field
-                  label="Cadence ms"
-                  value={patternCadence}
-                  onChangeText={setPatternCadence}
-                  keyboardType="numeric"
-                />
-                {patternMode === 'active' ? (
-                  <Field
-                    label="Duration ms"
-                    value={patternDuration}
-                    onChangeText={setPatternDuration}
-                    keyboardType="numeric"
-                  />
-                ) : (
-                  <>
-                    <Field
-                      label="Start ISO time"
-                      value={patternStart}
-                      onChangeText={setPatternStart}
-                    />
-                    <Field label="End ISO time" value={patternEnd} onChangeText={setPatternEnd} />
-                  </>
-                )}
-              </Row>
-              <Row style={styles.wrap}>
-                <Button
-                  title={patternMode === 'active' ? 'Start pattern' : 'Annotate history'}
-                  small
-                  disabled={!selectedSeries.length || Boolean(patternHandle) || patternBlocked}
-                  onPress={() => void dispatchAction('tools:start-pattern')}
-                />
-                {patternHandle ? (
-                  <Button
-                    title={patternStopping ? 'Stopping…' : 'Stop'}
-                    small
-                    variant="danger"
-                    disabled={patternStopping || patternBlocked}
-                    onPress={() => void dispatchAction('tools:stop-pattern')}
-                  />
-                ) : null}
-                <Label tone="dim" size={10}>
-                  Marker color: {patternTraceColor}
-                </Label>
-              </Row>
-              {patternSnapshot.phase !== 'confirmed' ? (
-                <Label
-                  tone={
-                    ['error-reverted', 'uncertain', 'conflict'].includes(patternSnapshot.phase)
-                      ? 'error'
-                      : 'dim'
-                  }
-                  size={10}
-                >
-                  {patternSnapshot.phase === 'queued'
-                    ? `${patternSnapshot.queued} pattern change(s) queued`
-                    : patternSnapshot.phase === 'updating'
-                      ? `Updating ${patternSnapshot.active ?? 'patterns'}…`
-                      : (patternSnapshot.error ?? `Pattern persistence ${patternSnapshot.phase}`)}
-                </Label>
-              ) : null}
-              {patternSnapshot.readiness.phase === 'error' ? (
-                <Button
-                  title="Retry pattern load"
-                  small
-                  variant="ghost"
-                  onPress={() => void patterns.load().catch(report)}
-                />
-              ) : patternSnapshot.phase === 'uncertain' ? (
-                <Button
-                  title="Reconcile pattern state"
-                  small
-                  variant="ghost"
-                  onPress={() => void patterns.reconcile().catch(report)}
-                />
-              ) : ['error-reverted', 'conflict'].includes(patternSnapshot.phase) ? (
-                <Button
-                  title="Acknowledge pattern error"
-                  small
-                  variant="ghost"
-                  onPress={() => patterns.acknowledge()}
-                />
-              ) : null}
-              {chartPatterns.length ? (
-                <Row style={styles.patternSessionList}>
-                  {chartPatterns.map((session) => (
-                    <Row key={session.id} style={styles.patternSessionRow}>
-                      <View style={[styles.patternColorDot, { backgroundColor: session.color }]} />
-                      <Label size={10}>
-                        {session.name} · {session.mode} · {session.successCount}/{session.hitCount}{' '}
-                        successful
-                      </Label>
-                      <Button
-                        title="Delete"
-                        small
-                        variant="danger"
-                        disabled={patternBlocked}
-                        onPress={() => void patterns.remove(session.id, ownsEngine).catch(report)}
-                      />
-                    </Row>
-                  ))}
-                </Row>
-              ) : null}
-            </Card>
-            <Card>
-              {charts.length ? (
-                <Row style={styles.wrap}>
-                  {charts.map((chart) => (
-                    <Chip
-                      key={chart.id}
-                      label={chart.name}
-                      active={chart.seriesIds.every((id) => selectedSeries.includes(id))}
-                      onPress={() => {
-                        setActiveChartId(chart.id);
-                        setSelectedSeries(chart.seriesIds);
-                        setHiddenPatternSessionIds(chart.hiddenPatternSessionIds ?? []);
-                      }}
-                    />
-                  ))}
-                </Row>
-              ) : null}
-              <Row style={styles.wrap}>
-                {series.map((item) => (
-                  <Chip
-                    key={item.id}
-                    label={`${item.name}${item.errorCount >= 3 ? ' · degraded' : ''}`}
-                    active={selectedSeries.includes(item.id)}
-                    onPress={() => setSelectedSeries((current) => choose(current, item.id, 8))}
-                  />
-                ))}
-              </Row>
-              {chartSeries.length ? (
-                <ToolLineChart
-                  series={chartSeries}
-                  patternSessions={chartPatterns}
-                  patternEvents={patternEvents}
-                  hiddenPatternSessionIds={hiddenPatternSessionIds}
-                  sharePng={shareChartPng}
-                  onTogglePatternSession={(sessionId) =>
-                    setHiddenPatternSessionIds((current) =>
-                      current.includes(sessionId)
-                        ? current.filter((id) => id !== sessionId)
-                        : [...current, sessionId],
-                    )
-                  }
-                />
-              ) : (
-                <Label tone="dim">Create and select up to eight series.</Label>
-              )}
-              <Row style={styles.wrap}>
-                <Button
-                  title="Sample now"
-                  small
-                  onPress={() => void dispatchAction('tools:sample-now')}
-                />
-                <Button
-                  title="Save chart"
-                  small
-                  variant="ghost"
-                  disabled={!selectedSeries.length || persistentBlocked}
-                  onPress={() => void dispatchAction('tools:save-chart')}
-                />
-              </Row>
-            </Card>
-            {series.map((item) => (
-              <Card key={item.id}>
-                <Row style={styles.between}>
-                  <View>
-                    <Text style={{ color: t.text, fontWeight: '800' }}>{item.name}</Text>
-                    <Mono dim size={9}>
-                      {item.oid} · {item.mode} · {item.intervalMs} ms
-                    </Mono>
-                  </View>
-                  <Pill
-                    text={item.paused ? 'PAUSED' : item.errorCount >= 3 ? 'DEGRADED' : 'ACTIVE'}
-                    color={item.errorCount >= 3 ? t.error : item.paused ? t.textDim : t.ok}
-                  />
-                </Row>
-                {item.lastError ? (
-                  <Label tone="error" size={10}>
-                    {item.lastError}
-                  </Label>
-                ) : null}
-                {persistent.statusFor(`poll:update:${item.id}`) ||
-                persistent.statusFor(`poll:remove:${item.id}`) ? (
-                  <Label tone="dim" size={10}>
-                    {persistent.statusFor(`poll:update:${item.id}`) ??
-                      persistent.statusFor(`poll:remove:${item.id}`)}
-                  </Label>
-                ) : null}
-                <Row style={styles.wrap}>
-                  <Button
-                    title={item.paused ? 'Resume' : 'Pause'}
-                    small
-                    variant="ghost"
-                    disabled={persistentBlocked}
-                    onPress={() =>
-                      void persistent
-                        .updatePoll(item.id, { paused: !item.paused }, ownsEngine)
-                        .catch(report)
-                    }
-                  />
-                  {(['raw', 'delta', 'rate-per-sec'] as const).map((value) => (
-                    <Chip
-                      key={value}
-                      label={value}
-                      active={item.mode === value}
-                      disabled={persistentBlocked}
-                      onPress={() =>
-                        void persistent
-                          .updatePoll(item.id, { mode: value }, ownsEngine)
-                          .catch(report)
-                      }
-                    />
-                  ))}
-                  <Button
-                    title="CSV"
-                    small
-                    variant="ghost"
-                    onPress={() =>
-                      void engine.tools.polls
-                        .exportCsv(item.id)
-                        .then((csv) => {
-                          if (!ownsEngine()) return;
-                          if (Platform.OS === 'web' && typeof document !== 'undefined') {
-                            const url = URL.createObjectURL(
-                              new Blob([csv], { type: 'text/csv;charset=utf-8' }),
-                            );
-                            const anchor = document.createElement('a');
-                            anchor.href = url;
-                            anchor.download = `${item.name}.csv`;
-                            anchor.click();
-                            setTimeout(() => URL.revokeObjectURL(url), 10_000);
-                            return;
-                          }
-                          return Share.share({ message: csv, title: `${item.name}.csv` });
-                        })
-                        .catch(report)
-                    }
-                  />
-                  <Button
-                    title="Delete"
-                    small
-                    variant="danger"
-                    disabled={persistentBlocked}
-                    onPress={() => void persistent.removePoll(item.id, ownsEngine).catch(report)}
-                  />
-                </Row>
-              </Card>
-            ))}
-          </>
+          <GraphsTool
+            tool={graphs}
+            context={context}
+            persistent={persistent}
+            persistentBlocked={persistentBlocked}
+            patterns={patterns}
+            series={series}
+            charts={charts}
+            selected={selectedSeries}
+            onToggleSelected={toggleSelected}
+            samples={samples}
+            shareChartPng={shareChartPng}
+            onAddTarget={openSetup('graphs')}
+            commands={commands}
+            tracer={
+              <PatternTracer
+                tool={graphs}
+                context={context}
+                patterns={patterns}
+                selected={selectedSeries}
+                patternHandle={patternHandle}
+                patternStopping={patternStopping}
+                patternBlocked={patternBlocked}
+                onStart={() => commands('tools:start-pattern')}
+                onStop={() => commands('tools:stop-pattern')}
+              />
+            }
+          />
         ) : null}
         {section === 'watches' ? (
-          <>
-            <Card>
-              <SectionTitle>Create watch</SectionTitle>
-              <Row style={styles.wrap}>
-                {series.map((item) => (
-                  <Chip
-                    key={item.id}
-                    label={item.name}
-                    active={watchSeries === item.id}
-                    onPress={() => setWatchSeries(item.id)}
-                  />
-                ))}
-              </Row>
-              <Row style={styles.wrap}>
-                <Field label="Name" value={watchName} onChangeText={setWatchName} />
-                <Field
-                  label="Threshold"
-                  value={threshold}
-                  onChangeText={setThreshold}
-                  keyboardType="numeric"
-                />
-              </Row>
-              <Row style={styles.wrap}>
-                {(['>', '<', '==', '!='] as const).map((value) => (
-                  <Chip
-                    key={value}
-                    label={value}
-                    active={operator === value}
-                    onPress={() => setOperator(value)}
-                  />
-                ))}
-                {(['value', 'raw'] as const).map((value) => (
-                  <Chip
-                    key={value}
-                    label={value === 'value' ? 'Derived/rate' : 'Raw'}
-                    active={thresholdMode === value}
-                    onPress={() => setThresholdMode(value)}
-                  />
-                ))}
-              </Row>
-              <Button
-                title="Save watch"
-                disabled={!watchSeries || persistentBlocked}
-                onPress={() =>
-                  void persistent
-                    .saveWatch(
-                      {
-                        seriesId: watchSeries,
-                        name: watchName,
-                        operator,
-                        threshold: Number(threshold),
-                        thresholdMode,
-                      },
-                      ownsEngine,
-                    )
-                    .catch(report)
-                }
-              />
-            </Card>
-            <View style={styles.grid}>
-              {watches.map((watch) => (
-                <Card
-                  key={watch.id}
-                  style={[styles.watchCard, watch.breaching ? { borderColor: t.error } : null]}
-                >
-                  <Row style={styles.between}>
-                    <SectionTitle>{watch.name}</SectionTitle>
-                    <Pill
-                      text={watch.breaching ? 'BREACH' : 'OK'}
-                      color={watch.breaching ? t.error : t.ok}
-                    />
-                  </Row>
-                  <Mono size={18}>{watch.current?.value ?? watch.current?.rawValue ?? '—'}</Mono>
-                  <ToolSparkline
-                    samples={samples[watch.seriesId] ?? []}
-                    color={watch.breaching ? t.error : t.accent}
-                  />
-                  {watch.stats ? (
-                    <Label tone="dim" size={10}>
-                      min {watch.stats.min} · max {watch.stats.max} · avg{' '}
-                      {watch.stats.avg.toFixed(2)}
-                    </Label>
-                  ) : null}
-                  <Label tone="dim" size={9}>
-                    last change{' '}
-                    {watch.lastChangeAt ? new Date(watch.lastChangeAt).toLocaleString() : 'unknown'}
-                  </Label>
-                  {persistent.statusFor(`watch:remove:${watch.id}`) ? (
-                    <Label tone="dim" size={10}>
-                      {persistent.statusFor(`watch:remove:${watch.id}`)}
-                    </Label>
-                  ) : null}
-                  <Button
-                    title="Delete"
-                    small
-                    variant="ghost"
-                    disabled={persistentBlocked}
-                    onPress={() => void persistent.removeWatch(watch.id, ownsEngine).catch(report)}
-                  />
-                </Card>
-              ))}
-            </View>
-          </>
+          <WatchesTool
+            tool={watchesTool}
+            context={context}
+            persistent={persistent}
+            persistentBlocked={persistentBlocked}
+            series={series}
+            watches={watches}
+            samples={samples}
+            automation={automation}
+            editor={watchEditor}
+            onCreateSeries={openSeriesSetup}
+          />
         ) : null}
         {section === 'discovery' ? (
-          <>
-            <Card>
-              <SectionTitle>SNMP subnet discovery</SectionTitle>
-              <Field label="CIDR or inclusive range" value={target} onChangeText={setTarget} />
-              <Field
-                label="Ad-hoc v2c communities (comma-separated, never emitted)"
-                value={communities}
-                onChangeText={setCommunities}
-                secureTextEntry
-              />
-              <Label tone="dim" size={10}>
-                Mobile defaults to at most 254 hosts to protect battery and local networks.
-              </Label>
-              {Platform.OS === 'web' ? (
-                <Chip
-                  label="Desktop ICMP pre-ping"
-                  active={discoveryPrePing}
-                  onPress={() => setDiscoveryPrePing((value) => !value)}
-                />
-              ) : null}
-              <AgentChips
-                agents={agents}
-                selected={credentialIds}
-                onToggle={(id) => setCredentialIds((current) => choose(current, id))}
-              />
-              <Row>
-                <Button
-                  title={discoveryHandle ? 'Running…' : 'Start'}
-                  disabled={
-                    Boolean(discoveryHandle) || (!credentialIds.length && !communities.trim())
-                  }
-                  onPress={() => void dispatchAction('tools:start-discovery')}
-                />
-                <Button
-                  title="Cancel"
-                  variant="ghost"
-                  disabled={!discoveryHandle}
-                  onPress={() => void dispatchAction('tools:cancel-discovery')}
-                />
-              </Row>
-              <Label tone="dim">{discoveryProgress}</Label>
-            </Card>
-            {discoveryResults.map((result) => (
-              <Card key={`${result.ip}-${result.credentialLabel}`}>
-                <Row style={styles.between}>
-                  <View>
-                    <SectionTitle>{result.sysName ?? result.ip}</SectionTitle>
-                    <Mono dim size={10}>
-                      {result.ip} · {result.version} · {result.credentialLabel} · {result.latencyMs}{' '}
-                      ms
-                    </Mono>
-                  </View>
-                  <Pill text="SNMP" color={t.ok} />
-                </Row>
-                <Label size={10}>
-                  {result.sysDescr?.slice(0, 220) ?? result.sysObjectId ?? 'Responded'}
-                </Label>
-                <Row>
-                  <Button
-                    title="Save agent"
-                    small
-                    loading={activeDiscoverySave?.ip === result.ip}
-                    loadingTitle="Saving…"
-                    disabled={
-                      activeDiscoverySave !== null ||
-                      agentCollectionsBlocked ||
-                      (/^Community #\d+$/.test(result.credentialLabel) &&
-                        !communityForDiscoveryResult(result.credentialLabel))
-                    }
-                    onPress={() => {
-                      const match = /^Community #(\d+)$/.exec(result.credentialLabel);
-                      const community = communityForDiscoveryResult(result.credentialLabel);
-                      if (match && !community) {
-                        report(new Error('Re-enter the discovery community before saving.'));
-                        return;
-                      }
-                      const saveId = ++discoverySaveSequence.current;
-                      setSavingDiscovery({ id: saveId, ip: result.ip, engine });
-                      void agentCollections
-                        .saveDiscoveredProfile(
-                          {
-                            ip: result.ip,
-                            name: result.sysName,
-                            credentialAgentId: result.credentialAgentId,
-                            community,
-                          },
-                          ownsEngine,
-                        )
-                        .then(() => refreshAgentProfiles(engine, ownsEngine))
-                        .catch((caught) => {
-                          if (!ownsEngine()) return;
-                          setCommunities('');
-                          report(caught);
-                        })
-                        .finally(() => {
-                          if (!ownsEngine()) return;
-                          setSavingDiscovery((current) =>
-                            current?.id === saveId ? null : current,
-                          );
-                        });
-                    }}
-                  />
-                  <Button
-                    title="Open Query"
-                    small
-                    variant="ghost"
-                    onPress={() => {
-                      const state = useAppStore.getState();
-                      state.selectAgentProfile(null);
-                      state.setAgent({ host: result.ip });
-                      state.setTab('query');
-                    }}
-                  />
-                </Row>
-              </Card>
-            ))}
-          </>
+          <DiscoveryTool
+            tool={discovery}
+            context={context}
+            agentCollectionsBlocked={agentCollectionsBlocked}
+            onStart={() => commands('tools:start-discovery')}
+            onCancel={() => commands('tools:cancel-discovery')}
+          />
         ) : null}
         {section === 'compare' ? (
-          <>
-            <ToolTargetSelector
-              agents={agents}
-              description="Compare needs two saved SNMP agents. Choose A, then B."
-              emptyTitle="Start a comparison"
-              onAddTarget={() => openTargetSetup('compare')}
-              onToggle={(id) => {
-                if (id === compareA) setCompareA('');
-                else if (id === compareB) setCompareB('');
-                else if (!compareA) setCompareA(id);
-                else setCompareB(id);
-              }}
-              selected={[compareA, compareB].filter(Boolean)}
-              title="1. Choose two poll targets"
-            />
-            <Card>
-              <SectionTitle>2. Configure live comparison</SectionTitle>
-              {compareA && compareB ? (
-                <>
-                  <Field label="Subtree OID" value={compareOid} onChangeText={setCompareOid} />
-                  <Row>
-                    <Button
-                      title={compareHandle ? 'Comparing…' : 'Compare live walks'}
-                      disabled={Boolean(compareHandle)}
-                      onPress={() => void dispatchAction('tools:start-compare')}
-                    />
-                    <Button
-                      title="Cancel"
-                      variant="ghost"
-                      disabled={!compareHandle}
-                      onPress={() => void dispatchAction('tools:cancel-compare')}
-                    />
-                  </Row>
-                </>
-              ) : (
-                <Label tone="dim">Choose two poll targets above to compare live SNMP walks.</Label>
-              )}
-            </Card>
-            <Card>
-              <SectionTitle>Saved snapshot diff</SectionTitle>
-              <Row style={styles.wrap}>
-                {snapshots.map((snapshot) => (
-                  <Chip
-                    key={snapshot.id}
-                    label={snapshot.name}
-                    active={snapshot.id === snapshotA || snapshot.id === snapshotB}
-                    onPress={() => {
-                      if (snapshot.id === snapshotA) setSnapshotA('');
-                      else if (snapshot.id === snapshotB) setSnapshotB('');
-                      else if (!snapshotA) setSnapshotA(snapshot.id);
-                      else setSnapshotB(snapshot.id);
-                    }}
-                  />
-                ))}
-              </Row>
-              <Button
-                title="Compare snapshots"
-                disabled={!snapshotA || !snapshotB}
-                onPress={() =>
-                  void engine.tools.compare
-                    .snapshots(snapshotA, snapshotB)
-                    .then(setDiffRows)
-                    .catch(report)
-                }
-              />
-            </Card>
-            <Card>
-              <SectionTitle>Offline snmpwalk diff</SectionTitle>
-              <Field
-                label="Walk A (-On numeric output)"
-                value={walkA}
-                onChangeText={setWalkA}
-                multiline
-              />
-              <Field
-                label="Walk B (-On numeric output)"
-                value={walkB}
-                onChangeText={setWalkB}
-                multiline
-              />
-              <Button
-                title="Parse & diff"
-                onPress={() =>
-                  void engine.tools.compare
-                    .text(walkA, walkB)
-                    .then((rows) => ownsEngine() && setDiffRows(rows))
-                    .catch((caught) => ownsEngine() && report(caught))
-                }
-              />
-            </Card>
-            <DiffTable
-              rows={diffRows}
-              differencesOnly={differencesOnly}
-              onToggle={() => setDifferencesOnly((value) => !value)}
-            />
-          </>
+          <CompareTool
+            tool={compare}
+            context={context}
+            onAddTarget={openSetup('compare')}
+            onStart={() => commands('tools:start-compare')}
+            onCancel={() => commands('tools:cancel-compare')}
+          />
         ) : null}
         {section === 'ports' ? (
-          <>
-            <ToolTargetSelector
-              agents={agents}
-              description="Choose the saved SNMP agent whose interfaces you want to inspect."
-              emptyTitle="Start a port view"
-              onAddTarget={() => openTargetSetup('ports')}
-              onToggle={setPortAgent}
-              selected={[portAgent]}
-              title="1. Choose a port target"
-            />
-            <Card>
-              <SectionTitle>2. Load interface data</SectionTitle>
-              {portAgent ? (
-                <>
-                  <Row>
-                    <Button
-                      title={portHandle ? 'Loading…' : 'Load ifTable / ifXTable'}
-                      disabled={Boolean(portHandle)}
-                      onPress={() => void dispatchAction('tools:start-ports')}
-                    />
-                    <Button
-                      title="Cancel"
-                      variant="ghost"
-                      disabled={!portHandle}
-                      onPress={() => void dispatchAction('tools:cancel-ports')}
-                    />
-                  </Row>
-                  <Row style={styles.wrap}>
-                    {(['all', 'up', 'down'] as const).map((value) => (
-                      <Chip
-                        key={value}
-                        label={`Status: ${value}`}
-                        active={portFilter === value}
-                        onPress={() => setPortFilter(value)}
-                      />
-                    ))}
-                    {(['index', 'name', 'speed'] as const).map((value) => (
-                      <Chip
-                        key={value}
-                        label={`Sort: ${value}`}
-                        active={portSort === value}
-                        onPress={() => setPortSort(value)}
-                      />
-                    ))}
-                  </Row>
-                </>
-              ) : (
-                <Label tone="dim">Choose a port target above to load its interface table.</Label>
-              )}
-            </Card>
-            {visiblePorts.map((port) => (
-              <Card key={port.index}>
-                <Row style={styles.between}>
-                  <View>
-                    <SectionTitle>{port.name}</SectionTitle>
-                    <Label tone="dim" size={10}>
-                      index {port.index}
-                      {port.alias ? ` · ${port.alias}` : ''}
-                    </Label>
-                  </View>
-                  <Row>
-                    <Pill
-                      text={`ADMIN ${port.adminStatus === 1 ? 'UP' : port.adminStatus === 2 ? 'DOWN' : '?'}`}
-                      color={
-                        port.adminStatus === 1
-                          ? t.semantic.status.up
-                          : port.adminStatus === 2
-                            ? t.semantic.status.down
-                            : t.semantic.status.unknown
-                      }
-                    />
-                    <Pill
-                      text={`OPER ${port.operStatus === 1 ? 'UP' : port.operStatus === 2 ? 'DOWN' : '?'}`}
-                      color={
-                        port.operStatus === 1
-                          ? t.semantic.status.up
-                          : port.operStatus === 2
-                            ? t.semantic.status.down
-                            : t.semantic.status.unknown
-                      }
-                    />
-                  </Row>
-                </Row>
-                <Label size={10}>
-                  admin{' '}
-                  {port.adminStatus === 1 ? 'up' : port.adminStatus === 2 ? 'down' : 'unknown'} ·{' '}
-                  speed{' '}
-                  {port.speedBitsPerSecond
-                    ? `${port.speedBitsPerSecond} bps`
-                    : 'unknown · absolute bps remains available'}{' '}
-                  · {port.highCapacity ? 'HC counters' : '32-bit fallback'}
-                </Label>
-                <Mono dim size={9}>
-                  in {port.inBitsPerSecond ?? port.inOctets ?? '—'}{' '}
-                  {port.inBitsPerSecond === undefined ? 'octets' : 'bps'}
-                  {port.inUtilizationPercent === undefined
-                    ? ''
-                    : ` · ${port.inUtilizationPercent.toFixed(2)}%`}{' '}
-                  · out {port.outBitsPerSecond ?? port.outOctets ?? '—'}{' '}
-                  {port.outBitsPerSecond === undefined ? 'octets' : 'bps'}
-                  {port.outUtilizationPercent === undefined
-                    ? ''
-                    : ` · ${port.outUtilizationPercent.toFixed(2)}%`}{' '}
-                  · error rate {port.inErrorRate ?? '—'}/{port.outErrorRate ?? '—'}
-                </Mono>
-                <Row>
-                  <Button
-                    title={portDetail === port.index ? 'Hide details' : 'Details'}
-                    small
-                    variant="ghost"
-                    onPress={() =>
-                      setPortDetail((value) => (value === port.index ? null : port.index))
-                    }
-                  />
-                  <Button
-                    title="Monitor & graph"
-                    small
-                    onPress={() =>
-                      void engine.tools.ports
-                        .monitor(portAgent, port.index, port.highCapacity)
-                        .then(async (created) => {
-                          setSelectedSeries(created.slice(0, 2).map((item) => item.id));
-                          setPortDetail(port.index);
-                          await refresh();
-                        })
-                        .catch(report)
-                    }
-                  />
-                </Row>
-                {portDetail === port.index ? (
-                  <View>
-                    {series
-                      .filter(
-                        (item) =>
-                          item.agentId === portAgent && item.name.startsWith(`if${port.index} `),
-                      )
-                      .map((item, index) => (
-                        <View key={item.id}>
-                          <Label tone="dim" size={9}>
-                            {item.name}
-                          </Label>
-                          <ToolSparkline
-                            samples={samples[item.id] ?? []}
-                            color={t.chart.series[index % t.chart.series.length]!}
-                          />
-                        </View>
-                      ))}
-                  </View>
-                ) : null}
-              </Card>
-            ))}
-          </>
+          <PortsTool
+            tool={ports}
+            context={context}
+            series={series}
+            samples={samples}
+            onAddTarget={openSetup('ports')}
+            onStart={() => commands('tools:start-ports')}
+            onCancel={() => commands('tools:cancel-ports')}
+            onMonitor={monitorPort}
+          />
+        ) : null}
+        {section === 'switch-map' ? (
+          <SwitchPortMapper
+            ref={captureSwitchMapRef}
+            agents={agents}
+            preferences={switchMapPreferences}
+            selectedAgentId={switchMapAgentId}
+            onSelectedAgentIdChange={setSwitchMapAgentId}
+            engine={workflowEngine}
+            ownsEngine={ownsEngine}
+            onAddTarget={() => openTargetSetup('ports')}
+          />
+        ) : null}
+        {section === 'cisco' ? (
+          <CiscoSnapshot
+            ref={captureCiscoSnapshotRef}
+            agents={agents}
+            preferences={ciscoSnapshotPreferences}
+            selectedAgentId={ciscoSnapshotAgentId}
+            onSelectedAgentIdChange={setCiscoSnapshotAgentId}
+            engine={workflowEngine}
+            ownsEngine={ownsEngine}
+            onAddTarget={() => openTargetSetup('cisco')}
+            onOpenSwitchMapper={() => setSection('switch-map')}
+            onOpenMibImport={() => useAppStore.getState().setTab('mibs')}
+            onOpenMibResolver={() => useAppStore.getState().setTab('settings')}
+          />
         ) : null}
         {section === 'reachability' ? (
-          <Card>
-            <SectionTitle>Desktop reachability</SectionTitle>
-            <Row>
-              {(['ping', 'traceroute'] as const).map((value) => (
-                <Chip
-                  key={value}
-                  label={value}
-                  active={reachKind === value}
-                  onPress={() => setReachKind(value)}
-                />
-              ))}
-            </Row>
-            <Field label="Host or address" value={reachTarget} onChangeText={setReachTarget} />
-            {reachKind === 'ping' ? (
-              <Row>
-                <Field label="Count (1–20)" value={reachCount} onChangeText={setReachCount} />
-                <Field
-                  label="Interval ms (Unix)"
-                  value={reachInterval}
-                  onChangeText={setReachInterval}
-                />
-              </Row>
-            ) : null}
-            <Label tone="dim" size={10}>
-              {Platform.OS === 'web'
-                ? 'Desktop host command output streams below. Windows ping uses its native fixed interval.'
-                : 'ICMP/traceroute require the desktop host; mobile uses SNMP discovery.'}
-            </Label>
-            <Row>
-              <Button
-                title={reachHandle ? 'Running…' : 'Run'}
-                disabled={Boolean(reachHandle)}
-                onPress={() => void dispatchAction('tools:start-reachability')}
-              />
-              <Button
-                title="Cancel"
-                variant="ghost"
-                disabled={!reachHandle}
-                onPress={() => void dispatchAction('tools:cancel-reachability')}
-              />
-            </Row>
-            {reachSummary ? (
-              <Card>
-                <SectionTitle>Ping statistics</SectionTitle>
-                <Label>
-                  {reachSummary.received}/{reachSummary.transmitted} received ·{' '}
-                  {reachSummary.lossPercent}% loss
-                  {reachSummary.avgMs === undefined
-                    ? ''
-                    : ` · min/avg/max ${reachSummary.minMs}/${reachSummary.avgMs}/${reachSummary.maxMs} ms`}
-                </Label>
-              </Card>
-            ) : null}
-            <View style={[styles.console, { backgroundColor: t.bg }]}>
-              {reachLines.map((line, index) => (
-                <Mono key={`${index}-${line}`} size={9}>
-                  {line}
-                </Mono>
-              ))}
-            </View>
-          </Card>
+          <ReachabilityTool
+            tool={reachability}
+            onStart={() => commands('tools:start-reachability')}
+            onCancel={() => commands('tools:cancel-reachability')}
+          />
         ) : null}
       </ScrollView>
       <AgentProfileDialog
@@ -1719,184 +1020,26 @@ export function ToolsScreen({
         error={targetError}
         info={info}
         busy={targetBusy || agentCollectionsBlocked}
-        title="Add an SNMP target"
-        subtitle="Enter the SNMP target, credentials, and optional v3 security settings."
+        title={translate('toolScreens.addTarget')}
+        subtitle={translate('toolScreens.addTargetHint')}
         submitTitle={
-          targetSetupSection === 'compare' ? 'Save and add target' : 'Save and use target'
+          targetSetupSection === 'compare'
+            ? translate('toolScreens.saveAddTarget')
+            : translate('toolScreens.saveUseTarget')
         }
         onEditorChange={setTargetEditor}
         onSubmit={() => void createTarget()}
         onClose={cancelTargetSetup}
       />
+      {automation.dialogs}
     </View>
-  );
-}
-
-function ToolTargetSelector({
-  agents,
-  description,
-  emptyTitle,
-  onAddTarget,
-  onToggle,
-  selected,
-  title,
-}: {
-  agents: AgentProfile[];
-  description: string;
-  emptyTitle: string;
-  onAddTarget: () => void;
-  onToggle: (id: string) => void;
-  selected: string[];
-  title: string;
-}) {
-  const selectedProfiles = selected.flatMap((id) => {
-    const profile = agents.find((candidate) => candidate.id === id);
-    return profile ? [profile] : [];
-  });
-  const hasTargets = agents.length > 0;
-  return (
-    <Card>
-      <Row style={styles.between}>
-        <View style={styles.targetCopy}>
-          <SectionTitle>{hasTargets ? title : emptyTitle}</SectionTitle>
-          <Label tone="dim" size={10}>
-            {hasTargets
-              ? description
-              : 'Add a saved SNMP target here, then select it to begin using this utility.'}
-          </Label>
-        </View>
-        {hasTargets ? (
-          <Button title="Add target" small variant="ghost" onPress={onAddTarget} />
-        ) : null}
-      </Row>
-      {hasTargets ? (
-        <>
-          <AgentChips agents={agents} selected={selected} onToggle={onToggle} />
-          <Row style={styles.wrap}>
-            <Button
-              title="Manage profiles"
-              small
-              variant="ghost"
-              onPress={() => useAppStore.getState().setTab('agents')}
-            />
-          </Row>
-        </>
-      ) : (
-        <Button title="Add an SNMP target" onPress={onAddTarget} />
-      )}
-      {selectedProfiles.map((profile) => (
-        <Mono key={profile.id} dim size={10}>
-          Polling: {profile.name} — {profile.host}:{profile.port} · SNMP {profile.version}
-        </Mono>
-      ))}
-    </Card>
-  );
-}
-
-function AgentChips({
-  agents,
-  selected,
-  onToggle,
-}: {
-  agents: ReturnType<typeof useAppStore.getState>['agentProfiles'];
-  selected: string[];
-  onToggle: (id: string) => void;
-}) {
-  return (
-    <Row style={styles.wrap}>
-      {agents.map((agent) => (
-        <Chip
-          key={agent.id}
-          label={agent.name}
-          active={selected.includes(agent.id)}
-          onPress={() => onToggle(agent.id)}
-        />
-      ))}
-    </Row>
-  );
-}
-
-function DiffTable({
-  rows,
-  differencesOnly,
-  onToggle,
-}: {
-  rows: WalkDiffRow[];
-  differencesOnly: boolean;
-  onToggle: () => void;
-}) {
-  const t = useTheme();
-  const visible = differencesOnly ? rows.filter((row) => row.status !== 'equal') : rows;
-  return (
-    <Card>
-      <Row style={styles.between}>
-        <SectionTitle>Aligned diff · {visible.length} rows</SectionTitle>
-        <Row>
-          <Chip label="Differences only" active={differencesOnly} onPress={onToggle} />
-          <Button
-            title="CSV"
-            small
-            variant="ghost"
-            onPress={() =>
-              void Share.share({
-                title: 'walk-diff.csv',
-                message: [
-                  'oid,name,status,value_a,value_b',
-                  ...visible.map((row) =>
-                    [row.oid, row.name ?? '', row.status, row.valueA ?? '', row.valueB ?? '']
-                      .map((value) => `"${value.replaceAll('"', '""')}"`)
-                      .join(','),
-                  ),
-                ].join('\n'),
-              })
-            }
-          />
-        </Row>
-      </Row>
-      {visible.slice(0, 5_000).map((row) => (
-        <View key={row.oid} style={[styles.diffRow, { borderBottomColor: t.border }]}>
-          <Pill
-            text={row.status}
-            color={
-              row.status === 'equal'
-                ? t.semantic.diff.equal
-                : row.status === 'different'
-                  ? t.semantic.diff.changed
-                  : row.status === 'only-a'
-                    ? t.semantic.diff.removed
-                    : t.semantic.diff.added
-            }
-          />
-          <Mono size={9}>{row.name ?? row.oid}</Mono>
-          <Label size={10}>
-            A: {row.valueA ?? '—'} · B: {row.valueB ?? '—'}
-          </Label>
-        </View>
-      ))}
-    </Card>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, minWidth: 0, minHeight: 0 },
-  tabs: { flexGrow: 0, borderBottomWidth: 1 },
-  tabContent: { flexDirection: 'row', flexWrap: 'wrap', padding: 8, gap: 6 },
-  content: {
-    padding: 12,
-    gap: 10,
-    paddingBottom: 48,
-    maxWidth: 1100,
-    width: '100%',
-    alignSelf: 'center',
-  },
-  wrap: { flexWrap: 'wrap' },
+  tabs: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  tabStrip: { flexShrink: 1, minWidth: 0 },
+  content: { padding: 16, gap: 12, paddingBottom: 48 },
   between: { justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  patternSessionList: { flexDirection: 'column', alignItems: 'stretch', gap: 6 },
-  patternSessionRow: { alignItems: 'center', gap: 6 },
-  patternColorDot: { width: 9, height: 9, borderRadius: 5 },
-  targetCopy: { flex: 1, minWidth: 0, gap: 3 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  watchCard: { minWidth: 230, flexGrow: 1, borderWidth: 1 },
-  console: { minHeight: 180, maxHeight: 420, padding: 10, borderRadius: 8 },
-  diffRow: { paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, gap: 3 },
 });

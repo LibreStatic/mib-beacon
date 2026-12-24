@@ -80,7 +80,7 @@ describe('real multi-agent fixture fan-out', () => {
     ]);
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-group-fixture-'));
     const engine = createEngine(
-      createNodeTransport({ dataDir: directory, secrets: encryptedSecrets() }),
+      createNodeTransport({ host: 'cli-local', dataDir: directory, secrets: encryptedSecrets() }),
       { dbPath: ':memory:' },
     );
     const profiles = await Promise.all(

@@ -9,6 +9,8 @@ import {
   type SecretCodec,
 } from '@mibbeacon/transport/node';
 import type { HttpClient, Transport } from '@mibbeacon/transport';
+import { parseToSnapshot } from '@mibbeacon/smi';
+import type { NodeParserClient, ParserClientJob } from '@mibbeacon/smi/node';
 import { createEngine } from './engine';
 import type { ResolverOperationStatus, ResolverSourceDraft } from './api/engine-api';
 
@@ -49,7 +51,7 @@ function sourceDraft(): ResolverSourceDraft {
 }
 
 function transportWith(http: HttpClient, dataDir = tmpdir()): Transport {
-  return { ...createNodeTransport({ dataDir }), http };
+  return { ...createNodeTransport({ host: 'cli-local', dataDir }), http };
 }
 
 function fixtureHttp(): HttpClient & { fetch: ReturnType<typeof vi.fn> } {
@@ -72,7 +74,7 @@ async function waitForTerminal(engine: ReturnType<typeof createEngine>, handleId
   const deadline = Date.now() + 5_000;
   while (Date.now() < deadline) {
     const status = await engine.resolver.status(handleId);
-    if (['done', 'partial', 'error', 'cancelled', 'expired'].includes(status.state)) return status;
+    if (['done', 'partial', 'incomplete', 'error', 'cancelled', 'expired'].includes(status.state)) return status;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   throw new Error('operation did not finish');
@@ -96,7 +98,146 @@ async function enableResolver(engine: ReturnType<typeof createEngine>) {
   await engine.resolver.settings.update({ enabled: true, autoResolveImports: true });
 }
 
+function fakeParserClient(
+  handler: (files: readonly { name: string; content: string }[], options: Parameters<NodeParserClient['parseFiles']>[1]) => ParserClientJob,
+): NodeParserClient {
+  return {
+    submit: () => {
+      throw new Error('submit is not used by resolver integration tests');
+    },
+    parse: async () => {
+      throw new Error('parse is not used by resolver integration tests');
+    },
+    parseFiles: handler,
+    shutdown: async () => undefined,
+    close: async () => undefined,
+  };
+}
+
 describe('engine resolver orchestration', () => {
+  it('parses through the injected worker client and applies only after validation', async () => {
+    const parseFiles = vi.fn((files, options) => {
+      let resolve!: (value: Awaited<ReturnType<typeof parseToSnapshot>>) => void;
+      const promise = new Promise<Awaited<ReturnType<typeof parseToSnapshot>>>((done) => {
+        resolve = done;
+      });
+      void parseToSnapshot([...files], {}, options?.onProgress, () => false).then((snapshot) => {
+        resolve({ protocolVersion: 1, snapshot });
+      });
+      return { id: 'fake-parser-1', promise, cancel: vi.fn() };
+    });
+    const parserClient = fakeParserClient(parseFiles);
+    const engine = createEngine(transportWith(fixtureHttp()), {
+      dbPath: ':memory:',
+      resolver: { parserClient },
+    });
+    const events: string[] = [];
+    engine.events.subscribe('resolver', (event) => events.push(event.kind));
+
+    const operation = await engine.mibs.startImport({
+      files: [{ name: 'concurrent.mib', content: CONCURRENT }],
+    });
+    await expect(waitForTerminal(engine, operation.handleId)).resolves.toMatchObject({
+      state: 'done',
+      loadedModules: ['CONCURRENT-MIB'],
+    });
+    expect(parseFiles).toHaveBeenCalledTimes(1);
+    expect(events).toEqual(expect.arrayContaining(['parser-progress']));
+    await expect(engine.mibs.node('concurrentNode')).resolves.not.toBeNull();
+    await engine.system.shutdown();
+  });
+
+  it('propagates cancellation to the parser job without mutating the active catalog', async () => {
+    const cancel = vi.fn();
+    const parseFiles = vi.fn((files) => {
+      let resolve!: (value: Awaited<ReturnType<typeof parseToSnapshot>>) => void;
+      const promise = new Promise<Awaited<ReturnType<typeof parseToSnapshot>>>((done) => {
+        resolve = done;
+      });
+      cancel.mockImplementation(() => {
+        void parseToSnapshot([...files], {}, undefined, () => true).then((snapshot) => {
+          resolve({ protocolVersion: 1, snapshot });
+        });
+      });
+      return { id: 'fake-parser-cancel', promise, cancel };
+    });
+    const engine = createEngine(transportWith(fixtureHttp()), {
+      dbPath: ':memory:',
+      resolver: { parserClient: fakeParserClient(parseFiles) },
+    });
+    const operation = await engine.mibs.startImport({
+      files: [{ name: 'concurrent.mib', content: CONCURRENT }],
+    });
+    await engine.resolver.cancel(operation.handleId);
+    await expect(waitForTerminal(engine, operation.handleId)).resolves.toMatchObject({
+      state: 'cancelled',
+    });
+    expect(cancel).toHaveBeenCalledWith('Resolver operation cancelled');
+    await expect(engine.mibs.node('concurrentNode')).resolves.toBeNull();
+    await engine.system.shutdown();
+  });
+
+  it('does not fall back to direct parsing after a worker failure', async () => {
+    const parseFiles = vi.fn(() => ({
+      id: 'fake-parser-failure',
+      promise: Promise.reject(Object.assign(new Error('worker timeout'), { code: 'PARSER_WORKER_TIMEOUT' })),
+      cancel: vi.fn(),
+    }));
+    const engine = createEngine(transportWith(fixtureHttp()), {
+      dbPath: ':memory:',
+      resolver: { parserClient: fakeParserClient(parseFiles) },
+    });
+    const operation = await engine.mibs.startImport({
+      files: [{ name: 'concurrent.mib', content: CONCURRENT }],
+    });
+    await expect(waitForTerminal(engine, operation.handleId)).resolves.toMatchObject({
+      state: 'error',
+    });
+    expect(parseFiles).toHaveBeenCalledTimes(1);
+    await expect(engine.mibs.node('concurrentNode')).resolves.toBeNull();
+    await engine.system.shutdown();
+  });
+
+  it('browses a saved WebDAV source through a cancellable resolver operation', async () => {
+    const webdavXml = `<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">
+      <d:response><d:href>/dav/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response>
+      <d:response><d:href>/dav/IF-MIB</d:href><d:propstat><d:prop><d:getcontentlength>42</d:getcontentlength></d:prop></d:propstat></d:response>
+    </d:multistatus>`;
+    const http: HttpClient = {
+      fetch: vi.fn(async ({ method }) =>
+        method === 'PROPFIND'
+          ? { status: 207, ok: true, headers: {}, text: webdavXml, bytes: webdavXml.length }
+          : { status: 404, ok: false, headers: {}, text: '', bytes: 0 },
+      ),
+    };
+    const engine = createEngine(transportWith(http), { dbPath: ':memory:' });
+    await engine.resolver.settings.update({ enabled: true, externalConsentRemembered: true });
+    await engine.resolver.sources.create({
+      config: {
+        id: 'dav-browse',
+        kind: 'webdav',
+        name: 'WebDAV browse fixture',
+        enabled: true,
+        priority: 0,
+        baseUrl: 'https://mibs.example.test',
+        root: '/dav/',
+        auth: { authKind: 'none' },
+      },
+    });
+
+    const operation = await engine.resolver.sources.browse('dav-browse', '/');
+    await expect(waitForTerminal(engine, operation.handleId)).resolves.toMatchObject({
+      state: 'done',
+      result: {
+        kind: 'source-browse',
+        sourceId: 'dav-browse',
+        entries: [expect.objectContaining({ name: 'IF-MIB', kind: 'file', size: 42 })],
+        truncated: false,
+      },
+    });
+    expect(http.fetch).toHaveBeenCalledWith(expect.objectContaining({ method: 'PROPFIND' }));
+  });
+
   it('browses verified vendor MIB candidates for an unresolved enterprise OID', async () => {
     const vendorMib = `ACME-MIB DEFINITIONS ::= BEGIN
 IMPORTS enterprises FROM SNMPv2-SMI;
@@ -292,7 +433,7 @@ END`;
     expect(http.fetch).not.toHaveBeenCalled();
   });
 
-  it('serializes a direct catalog mutation behind a consent-delayed resolver import', async () => {
+  it('lets a direct catalog mutation run while consent is pending, and keeps both', async () => {
     const engine = createEngine(transportWith(fixtureHttp()), { dbPath: ':memory:' });
     await enableResolver(engine);
     await engine.resolver.sources.create(sourceDraft());
@@ -300,21 +441,15 @@ END`;
       files: [{ name: 'root.mib', content: ROOT }],
     });
     await waitForState(engine, operation.handleId, 'awaiting-consent');
-    let directFinished = false;
-    const direct = engine.mibs
-      .importTexts([{ name: 'concurrent.mib', content: CONCURRENT }])
-      .then((result) => {
-        directFinished = true;
-        return result;
-      });
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(directFinished).toBe(false);
+    // Waiting for the user's answer must not hold the catalog.
+    await expect(
+      engine.mibs.importTexts([{ name: 'concurrent.mib', content: CONCURRENT }]),
+    ).resolves.toMatchObject({ loaded: ['CONCURRENT-MIB'] });
 
     await engine.resolver.respondConsent(operation.handleId, { allow: true, askAgain: true });
     await expect(waitForTerminal(engine, operation.handleId)).resolves.toMatchObject({
       state: 'done',
     });
-    await expect(direct).resolves.toMatchObject({ loaded: ['CONCURRENT-MIB'] });
     expect(await engine.mibs.node('rootNode')).not.toBeNull();
     expect(await engine.mibs.node('concurrentNode')).not.toBeNull();
   });
@@ -716,7 +851,7 @@ END`;
 
   it('preserves secret refs on redacted updates and replaces/deletes superseded secrets', async () => {
     const secrets = new Map<string, string>();
-    const base = createNodeTransport({ dataDir: tmpdir() });
+    const base = createNodeTransport({ host: 'cli-local', dataDir: tmpdir() });
     const transport: Transport = {
       ...base,
       secrets: {
@@ -795,7 +930,7 @@ END`;
 
   it('stores custom sensitive headers only through SecretStore refs and supports explicit clearing', async () => {
     const secrets = new Map<string, string>();
-    const base = createNodeTransport({ dataDir: tmpdir() });
+    const base = createNodeTransport({ host: 'cli-local', dataDir: tmpdir() });
     const engine = createEngine(
       {
         ...base,
@@ -863,7 +998,7 @@ END`;
       isEncrypted: () => true,
     };
     const firstSecrets = createPersistentSecretStore({ filePath: secretPath, codec });
-    const firstTransport = createNodeTransport({ dataDir: directory, secrets: firstSecrets });
+    const firstTransport = createNodeTransport({ host: 'cli-local', dataDir: directory, secrets: firstSecrets });
     const first = createEngine({ ...firstTransport, http: fixtureHttp() }, { dbPath });
     const draft = sourceDraft();
     draft.config.authKind = 'basic';
@@ -874,7 +1009,7 @@ END`;
     expect(reference).toBeTruthy();
 
     const secondSecrets = createPersistentSecretStore({ filePath: secretPath, codec });
-    const secondTransport = createNodeTransport({ dataDir: directory, secrets: secondSecrets });
+    const secondTransport = createNodeTransport({ host: 'cli-local', dataDir: directory, secrets: secondSecrets });
     const second = createEngine({ ...secondTransport, http: fixtureHttp() }, { dbPath });
     const reloaded = (await second.resolver.sources.list()).find(
       (source) => source.id === created.id,
@@ -1031,7 +1166,7 @@ END`;
 
   it('never persists, reads, or deletes caller-supplied secret references', async () => {
     const secrets = new Map([['agent:private-community', 'do-not-touch']]);
-    const base = createNodeTransport({ dataDir: tmpdir() });
+    const base = createNodeTransport({ host: 'cli-local', dataDir: tmpdir() });
     const engine = createEngine(
       {
         ...base,
@@ -1242,5 +1377,68 @@ END`;
     expect((status.result as { rawSnippet?: string }).rawSnippet).toBe(catalog.slice(0, 4_096));
     expect(await engine.resolver.sources.list()).toEqual(before);
     expect(http.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs an explicit health check without mutating the catalog or cache', async () => {
+    const http = fixtureHttp();
+    const engine = createEngine(transportWith(http), { dbPath: ':memory:' });
+    await engine.resolver.settings.update({ enabled: true, externalConsentRemembered: true });
+    await engine.resolver.sources.create({
+      config: {
+        id: 'health-fixture',
+        kind: 'http-template',
+        name: 'Health fixture',
+        enabled: true,
+        priority: 0,
+        testModule: 'LEAF-MIB',
+        urlTemplate: 'https://mibs.example/@mib@',
+        authKind: 'none',
+      },
+    });
+    const beforeModules = engine.mibs.list();
+    const check = await engine.resolver.health.check('health-fixture');
+    const status = await waitForTerminal(engine, check.handleId);
+
+    expect(status).toMatchObject({
+      state: 'done',
+      result: {
+        kind: 'source-health',
+        sourceId: 'health-fixture',
+        record: { state: 'healthy', stage: 'validation' },
+      },
+    });
+    expect(engine.mibs.list()).toEqual(beforeModules);
+    expect((await engine.resolver.cache.stats()).entries).toBe(0);
+    expect(http.fetch).toHaveBeenCalledTimes(1);
+    expect(await engine.resolver.health.history('health-fixture')).toEqual([
+      expect.objectContaining({ sourceId: 'health-fixture', state: 'healthy', revision: 1 }),
+    ]);
+
+    const globalSchedule = await engine.resolver.health.updateSchedule({ enabled: true });
+    expect(globalSchedule).toMatchObject({ enabled: true, concurrency: 2 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(http.fetch).toHaveBeenCalledTimes(1);
+    const sourceSchedule = await engine.resolver.health.updateSchedule({
+      sourceId: 'health-fixture',
+      enabled: true,
+    });
+    expect(sourceSchedule.enabled).toBe(true);
+    const deadline = Date.now() + 5_000;
+    while (http.fetch.mock.calls.length < 2 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(http.fetch).toHaveBeenCalledTimes(2);
+    let healthSummary = await engine.resolver.health.summary();
+    while (healthSummary.find(({ sourceId }) => sourceId === 'health-fixture')?.state === 'checking' && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      healthSummary = await engine.resolver.health.summary();
+    }
+    expect(healthSummary.find(({ sourceId }) => sourceId === 'health-fixture'))
+      .toMatchObject({ state: 'healthy', schedule: { enabled: true }, nextDueAt: expect.any(Number) });
+    const disabledSchedule = await engine.resolver.health.updateSchedule({
+      sourceId: 'health-fixture',
+      enabled: false,
+    });
+    expect(disabledSchedule.enabled).toBe(false);
   });
 });

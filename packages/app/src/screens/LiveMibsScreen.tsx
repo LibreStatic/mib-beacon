@@ -1,22 +1,30 @@
+import { sentenceCase } from '../sentence-case';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { TextInput } from 'react-native';
 import {
+  a11yState,
   Button,
   Chip,
   Dialog,
   EmptyState,
   Field,
+  Icon,
   Label,
   Mono,
+  PageHeader,
   Pill,
   Row,
+  SearchField,
   SectionTitle,
+  Select,
+  StatusPill,
   Text,
   ThemedSwitch,
   useTheme,
+  type StatusTone,
 } from '@mibbeacon/ui';
-import { inferWireType, MibBeaconError, validateVarbindInput } from '@mibbeacon/core/client';
+import { editableVarbindValue, inferWireType, MibBeaconError } from '@mibbeacon/core/client';
 import type {
   EngineInfo,
   AgentTarget,
@@ -33,7 +41,6 @@ import type {
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
 import { useResponsiveLayout } from '../responsive-context';
-import { WorkspaceHeader } from '../components/WorkspaceHeader';
 import { AgentCollectionRecovery } from '../components/AgentCollectionRecovery';
 import { FileImportFlow } from '../components/FileImportFlow';
 import { agentPersistentCollectionsController } from '../agent-persistent-collections';
@@ -45,6 +52,8 @@ import {
   inferLiveMibEditor,
   markLiveCellUncertain,
   mergeLiveCellRemote,
+  mismatchLiveCellWrite,
+  rebaseLiveCellDraft,
   resolveLiveMibSettings,
   succeedLiveCellWrite,
   type LiveMibCellState,
@@ -52,13 +61,23 @@ import {
 import {
   attachLiveMibMetadata,
   buildLiveMibDocumentGroups,
+  createLiveMibMetadataLoader,
   liveMibInstanceKey,
   mergeLiveMibRows,
   valueText,
   type LiveMibGridRow,
 } from '../live-mibs-grid';
 import { useFileImportAdapter } from '../file-import-context';
-import { bitIsSelected, mibRangeError, mibSizeError, toggleBitHex } from '../mib-set-editor';
+import {
+  bitIsSelected,
+  mibRangeError,
+  mibSizeError,
+  sameEditedValue,
+  toggleBitHex,
+  varbindInputError,
+} from '../mib-set-editor';
+import { useTranslate } from '../i18n/context';
+import { activeLocale } from '../i18n/runtime';
 import { refreshAgentProfiles, saveAgentProfile } from '../actions';
 import { AgentProfileDialog } from '../components/AgentProfileDialog';
 import {
@@ -81,10 +100,13 @@ interface TreeRow {
   depth: number;
 }
 
+/** Below this width a value stacks its cells instead of using table columns. */
+const VALUE_TABLE_MIN_WIDTH = 520;
 type LiveMibDocumentItem =
   | { kind: 'branch'; id: string; label: string; count: number; depth: number }
-  | { kind: 'close'; id: string; depth: number }
   | { kind: 'value'; id: string; depth: number; propertyKey: string; row: LiveMibGridRow };
+
+const CONTROL_VARBINDS_EXAMPLE = '[{"oid":"…","type":"Integer","value":"4"}]';
 
 function flattenTree(cache: TreeCache, expanded: Record<string, boolean>): TreeRow[] {
   const rows: TreeRow[] = [];
@@ -139,6 +161,7 @@ export function LiveMibsScreen({
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
+  const translate = useTranslate();
   const { mode } = useResponsiveLayout();
   const profiles = useAppStore((state) => state.agentProfiles);
   const selectedAgentId = useAppStore((state) => state.selectedAgentId);
@@ -230,7 +253,7 @@ export function LiveMibsScreen({
       useAppStore.getState().selectAgentProfile(created);
       useAppStore
         .getState()
-        .pushToast({ tone: 'success', message: 'Profile created and selected' });
+        .pushToast({ tone: 'success', message: translate('liveMibs.profileCreated') });
       setProfileEditorOpen(false);
       setProfileEditor(EMPTY_AGENT_EDITOR);
     } catch (caught) {
@@ -331,7 +354,7 @@ export function LiveMibsScreen({
       try {
         const detail = await engine.mibs.node(hit.oid, hit.module);
         if (!ownsEngine() || treeSearchRequestSequence.current !== requestId) return;
-        if (!detail) throw new Error(`MIB object is no longer available: ${hit.oid}`);
+        if (!detail) throw new Error(translate('liveMibs.objectGone', { oid: hit.oid }));
         setScope(detail);
         setTreeSearchPhase('idle');
       } catch (caught) {
@@ -340,7 +363,7 @@ export function LiveMibsScreen({
         setTreeSearchPhase('error');
       }
     },
-    [engine, ownsEngine],
+    [engine, ownsEngine, translate],
   );
 
   useEffect(() => {
@@ -364,19 +387,25 @@ export function LiveMibsScreen({
     };
   }, [engine, selectedAgentId]);
 
+  const metadataLoader = useMemo(
+    () =>
+      createLiveMibMetadataLoader({
+        resolve: (oid) => engine.mibs.resolve(oid),
+        node: (oid, module) => engine.mibs.node(oid, module),
+      }),
+    // A new scope reloads definitions, picking up modules imported meanwhile.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine, scope],
+  );
+
   const hydrateMetadata = useCallback(
     async (batch: DecodedVarbind[]) => {
-      await Promise.all(
-        batch.map(async ({ oid }) => {
-          const resolved = await engine.mibs.resolve(oid);
-          if (!ownsEngine() || !resolved) return;
-          const detail = await engine.mibs.node(resolved.definitionOid, resolved.module);
-          if (ownsEngine() && detail)
-            setRows((current) => attachLiveMibMetadata(current, oid, detail));
-        }),
-      );
+      const entries = await metadataLoader(batch.map(({ oid }) => oid));
+      if (ownsEngine() && entries.length) {
+        setRows((current) => attachLiveMibMetadata(current, entries));
+      }
     },
-    [engine, ownsEngine],
+    [metadataLoader, ownsEngine],
   );
 
   useEffect(
@@ -429,16 +458,16 @@ export function LiveMibsScreen({
     if (!ownsEngine()) return;
     if (startingRequestRef.current !== null) return;
     if (settingsAgentId !== selectedAgentId) {
-      setError('Loading settings for the selected agent.');
+      setError(translate('liveMibs.loadingSettings'));
       return;
     }
     const target = targetForWorkspace();
     if (!target) {
-      setError('Choose a saved agent or enter an ad-hoc target in Query first.');
+      setError(translate('liveMibs.chooseTarget'));
       return;
     }
     if (!scope) {
-      setError('Choose a MIB subtree, scalar, table, entry, or column first.');
+      setError(translate('liveMibs.chooseScope'));
       return;
     }
     const requestId = scanRequestSequence.current + 1;
@@ -480,7 +509,7 @@ export function LiveMibsScreen({
         setScanStarting(false);
       }
     }
-  }, [engine, ownsEngine, scope, selectedAgentId, settings, settingsAgentId]);
+  }, [engine, ownsEngine, scope, selectedAgentId, settings, settingsAgentId, translate]);
 
   const stopScan = useCallback(async () => {
     if (!ownsEngine()) return;
@@ -559,46 +588,62 @@ export function LiveMibsScreen({
     () => [
       keyboardAction(
         'live-mibs:create-profile',
-        'Create Live MIB agent',
-        'Live MIBs',
+        translate('liveMibs.createAgent'),
+        translate('liveMibs.title'),
         openProfileEditor,
         {
           enabled: agentCollectionsBlocked
-            ? { value: false, reason: 'Agent profile storage is not ready for changes.' }
+            ? { value: false, reason: translate('liveMibs.profilesNotReady') }
             : { value: true },
           glyph: '+',
         },
       ),
-      keyboardAction('live-mibs:focus-search', 'Focus Live MIB catalog search', 'Live MIBs', () =>
-        treeSearchInput.current?.focus(),
+      keyboardAction(
+        'live-mibs:focus-search',
+        translate('liveMibs.focusSearch'),
+        translate('liveMibs.title'),
+        () => treeSearchInput.current?.focus(),
       ),
-      keyboardAction('live-mibs:refresh', 'Refresh Live MIB scope', 'Live MIBs', startScan, {
-        enabled: scanActive
-          ? { value: false, reason: 'A Live MIB scan is already running.' }
-          : autoRefreshPaused
-            ? { value: false, reason: 'Resume automatic refresh before starting a new scan.' }
-            : scope && settingsAgentId === selectedAgentId
-              ? { value: true }
-              : { value: false, reason: 'Choose a saved agent and MIB scope first.' },
-      }),
-      keyboardAction('live-mibs:stop-scan', 'Stop Live MIB scan', 'Live MIBs', stopScan, {
-        enabled: scanActive
-          ? { value: true }
-          : { value: false, reason: 'No Live MIB scan is running.' },
-      }),
+      keyboardAction(
+        'live-mibs:refresh',
+        translate('liveMibs.refreshScope'),
+        translate('liveMibs.title'),
+        startScan,
+        {
+          enabled: scanActive
+            ? { value: false, reason: translate('liveMibs.scanRunning') }
+            : autoRefreshPaused
+              ? { value: false, reason: translate('liveMibs.resumeFirst') }
+              : scope && settingsAgentId === selectedAgentId
+                ? { value: true }
+                : { value: false, reason: translate('liveMibs.chooseAgentScope') },
+        },
+      ),
+      keyboardAction(
+        'live-mibs:stop-scan',
+        translate('liveMibs.stopScan'),
+        translate('liveMibs.title'),
+        stopScan,
+        {
+          enabled: scanActive
+            ? { value: true }
+            : { value: false, reason: translate('liveMibs.noScan') },
+        },
+      ),
       keyboardAction(
         'live-mibs:resume-auto-refresh',
-        'Resume Live MIB automatic refresh',
-        'Live MIBs',
+        translate('liveMibs.resumeRefresh'),
+        translate('liveMibs.title'),
         () => setAutoRefreshPaused(false),
         {
           enabled: autoRefreshPaused
             ? { value: true }
-            : { value: false, reason: 'Automatic refresh is not paused.' },
+            : { value: false, reason: translate('liveMibs.notPaused') },
         },
       ),
     ],
     [
+      translate,
       agentCollectionsBlocked,
       autoRefreshPaused,
       openProfileEditor,
@@ -626,49 +671,59 @@ export function LiveMibsScreen({
     if (loaded.detail) setScope(loaded.detail);
   };
 
+  const scanTone: StatusTone =
+    scan?.state === 'error'
+      ? 'danger'
+      : autoRefreshPaused
+        ? 'neutral'
+        : resultsIncomplete || busy
+          ? 'warning'
+          : scan?.state === 'done'
+            ? 'success'
+            : 'neutral';
+  const targetValue = selectedAgentId ?? (adHocHost ? '' : undefined);
   const treePane = (
     <View
       style={[
         styles.treePane,
+        mode === 'medium' ? styles.mediumTreePane : null,
         mode === 'compact' ? styles.compactTreePane : null,
-        { borderColor: t.border, backgroundColor: t.surface },
+        { borderColor: t.components.divider, backgroundColor: t.surface },
       ]}
     >
       <View style={styles.paneHeader}>
-        <SectionTitle>MIB scope</SectionTitle>
+        <SectionTitle>{translate('liveMibs.scopeTitle')}</SectionTitle>
         <Label tone="dim" size={10}>
           {treeSearch.trim()
-            ? `${treeSearchHits.length} catalog ${treeSearchHits.length === 1 ? 'match' : 'matches'}`
-            : `${treeRows.length} visible nodes`}
+            ? translate('liveMibs.catalogMatches', { count: treeSearchHits.length })
+            : translate('liveMibs.visibleNodes', { count: treeRows.length })}
         </Label>
       </View>
       <View style={styles.treeSearchField}>
-        <Field
+        <SearchField
           ref={treeSearchInput}
-          label="Search MIB catalog"
+          label={translate('liveMibs.searchCatalog')}
           value={treeSearch}
           onChangeText={changeTreeSearch}
-          placeholder="Name, OID, or description…"
+          placeholder={translate('liveMibs.searchPlaceholder')}
         />
       </View>
-      {treeSearch.trim() ? (
+      {treeSearch.trim() && treeSearchPhase !== 'idle' ? (
         <View style={styles.treeSearchStatus}>
           {treeSearchPhase === 'debouncing' ||
           treeSearchPhase === 'searching' ||
           treeSearchPhase === 'opening' ? (
             <ActivityIndicator color={t.accent} size="small" />
           ) : null}
-          {treeSearchPhase !== 'idle' ? (
-            <Label tone={treeSearchPhase === 'error' ? 'error' : 'dim'} size={10}>
-              {treeSearchPhase === 'debouncing'
-                ? 'Waiting for you to finish typing…'
-                : treeSearchPhase === 'searching'
-                  ? 'Searching loaded MIB names, OIDs, and descriptions…'
-                  : treeSearchPhase === 'opening'
-                    ? 'Opening selected MIB scope…'
-                    : (treeSearchError ?? 'Search failed.')}
-            </Label>
-          ) : null}
+          <Label tone={treeSearchPhase === 'error' ? 'error' : 'dim'} size={10}>
+            {treeSearchPhase === 'debouncing'
+              ? translate('liveMibs.waitingTyping')
+              : treeSearchPhase === 'searching'
+                ? translate('liveMibs.searching')
+                : treeSearchPhase === 'opening'
+                  ? translate('liveMibs.openingScope')
+                  : (treeSearchError ?? translate('liveMibs.searchFailed'))}
+          </Label>
         </View>
       ) : null}
       {treeSearch.trim() ? (
@@ -677,16 +732,25 @@ export function LiveMibsScreen({
             <Pressable
               key={`${hit.module ?? ''}:${hit.oid}:${hit.matched}`}
               accessibilityRole="button"
-              accessibilityLabel={`Use ${hit.name} at ${hit.oid} as the Live MIB scope`}
-              accessibilityState={{ selected: scope?.oid === hit.oid }}
+              accessibilityLabel={translate('liveMibs.useAsScope', {
+                name: hit.name,
+                oid: hit.oid,
+              })}
+              {...a11yState({ selected: scope?.oid === hit.oid })}
               disabled={treeSearchPhase === 'opening'}
               onPress={() => void openTreeSearchHit(hit)}
               style={({ pressed }) => [
                 styles.treeSearchResult,
                 {
-                  borderBottomColor: t.border,
+                  borderBottomColor: t.components.divider,
+                  borderStartColor:
+                    scope?.oid === hit.oid ? t.components.selected.border : 'transparent',
                   backgroundColor:
-                    scope?.oid === hit.oid ? t.accentSoft : pressed ? t.surfaceAlt : 'transparent',
+                    scope?.oid === hit.oid
+                      ? t.components.selected.background
+                      : pressed
+                        ? t.components.hover.background
+                        : 'transparent',
                 },
               ]}
             >
@@ -700,7 +764,7 @@ export function LiveMibsScreen({
             </Pressable>
           ))}
           {treeSearchPhase === 'idle' && treeSearchHits.length === 0 ? (
-            <EmptyState title="No catalog matches" />
+            <EmptyState title={translate('liveMibs.noMatches')} />
           ) : null}
         </ScrollView>
       ) : (
@@ -708,41 +772,58 @@ export function LiveMibsScreen({
           data={treeRows}
           nestedScrollEnabled={mode === 'compact'}
           keyExtractor={({ node }) => `${node.module ?? ''}:${node.oid}`}
-          renderItem={({ item: { node, depth } }) => (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ selected: scope?.oid === node.oid }}
-              onPress={() =>
-                void toggleTreeNode(node).catch((caught) => {
-                  if (ownsEngine())
-                    setError(caught instanceof Error ? caught.message : String(caught));
-                })
-              }
-              style={({ pressed }) => [
-                styles.treeRow,
-                {
-                  paddingLeft: 10 + depth * 14,
-                  backgroundColor:
-                    scope?.oid === node.oid ? t.accentSoft : pressed ? t.surfaceAlt : 'transparent',
-                },
-              ]}
-            >
-              <Text style={{ color: node.hasChildren ? t.accent : t.textDim, width: 16 }}>
-                {node.hasChildren ? (expanded[node.oid] ? '⌄' : '›') : '·'}
-              </Text>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={{ color: t.text, fontSize: 12 }} numberOfLines={1}>
-                  {node.name}
-                </Text>
-                <Mono size={9}>{node.oid}</Mono>
-              </View>
-            </Pressable>
-          )}
+          renderItem={({ item: { node, depth } }) => {
+            const selected = scope?.oid === node.oid;
+            const color = selected ? t.components.selected.foreground : t.text;
+            return (
+              <Pressable
+                accessibilityRole="button"
+                {...a11yState({ selected })}
+                onPress={() =>
+                  void toggleTreeNode(node).catch((caught) => {
+                    if (ownsEngine())
+                      setError(caught instanceof Error ? caught.message : String(caught));
+                  })
+                }
+                style={({ pressed }) => [
+                  styles.treeRow,
+                  {
+                    paddingStart: 6 + depth * 14,
+                    borderStartColor: selected ? t.components.selected.border : 'transparent',
+                    backgroundColor: selected
+                      ? t.components.selected.background
+                      : pressed
+                        ? t.components.hover.background
+                        : 'transparent',
+                  },
+                ]}
+              >
+                <View style={styles.chevron}>
+                  {node.hasChildren ? (
+                    <Icon
+                      name={expanded[node.oid] ? 'chevron-down' : 'chevron-right'}
+                      size={14}
+                      color={selected ? t.components.selected.icon : t.textDim}
+                    />
+                  ) : null}
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text
+                    style={{ color, fontSize: 13, fontWeight: selected ? '700' : '400' }}
+                    numberOfLines={1}
+                  >
+                    {node.name}
+                  </Text>
+                  <Mono size={10}>{node.oid}</Mono>
+                </View>
+              </Pressable>
+            );
+          }}
           ListEmptyComponent={
             <View style={styles.liveMibImportEmpty}>
               <EmptyState
-                title="No MIB nodes"
-                hint="Import MIBs here to populate Live MIB nodes."
+                title={translate('liveMibs.noNodes')}
+                hint={translate('liveMibs.importToPopulate')}
               />
               <FileImportFlow busy={importBusy} />
             </View>
@@ -757,42 +838,46 @@ export function LiveMibsScreen({
       style={[
         styles.gridPane,
         mode === 'compact' ? styles.compactGridPane : null,
-        { borderColor: t.border, backgroundColor: t.bg },
+        { borderColor: t.components.divider, backgroundColor: t.bg },
       ]}
     >
-      <View style={[styles.gridToolbar, { borderBottomColor: t.border }]}>
+      <View style={[styles.gridToolbar, { borderBottomColor: t.components.divider }]}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <SectionTitle>{scope ? scope.name : 'Live values'}</SectionTitle>
+          <SectionTitle>{scope ? scope.name : translate('liveMibs.liveValues')}</SectionTitle>
           <Label tone="dim" size={10}>
             {scope
-              ? `${scope.oid} · ${dataRows.length} values · ${settings.scanConcurrency} scan ${settings.scanConcurrency === 1 ? 'worker' : 'workers'}`
-              : 'Choose a scope from the tree'}
+              ? [
+                  scope.oid,
+                  translate('liveMibs.valueCount', { count: dataRows.length }),
+                  translate('liveMibs.scanWorkers', { count: settings.scanConcurrency }),
+                ].join(' · ')
+              : translate('liveMibs.chooseFromTree')}
           </Label>
         </View>
         <Row style={styles.wrap}>
-          <Pill
-            text={(autoRefreshPaused
-              ? 'paused'
-              : resultsIncomplete
-                ? 'incomplete'
-                : (scan?.state ?? 'idle')
-            ).toUpperCase()}
-            color={
-              scan?.state === 'error'
-                ? t.error
-                : autoRefreshPaused
-                  ? t.textDim
+          <StatusPill
+            label={translate(
+              `liveMibs.scan_${
+                autoRefreshPaused
+                  ? 'paused'
                   : resultsIncomplete
-                    ? t.warn
-                    : scan?.state === 'done'
-                      ? t.ok
-                      : busy
-                        ? t.warn
-                        : t.textDim
-            }
+                    ? 'incomplete'
+                    : (scan?.state ?? 'idle')
+              }`,
+            )}
+            tone={scanTone}
+            dot
           />
           <Button
-            title={autoRefreshPaused ? 'Resume' : scanActive ? 'Stop' : 'Refresh'}
+            icon={autoRefreshPaused ? 'play' : scanActive ? 'stop' : 'refresh'}
+            variant="ghost"
+            title={
+              autoRefreshPaused
+                ? translate('liveMibs.resume')
+                : scanActive
+                  ? translate('liveMibs.stop')
+                  : translate('liveMibs.refresh')
+            }
             small
             disabled={!scanActive && !autoRefreshPaused && settingsAgentId !== selectedAgentId}
             onPress={() =>
@@ -815,23 +900,28 @@ export function LiveMibsScreen({
       {scan?.errors.length ? (
         <View style={[styles.message, { backgroundColor: t.surfaceAlt }]}>
           <Label tone="warn">
-            {scan.errors.length} scan task{scan.errors.length === 1 ? '' : 's'} failed. Successful
-            values remain available.
+            {translate('liveMibs.scanFailed', { count: scan.errors.length })}
           </Label>
+        </View>
+      ) : null}
+      {scan?.truncated ? (
+        <View style={[styles.message, { backgroundColor: t.surfaceAlt }]}>
+          <Label tone="warn">{translate('snmp.scanTruncated', { count: scan.count })}</Label>
         </View>
       ) : null}
       {resultsIncomplete ? (
         <View style={[styles.message, { backgroundColor: t.surfaceAlt }]}>
           <Label tone="warn">
-            The connection missed {scan.count - dataRows.length} streamed value
-            {scan.count - dataRows.length === 1 ? '' : 's'}. Refresh this scope to reconcile it.
+            {translate('liveMibs.missedValues', { count: scan.count - dataRows.length })}
           </Label>
         </View>
       ) : null}
       {busy && dataRows.length === 0 ? (
         <View style={styles.loading}>
           <ActivityIndicator color={t.accent} />
-          <Label tone="dim">Scanning {scope?.name ?? 'scope'}…</Label>
+          <Label tone="dim">
+            {translate('liveMibs.scanning', { name: scope?.name ?? translate('liveMibs.scope') })}
+          </Label>
         </View>
       ) : null}
       <LiveMibDocumentTree
@@ -849,54 +939,38 @@ export function LiveMibsScreen({
 
   return (
     <View style={styles.screen}>
-      <WorkspaceHeader
-        title="Live MIBs"
-        subtitle="TREE-SCOPED · STREAMING · TYPE-AWARE · TRANSACTIONAL"
-        actions={
-          <Pill
-            text={
-              profiles.find(({ id }) => id === selectedAgentId)?.name ??
-              (adHocHost ? 'AD HOC' : 'NO TARGET')
-            }
-            color={selectedAgentId || adHocHost ? t.ok : t.textDim}
-          />
-        }
-      />
+      <PageHeader title={translate('liveMibs.title')} />
       <AgentCollectionRecovery engine={engine} owns={ownsEngine} />
-      <View style={[styles.agentBar, { borderBottomColor: t.border }]}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.agentStrip}
-          contentContainerStyle={styles.agentStripContent}
-        >
-          {adHocHost ? (
-            <Chip
-              label="Ad hoc"
-              active={!selectedAgentId}
-              onPress={() => useAppStore.getState().selectAgentProfile(null)}
-            />
-          ) : null}
-          {profiles.length === 0 && !adHocHost ? (
-            <Label tone="dim" size={11}>
-              No target configured. Create a saved agent here to start scanning.
-            </Label>
-          ) : null}
-          {profiles.map((profile) => (
-            <Chip
-              key={profile.id}
-              label={profile.name}
-              active={selectedAgentId === profile.id}
-              onPress={() => useAppStore.getState().selectAgentProfile(profile)}
-            />
-          ))}
-        </ScrollView>
+      <View style={[styles.agentBar, { borderBottomColor: t.components.divider }]}>
+        <Select
+          hideLabel
+          style={styles.agentSelect}
+          label={translate('snmp.agent')}
+          placeholder={translate('liveMibs.noTarget')}
+          disabled={!adHocHost && profiles.length === 0}
+          value={targetValue}
+          options={[
+            ...(adHocHost ? [{ value: '', label: translate('liveMibs.adHoc') }] : []),
+            ...profiles.map((profile) => ({ value: profile.id, label: profile.name })),
+          ]}
+          onChange={(id) =>
+            useAppStore
+              .getState()
+              .selectAgentProfile(profiles.find((profile) => profile.id === id) ?? null)
+          }
+        />
         <Button
-          title="New profile"
+          icon="add"
+          title={translate('liveMibs.newProfile')}
           small
           variant="ghost"
           onPress={() => void dispatchAction('live-mibs:create-profile')}
         />
+        {profiles.length === 0 && !adHocHost ? (
+          <Label tone="dim" size={12}>
+            {translate('liveMibs.noTargetHint')}
+          </Label>
+        ) : null}
       </View>
       <View style={[styles.workspace, mode === 'compact' ? styles.compactWorkspace : null]}>
         {treePane}
@@ -908,9 +982,9 @@ export function LiveMibsScreen({
         error={profileError}
         info={info}
         busy={profileBusy || agentCollectionsBlocked}
-        title="Create Live MIB agent"
-        subtitle="Save the target once, then switch agents from the Live MIB bar."
-        submitTitle="Create and select"
+        title={translate('liveMibs.createAgent')}
+        subtitle={translate('liveMibs.createAgentHint')}
+        submitTitle={translate('liveMibs.createSelect')}
         onEditorChange={setProfileEditor}
         onSubmit={() => void createProfile()}
         onClose={closeProfileEditor}
@@ -942,9 +1016,12 @@ function LiveMibDocumentTree({
     viewableItems: { item: LiveMibDocumentItem }[];
   }) => void;
 }) {
+  const translate = useTranslate();
   const t = useTheme();
   const [branchOverrides, setBranchOverrides] = useState<Map<string, boolean>>(() => new Map());
   const [cellStates, setCellStates] = useState<Map<string, LiveMibCellState>>(() => new Map());
+  const [width, setWidth] = useState(0);
+  const wide = width >= VALUE_TABLE_MIN_WIDTH;
   const requestSequences = useRef<Map<string, number>>(new Map());
   const updateCell = useCallback(
     (oid: string, initialValue: string, updater: (current: LiveMibCellState) => LiveMibCellState) =>
@@ -1000,10 +1077,8 @@ function LiveMibDocumentTree({
                 row,
               });
           }
-          result.push({ kind: 'close', id: `${object.id}:close`, depth: 1 });
         }
       }
-      result.push({ kind: 'close', id: `${module.id}:close`, depth: 0 });
     }
     return result;
   }, [isCollapsed, rows]);
@@ -1018,90 +1093,121 @@ function LiveMibDocumentTree({
       return next;
     });
 
+  const table = t.components.table;
+  const headings = [
+    { key: 'snmp.columnName', style: styles.nameColumn },
+    { key: 'snmp.columnValue', style: styles.valueColumn },
+    { key: 'snmp.columnType', style: styles.typeColumn },
+  ] as const;
   return (
-    <FlatList
-      data={items}
-      nestedScrollEnabled={nestedScrollEnabled}
-      keyExtractor={({ id }) => id}
-      contentContainerStyle={styles.documentTree}
-      onViewableItemsChanged={onViewableItemsChanged}
-      renderItem={({ item }) => {
-        if (item.kind === 'branch') {
-          const branchIsCollapsed = isCollapsed(item.id, item.depth, item.count);
-          return (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: !branchIsCollapsed }}
-              accessibilityLabel={`${branchIsCollapsed ? 'Expand' : 'Collapse'} ${item.label}, ${item.count} values`}
-              onPress={() => toggle(item)}
-              style={({ pressed }) => [
-                styles.documentBranch,
-                {
-                  marginLeft: item.depth * 18,
-                  backgroundColor: pressed ? t.surfaceAlt : undefined,
-                },
-              ]}
-            >
-              <Text style={{ color: t.accent }}>{branchIsCollapsed ? '›' : '⌄'}</Text>
-              <Text style={[styles.documentSyntax, { color: t.accent }]}>
-                &quot;{item.label}&quot;
-              </Text>
-              <Text style={{ color: t.text }}>:{' {'}</Text>
-              <Label tone="dim" size={9}>
-                {item.count}
-              </Label>
-            </Pressable>
-          );
-        }
-        if (item.kind === 'close')
-          return (
+    <View
+      style={styles.documentHost}
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+    >
+      {wide && rows.length > 0 ? (
+        <View
+          style={[
+            styles.tableHead,
+            { backgroundColor: table.headerBackground, borderBottomColor: t.components.divider },
+          ]}
+        >
+          {headings.map((heading) => (
             <Text
-              style={[styles.documentSyntax, { marginLeft: item.depth * 18, color: t.textDim }]}
+              key={heading.key}
+              style={[styles.headText, heading.style, { color: table.headerForeground }]}
             >
-              {'}'}
+              {translate(heading.key)}
             </Text>
-          );
-        return (
-          <LiveMibRow
-            row={item.row}
-            propertyKey={item.propertyKey}
-            depth={item.depth}
-            cell={
-              cellStates.get(item.row.oid) ?? {
-                confirmedValue: String(item.row.value.value),
-                draftValue: String(item.row.value.value),
-                phase: 'fresh',
-                requestId: 0,
+          ))}
+        </View>
+      ) : null}
+      <FlatList
+        data={items}
+        nestedScrollEnabled={nestedScrollEnabled}
+        keyExtractor={({ id }) => id}
+        contentContainerStyle={styles.documentTree}
+        onViewableItemsChanged={onViewableItemsChanged}
+        extraData={wide}
+        renderItem={({ item }) => {
+          if (item.kind === 'branch') {
+            const branchIsCollapsed = isCollapsed(item.id, item.depth, item.count);
+            return (
+              <Pressable
+                accessibilityRole="button"
+                {...a11yState({ expanded: !branchIsCollapsed })}
+                accessibilityLabel={translate(
+                  branchIsCollapsed ? 'liveMibs.expandBranch' : 'liveMibs.collapseBranch',
+                  {
+                    label: item.label,
+                    values: translate('liveMibs.valueCount', { count: item.count }),
+                  },
+                )}
+                onPress={() => toggle(item)}
+                style={({ pressed }) => [
+                  styles.documentBranch,
+                  {
+                    paddingStart: 8 + item.depth * 18,
+                    borderBottomColor: t.components.divider,
+                    backgroundColor: pressed ? t.components.hover.background : t.surface,
+                  },
+                ]}
+              >
+                <Icon
+                  name={branchIsCollapsed ? 'chevron-right' : 'chevron-down'}
+                  size={14}
+                  color={t.accent}
+                />
+                <Text style={{ color: t.text, fontSize: 13, fontWeight: '700' }}>{item.label}</Text>
+                <Label tone="dim" size={12}>
+                  {item.count}
+                </Label>
+              </Pressable>
+            );
+          }
+          return (
+            <LiveMibRow
+              row={item.row}
+              propertyKey={item.propertyKey}
+              wide={wide}
+              cell={
+                cellStates.get(item.row.oid) ?? {
+                  confirmedValue: editableVarbindValue(item.row.value, item.row.metadata).value,
+                  draftValue: editableVarbindValue(item.row.value, item.row.metadata).value,
+                  phase: 'fresh',
+                  requestId: 0,
+                }
               }
-            }
-            updateCell={updateCell}
-            allocateRequestId={allocateRequestId}
-            settings={settings}
-            target={target}
-            stale={now - item.row.updatedAt >= settings.staleAfterMs}
-          />
-        );
-      }}
-      ListEmptyComponent={
-        !busy ? (
-          <EmptyState
-            title={hasScope ? 'No values loaded' : 'Choose a MIB scope'}
-            hint={
-              hasScope
-                ? 'Refresh the scope or enable read-only objects in Settings.'
-                : 'The selected subtree becomes a live, editable document tree.'
-            }
-          />
-        ) : null
-      }
-    />
+              updateCell={updateCell}
+              allocateRequestId={allocateRequestId}
+              settings={settings}
+              target={target}
+              stale={now - item.row.updatedAt >= settings.staleAfterMs}
+            />
+          );
+        }}
+        ListEmptyComponent={
+          !busy ? (
+            <EmptyState
+              icon="live"
+              title={
+                hasScope ? translate('liveMibs.noValues') : translate('liveMibs.chooseMibScope')
+              }
+              hint={
+                hasScope
+                  ? translate('liveMibs.refreshOrEnable')
+                  : translate('liveMibs.subtreeBecomes')
+              }
+            />
+          ) : null
+        }
+      />
+    </View>
   );
 }
-
 function LiveMibRow({
   row,
   propertyKey,
-  depth,
+  wide,
   cell,
   updateCell,
   allocateRequestId,
@@ -1111,7 +1217,7 @@ function LiveMibRow({
 }: {
   row: LiveMibGridRow;
   propertyKey: string;
-  depth: number;
+  wide: boolean;
   cell: LiveMibCellState;
   updateCell: (
     oid: string,
@@ -1127,7 +1233,11 @@ function LiveMibRow({
   const ownsEngine = useEngineOwnership();
   const adapter = useFileImportAdapter();
   const t = useTheme();
-  const confirmed = String(row.value.value);
+  const translate = useTranslate();
+  const editable = editableVarbindValue(row.value, row.metadata);
+  const confirmed = editable.value;
+  const encoding = cell.encoding ?? editable.encoding;
+  const wireType = inferWireType(row.metadata?.syntax, row.metadata?.textualConventionChain);
   const confirmedDisplay = valueText(row.value, settings.preferFormattedValues);
   const setCell = useCallback(
     (updater: (current: LiveMibCellState) => LiveMibCellState) =>
@@ -1152,14 +1262,18 @@ function LiveMibRow({
   const booleanValues = row.metadata?.enumValues
     ? getBooleanEnumValues(row.metadata.enumValues)
     : null;
-  const editorLabel = `Edit ${row.metadata?.name ?? row.value.name ?? row.oid} instance ${propertyKey}`;
+  const editorLabel = translate('liveMibs.editInstance', {
+    name: row.metadata?.name ?? row.value.name ?? row.oid,
+    propertyKey,
+  });
   const validationError =
     mibRangeError(row.metadata, cell.draftValue) ??
-    mibSizeError(row.metadata, cell.draftValue) ??
-    validateVarbindInput({
+    mibSizeError(row.metadata, cell.draftValue, encoding) ??
+    varbindInputError({
       oid: row.oid,
-      type: inferWireType(row.metadata?.syntax),
+      type: wireType,
       value: cell.draftValue,
+      encoding,
     });
 
   useEffect(() => {
@@ -1183,8 +1297,8 @@ function LiveMibRow({
   }, [engine, ownsEngine, row.metadata, row.oid, row.value.name]);
 
   useEffect(() => {
-    setCell((current) => mergeLiveCellRemote(current, confirmed));
-  }, [confirmed, setCell]);
+    setCell((current) => mergeLiveCellRemote(current, confirmed, editable.encoding));
+  }, [confirmed, editable.encoding, setCell]);
 
   const submit = useCallback(
     async (draftOverride?: string) => {
@@ -1192,52 +1306,54 @@ function LiveMibRow({
       const submittedValue = draftOverride ?? cell.draftValue;
       const submittedError =
         mibRangeError(row.metadata, submittedValue) ??
-        mibSizeError(row.metadata, submittedValue) ??
-        validateVarbindInput({
+        mibSizeError(row.metadata, submittedValue, encoding) ??
+        varbindInputError({
           oid: row.oid,
-          type: inferWireType(row.metadata?.syntax),
+          type: wireType,
           value: submittedValue,
+          encoding,
         });
       if (submittedError) {
         setCell((current) => ({ ...current, phase: 'dirty', error: submittedError }));
         return;
       }
       const requestId = nextRequestId();
-      setCell((current) => beginLiveCellWrite(current, requestId));
+      // After a conflict the draft is applied over what the device holds now.
+      const previous = cell.remoteValue ?? cell.confirmedValue;
+      setCell((current) => beginLiveCellWrite(rebaseLiveCellDraft(current), requestId));
       try {
         const result = await engine.liveMibs.writeCell({
           ...target,
-          varbind: {
-            oid: row.oid,
-            type: inferWireType(row.metadata?.syntax),
-            value: submittedValue,
-          },
+          varbind: { oid: row.oid, type: wireType, value: submittedValue, encoding },
           verify: settings.verifyWrites,
         });
-        setCell((current) => succeedLiveCellWrite(current, requestId, String(result.value.value)));
+        const device = editableVarbindValue(result.value, row.metadata).value;
+        setCell((current) =>
+          result.mismatch
+            ? mismatchLiveCellWrite(current, requestId, device, translate('snmp.deviceDiffers'))
+            : succeedLiveCellWrite(current, requestId, submittedValue),
+        );
       } catch (cause) {
         if (cause instanceof MibBeaconError && cause.code === 'TIMEOUT') {
           setCell((current) => markLiveCellUncertain(current, requestId, cause.message));
           try {
             const [reconciled] = await engine.ops.get({ ...target, oids: [row.oid] });
-            if (reconciled && String(reconciled.value) === submittedValue) {
+            if (!reconciled || reconciled.isError) throw new Error(translate('liveMibs.noValue'));
+            const device = editableVarbindValue(reconciled, row.metadata).value;
+            if (sameEditedValue(device, submittedValue, encoding)) {
               setCell((current) => succeedLiveCellWrite(current, requestId, submittedValue));
+            } else if (device === previous) {
+              setCell((current) =>
+                failLiveCellWrite(current, requestId, translate('snmp.setTimedOutUnchanged')),
+              );
             } else {
               setCell((current) =>
-                failLiveCellWrite(
-                  current,
-                  requestId,
-                  'The Set timed out and the device retained its previous value.',
-                ),
+                mismatchLiveCellWrite(current, requestId, device, translate('snmp.deviceDiffers')),
               );
             }
           } catch {
             setCell((current) =>
-              markLiveCellUncertain(
-                current,
-                requestId,
-                'The Set timed out and the device value could not be reconciled.',
-              ),
+              markLiveCellUncertain(current, requestId, translate('snmp.setTimedOutUnknown')),
             );
           }
           return;
@@ -1251,7 +1367,22 @@ function LiveMibRow({
         );
       }
     },
-    [cell.draftValue, cell.phase, engine, nextRequestId, row, setCell, settings, target, writable],
+    [
+      cell.confirmedValue,
+      cell.draftValue,
+      cell.phase,
+      cell.remoteValue,
+      encoding,
+      engine,
+      nextRequestId,
+      row,
+      setCell,
+      settings,
+      target,
+      translate,
+      wireType,
+      writable,
+    ],
   );
 
   useEffect(() => {
@@ -1282,9 +1413,11 @@ function LiveMibRow({
         )
       )
         throw new Error(
-          `File must satisfy the MIB size ${row.metadata.sizeRanges
-            .map(({ min, max }) => `${min}..${max} bytes`)
-            .join(' or ')}.`,
+          translate('liveMibs.sizeError', {
+            ranges: row.metadata.sizeRanges
+              .map(({ min, max }) => translate('liveMibs.sizeRange', { min, max }))
+              .join(translate('liveMibs.or')),
+          }),
         );
       const staged = await engine.liveMibs.uploads.create({
         name: file.name,
@@ -1323,7 +1456,7 @@ function LiveMibRow({
       } else {
         const parsed = JSON.parse(controlVarbinds) as LiveMibWorkflowRequest['controlVarbinds'];
         if (!Array.isArray(parsed) || parsed.length === 0)
-          throw new Error('Cisco transfer control requires at least one control varbind.');
+          throw new Error(translate('liveMibs.ciscoNeedsVarbind'));
         workflowRequest = {
           ...target,
           adapterId: workflowAdapter,
@@ -1347,7 +1480,11 @@ function LiveMibRow({
       if (status?.state === 'done') setCell((current) => ({ ...current, phase: 'success' }));
       else if (status?.message)
         setCell((current) =>
-          failLiveCellWrite(current, current.requestId, status?.message ?? 'File workflow failed'),
+          failLiveCellWrite(
+            current,
+            current.requestId,
+            status?.message ?? translate('liveMibs.workflowFailed'),
+          ),
         );
     } catch (cause) {
       setCell((current) =>
@@ -1369,48 +1506,33 @@ function LiveMibRow({
       draftValue: current.remoteValue!,
       phase: 'fresh',
       requestId: current.requestId,
+      encoding: current.encoding,
     }));
   };
 
+  const phase = stale && cell.phase === 'fresh' ? 'stale' : cell.phase;
+  const phaseTone: StatusTone =
+    phase === 'error-reverted' || phase === 'conflict'
+      ? 'danger'
+      : phase === 'mismatch' || phase === 'uncertain' || phase === 'updating'
+        ? 'warning'
+        : phase === 'success'
+          ? 'success'
+          : 'neutral';
+  const objectName = row.metadata?.name ?? row.value.name?.split('.')[0] ?? row.oid;
   return (
     <View
       style={[
         styles.documentValue,
-        { marginLeft: depth * 18, borderBottomColor: t.border, backgroundColor: t.surface },
+        wide ? styles.documentValueWide : null,
+        { borderBottomColor: t.components.divider, backgroundColor: t.bg },
       ]}
     >
-      <View style={styles.documentValueHeader}>
-        <Row style={styles.wrap}>
-          <Text style={[styles.documentSyntax, { color: t.accent }]}>
-            &quot;{propertyKey}&quot;
-          </Text>
-          <Text style={{ color: t.text }}>:</Text>
-          <Pill
-            text={(row.metadata?.access ?? 'unknown').toUpperCase()}
-            color={writable ? t.ok : t.textDim}
-          />
-          <Pill
-            text={(stale && cell.phase === 'fresh' ? 'stale' : cell.phase)
-              .replace('-', ' ')
-              .toUpperCase()}
-            color={
-              cell.phase === 'error-reverted' || cell.phase === 'conflict'
-                ? t.error
-                : cell.phase === 'success'
-                  ? t.ok
-                  : cell.phase === 'updating'
-                    ? t.warn
-                    : t.textDim
-            }
-          />
-        </Row>
-        <Mono size={9}>{row.oid}</Mono>
-        <Label tone="dim" size={9}>
-          {row.metadata?.syntax ?? row.value.typeName} · updated{' '}
-          {new Date(row.updatedAt).toLocaleTimeString()}
-        </Label>
+      <View style={[styles.nameCell, wide ? styles.nameColumn : null]}>
+        <Text style={[styles.instance, { color: t.text }]}>{`${objectName}.${propertyKey}`}</Text>
+        <Mono size={10}>{row.oid}</Mono>
       </View>
-      <View style={styles.valueEditor}>
+      <View style={[styles.valueEditor, wide ? styles.valueColumn : null]}>
         {!writable ? (
           <View style={[styles.readOnlyValue, { backgroundColor: t.surfaceAlt }]}>
             <Text style={{ color: t.text }}>{confirmedDisplay}</Text>
@@ -1461,13 +1583,15 @@ function LiveMibRow({
           <Field
             accessibilityLabel={editorLabel}
             label={
-              editor === 'number'
-                ? 'Numeric value'
-                : editor === 'ip'
-                  ? 'IP address'
-                  : editor === 'oid'
-                    ? 'Object identifier'
-                    : 'Value'
+              wide
+                ? undefined
+                : editor === 'number'
+                  ? translate('liveMibs.numericValue')
+                  : editor === 'ip'
+                    ? translate('liveMibs.ipAddress')
+                    : editor === 'oid'
+                      ? translate('liveMibs.oidValue')
+                      : translate('liveMibs.value')
             }
             value={cell.draftValue}
             onChangeText={change}
@@ -1483,29 +1607,50 @@ function LiveMibRow({
         <Row style={styles.wrap}>
           {settings.writeMode !== 'change' && cell.phase === 'dirty' ? (
             <Button
-              title={settings.writeMode === 'confirm' ? 'Apply' : 'Save'}
+              title={
+                settings.writeMode === 'confirm'
+                  ? translate('liveMibs.apply')
+                  : translate('liveMibs.save')
+              }
               small
               onPress={requestCommit}
             />
           ) : null}
           {cell.phase === 'conflict' ? (
             <>
-              <Button title="Use device" small variant="ghost" onPress={useRemoteValue} />
-              <Button title="Reapply draft" small onPress={() => requestCommit()} />
+              <Button
+                title={translate('liveMibs.useDevice')}
+                small
+                variant="ghost"
+                onPress={useRemoteValue}
+              />
+              <Button
+                title={translate('liveMibs.reapplyDraft')}
+                small
+                onPress={() => {
+                  setCell(rebaseLiveCellDraft);
+                  requestCommit();
+                }}
+              />
             </>
           ) : null}
           {editor === 'binary' || workflowCandidates.length > 0 ? (
             <Button
-              title={workflow ? `${workflow.sentBytes}/${workflow.totalBytes} B` : 'File workflow'}
+              title={
+                workflow
+                  ? `${workflow.sentBytes}/${workflow.totalBytes} B`
+                  : translate('liveMibs.fileWorkflow')
+              }
               small
-              variant="ghost"
+              variant="text"
               onPress={() => setWorkflowSetupOpen(true)}
             />
           ) : null}
         </Row>
         {cell.error ? (
           <Label tone="error" size={10}>
-            {cell.error} Previous value restored.
+            {cell.error}
+            {cell.phase === 'error-reverted' ? ` ${translate('snmp.previousRestored')}` : ''}
           </Label>
         ) : null}
         {!cell.error && validationError ? (
@@ -1514,45 +1659,71 @@ function LiveMibRow({
           </Label>
         ) : null}
       </View>
+      <View style={[styles.typeCell, wide ? styles.typeColumn : null]}>
+        <Row style={styles.wrap}>
+          <Pill
+            text={
+              row.metadata?.access
+                ? sentenceCase(row.metadata.access)
+                : translate('liveMibs.accessUnknown')
+            }
+            color={writable ? t.ok : t.textDim}
+          />
+          <StatusPill tone={phaseTone} label={translate(`liveMibs.phase_${phase}`)} />
+        </Row>
+        <Label tone="dim" size={10}>
+          {translate('liveMibs.updatedAt', {
+            type: row.metadata?.syntax ?? row.value.typeName ?? '',
+            time: new Date(row.updatedAt).toLocaleTimeString(activeLocale()),
+          })}
+        </Label>
+      </View>
       <Dialog
         visible={cell.phase === 'awaiting-confirmation'}
-        title={`Apply ${row.metadata?.name ?? row.oid}?`}
-        subtitle="The device will receive an SNMP Set immediately after confirmation."
+        title={translate('liveMibs.applyTitle', { name: row.metadata?.name ?? row.oid })}
+        subtitle={translate('liveMibs.setImmediately')}
         onRequestClose={() => {
           setCell((current) => ({ ...current, phase: 'dirty' }));
         }}
         footer={
           <Row style={styles.dialogActions}>
             <Button
-              title="Cancel"
+              title={translate('liveMibs.cancel')}
               variant="ghost"
               onPress={() => {
                 setCell((current) => ({ ...current, phase: 'dirty' }));
               }}
             />
-            <Button title="Apply Set" onPress={() => void submit()} />
+            <Button title={translate('liveMibs.applySet')} onPress={() => void submit()} />
           </Row>
         }
       >
-        <Label tone="dim">Confirmed value</Label>
+        <Label tone="dim">{translate('liveMibs.confirmedValue')}</Label>
         <Mono>{cell.confirmedValue}</Mono>
-        <Label tone="dim">New value</Label>
+        <Label tone="dim">{translate('liveMibs.newValue')}</Label>
         <Mono>{cell.draftValue}</Mono>
       </Dialog>
       <Dialog
         visible={workflowSetupOpen}
-        title={`File workflow · ${row.metadata?.name ?? row.oid}`}
-        subtitle="The file is staged privately, size-checked, and disposed after success or failure."
+        title={translate('liveMibs.fileWorkflowTitle', { name: row.metadata?.name ?? row.oid })}
+        subtitle={translate('liveMibs.stagedPrivately')}
         onRequestClose={() => setWorkflowSetupOpen(false)}
         footer={
           <Row style={styles.dialogActions}>
-            <Button title="Cancel" variant="ghost" onPress={() => setWorkflowSetupOpen(false)} />
-            <Button title="Choose file & start" onPress={() => void uploadBinary()} />
+            <Button
+              title={translate('liveMibs.cancel')}
+              variant="ghost"
+              onPress={() => setWorkflowSetupOpen(false)}
+            />
+            <Button
+              title={translate('liveMibs.chooseFileStart')}
+              onPress={() => void uploadBinary()}
+            />
           </Row>
         }
       >
         <ScrollView style={styles.workflowDialog}>
-          <Label tone="dim">Adapter</Label>
+          <Label tone="dim">{translate('liveMibs.adapter')}</Label>
           <Row style={styles.wrap}>
             {workflowCandidates.map((candidate) => (
               <Chip
@@ -1565,30 +1736,41 @@ function LiveMibRow({
           </Row>
           {workflowAdapter === 'timed-block-stream' ? (
             <>
-              <Field label="Block OID" value={blockOid} onChangeText={setBlockOid} />
-              <Field label="Chunk bytes" value={chunkSize} onChangeText={setChunkSize} />
+              <Field
+                label={translate('liveMibs.blockOid')}
+                value={blockOid}
+                onChangeText={setBlockOid}
+              />
+              <Field
+                label={translate('liveMibs.chunkBytes')}
+                value={chunkSize}
+                onChangeText={setChunkSize}
+              />
               <Label tone="warn" size={10}>
-                Vendor credential/start/finish sequences require an explicit adapter mapping.
+                {translate('liveMibs.vendorMapping')}
               </Label>
             </>
           ) : null}
           {workflowAdapter === 'cisco-transfer-control' ? (
             <>
               <Field
-                label="TFTP bind address"
+                label={translate('liveMibs.tftpBind')}
                 value={tftpBindAddress}
                 onChangeText={setTftpBindAddress}
               />
-              <Field label="TFTP port" value={tftpPort} onChangeText={setTftpPort} />
               <Field
-                label="Control varbinds JSON"
+                label={translate('liveMibs.tftpPort')}
+                value={tftpPort}
+                onChangeText={setTftpPort}
+              />
+              <Field
+                label={translate('liveMibs.controlVarbinds')}
                 value={controlVarbinds}
                 onChangeText={setControlVarbinds}
-                placeholder='[{"oid":"…","type":"Integer","value":"4"}]'
+                placeholder={CONTROL_VARBINDS_EXAMPLE}
               />
               <Label tone="warn" size={10}>
-                Use the loaded Cisco MIB row index and include protocol, server address, file name,
-                and RowStatus control objects. Managed transfers must be enabled in Settings.
+                {translate('liveMibs.ciscoRowHint')}
               </Label>
             </>
           ) : null}
@@ -1617,33 +1799,37 @@ function bytesToBase64(bytes: Uint8Array): string {
 const styles = StyleSheet.create({
   screen: { flex: 1, minHeight: 0 },
   agentBar: {
-    width: '100%',
-    maxWidth: '100%',
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderBottomWidth: 1,
-    paddingRight: 12,
   },
-  agentStrip: { flex: 1, flexBasis: 0, minWidth: 0 },
-  agentStripContent: {
-    paddingLeft: 12,
-    paddingVertical: 7,
-    gap: 6,
-    alignItems: 'center',
-  },
+  agentSelect: { flexGrow: 1, flexBasis: 200, maxWidth: 360 },
   workspace: { flex: 1, minHeight: 0, flexDirection: 'row', gap: 8, padding: 8 },
   compactWorkspace: { flexDirection: 'column' },
   treePane: { width: 300, minHeight: 180, borderWidth: 1, borderRadius: 10, padding: 8, gap: 8 },
+  mediumTreePane: { width: 240 },
   compactTreePane: { width: '100%', height: 180, minHeight: 0, flexShrink: 0 },
   paneHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   liveMibImportEmpty: { gap: 10, padding: 12 },
-  treeRow: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 4, paddingRight: 6 },
+  treeRow: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingEnd: 6,
+    borderStartWidth: 3,
+  },
+  chevron: { width: 16, alignItems: 'center' },
   treeSearchField: { flexGrow: 0, flexShrink: 0 },
   treeSearchStatus: { minHeight: 24, flexDirection: 'row', alignItems: 'center', gap: 7 },
   treeSearchResult: {
     minHeight: 46,
     borderBottomWidth: 1,
+    borderStartWidth: 3,
     paddingHorizontal: 8,
     paddingVertical: 6,
     flexDirection: 'row',
@@ -1668,18 +1854,32 @@ const styles = StyleSheet.create({
     gap: 8,
     alignItems: 'center',
   },
-  documentTree: { padding: 8, gap: 2 },
+  documentHost: { flex: 1, minHeight: 0 },
+  documentTree: { paddingBottom: 8 },
+  tableHead: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+  },
+  headText: { fontSize: 13, fontWeight: '600' },
+  nameColumn: { flex: 1.1, minWidth: 0 },
+  valueColumn: { flex: 1.4, minWidth: 0 },
+  typeColumn: { flex: 1, minWidth: 0 },
   documentBranch: {
-    minHeight: 32,
-    paddingHorizontal: 6,
+    minHeight: 36,
+    paddingEnd: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    borderRadius: 5,
+    gap: 8,
+    borderBottomWidth: 1,
   },
-  documentSyntax: { fontFamily: 'monospace', fontSize: 11, fontWeight: '700' },
-  documentValue: { borderBottomWidth: 1, padding: 8, gap: 7 },
-  documentValueHeader: { gap: 3 },
+  instance: { fontSize: 13, fontWeight: '600' },
+  documentValue: { borderBottomWidth: 1, paddingHorizontal: 8, paddingVertical: 6, gap: 6 },
+  documentValueWide: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  nameCell: { gap: 2 },
+  typeCell: { gap: 3 },
   loading: { alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 },
   message: { margin: 8, padding: 8, borderRadius: 8 },
   workflowDialog: { maxHeight: 420 },

@@ -397,6 +397,31 @@ describe('TrapPersistentCollectionsController', () => {
     expect(controller.snapshot()).toMatchObject({ phase: 'success' });
   });
 
+  it('accepts a created rule whose notify flag the engine derived from its actions', async () => {
+    const api = fixture();
+    const actions = [
+      { id: 'n1', kind: 'notify' as const, titleTemplate: 't', bodyTemplate: 'b', enabled: true },
+    ];
+    api.api.rules.create.mockImplementationOnce(async (draft) => {
+      const stored = rule('derived-rule', {
+        ...draft,
+        actions: { version: 2, actions, notify: true },
+      });
+      api.set({ rules: [...api.get().rules, stored] });
+      return stored;
+    });
+    const controller = new TrapPersistentCollectionsController(api.engine);
+    await controller.load();
+    await controller.createRule({
+      name: 'derived',
+      enabled: true,
+      priority: 1,
+      condition: {},
+      actions: { version: 2, actions },
+    });
+    expect(controller.snapshot()).toMatchObject({ phase: 'success' });
+  });
+
   it('matches JSON-persisted presets when undefined payload properties are omitted', async () => {
     const api = fixture();
     api.api.presets.save.mockImplementationOnce(async (name, agentId, intended) => {
@@ -762,13 +787,13 @@ describe('TrapPersistentCollectionsController', () => {
       screen.indexOf('function HistoryRow'),
     );
     expect(sendWorkspace).toContain("collection.readiness.phase === 'error'");
-    expect(sendWorkspace).toContain('title="Retry load"');
+    expect(sendWorkspace).toContain("title={translate('trapsUi.retryLoad')}");
     expect(screen).toContain("useState<'starting' | 'stopping' | null>(null)");
     expect(screen).toContain('editable={!receiver.running && !receiverPending}');
     expect(screen).toContain('type TrapCredentialIntent');
-    expect(screen).toContain("intent === 'retain' ? 'Retain stored'");
-    expect(screen).toContain("disabled={intent === 'replace' && userLevel === 'noAuthNoPriv'}");
-    expect(screen).toContain("disabled={intent === 'replace' && userLevel !== 'authPriv'}");
+    expect(screen).toContain("{ value: 'retain', label: translate('trapsUi.retainStored') }");
+    expect(screen).toContain("disabled: userLevel === 'noAuthNoPriv'");
+    expect(screen).toContain("disabled: userLevel !== 'authPriv'");
     expect(screen).toContain(
       'if (pendingRecordIdsRef.current.size || clearPendingRef.current) return;',
     );

@@ -35,7 +35,7 @@ async function engineFixture() {
   const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-live-mibs-'));
   return {
     directory,
-    engine: createEngine(createNodeTransport({ dataDir: directory }), {
+    engine: createEngine(createNodeTransport({ host: 'cli-local', dataDir: directory }), {
       dbPath: join(directory, 'mibbeacon.db'),
     }),
   };
@@ -141,7 +141,7 @@ describe('live MIB engine API', () => {
   it('streams a writable-only scan and reports terminal status', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-live-scan-'));
     const requested: string[][] = [];
-    const engine = createEngine(createNodeTransport({ dataDir: directory }), {
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: directory }), {
       dbPath: join(directory, 'mibbeacon.db'),
       agentTester: async (_agent, oids) => {
         requested.push(oids);
@@ -163,9 +163,29 @@ describe('live MIB engine API', () => {
     expect(events).toEqual(expect.arrayContaining(['started', 'batch', 'done']));
   });
 
+  it('reports a scan cut off by the instance limit as truncated', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-live-scan-limit-'));
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: directory }), {
+      dbPath: join(directory, 'mibbeacon.db'),
+      agentTester: async (_agent, oids) => oids.map((oid) => varbind(oid, 3)),
+    });
+    await engine.mibs.importTexts([{ name: 'LIVE-TEST-MIB', content: LIVE_MIB }]);
+    const { handleId } = await engine.liveMibs.scan.start({
+      agent: { host: '127.0.0.1', version: 'v2c', community: 'public' },
+      scopeOid: '1.3.6.1.4.1.99123',
+      concurrency: 1,
+      includeReadOnly: true,
+      maxInstances: 1,
+    });
+    await expect(waitForLiveScan(engine, handleId)).resolves.toMatchObject({
+      count: 1,
+      truncated: true,
+    });
+  });
+
   it('returns the scan handle before publishing events for fast remote scans', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-live-scan-order-'));
-    const engine = createEngine(createNodeTransport({ dataDir: directory }), {
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: directory }), {
       dbPath: join(directory, 'mibbeacon.db'),
       agentTester: async (_agent, oids) => oids.map((oid) => varbind(oid, 3)),
     });
@@ -192,7 +212,7 @@ describe('live MIB engine API', () => {
   it('schedules adaptive preferred scalar instances before the rest of the scope', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-live-preferred-'));
     const requested: string[][] = [];
-    const engine = createEngine(createNodeTransport({ dataDir: directory }), {
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: directory }), {
       dbPath: join(directory, 'mibbeacon.db'),
       agentTester: async (_agent, oids) => {
         requested.push(oids);
@@ -214,7 +234,7 @@ describe('live MIB engine API', () => {
   it('sets and verifies a cell while returning the authoritative value', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-live-write-'));
     const sets: SnmpVarbindInput[][] = [];
-    const engine = createEngine(createNodeTransport({ dataDir: directory }), {
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: directory }), {
       dbPath: join(directory, 'mibbeacon.db'),
       agentTester: async (_agent, oids) => oids.map((oid) => varbind(oid, 7)),
       agentSetter: async (_agent, varbinds) => {
@@ -241,7 +261,7 @@ describe('live MIB engine API', () => {
       rawValue: '65 64 67 65',
       rawHex: '65 64 67 65',
     };
-    const engine = createEngine(createNodeTransport({ dataDir: directory }), {
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: directory }), {
       dbPath: join(directory, 'mibbeacon.db'),
       agentTester: async () => [verified],
       agentSetter: async () => [verified],
@@ -269,9 +289,9 @@ describe('live MIB engine API', () => {
     ).resolves.toMatchObject({ verified: true, value: { rawHex: '65 64 67 65' } });
   });
 
-  it('rejects a Set when authoritative read-back differs from the requested value', async () => {
+  it('reports a mismatch and returns the device value when read-back differs', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-live-mismatch-'));
-    const engine = createEngine(createNodeTransport({ dataDir: directory }), {
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: directory }), {
       dbPath: join(directory, 'mibbeacon.db'),
       agentTester: async (_agent, oids) => oids.map((oid) => varbind(oid, 6)),
       agentSetter: async (_agent, varbinds) =>
@@ -283,13 +303,13 @@ describe('live MIB engine API', () => {
         varbind: { oid: '1.3.6.1.4.1.99123.1.0', type: 'Integer', value: '7' },
         verify: true,
       }),
-    ).rejects.toThrow(/read-back.*6.*requested.*7/i);
+    ).resolves.toMatchObject({ verified: false, mismatch: true, value: { value: 6 } });
   });
 
   it('rejects a Set outside structured MIB constraints before contacting the agent', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-live-constraint-'));
     let setCalls = 0;
-    const engine = createEngine(createNodeTransport({ dataDir: directory }), {
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: directory }), {
       dbPath: join(directory, 'mibbeacon.db'),
       agentSetter: async () => {
         setCalls += 1;
@@ -309,7 +329,7 @@ describe('live MIB engine API', () => {
   it('runs a direct binary workflow from staged bytes without exposing a file path', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-live-workflow-'));
     const sets: SnmpVarbindInput[][] = [];
-    const engine = createEngine(createNodeTransport({ dataDir: directory }), {
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: directory }), {
       dbPath: join(directory, 'mibbeacon.db'),
       agentSetter: async (_agent, varbinds) => {
         sets.push(varbinds);
@@ -343,7 +363,7 @@ describe('live MIB engine API', () => {
 
   it('serves staged bytes through an opt-in managed Cisco TFTP workflow', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-live-tftp-'));
-    const engine = createEngine(createNodeTransport({ dataDir: directory }), {
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: directory }), {
       dbPath: join(directory, 'mibbeacon.db'),
       agentSetter: async (_agent, varbinds) =>
         varbinds.map((input) => varbind(input.oid, input.value)),

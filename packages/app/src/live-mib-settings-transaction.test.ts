@@ -1,5 +1,5 @@
+import { settingsSource } from './settings-source.testkit';
 import { describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
 import type { LiveMibSettings } from '@mibbeacon/core/client';
 import {
   LiveMibSettingsController,
@@ -22,10 +22,10 @@ const flush = async () => {
 
 describe('LiveMibSettingsController', () => {
   it('keeps the Settings UI staged and exposes recovery actions', () => {
-    const source = readFileSync(new URL('./screens/SettingsScreen.tsx', import.meta.url), 'utf8');
+    const source = settingsSource();
     const liveSection = source
-      .split('<SectionTitle>Live MIBs</SectionTitle>')[1]
-      ?.split('<SectionTitle>Desktop updates</SectionTitle>')[0];
+      .split('export function LiveMibsSettings')[1]
+      ?.split('export function NotificationsSettings')[0];
     expect(liveSection).toContain('title="Save changes"');
     expect(liveSection).toContain('title="Cancel / revert"');
     expect(liveSection).toContain('title="Retry"');

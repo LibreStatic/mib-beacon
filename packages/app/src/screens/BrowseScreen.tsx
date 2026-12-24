@@ -10,18 +10,26 @@ import {
   ScrollView,
   StyleSheet,
   type TextInput,
+  type TextStyle,
 } from 'react-native';
 import {
+  a11yState,
   Button,
   Card,
   EmptyState,
-  Field,
+  Icon,
+  IconButton,
+  isRtlLayout,
   KindGlyph,
   Mono,
+  PageHeader,
   Pill,
+  SearchField,
   SectionTitle,
+  StatusPill,
   Text,
   useTheme,
+  useModalAnimation,
 } from '@mibbeacon/ui';
 import { normalizeNumericOid } from '@mibbeacon/core/client';
 import type { EngineInfo, MibNodeSummary, MibSearchHit } from '@mibbeacon/core/client';
@@ -44,23 +52,29 @@ import {
 import { OidLookupPanel } from '../components/OidLookupPanel';
 import { ContainerAwareSplitWorkspace } from '../components/SplitWorkspace';
 import { BrowseSplitWorkspace } from '../components/BrowseSplitWorkspace';
-import { WorkspaceHeader } from '../components/WorkspaceHeader';
 import { useResponsiveLayout } from '../responsive-context';
 import { BROWSE_NAVIGATOR_SPLIT_MINIMUMS } from '../responsive-layout';
-import { MibCatalogPane, MibImportModal, MibModuleStrip } from '../components/MibCatalogControls';
+import {
+  MibCatalogPane,
+  MibImportModal,
+  MibModuleSelect,
+  MibModuleStrip,
+} from '../components/MibCatalogControls';
+import { copyResultText } from '../query-result-actions';
 import { VerticalDockWorkspace } from '../components/VerticalDockWorkspace';
 import { QueryScreen } from './QueryScreen';
 import { nodeMetadataRows } from '../node-metadata';
 import { highlightSegments } from '../search-highlights';
 import { canUseBrowserEventTarget, isSearchFocusShortcut } from '../browser-shortcuts';
-import { BROWSE_TITLE } from '../navigation';
+import { translateNow } from '../i18n/runtime';
 import { replaceRouteForTab } from '../routes';
-import { flattenVisibleTree, getTreeDisclosureVisual, getTreeRowBackground } from './browse-tree';
+import { flattenVisibleTree, getTreeDisclosureIcon, shortOid } from './browse-tree';
 import {
   useRegisteredActionDispatcher,
   useRegisteredCatalogActions,
 } from '../action-registry-react';
 import { keyboardAction } from '../keyboard-action-catalog';
+import { useTranslate } from '../i18n/context';
 
 export function BrowseScreen({
   info = null,
@@ -71,10 +85,13 @@ export function BrowseScreen({
   unified?: boolean;
   focusSearchRequest?: number;
 }) {
+  const translate = useTranslate();
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
+  const fadeAnimation = useModalAnimation('fade');
+  const slideAnimation = useModalAnimation('slide');
   const t = useTheme();
-  const { mode, supportsSplitView } = useResponsiveLayout();
+  const { mode, supportsSplitView, height } = useResponsiveLayout();
   const cache = useAppStore((s) => s.childrenCache);
   const expanded = useAppStore((s) => s.expanded);
   const selected = useAppStore((s) => s.selected);
@@ -108,23 +125,23 @@ export function BrowseScreen({
     () => [
       keyboardAction(
         'browse:clear-module-focus',
-        'Show all MIB modules',
+        translate('queryUi.showAllModules'),
         'Browse',
         () => clearModuleFocus(engine, ownsEngine),
         {
           enabled: moduleFocus
             ? { value: true }
-            : { value: false, reason: 'Browse is already showing every loaded MIB.' },
+            : { value: false, reason: translate('queryUi.allShown') },
         },
       ),
-      keyboardAction('browse:refresh', 'Refresh MIB catalog', 'Browse', refreshTree, {
+      keyboardAction('browse:refresh', translate('queryUi.refreshCatalog'), 'Browse', refreshTree, {
         enabled: refreshing
-          ? { value: false, reason: 'The MIB catalog is already refreshing.' }
+          ? { value: false, reason: translate('queryUi.catalogRefreshing') }
           : { value: true },
       }),
       keyboardAction(
         'browse:open-selected-live',
-        'Open selected object in Live MIBs',
+        translate('queryUi.openInLive'),
         'Browse',
         () => {
           if (selected) openLiveMibScope(selected.oid);
@@ -132,35 +149,45 @@ export function BrowseScreen({
         {
           enabled: selected
             ? { value: true }
-            : { value: false, reason: 'Select a MIB object first.' },
+            : { value: false, reason: translate('queryUi.selectObjectFirst') },
         },
       ),
       keyboardAction(
         'browse:show-console',
-        'Show SNMP operation console',
+        translate('queryUi.showConsole'),
         'Browse',
         () => useAppStore.getState().setBrowserConsoleOpen(true),
         {
           enabled: !unified
-            ? { value: false, reason: 'The embedded operation console is unavailable here.' }
+            ? { value: false, reason: translate('queryUi.consoleUnavailable') }
             : consoleOpen
-              ? { value: false, reason: 'The operation console is already open.' }
+              ? { value: false, reason: translate('queryUi.consoleAlreadyOpen') }
               : { value: true },
         },
       ),
       keyboardAction(
         'browse:hide-console',
-        'Hide SNMP operation console',
+        translate('queryUi.hideConsole'),
         'Browse',
         () => useAppStore.getState().setBrowserConsoleOpen(false),
         {
           enabled: consoleOpen
             ? { value: true }
-            : { value: false, reason: 'The operation console is already closed.' },
+            : { value: false, reason: translate('queryUi.consoleAlreadyClosed') },
         },
       ),
     ],
-    [consoleOpen, engine, moduleFocus, ownsEngine, refreshTree, refreshing, selected, unified],
+    [
+      consoleOpen,
+      engine,
+      moduleFocus,
+      ownsEngine,
+      refreshTree,
+      refreshing,
+      selected,
+      unified,
+      translate,
+    ],
   );
   useRegisteredCatalogActions('browse', browseActions);
 
@@ -220,8 +247,11 @@ export function BrowseScreen({
     Platform.OS === 'web'
       ? {
           onKeyDown: (event: { key: string; preventDefault(): void }) => {
-            if (event.key === 'ArrowRight' && node.hasChildren && !isExpanded) toggle(node);
-            else if (event.key === 'ArrowLeft' && node.hasChildren && isExpanded) toggle(node);
+            // The expand arrow points toward the children: left in a right-to-left layout.
+            const forward = isRtlLayout() ? 'ArrowLeft' : 'ArrowRight';
+            const back = isRtlLayout() ? 'ArrowRight' : 'ArrowLeft';
+            if (event.key === forward && node.hasChildren && !isExpanded) toggle(node);
+            else if (event.key === back && node.hasChildren && isExpanded) toggle(node);
             else if (event.key === 'Enter')
               void selectNode(engine, node.oid, ownsEngine).catch(() => undefined);
             else return;
@@ -229,54 +259,67 @@ export function BrowseScreen({
           },
         }
       : {};
+  const isShort = height < SHORT_HEIGHT;
+  // A short landscape window cannot hold side by side panes: show the list, then the detail.
+  const stacked = !supportsSplitView || isShort;
+  const rowHeight = Platform.OS === 'web' && mode === 'expanded' ? 34 : 44;
+  const treeRef = useRef<FlatList<(typeof rows)[number]>>(null);
+  const searching = Boolean(search.trim());
+  const selectedIndex = rows.findIndex((row) => row.node.oid === selected?.oid);
+
+  // Bring a node picked from search (or elsewhere) into view once its branch is loaded.
+  useEffect(() => {
+    if (searching || selectedIndex < 0) return;
+    treeRef.current?.scrollToIndex?.({ index: selectedIndex, viewPosition: 0.4, animated: false });
+    // Only a new selection or a newly shown tree moves the list, never expanding a branch above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.oid, searching, selectedIndex < 0]);
+
   const navigator = (
-    <View style={[styles.navigator, { borderRightColor: t.border }]}>
+    <View style={styles.navigator}>
       {moduleFocus ? (
-        <View
-          style={[styles.focusBanner, { backgroundColor: t.surface, borderBottomColor: t.border }]}
-        >
+        <View style={[styles.focusBanner, { borderBottomColor: t.components.divider }]}>
           <View style={styles.focusMain}>
-            <Text style={[styles.focusEyebrow, { color: t.kind.module }]}>MODULE FOCUS</Text>
             <Text style={[styles.focusTitle, { color: t.text }]}>{moduleFocus.module.name}</Text>
-            <Text style={{ color: t.textDim, fontSize: 11 }}>
-              {moduleFocus.module.objectCount} definitions · {moduleFocus.dependencies.length}{' '}
-              imports
+            <Text style={{ color: t.textDim, fontSize: 12 }}>
+              {translate('queryUi.moduleStats', {
+                definitions: moduleFocus.module.objectCount,
+                imports: moduleFocus.dependencies.length,
+              })}
             </Text>
           </View>
           <View style={styles.dependencyWrap}>
             {moduleFocus.dependencies.map((dep) => (
-              <Pill
+              <StatusPill
                 key={dep.name}
-                text={`${dep.loaded ? '↳' : '⚠'} ${dep.name}`}
-                color={dep.loaded ? t.textDim : t.warn}
+                tone={dep.loaded ? 'neutral' : 'warning'}
+                icon={dep.loaded ? undefined : 'warning'}
+                label={dep.name}
               />
             ))}
           </View>
           <Button
-            title="All MIBs"
+            title={translate('queryUi.allMibs')}
             small
             variant="ghost"
             onPress={() => void dispatchAction('browse:clear-module-focus')}
           />
         </View>
       ) : null}
+      {unified && stacked ? (
+        <View style={styles.moduleSelect}>
+          <MibModuleSelect />
+        </View>
+      ) : null}
       <View style={styles.searchWrap}>
-        {unified && mode === 'compact' ? (
-          <View style={styles.phoneCatalogActions}>
-            <Button
-              title="Import MIB"
-              small
-              variant="ghost"
-              onPress={() => useAppStore.getState().setBrowserImportOpen(true)}
-            />
-          </View>
-        ) : null}
         <View style={styles.searchFieldRow}>
-          <Field
+          <SearchField
             ref={searchInput}
-            placeholder="Search name, OID, or description…"
+            label={translate('queryUi.searchPlaceholder')}
+            placeholder={translate('queryUi.searchPlaceholder')}
             value={search}
             onChangeText={onSearch}
+            style={styles.searchField}
           />
           {searchPhase === 'debouncing' ||
           searchPhase === 'searching' ||
@@ -289,17 +332,17 @@ export function BrowseScreen({
             style={[styles.searchStatus, { color: searchPhase === 'error' ? t.error : t.textDim }]}
           >
             {searchPhase === 'debouncing'
-              ? 'Waiting for you to finish typing…'
+              ? translate('queryUi.searchWaiting')
               : searchPhase === 'searching'
-                ? 'Searching loaded MIB names, OIDs, and descriptions…'
+                ? translate('queryUi.searching')
                 : searchPhase === 'opening'
-                  ? 'Opening object and revealing its tree location…'
-                  : (searchError ?? 'Search failed.')}
+                  ? translate('queryUi.revealing')
+                  : (searchError ?? translate('queryUi.searchFailed'))}
           </Text>
         ) : null}
       </View>
 
-      {search.trim() ? (
+      {searching ? (
         <FlatList
           data={hits}
           keyExtractor={(h) => h.oid + h.matched}
@@ -308,13 +351,14 @@ export function BrowseScreen({
             searchPhase !== 'idle' ? null : normalizeNumericOid(search) ? (
               <View style={styles.lookupEmpty}>
                 <EmptyState
-                  title="OID is not in the loaded catalog"
-                  hint="External lookup is optional and starts only when you press Resolve."
+                  icon="search"
+                  title={translate('queryUi.oidNotInCatalog')}
+                  hint={translate('queryUi.externalLookupHint')}
                 />
                 <OidLookupPanel oid={search} />
               </View>
             ) : (
-              <EmptyState title="No matches" />
+              <EmptyState icon="search" title={translate('queryUi.noMatches')} />
             )
           }
           renderItem={({ item }) => (
@@ -323,18 +367,18 @@ export function BrowseScreen({
               {...contextProps(item)}
               disabled={searchPhase === 'opening'}
               accessibilityRole="button"
-              accessibilityLabel={`Open ${item.name} at ${item.oid}`}
-              style={[
-                styles.row,
-                { borderBottomColor: t.border, opacity: searchPhase === 'opening' ? 0.55 : 1 },
-              ]}
+              accessibilityLabel={translate('queryUi.openItemAt', {
+                name: item.name,
+                oid: item.oid,
+              })}
+              style={[styles.row, { borderBottomColor: t.components.divider }]}
             >
               <KindGlyph kind={item.kind} />
               <View style={styles.rowText}>
                 <Text style={{ color: t.text, fontWeight: '600' }}>
                   <HighlightedValue hit={item} field="name" value={item.name} />
                 </Text>
-                <Mono dim size={11}>
+                <Mono dim size={12}>
                   <HighlightedValue hit={item} field="oid" value={item.oid} />
                 </Mono>
               </View>
@@ -344,49 +388,56 @@ export function BrowseScreen({
         />
       ) : (
         <FlatList
+          ref={treeRef}
           data={rows}
           refreshing={refreshing}
           onRefresh={() => void dispatchAction('browse:refresh')}
           keyExtractor={(r) => r.node.oid}
           style={styles.tree}
+          getItemLayout={(_data, index) => ({
+            length: rowHeight,
+            offset: rowHeight * index,
+            index,
+          })}
+          initialNumToRender={40}
           ListEmptyComponent={
             moduleFocus ? (
               <EmptyState
-                title="No OID assignments in this module"
-                hint="This dependency may only define macros or textual conventions."
+                icon="tree"
+                title={translate('queryUi.noAssignments')}
+                hint={translate('queryUi.noAssignmentsHint')}
               />
             ) : null
           }
           renderItem={({ item }) => {
-            const { node, depth, rootIndex } = item;
+            const { node, depth } = item;
             const isSel = selected?.oid === node.oid;
             const role = 'role' in node ? node.role : undefined;
             const isExpanded = Boolean(expanded[node.oid]);
-            const disclosure = getTreeDisclosureVisual(node.hasChildren, isExpanded);
-            const disclosureColor =
-              disclosure.tone === 'expanded'
-                ? t.accent
-                : disclosure.tone === 'collapsed'
-                  ? t.kind.subtree
-                  : t.textDim;
+            const disclosure = getTreeDisclosureIcon(node.hasChildren, isExpanded);
+            const textColor = isSel
+              ? t.components.selected.foreground
+              : role === 'parent'
+                ? t.textDim
+                : t.text;
+            const mutedColor = isSel ? t.components.selected.mutedForeground : t.textDim;
             return (
               <View
                 style={[
                   styles.treeRow,
                   {
-                    paddingLeft: 8 + depth * 14,
-                    backgroundColor: isSel
-                      ? t.accentSoft
-                      : getTreeRowBackground(t.scheme, rootIndex, depth),
-                    borderLeftColor:
-                      role === 'module'
-                        ? t.kind.module
-                        : role === 'dependency'
-                          ? t.warn
-                          : 'transparent',
+                    height: rowHeight,
+                    backgroundColor: isSel ? t.components.selected.background : 'transparent',
+                    borderStartColor: isSel ? t.components.selected.border : 'transparent',
                   },
                 ]}
               >
+                {Array.from({ length: depth }, (_, level) => (
+                  <View
+                    key={level}
+                    style={[styles.guide, { borderStartColor: t.components.divider }]}
+                  />
+                ))}
                 <Pressable
                   onPress={() =>
                     node.hasChildren
@@ -396,24 +447,14 @@ export function BrowseScreen({
                   accessibilityRole="button"
                   accessibilityLabel={
                     node.hasChildren
-                      ? `${isExpanded ? 'Collapse' : 'Expand'} ${node.name}`
-                      : `Select ${node.name}`
+                      ? `${isExpanded ? translate('queryUi.collapse') : translate('queryUi.expand')} ${node.name}`
+                      : translate('queryUi.selectNode', { name: node.name })
                   }
-                  accessibilityState={node.hasChildren ? { expanded: isExpanded } : undefined}
+                  {...a11yState(node.hasChildren ? { expanded: isExpanded } : undefined)}
                   style={styles.branchTrigger}
                 >
                   <View style={styles.chevron}>
-                    <Text
-                      style={[
-                        styles.disclosureIcon,
-                        {
-                          color: disclosureColor,
-                          fontSize: 14,
-                        },
-                      ]}
-                    >
-                      {disclosure.glyph}
-                    </Text>
+                    {disclosure ? <Icon name={disclosure} size={16} color={mutedColor} /> : null}
                   </View>
                   <KindGlyph kind={node.kind} />
                 </Pressable>
@@ -424,36 +465,28 @@ export function BrowseScreen({
                   {...contextProps(node)}
                   {...treeKeyboardProps(node, isExpanded)}
                   accessibilityRole="button"
-                  accessibilityLabel={`View details for ${node.name}`}
-                  accessibilityState={{ selected: isSel }}
+                  accessibilityLabel={translate('queryUi.viewDetailsFor', { name: node.name })}
+                  {...a11yState({ selected: isSel })}
                   style={styles.nodeTrigger}
                 >
-                  <View style={styles.treeText}>
-                    <Text
-                      style={[styles.treeName, { color: role === 'parent' ? t.textDim : t.text }]}
-                      numberOfLines={1}
-                    >
-                      {node.name}
-                    </Text>
-                    <Mono dim size={9} numberOfLines={1}>
-                      {node.oid}
-                    </Mono>
-                  </View>
-                  {role ? (
-                    <Pill
-                      text={role === 'module' ? 'this MIB' : role}
-                      color={
-                        role === 'module'
-                          ? t.kind.module
-                          : role === 'dependency'
-                            ? t.warn
-                            : t.textDim
-                      }
+                  <Text
+                    style={[styles.treeName, { color: textColor }, isSel ? styles.strong : null]}
+                    numberOfLines={1}
+                  >
+                    {node.name}
+                  </Text>
+                  <Text style={[styles.treeOid, { color: mutedColor }]} numberOfLines={1}>
+                    {shortOid(node.oid)}
+                  </Text>
+                  {role === 'module' || role === 'dependency' ? (
+                    <StatusPill
+                      tone={role === 'module' ? 'info' : 'warning'}
+                      label={role === 'module' ? translate('queryUi.thisMib') : role}
                     />
                   ) : null}
-                  {node.hasChildren ? (
-                    <Text style={{ color: t.textDim, fontSize: 11 }}>{node.childCount}</Text>
-                  ) : null}
+                  <Text style={[styles.count, { color: mutedColor }]}>
+                    {node.hasChildren ? node.childCount : ''}
+                  </Text>
                 </Pressable>
               </View>
             );
@@ -463,15 +496,15 @@ export function BrowseScreen({
       <Modal
         visible={Boolean(contextNode)}
         transparent
-        animationType="fade"
+        animationType={fadeAnimation}
         onRequestClose={() => setContextNode(null)}
       >
         <View style={styles.contextBackdrop}>
           <Card style={styles.contextCard}>
-            <SectionTitle>{contextNode?.name ?? 'MIB object'}</SectionTitle>
+            <SectionTitle>{contextNode?.name ?? translate('queryUi.mibObject')}</SectionTitle>
             <Mono numberOfLines={1}>{contextNode?.oid}</Mono>
             <Button
-              title="View details"
+              title={translate('queryUi.viewDetails')}
               onPress={() => {
                 if (contextNode)
                   void selectNode(engine, contextNode.oid, ownsEngine).catch(() => undefined);
@@ -479,91 +512,120 @@ export function BrowseScreen({
               }}
             />
             <Button
-              title="Walk subtree"
+              title={translate('queryUi.walkSubtree')}
               variant="ghost"
+              icon="play"
               onPress={() => {
                 if (contextNode) void walkFromNode(engine, contextNode.oid, ownsEngine);
                 setContextNode(null);
               }}
             />
             <Button
-              title="Copy / share OID"
+              title={translate('queryUi.copyOid')}
               variant="ghost"
+              icon="copy"
               onPress={() => {
-                if (contextNode) void Share.share({ message: contextNode.oid });
+                if (contextNode) void copyOid(contextNode.oid);
                 setContextNode(null);
               }}
             />
-            <Button title="Cancel" variant="ghost" onPress={() => setContextNode(null)} />
+            <Button
+              title={translate('queryUi.cancel')}
+              variant="text"
+              onPress={() => setContextNode(null)}
+            />
           </Card>
         </View>
       </Modal>
     </View>
   );
 
+  const openLiveData = () => {
+    if (selected) {
+      void dispatchAction('browse:open-selected-live');
+      return;
+    }
+    useAppStore.getState().setTab('liveMibs');
+    replaceRouteForTab('liveMibs');
+  };
   const browseHeader = (
-    <WorkspaceHeader
-      title={BROWSE_TITLE}
-      subtitle={
-        unified
-          ? 'SELECT A MIB · EXPLORE ITS OID TREE · RUN OPERATIONS IN PLACE'
-          : 'EXPLORE THE OID TREE · INSPECT DEFINITIONS · LAUNCH OPERATIONS'
+    <PageHeader
+      title={translateNow('shellUi.nav.browse')}
+      back={
+        stacked && selected
+          ? {
+              label: translate('queryUi.backToTree'),
+              onPress: () => useAppStore.getState().setSelected(null),
+            }
+          : undefined
       }
       actions={
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          {mode === 'compact' ? (
+        <View style={styles.headerActions}>
+          {stacked ? (
             <Button
-              title="Live data"
+              title={translate('queryUi.liveData')}
+              icon="live"
               small
               variant="ghost"
-              onPress={() =>
-                selected
-                  ? void dispatchAction('browse:open-selected-live')
-                  : (() => {
-                      useAppStore.getState().setTab('liveMibs');
-                      replaceRouteForTab('liveMibs');
-                    })()
-              }
+              onPress={openLiveData}
             />
           ) : null}
-          {selected?.module ? <Pill text={selected.module} color={t.kind.module} /> : null}
+          {unified && stacked ? (
+            <Button
+              title={translate('queryUi.importMib')}
+              icon="import"
+              small
+              variant="ghost"
+              onPress={() => useAppStore.getState().setBrowserImportOpen(true)}
+            />
+          ) : null}
         </View>
       }
     />
   );
 
-  if (!supportsSplitView) {
+  if (stacked) {
     return (
       <View style={styles.container}>
         {browseHeader}
-        {selected ? <DetailPanel embedded unified={unified} /> : navigator}
+        {selected ? <DetailPanel unified={unified} stacked /> : navigator}
         {selected ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Open operation controls"
+            accessibilityLabel={translate('queryUi.openControls')}
             onPress={() => {
               const state = useAppStore.getState();
               state.setOid(selected.oid);
               state.setOidName(selected.name);
               state.setBrowserConsoleOpen(true);
             }}
-            style={[styles.operationFab, { backgroundColor: t.accent }]}
+            style={[
+              styles.operationFab,
+              { backgroundColor: t.components.primaryButton.background },
+            ]}
           >
-            <Text style={[styles.operationFabText, { color: t.accentText }]}>⇄ Run</Text>
+            <Icon name="play" color={t.components.primaryButton.foreground} />
+            <Text
+              style={[styles.operationFabText, { color: t.components.primaryButton.foreground }]}
+            >
+              {translate('queryUi.runShort')}
+            </Text>
           </Pressable>
         ) : null}
         <Modal
           visible={Boolean(selected && consoleOpen)}
           transparent
-          animationType="slide"
+          animationType={slideAnimation}
           onRequestClose={() => useAppStore.getState().setBrowserConsoleOpen(false)}
         >
           <View style={styles.phoneSheetBackdrop}>
             <View style={[styles.phoneSheet, { backgroundColor: t.bg, borderColor: t.border }]}>
-              <View style={[styles.consoleHead, { borderBottomColor: t.border }]}>
-                <Text style={[styles.consoleTitle, { color: t.text }]}>Operation controls</Text>
+              <View style={[styles.consoleHead, { borderBottomColor: t.components.divider }]}>
+                <Text style={[styles.consoleTitle, { color: t.text }]}>
+                  {translate('queryUi.operationControls')}
+                </Text>
                 <Button
-                  title="Close"
+                  title={translate('queryUi.close')}
                   small
                   variant="ghost"
                   onPress={() => void dispatchAction('browse:hide-console')}
@@ -578,11 +640,7 @@ export function BrowseScreen({
     );
   }
 
-  const inspector = selected ? (
-    <DetailPanel embedded unified={unified} />
-  ) : (
-    <BrowseInspectorEmpty />
-  );
+  const inspector = selected ? <DetailPanel unified={unified} /> : <BrowseInspectorEmpty />;
   const browserSplit = (
     <ContainerAwareSplitWorkspace
       workspace="browse"
@@ -590,9 +648,10 @@ export function BrowseScreen({
       inactivePane={selected ? 'secondary' : 'primary'}
       inactiveSecondaryHeader={
         selected ? (
-          <View style={[styles.tabletDrawerBar, { borderBottomColor: t.border }]}>
+          <View style={[styles.tabletDrawerBar, { borderBottomColor: t.components.divider }]}>
             <Button
-              title="Open MIB tree drawer"
+              title={translate('queryUi.openTreeDrawer')}
+              icon="tree"
               small
               variant="ghost"
               onPress={() => {
@@ -608,8 +667,8 @@ export function BrowseScreen({
           ? {
               open: tabletDrawerOpen,
               onClose: () => setTabletDrawerOpen(false),
-              accessibilityLabel: 'MIB tree drawer',
-              closeLabel: 'Close MIB tree drawer',
+              accessibilityLabel: translate('queryUi.treeDrawer'),
+              closeLabel: translate('queryUi.closeTreeDrawer'),
             }
           : undefined
       }
@@ -617,11 +676,20 @@ export function BrowseScreen({
       secondary={inspector}
     />
   );
+  const openCatalogDrawer = () => {
+    setTabletDrawerOpen(false);
+    setCatalogDrawerOpen(true);
+  };
   const browserMain = unified ? (
     <BrowseSplitWorkspace
       expanded={mode === 'expanded'}
       selected={Boolean(selected)}
-      moduleStrip={<MibModuleStrip />}
+      moduleStrip={
+        <MibModuleStrip
+          catalogLabel={translate('queryUi.openCatalogDrawer')}
+          onOpenCatalog={openCatalogDrawer}
+        />
+      }
       catalog={<MibCatalogPane />}
       navigator={navigator}
       inspector={inspector}
@@ -632,20 +700,17 @@ export function BrowseScreen({
           setTabletDrawerOpen(true);
         },
         onClose: () => setTabletDrawerOpen(false),
-        accessibilityLabel: 'MIB tree drawer',
-        openLabel: 'Open MIB tree drawer',
-        closeLabel: 'Close MIB tree drawer',
+        accessibilityLabel: translate('queryUi.treeDrawer'),
+        openLabel: translate('queryUi.openTreeDrawer'),
+        closeLabel: translate('queryUi.closeTreeDrawer'),
       }}
       catalogDrawer={{
         open: catalogDrawerOpen,
-        onOpen: () => {
-          setTabletDrawerOpen(false);
-          setCatalogDrawerOpen(true);
-        },
+        onOpen: openCatalogDrawer,
         onClose: () => setCatalogDrawerOpen(false),
-        accessibilityLabel: 'MIB catalog drawer',
-        openLabel: 'Open MIB catalog drawer',
-        closeLabel: 'Close MIB catalog drawer',
+        accessibilityLabel: translate('queryUi.catalogDrawer'),
+        openLabel: translate('queryUi.openCatalogDrawer'),
+        closeLabel: translate('queryUi.closeCatalogDrawer'),
       }}
     />
   ) : (
@@ -654,15 +719,17 @@ export function BrowseScreen({
   const console =
     unified && consoleOpen ? (
       <View style={[styles.operationConsole, { backgroundColor: t.bg }]}>
-        <View
-          style={[styles.consoleHead, { backgroundColor: t.surface, borderBottomColor: t.border }]}
-        >
+        <View style={[styles.consoleHead, { borderBottomColor: t.components.divider }]}>
           <View style={styles.consoleTitleRow}>
-            <Text style={[styles.consoleTitle, { color: t.text }]}>SNMP operation console</Text>
-            {running ? <Pill text="RUNNING" color={t.ok} /> : null}
+            <Text style={[styles.consoleTitle, { color: t.text }]}>
+              {translate('queryUi.console')}
+            </Text>
+            {running ? (
+              <StatusPill tone="success" dot label={translate('queryUi.running')} />
+            ) : null}
           </View>
           <Button
-            title="Hide console"
+            title={translate('queryUi.hideConsoleShort')}
             small
             variant="ghost"
             onPress={() => void dispatchAction('browse:hide-console')}
@@ -682,26 +749,38 @@ export function BrowseScreen({
 }
 
 function BrowseInspectorEmpty() {
-  const t = useTheme();
+  const translate = useTranslate();
   return (
-    <View style={[styles.inspectorEmpty, { backgroundColor: t.bg }]}>
-      <Text style={[styles.inspectorGlyph, { color: t.kind.subtree }]}>⌬</Text>
-      <Text style={[styles.inspectorEmptyTitle, { color: t.text }]}>Select a MIB object</Text>
-      <Text style={[styles.inspectorEmptyHint, { color: t.textDim }]}>
-        Expand the tree or search by name, OID, or description. Object metadata and actions stay
-        visible here while you continue browsing.
-      </Text>
+    <View style={styles.inspectorEmpty}>
+      <EmptyState
+        icon="browse"
+        title={translate('queryUi.selectMibObject')}
+        hint={translate('queryUi.selectMibObjectHint')}
+      />
     </View>
   );
 }
 
+async function copyOid(oid: string): Promise<void> {
+  const { pushToast } = useAppStore.getState();
+  try {
+    if (Platform.OS === 'web') {
+      await copyResultText(oid);
+      pushToast({ tone: 'success', message: translateNow('queryUi.oidCopied', { oid }) });
+    } else await Share.share({ message: oid });
+  } catch {
+    pushToast({ tone: 'error', message: translateNow('queryUi.oidCopyFailed', { oid }) });
+  }
+}
+
 function DetailPanel({
-  embedded = false,
   unified = false,
+  stacked = false,
 }: {
-  embedded?: boolean;
   unified?: boolean;
+  stacked?: boolean;
 }) {
+  const translate = useTranslate();
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
@@ -710,108 +789,123 @@ function DetailPanel({
     selected.access === 'read-write' ||
     selected.access === 'read-create' ||
     selected.access === 'write-only';
-  const content = (
-    <>
-      <View style={styles.detailHead}>
-        <Text style={[styles.detailName, { color: t.text }]}>{selected.name}</Text>
-        <Pill text={selected.kind} color={t.accent} />
-        {selected.module ? <Pill text={selected.module} /> : null}
-      </View>
-      <Mono size={12}>{selected.oid}</Mono>
-      {nodeMetadataRows(selected).map(({ label, value }) => (
-        <KV key={label} k={label} v={value} />
-      ))}
-      {selected.description ? (
-        <Text style={[styles.desc, { color: t.textDim }]}>{selected.description}</Text>
-      ) : null}
-      <View style={styles.detailActions}>
-        <Button
-          title="Walk here"
-          small
-          onPress={() =>
-            unified
-              ? void prepareNodeOperation(engine, selected, 'walk', {}, ownsEngine)
-              : walkFromNode(engine, selected.oid, ownsEngine)
-          }
-        />
-        {(selected.kind === 'scalar' || selected.kind === 'column') &&
-        selected.access !== 'not-accessible' ? (
-          <Button
-            title="Get"
-            small
-            variant="ghost"
-            onPress={() =>
-              unified
-                ? void prepareNodeOperation(engine, selected, 'get', {}, ownsEngine)
-                : getFromNode(engine, selected, ownsEngine)
-            }
-          />
-        ) : null}
-        {unified ? (
-          <Button
-            title="Get Next"
-            small
-            variant="ghost"
-            onPress={() => void prepareNodeOperation(engine, selected, 'getNext', {}, ownsEngine)}
-          />
-        ) : null}
-        {writable ? (
-          <Button
-            title="Set value"
-            small
-            variant="ghost"
-            onPress={() =>
-              unified
-                ? void prepareNodeOperation(engine, selected, 'set', { execute: false }, ownsEngine)
-                : setFromNode(selected)
-            }
-          />
-        ) : null}
-        {selected.kind === 'notification' ? (
-          <Button
-            title="Send this trap"
-            small
-            variant="ghost"
-            onPress={() => void trapFromNode(engine, selected, ownsEngine)}
-          />
-        ) : null}
-        <Button
-          title="Close"
-          small
-          variant="ghost"
-          onPress={() => useAppStore.getState().setSelected(null)}
-        />
-      </View>
-    </>
-  );
-
-  if (embedded) {
-    return (
-      <View style={[styles.inspector, { backgroundColor: t.bg }]}>
-        <View style={[styles.inspectorEyebrow, { borderBottomColor: t.border }]}>
-          <Text style={[styles.inspectorEyebrowText, { color: t.textDim }]}>OBJECT INSPECTOR</Text>
-          <Text style={[styles.inspectorAccess, { color: writable ? t.warn : t.ok }]}>
-            {writable ? 'WRITABLE' : 'READ ONLY'}
-          </Text>
-        </View>
-        <ScrollView contentContainerStyle={styles.inspectorContent}>{content}</ScrollView>
-      </View>
-    );
-  }
+  const gettable =
+    (selected.kind === 'scalar' || selected.kind === 'column') &&
+    selected.access !== 'not-accessible';
 
   return (
-    <Card style={styles.detail}>
-      <ScrollView>{content}</ScrollView>
-    </Card>
+    <View style={[styles.inspector, { backgroundColor: t.bg }]}>
+      <ScrollView
+        contentContainerStyle={[styles.inspectorContent, stacked ? styles.stackedContent : null]}
+      >
+        <View style={styles.detailHead}>
+          <Text accessibilityRole="header" style={[styles.detailName, { color: t.text }]}>
+            {selected.name}
+          </Text>
+          {stacked ? null : (
+            <IconButton
+              icon="close"
+              label={translate('queryUi.close')}
+              onPress={() => useAppStore.getState().setSelected(null)}
+            />
+          )}
+        </View>
+        <View style={styles.detailPills}>
+          <StatusPill tone="info" label={selected.kind} />
+          {selected.module ? <StatusPill tone="neutral" label={selected.module} /> : null}
+          <StatusPill
+            tone={writable ? 'warning' : 'neutral'}
+            label={writable ? translate('queryUi.writable') : translate('queryUi.readOnly')}
+          />
+        </View>
+        <View style={styles.oidRow}>
+          <View style={styles.oidText}>
+            <Mono size={13}>{selected.oid}</Mono>
+          </View>
+          <IconButton
+            icon="copy"
+            label={translate('queryUi.copyOid')}
+            onPress={() => void copyOid(selected.oid)}
+          />
+        </View>
+        <View style={styles.detailActions}>
+          {gettable ? (
+            <Button
+              title="Get"
+              small
+              onPress={() =>
+                unified
+                  ? void prepareNodeOperation(engine, selected, 'get', {}, ownsEngine)
+                  : getFromNode(engine, selected, ownsEngine)
+              }
+            />
+          ) : null}
+          <Button
+            title={translate('queryUi.walkHere')}
+            small
+            variant={gettable ? 'ghost' : 'primary'}
+            onPress={() =>
+              unified
+                ? void prepareNodeOperation(engine, selected, 'walk', {}, ownsEngine)
+                : walkFromNode(engine, selected.oid, ownsEngine)
+            }
+          />
+          {unified ? (
+            <Button
+              title="Get Next"
+              small
+              variant="ghost"
+              onPress={() => void prepareNodeOperation(engine, selected, 'getNext', {}, ownsEngine)}
+            />
+          ) : null}
+          {writable ? (
+            <Button
+              title={translate('queryUi.setValue')}
+              small
+              variant="ghost"
+              onPress={() =>
+                unified
+                  ? void prepareNodeOperation(
+                      engine,
+                      selected,
+                      'set',
+                      { execute: false },
+                      ownsEngine,
+                    )
+                  : setFromNode(selected)
+              }
+            />
+          ) : null}
+          {selected.kind === 'notification' ? (
+            <Button
+              title={translate('queryUi.sendThisTrap')}
+              icon="send"
+              small
+              variant="ghost"
+              onPress={() => void trapFromNode(engine, selected, ownsEngine)}
+            />
+          ) : null}
+        </View>
+        {nodeMetadataRows(selected).map(({ label, value }) => (
+          <KV key={label} k={label} v={value} />
+        ))}
+        {selected.description ? (
+          <Text style={[styles.desc, { color: t.text }]}>
+            {/* Source indentation is layout of the MIB file, not of the text. */}
+            {selected.description.replace(/\n[ \t]+/g, '\n')}
+          </Text>
+        ) : null}
+      </ScrollView>
+    </View>
   );
 }
 
 function KV({ k, v }: { k: string; v: string }) {
   const t = useTheme();
   return (
-    <View style={styles.kv}>
+    <View style={[styles.kv, { borderBottomColor: t.components.divider }]}>
       <Text style={[styles.kvKey, { color: t.textDim }]}>{k}</Text>
-      <Text style={[styles.kvVal, { color: t.text }]}>{v}</Text>
+      <Text style={[styles.kvVal, { color: t.text }, breakAnywhere]}>{v}</Text>
     </View>
   );
 }
@@ -836,9 +930,17 @@ function HighlightedValue({
   ));
 }
 
+/** Below this height two panes leave neither usable (a phone in landscape). */
+const SHORT_HEIGHT = 500;
+
+/** Long dotted names have no break opportunity on the web. */
+const breakAnywhere =
+  Platform.OS === 'web' ? ({ overflowWrap: 'anywhere' } as unknown as TextStyle) : null;
+
 const styles = StyleSheet.create({
   container: { flex: 1 },
   navigator: { flex: 1, minWidth: 0, minHeight: 0 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   operationConsole: { flex: 1, minWidth: 0, minHeight: 0 },
   consoleHead: {
     minHeight: 42,
@@ -850,86 +952,84 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   consoleTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  consoleTitle: { fontSize: 12, fontWeight: '800' },
+  consoleTitle: { fontSize: 15, fontWeight: '600' },
   focusBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    flexWrap: 'wrap',
+    gap: 8,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 8,
     borderBottomWidth: 1,
   },
   focusMain: { minWidth: 150 },
-  focusEyebrow: { fontSize: 9, fontWeight: '900', letterSpacing: 1.1 },
-  focusTitle: { fontSize: 15, fontWeight: '800' },
-  dependencyWrap: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-  searchWrap: { padding: 12, paddingBottom: 8 },
-  searchFieldRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  searchStatus: { fontSize: 10, lineHeight: 14, marginTop: 5 },
+  focusTitle: { fontSize: 15, fontWeight: '600' },
+  dependencyWrap: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  moduleSelect: { paddingHorizontal: 12, paddingTop: 8 },
+  searchWrap: { paddingHorizontal: 12, paddingVertical: 8 },
+  searchFieldRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  searchField: { flex: 1 },
+  searchStatus: { fontSize: 12, lineHeight: 16, marginTop: 4 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  rowText: { flex: 1 },
+  rowText: { flex: 1, minWidth: 0 },
   tree: { flex: 1 },
-  treeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderLeftWidth: 2,
-    minHeight: 44,
-  },
+  treeRow: { flexDirection: 'row', alignItems: 'center', borderStartWidth: 3, paddingStart: 4 },
+  guide: { alignSelf: 'stretch', width: 8, marginStart: 4, borderStartWidth: 1 },
   branchTrigger: {
     alignSelf: 'stretch',
-    minHeight: 44,
-    width: 52,
+    width: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 4,
   },
-  chevron: { width: 20, alignItems: 'center' },
-  disclosureIcon: { fontWeight: '800', lineHeight: 20 },
+  chevron: { width: 18, alignItems: 'center' },
   nodeTrigger: {
     flex: 1,
+    minWidth: 0,
     alignSelf: 'stretch',
-    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingRight: 12,
+    paddingEnd: 12,
   },
-  treeText: { flex: 1 },
-  treeName: { fontSize: 14 },
-  detail: { margin: 12, maxHeight: '45%' },
-  phoneCatalogActions: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: 8 },
+  treeName: { flexShrink: 1, fontSize: 14 },
+  strong: { fontWeight: '600' },
+  treeOid: { flex: 1, minWidth: 0, fontSize: 12, fontFamily: 'monospace' },
+  count: { minWidth: 24, textAlign: 'right', fontSize: 12 },
   operationFab: {
     position: 'absolute',
-    right: 18,
-    bottom: 18,
+    end: 16,
+    bottom: 16,
     minHeight: 48,
     minWidth: 96,
     borderRadius: 8,
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    gap: 8,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 5,
   },
-  operationFabText: { fontSize: 14, fontWeight: '800' },
+  operationFabText: { fontSize: 14, fontWeight: '700' },
   phoneSheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.46)' },
   phoneSheet: {
     height: '88%',
     borderTopWidth: 1,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
+    borderTopLeftRadius: 8,
+    borderTopRightRadius: 8,
     overflow: 'hidden',
   },
   tabletDrawerBar: {
     minHeight: 48,
     borderBottomWidth: 1,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     justifyContent: 'center',
   },
   contextBackdrop: {
@@ -940,39 +1040,19 @@ const styles = StyleSheet.create({
   },
   contextCard: { width: '100%', maxWidth: 520, alignSelf: 'center' },
   inspector: { flex: 1, minWidth: 0, minHeight: 0 },
-  inspectorEyebrow: {
-    height: 38,
-    paddingHorizontal: 18,
-    borderBottomWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  inspectorEyebrowText: { fontSize: 9, fontWeight: '900', letterSpacing: 1.25 },
-  inspectorAccess: { fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
-  inspectorContent: { padding: 20, paddingBottom: 32 },
-  inspectorEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 36 },
-  inspectorGlyph: { fontSize: 42, marginBottom: 12 },
-  inspectorEmptyTitle: { fontSize: 17, fontWeight: '800' },
-  inspectorEmptyHint: {
-    fontSize: 12,
-    lineHeight: 18,
-    textAlign: 'center',
-    maxWidth: 360,
-    marginTop: 7,
-  },
-  detailHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flexWrap: 'wrap',
-    marginBottom: 6,
-  },
-  detailName: { fontSize: 16, fontWeight: '700' },
-  desc: { fontSize: 13, lineHeight: 19, marginTop: 8 },
-  detailActions: { flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' },
-  kv: { flexDirection: 'row', gap: 8, marginTop: 6 },
-  kvKey: { fontSize: 12, fontWeight: '700', width: 64 },
-  kvVal: { fontSize: 12, flex: 1 },
+  inspectorContent: { padding: 16, paddingBottom: 32 },
+  // Keeps the last line clear of the floating run button.
+  stackedContent: { paddingBottom: 88 },
+  inspectorEmpty: { flex: 1, justifyContent: 'center', padding: 24 },
+  detailHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  detailName: { flex: 1, fontSize: 17, fontWeight: '700' },
+  detailPills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  oidRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  oidText: { flex: 1, minWidth: 0 },
+  detailActions: { flexDirection: 'row', gap: 8, marginVertical: 12, flexWrap: 'wrap' },
+  kv: { flexDirection: 'row', gap: 8, paddingVertical: 8, borderBottomWidth: 1 },
+  kvKey: { fontSize: 13, width: 88 },
+  kvVal: { fontSize: 13, flex: 1, minWidth: 0 },
+  desc: { fontSize: 14, lineHeight: 20, marginTop: 12 },
   lookupEmpty: { padding: 12, gap: 8 },
 });

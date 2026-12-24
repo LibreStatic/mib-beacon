@@ -82,7 +82,7 @@ export function mapSnmpError(err: unknown): MibBeaconError {
   }
   if (/EACCES|permission denied/i.test(msg)) {
     return new MibBeaconError('PORT_BIND_DENIED', 'Permission denied binding the port', {
-      hint: 'Binding ports < 1024 (e.g. 162 for traps) needs elevated privileges. Use the fallback port or grant cap_net_bind_service.',
+      hint: 'Binding ports < 1024 (e.g. 162 for traps) needs elevated privileges. Use the fallback port or redirect port 162 to it in the host firewall.',
       cause: err,
     });
   }

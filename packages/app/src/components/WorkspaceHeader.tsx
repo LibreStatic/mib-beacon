@@ -1,8 +1,5 @@
 import type { ReactNode } from 'react';
-import {
-  View,
-  StyleSheet,
-} from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { Text, useTheme } from '@mibbeacon/ui';
 
 export function WorkspaceHeader({
@@ -18,7 +15,9 @@ export function WorkspaceHeader({
   return (
     <View style={[styles.root, { backgroundColor: t.surface, borderBottomColor: t.border }]}>
       <View style={styles.copy}>
-        <Text style={[styles.title, { color: t.text }]}>{title}</Text>
+        <Text accessibilityRole="header" aria-level={1} style={[styles.title, { color: t.text }]}>
+          {title}
+        </Text>
         <Text style={[styles.subtitle, { color: t.textDim }]} numberOfLines={1}>
           {subtitle}
         </Text>

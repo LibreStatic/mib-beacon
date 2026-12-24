@@ -1,3 +1,4 @@
+import { translateNow } from './i18n/runtime';
 export type NotificationPermissionState = 'unsupported' | 'default' | 'granted' | 'denied';
 
 export interface HostNotificationMessage {
@@ -31,7 +32,10 @@ export function createBrowserNotificationAdapter(
   const NotificationApi = env.Notification;
   if (!NotificationApi) return null;
   return {
-    label: 'browser notifications',
+    // A getter: the adapter outlives a language change.
+    get label() {
+      return translateNow('shellUi.misc.browserNotifications');
+    },
     async getPermission() {
       return NotificationApi.permission;
     },
@@ -57,28 +61,6 @@ export async function showIfPermitted(
   return true;
 }
 
-export async function notifyTrapRule(
-  adapter: HostNotificationAdapter | null | undefined,
-  preferences: NotificationPreferences,
-  payload: unknown,
-  owns: () => boolean = () => true,
-): Promise<boolean> {
-  if (!preferences.trapRules) return false;
-  const value = payload as {
-    record?: { trapName?: string; trapOid?: string; sourceAddress?: string };
-    rules?: { name: string }[];
-  };
-  if (!value.record) return false;
-  return showIfPermitted(
-    adapter,
-    {
-      title: value.record.trapName ?? value.record.trapOid ?? 'SNMP notification',
-      body: `${value.record.sourceAddress ?? 'unknown source'} · ${value.rules?.map(({ name }) => name).join(', ') ?? 'matched rule'}`,
-    },
-    owns,
-  );
-}
-
 export async function notifyWatchAlert(
   adapter: HostNotificationAdapter | null | undefined,
   preferences: NotificationPreferences,
@@ -86,11 +68,19 @@ export async function notifyWatchAlert(
   owns: () => boolean = () => true,
 ): Promise<boolean> {
   if (!preferences.watchAlerts) return false;
-  const value = payload as { name?: string; value?: number; operator?: string; threshold?: number };
+  const value = payload as {
+    name?: string;
+    value?: number;
+    operator?: string;
+    threshold?: number;
+    hasNotifyAction?: boolean;
+  };
+  // A notify action on the watch already tells the user, with their own text.
+  if (value.hasNotifyAction) return false;
   return showIfPermitted(
     adapter,
     {
-      title: `Watch threshold: ${value.name ?? 'MIB Beacon'}`,
+      title: translateNow('shellUi.misc.watchThreshold', { name: value.name ?? 'MIB Beacon' }),
       body: `${value.value ?? 'value'} ${value.operator ?? ''} ${value.threshold ?? ''}`.trim(),
     },
     owns,

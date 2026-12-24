@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { EngineAPI } from '@omc/core/client';
+import type { EngineAPI } from '@mibbeacon/core/client';
 import {
   deleteTrap,
   browseVendorMibs,
@@ -624,6 +624,29 @@ describe('remaining engine lifetime actions', () => {
     resolveNode({ oid: '1.3.6', kind: 'scalar', syntax: 'OCTET STRING' });
     await preparing;
     expect(useAppStore.getState()).toMatchObject({ tab: 'browse', trapComposerOpen: false });
+  });
+
+  it('asks for consent when an OID lookup, not an import, waits for it', async () => {
+    const engine = {
+      resolver: {
+        lookupOid: async () => ({ handleId: 'lookup-consent' }),
+        status: async () => ({
+          handleId: 'lookup-consent',
+          state: 'awaiting-consent',
+          missingModules: ['IF-MIB'],
+          sourceHosts: ['mibs.example.test'],
+          expiresAt: Date.now() + 60_000,
+        }),
+      },
+    } as unknown as EngineAPI;
+    useAppStore.setState({ importHandle: null, lookupHandles: {}, consent: null });
+
+    await lookupUnknownOid(engine, '1.3.6.1.4.1.9999');
+
+    expect(useAppStore.getState().consent).toMatchObject({
+      handleId: 'lookup-consent',
+      sourceHosts: ['mibs.example.test'],
+    });
   });
 
   it('suppresses stale import, consent, and OID lookup ownership claims', async () => {

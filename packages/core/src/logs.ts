@@ -34,7 +34,7 @@ function validateLogQuery(filter: LogQuery): void {
   }
 }
 
-function redactLogMessage(message: string): string {
+export function redactLogMessage(message: string): string {
   return message.replace(
     CREDENTIAL_VALUE,
     (_match, quote: string, key: string, separator: string) =>
@@ -50,7 +50,7 @@ export class LogService {
   constructor(
     private readonly bus: EventBus,
     private readonly now: () => number = Date.now,
-    private readonly capacity = 1_000,
+    private readonly capacity = 2_000,
     private readonly files?: FileStore,
   ) {}
 

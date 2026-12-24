@@ -5,6 +5,7 @@ import type {
   PollSeriesDraft,
   PollWatch,
 } from '@mibbeacon/core/client';
+import { translateNow } from './i18n/runtime';
 import { isAmbiguousRemoteError } from './live-mib-settings-transaction';
 
 export type ToolsCollectionPhase =
@@ -27,13 +28,16 @@ export interface ToolsPersistentCollectionsSnapshot extends ToolsCollections {
 }
 
 export function toolsCollectionStatusText(snapshot: ToolsPersistentCollectionsSnapshot): string {
-  if (snapshot.readiness.phase === 'loading')
-    return 'Loading confirmed polls, watches, and charts…';
+  if (snapshot.readiness.phase === 'loading') return translateNow('toolScreens.loadingSaved');
   if (snapshot.readiness.phase === 'error') return snapshot.readiness.error;
-  if (snapshot.phase === 'queued') return `${snapshot.queued} saved change(s) queued`;
+  if (snapshot.phase === 'queued')
+    return translateNow('toolScreens.savedQueued', { count: snapshot.queued });
   if (snapshot.phase === 'updating')
-    return `Updating ${snapshot.active ?? 'saved tools'}… · ${snapshot.queued} queued`;
-  if (snapshot.phase === 'success') return 'Saved and confirmed by the engine';
+    return translateNow('toolScreens.updatingSaved', {
+      name: snapshot.active ?? translateNow('toolScreens.savedTools'),
+      queued: snapshot.queued,
+    });
+  if (snapshot.phase === 'success') return translateNow('toolScreens.savedConfirmed');
   return snapshot.error ?? snapshot.phase;
 }
 
@@ -371,7 +375,7 @@ export class ToolsPersistentCollectionsController {
       if (failed && !failed.command.matches(remote, failed.before)) {
         this.commit(remote, token);
         const conflict = new Error(
-          `Remote authority does not contain the expected result of ${failed.command.label}`,
+          translateNow('toolScreens.noExpected', { label: failed.command.label }),
         );
         this.set({
           ...this.state,
@@ -407,7 +411,7 @@ export class ToolsPersistentCollectionsController {
     this.lifecycle += 1;
     this.listeners.clear();
     this.pendingAuthority = undefined;
-    const error = new Error('Tools collections controller was disposed');
+    const error = new Error(translateNow('toolScreens.disposed'));
     this.activeCommand?.reject(error);
     this.activeCommand = undefined;
     this.queue.splice(0).forEach((command) => command.reject(error));
@@ -425,7 +429,7 @@ export class ToolsPersistentCollectionsController {
       result,
     ) => equal(project(before, result), remote),
   ): Promise<void> {
-    if (!this.active) return Promise.reject(new Error('Tools collections controller was disposed'));
+    if (!this.active) return Promise.reject(new Error(translateNow('toolScreens.disposed')));
     const promise = new Promise<void>((resolve, reject) => {
       const command = { label, owns, run, project, matches, resolve, reject };
       if (prepend) this.queue.unshift(command);
@@ -472,7 +476,7 @@ export class ToolsPersistentCollectionsController {
           active: undefined,
           queued: this.queue.length,
         });
-        command.reject(new Error('Tools collection command lost engine ownership'));
+        command.reject(new Error(translateNow('toolScreens.lostOwnership')));
         continue;
       }
       // A mutation starts a new causal epoch. Reads that began before this
@@ -500,7 +504,7 @@ export class ToolsPersistentCollectionsController {
               active: undefined,
               queued: this.queue.length,
             });
-          command.reject(new Error('Tools collections controller was disposed or lost ownership'));
+          command.reject(new Error(translateNow('toolScreens.disposedOrLost')));
           continue;
         }
         if (isAmbiguousRemoteError(cause)) {
@@ -517,9 +521,7 @@ export class ToolsPersistentCollectionsController {
                   active: undefined,
                   queued: this.queue.length,
                 });
-              command.reject(
-                new Error('Tools collections controller was disposed or lost ownership'),
-              );
+              command.reject(new Error(translateNow('toolScreens.disposedOrLost')));
               continue;
             }
             this.commit(remote, token);
@@ -585,7 +587,7 @@ export class ToolsPersistentCollectionsController {
             active: undefined,
             queued: this.queue.length,
           });
-        command.reject(new Error('Tools collections controller was disposed or lost ownership'));
+        command.reject(new Error(translateNow('toolScreens.disposedOrLost')));
         continue;
       }
       try {
@@ -601,7 +603,7 @@ export class ToolsPersistentCollectionsController {
               active: undefined,
               queued: this.queue.length,
             });
-          command.reject(new Error('Tools collections controller was disposed or lost ownership'));
+          command.reject(new Error(translateNow('toolScreens.disposedOrLost')));
           continue;
         }
         this.commit(remote, token);

@@ -1,3 +1,4 @@
+import { translateNow } from './i18n/runtime';
 import type { ResolverSettings } from '@mibbeacon/core/client';
 import {
   acknowledgeRemoteEditError,
@@ -31,24 +32,11 @@ const EMPTY_RESOLVER_SETTINGS: ResolverSettings = {
 };
 
 export function resolverSettingsStatusText(state: RemoteEditState<ResolverSettings>): string {
-  switch (state.phase) {
-    case 'confirmed':
-      return 'Saved and confirmed.';
-    case 'dirty':
-      return 'Unsaved changes.';
-    case 'queued':
-      return 'Save queued.';
-    case 'updating':
-      return 'Saving…';
-    case 'success':
-      return 'Saved successfully.';
-    case 'error-reverted':
-      return `Save rejected; restored the last confirmed values. ${state.error}`;
-    case 'uncertain':
-      return `Save outcome uncertain; check the remote settings. ${state.error}`;
-    case 'conflict':
-      return `Remote settings differ from the submitted values. ${state.error}`;
-  }
+  const key =
+    state.phase === 'uncertain'
+      ? ('settingsPages.resolverStatus_uncertain' as const)
+      : (`settingsPages.liveStatus_${state.phase}` as const);
+  return translateNow(key, { reason: 'error' in state ? String(state.error ?? '') : '' }).trim();
 }
 
 export class ResolverSettingsController {

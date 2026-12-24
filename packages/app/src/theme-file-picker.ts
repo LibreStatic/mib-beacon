@@ -1,7 +1,9 @@
 import { THEME_IMPORT_LIMITS, type RawThemeImportFile } from './theme-import';
 
+import { translateNow } from './i18n/runtime';
+
 export async function acquireBrowserThemeFiles(): Promise<RawThemeImportFile[]> {
-  if (typeof document === 'undefined') throw new Error('A native theme picker is not configured.');
+  if (typeof document === 'undefined') throw new Error(translateNow('settingsPages.themeNoPicker'));
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -21,7 +23,7 @@ export async function acquireBrowserThemeFiles(): Promise<RawThemeImportFile[]> 
             const files: RawThemeImportFile[] = [];
             for (const file of selected) {
               if (file.size > THEME_IMPORT_LIMITS.maxArchiveBytes) {
-                throw new Error(`${file.name} exceeds the theme import size limit.`);
+                throw new Error(translateNow('settingsPages.themeFileTooBig', { name: file.name }));
               }
               files.push({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
             }

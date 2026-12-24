@@ -1,0 +1,11 @@
+SYSTEM-PUBLIC-MIB DEFINITIONS ::= BEGIN
+IMPORTS
+  MODULE-IDENTITY, enterprises FROM SNMPv2-SMI;
+
+fixtureModule MODULE-IDENTITY
+  LAST-UPDATED "202601010000Z"
+  ORGANIZATION "MIB Beacon fixture"
+  CONTACT-INFO "fixture"
+  DESCRIPTION "Remote source fixture module."
+  ::= { enterprises 99997 }
+END

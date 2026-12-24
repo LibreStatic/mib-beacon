@@ -35,9 +35,85 @@ import type {
   IanaEnterpriseRecord,
   OidBaseRecord,
   OidRefRecord,
+  SourceBrowseEntry,
   SourceConfig,
 } from '@mibbeacon/resolver';
-
+import type { RuntimeTransportHost, Transport } from '@mibbeacon/transport';
+import type {
+  AutomationEvent,
+  AutomationProfile,
+  AutomationProfileDraft,
+  AutomationProfileTestResult,
+  AutomationRun,
+  AutomationRunInput,
+  AutomationRunState,
+  AutomationSettings,
+  AutomationTrigger,
+} from '../automation/types';
+import type { DiagnosticSectionId } from '../diagnostics/collectors';
+import type { RedactionOptions } from '../diagnostics/redaction';
+import type {
+  MibWorkspaceCloneInput,
+  MibWorkspaceCreateInput,
+  MibWorkspaceDocument,
+  MibWorkspaceDraftInput,
+  MibWorkspaceRevision,
+} from '../db/mib-workspace-store';
+import type { MibWorkspaceExport, MibWorkspacePreviewResult } from '../mib-workspace-service';
+import type {
+  ResolverSourceHealthRecord,
+  SourceHealthStage,
+  SourceHealthState,
+} from '../resolver-health';
+import type {
+  SwitchMapCollectionResult,
+  SwitchMapProbeResult,
+} from '../tools/switch-map/service';
+import type { SwitchMapDiffRow } from '../tools/switch-map/diff';
+import type {
+  SwitchMapSnapshot,
+  SwitchMapSnapshotSummary,
+} from '../db/switch-map-store';
+import type {
+  CiscoSnapshotCollected,
+  CiscoSnapshotCollectedSection,
+  CiscoSnapshotCollectorSection,
+} from '../tools/cisco-snapshot/collectors';
+import type { CiscoSnapshotProbeResult } from '../tools/cisco-snapshot/types';
+import type {
+  CiscoSnapshot,
+  CiscoSnapshotSummary,
+} from '../db/cisco-snapshot-store';
+import type { CiscoSnapshotDiff } from '../tools/cisco-snapshot/diff';
+export type { ResolverSourceHealthRecord } from '../resolver-health';
+export type {
+  MibWorkspaceCloneInput,
+  MibWorkspaceCreateInput,
+  MibWorkspaceDocument,
+  MibWorkspaceDraftInput,
+  MibWorkspaceMetadata,
+  MibWorkspaceRecovery,
+  MibWorkspaceRevision,
+  MibWorkspaceRevisionOperation,
+  MibWorkspaceSource,
+} from '../db/mib-workspace-store';
+export type { MibWorkspaceExport, MibWorkspacePreviewResult } from '../mib-workspace-service';
+import type {
+  MonitoringExportDraft,
+  MonitoringExportFormat,
+  MonitoringExportValidation,
+} from '../exports/monitoring-model';
+export type {
+  AutomationEvent,
+  AutomationProfile,
+  AutomationProfileDraft,
+  AutomationProfileTestResult,
+  AutomationRun,
+  AutomationRunInput,
+  AutomationRunState,
+  AutomationSettings,
+  AutomationTrigger,
+};
 /**
  * The single seam between UI and engine (docs/plans/01). Everything is async
  * and structured-clone-safe so it proxies over Electron IPC / WebSocket
@@ -46,10 +122,145 @@ import type {
 
 export interface EngineInfo {
   platform: 'node' | 'react-native';
+  host: RuntimeTransportHost;
   engineVersion: string;
   netSnmpVersion: string;
   /** Cipher availability probe (spike S2: is DES usable on this build?). */
   ciphers: { des: boolean; aes128: boolean; aes256: boolean };
+  capabilities: EngineCapabilities;
+}
+
+export type RuntimeHost = RuntimeTransportHost;
+
+export type CapabilityAvailability =
+  | { state: 'available' }
+  | { state: 'requires-configuration'; reason: string; settingsTarget: string }
+  | { state: 'unavailable'; reason: string; alternative?: string };
+
+export interface EngineCapabilities {
+  host: RuntimeHost;
+  trapReceive: CapabilityAvailability;
+  notify: CapabilityAvailability;
+  sound: CapabilityAvailability;
+  backgroundRuntime: CapabilityAvailability;
+  commandDirect: CapabilityAvailability;
+  commandShell: CapabilityAvailability;
+  smtp: CapabilityAvailability;
+  trapForward: CapabilityAvailability;
+  resolverSsh: CapabilityAvailability;
+  resolverWebDav: CapabilityAvailability;
+  localFileWorkspace: CapabilityAvailability;
+  applianceApi: CapabilityAvailability;
+  diagnosticsExport: CapabilityAvailability;
+}
+
+export interface EngineCapabilitiesConfiguration {
+  commandActionsEnabled?: boolean;
+  shellActionsEnabled?: boolean;
+  remoteCapabilities?: Omit<EngineCapabilities, 'host'>;
+}
+
+const available = (): CapabilityAvailability => ({ state: 'available' });
+const unavailable = (reason: string, alternative?: string): CapabilityAvailability => ({
+  state: 'unavailable',
+  reason,
+  ...(alternative ? { alternative } : {}),
+});
+const requiresConfiguration = (reason: string, settingsTarget: string): CapabilityAvailability => ({
+  state: 'requires-configuration',
+  reason,
+  settingsTarget,
+});
+
+/**
+ * Derives user-visible runtime capability states from the transport seam.
+ * Keep this pure so every host can test the same capability contract without
+ * booting SQLite, SNMP, or a platform runtime.
+ */
+export function buildEngineCapabilities(
+  transport: Pick<Transport, 'host' | 'commands' | 'email' | 'ssh' | 'sounds'>,
+  config: EngineCapabilitiesConfiguration = {},
+): EngineCapabilities {
+  const { host } = transport;
+  if (host === 'cli-remote') {
+    return {
+      host,
+      ...(config.remoteCapabilities ?? {
+        trapReceive: unavailable('Waiting for appliance capability registry.'),
+        notify: unavailable('Waiting for appliance capability registry.'),
+        sound: unavailable('Waiting for appliance capability registry.'),
+        backgroundRuntime: unavailable('Waiting for appliance capability registry.'),
+        commandDirect: unavailable('Waiting for appliance capability registry.'),
+        commandShell: unavailable('Waiting for appliance capability registry.'),
+        smtp: unavailable('Waiting for appliance capability registry.'),
+        trapForward: unavailable('Waiting for appliance capability registry.'),
+        resolverSsh: unavailable('Waiting for appliance capability registry.'),
+        resolverWebDav: unavailable('Waiting for appliance capability registry.'),
+        localFileWorkspace: unavailable('Waiting for appliance capability registry.'),
+        applianceApi: unavailable('Waiting for appliance capability registry.'),
+        diagnosticsExport: unavailable('Waiting for appliance capability registry.'),
+      }),
+    };
+  }
+
+  const localCommand = host === 'desktop-embedded' || host === 'cli-local';
+  const appliance = host === 'appliance';
+  const daemon = host === 'desktop-daemon';
+  const mobile = host === 'android' || host === 'ios';
+  const commandSwitch = (enabled: boolean | undefined, reason: string) =>
+    enabled ? available() : requiresConfiguration(reason, 'privacy');
+
+  return {
+    host,
+    // Reception while the app is in the foreground; see backgroundRuntime for the rest.
+    trapReceive: available(),
+    // Hosts without their own notification sink deliver to connected clients.
+    notify: available(),
+    sound: transport.sounds ? available() : unavailable('Sound playback is unavailable on this host.'),
+    backgroundRuntime:
+      daemon || appliance
+        ? available()
+        : mobile
+          ? unavailable(
+              'Background monitoring is not implemented on mobile yet.',
+              'Keep the app in the foreground, or monitor from a MIB Beacon server.',
+            )
+          : unavailable(
+              'This app cannot monitor after its window closes yet.',
+              'Keep the app open, or monitor from a MIB Beacon server.',
+            ),
+    commandDirect: mobile
+      ? unavailable('Direct system commands are unavailable on mobile.')
+      : !transport.commands
+        ? unavailable('This host has no command runner.')
+        : commandSwitch(
+            config.commandActionsEnabled,
+            'Command actions are disabled until explicitly enabled.',
+          ),
+    commandShell:
+      !appliance || !transport.commands
+        ? unavailable('Shell scripts require an appliance runtime.')
+        : commandSwitch(
+            config.shellActionsEnabled,
+            'Shell actions are disabled until explicitly enabled.',
+          ),
+    smtp: transport.email ? available() : unavailable('This host cannot send email.'),
+    trapForward: available(),
+    resolverSsh: transport.ssh ? available() : unavailable('This host has no SSH client.'),
+    resolverWebDav: mobile
+      ? unavailable('WebDAV resolver sources are unavailable on mobile.')
+      : available(),
+    localFileWorkspace: appliance
+      ? unavailable('Appliance runtimes do not expose a local file workspace.')
+      : available(),
+    applianceApi: appliance
+      ? available()
+      : unavailable('The appliance API is only available on an appliance runtime.'),
+    diagnosticsExport:
+      localCommand || daemon || appliance || mobile
+        ? available()
+        : unavailable('Diagnostics are unavailable.'),
+  };
 }
 
 export interface AgentProfileInput {
@@ -146,6 +357,7 @@ export type GetRequest = AgentTarget & {
 export type WalkRequest = AgentTarget & {
   baseOid: string;
   maxRepetitions?: number;
+  maxVarbinds?: number;
 };
 
 export type SetRequest = AgentTarget & {
@@ -238,7 +450,10 @@ export type ResolverOperationState =
   | 'awaiting-consent'
   | 'resolving'
   | 'done'
+  /** Some of the submitted modules were committed to the catalog; others failed. */
   | 'partial'
+  /** Dependency closure stayed incomplete: downloads are cached, the catalog is unchanged. */
+  | 'incomplete'
   | 'error'
   | 'cancelled'
   | 'expired';
@@ -268,10 +483,38 @@ export interface ResolverSettings {
   externalConsentRemembered: boolean;
 }
 
+export interface ResolverHealthSchedule {
+  enabled: boolean;
+  intervalMs: number;
+  concurrency: number;
+}
+
+export interface ResolverHealthSchedulePatch {
+  sourceId?: string;
+  enabled?: boolean;
+  intervalMs?: number;
+  concurrency?: number;
+}
+
+export interface ResolverSourceHealthSummary {
+  sourceId: string;
+  state: SourceHealthState;
+  stage?: SourceHealthStage;
+  latencyMs?: number;
+  checkedAt?: number;
+  nextDueAt?: number;
+  remediation?: string;
+  confirmed?: ResolverSourceHealthRecord;
+  current?: ResolverSourceHealthRecord;
+  schedule: ResolverHealthSchedule;
+}
+
 export interface ResolverSourceSecrets {
   password?: string;
   token?: string;
   headers?: Record<string, string>;
+  privateKey?: string;
+  passphrase?: string;
 }
 
 export interface ResolverSourceDraft {
@@ -295,7 +538,10 @@ export interface ResolverSourceTestResult {
     | 'fetch'
     | 'validation'
     | 'not-found'
-    | 'retrieve';
+    | 'retrieve'
+    | 'tls-host-key'
+    | 'rate-limit'
+    | 'timeout';
   httpStatus?: number;
   responseExcerpt?: string;
 }
@@ -305,6 +551,30 @@ export interface ResolverSourcePreviewResult {
   sourceId: string;
   entries: { name: string; url: string }[];
   rawSnippet?: string;
+  /** Hosts the catalog lists for downloads that the source does not allow yet. */
+  unapprovedHosts?: string[];
+}
+
+export interface ResolverSourceHostKeyResult {
+  kind: 'source-host-key';
+  sourceId: string;
+  /** OpenSSH-style SHA-256 fingerprint, to be confirmed by the user. */
+  fingerprintSha256: string;
+}
+
+export interface ResolverSourceFileResult {
+  kind: 'source-file';
+  sourceId: string;
+  name: string;
+  fileText: string;
+}
+
+export interface ResolverSourceBrowseResult {
+  kind: 'source-browse';
+  sourceId: string;
+  path: string;
+  entries: SourceBrowseEntry[];
+  truncated: boolean;
 }
 
 export interface ResolverCacheStats {
@@ -355,6 +625,8 @@ export interface OidLookupResult {
   oidBase: OidBaseRecord | null;
   oidRef: OidRefRecord | null;
   fromCache: boolean;
+  /** Online sources that could not be reached; the answer is partial and not cached. */
+  failedSources?: string[];
   candidates: { module: string; sourceId: string; location?: string }[];
 }
 
@@ -363,6 +635,10 @@ export type ResolverOperationResult =
   | ResolverSourceTestResult
   | OidLookupResult
   | VendorMibBrowseResult
+  | ResolverSourceBrowseResult
+  | ResolverSourceHostKeyResult
+  | ResolverSourceFileResult
+  | { kind: 'source-health'; sourceId: string; record: ResolverSourceHealthRecord }
   | ImportResult
   | {
       resolution?: unknown;
@@ -381,6 +657,132 @@ export interface ResolverHistoryEntry {
   finishedAt: number;
 }
 
+export type ResolverPackState =
+  | 'idle'
+  | 'queued'
+  | 'awaiting-consent'
+  | 'running'
+  | 'done'
+  | 'error'
+  | 'cancelled'
+  | 'uncertain'
+  | 'unavailable';
+
+export interface ResolverPackPublisher {
+  publisher: string;
+  keyId: string;
+  keyFingerprint: string;
+  manifestUrl?: string;
+  origin: 'release' | 'custom';
+  state: 'trusted' | 'revoked' | 'unavailable';
+  lastCheckedAt?: number;
+  diagnostic?: string;
+}
+
+/** A publisher the user trusts explicitly, by manifest URL and public key. */
+export interface ResolverPackPublisherDraft {
+  publisher: string;
+  keyId: string;
+  manifestUrl: string;
+  /** Raw Ed25519 public key, base64 or hexadecimal. */
+  publicKey: string;
+  /** The fingerprint the user confirmed in the trust dialog. */
+  keyFingerprint: string;
+  /** Further HTTPS origins that may serve this publisher's files and licenses. */
+  allowedOrigins?: string[];
+}
+
+export interface ResolverPackSummary {
+  /** `publisher/pack`, the identifier accepted by the pack operations. */
+  id: string;
+  publisher: string;
+  packId: string;
+  displayName: string;
+  version?: string;
+  installedVersion?: string;
+  state: 'available' | 'installed' | 'removed' | 'uncertain';
+  updateAvailable?: boolean;
+  fileCount: number;
+  modules: string[];
+  downloadBytes: number;
+  installedBytes: number;
+  license?: { name: string; url: string; redistributable: boolean };
+  keyFingerprint?: string;
+  verifiedAt?: number;
+  expired?: boolean;
+  diagnostic?: string;
+}
+
+export interface ResolverPackConsentPreview {
+  id: string;
+  publisher: string;
+  packId: string;
+  version: string;
+  keyFingerprint: string;
+  license: { name: string; url: string; hash: string; redistributable: boolean };
+  downloadBytes: number;
+  installedBytes: number;
+  fileCount: number;
+  modules: string[];
+  /** Every host that will be contacted to download the pack. */
+  hosts: string[];
+  installedVersion?: string;
+  downgrade: boolean;
+}
+
+export interface ResolverPackConsent {
+  confirmed: true;
+  version: string;
+  licenseName: string;
+  licenseUrl: string;
+  licenseHash: string;
+  downloadBytes: number;
+  installedBytes: number;
+  confirmDowngrade?: boolean;
+}
+
+export interface ResolverPackSettings {
+  /** Contact trusted publishers once a day to look for new versions. */
+  updateCheck: boolean;
+  /** Upper bound for the installed size of all packs. */
+  quotaMb: number;
+}
+
+export interface ResolverPackOperationHandle extends OperationHandle {
+  generation: number;
+}
+
+export interface ResolverPackOperationStatus {
+  handleId: string;
+  generation: number;
+  packId?: string;
+  state: ResolverPackState;
+  progress?: { completed: number; total?: number };
+  /** Hosts awaiting the user's consent before a publisher check can run. */
+  hosts?: string[];
+  diagnostic?: string;
+}
+
+export type ResolverPackEventPayload = Omit<ResolverPackOperationStatus, 'handleId'>;
+
+export interface ResolverPacksAPI {
+  publishers(): Promise<ResolverPackPublisher[]>;
+  fingerprint(publicKey: string): Promise<string>;
+  addPublisher(draft: ResolverPackPublisherDraft): Promise<ResolverPackPublisher>;
+  revokePublisher(publisher: string, keyId: string): Promise<void>;
+  removePublisher(publisher: string, keyId: string): Promise<void>;
+  list(): Promise<ResolverPackSummary[]>;
+  refresh(options?: { allowExternal?: boolean }): Promise<ResolverPackOperationHandle>;
+  previewConsent(id: string): Promise<ResolverPackConsentPreview>;
+  install(id: string, consent: ResolverPackConsent): Promise<ResolverPackOperationHandle>;
+  update(id: string, consent: ResolverPackConsent): Promise<ResolverPackOperationHandle>;
+  remove(id: string): Promise<ResolverPackOperationHandle>;
+  status(handleId: string, generation?: number): Promise<ResolverPackOperationStatus | null>;
+  cancel(handleId: string, generation?: number): Promise<void>;
+  settings(): Promise<ResolverPackSettings>;
+  updateSettings(patch: Partial<ResolverPackSettings>): Promise<ResolverPackSettings>;
+}
+
 export interface ResolverAPI {
   respondConsent(handleId: string, response: ResolverConsentResponse): Promise<void>;
   cancel(handleId: string): Promise<void>;
@@ -396,9 +798,22 @@ export interface ResolverAPI {
     remove(sourceId: string): Promise<void>;
     reorder(sourceIds: string[]): Promise<SourceConfig[]>;
     test(sourceId: string, module: string): Promise<OperationHandle>;
+    /** Read an SSH server's host key without sending any credential. */
+    probeHostKey(draft: ResolverSourceDraft): Promise<OperationHandle>;
+    /** Retrieve one file of a saved source so it can be reviewed and imported. */
+    readFile(sourceId: string, path: string): Promise<OperationHandle>;
+    browse(sourceIdOrDraft: string | ResolverSourceDraft, path?: string): Promise<OperationHandle>;
     preview(draft: ResolverSourceDraft): Promise<OperationHandle>;
     exportCustom(): Promise<string>;
     importCustom(serialized: string): Promise<SourceConfig[]>;
+  };
+  health: {
+    schedule(): Promise<ResolverHealthSchedule>;
+    summary(): Promise<ResolverSourceHealthSummary[]>;
+    history(sourceId: string, limit?: number): Promise<ResolverSourceHealthRecord[]>;
+    check(sourceId: string): Promise<OperationHandle>;
+    cancel(handleId: string): Promise<void>;
+    updateSchedule(patch: ResolverHealthSchedulePatch): Promise<ResolverHealthSchedule>;
   };
   cache: {
     stats(): Promise<ResolverCacheStats>;
@@ -410,6 +825,7 @@ export interface ResolverAPI {
   loadCachedModules(modules: string[]): Promise<OperationHandle>;
   lookupOid(request: OidLookupRequest): Promise<OperationHandle>;
   browseVendorMibs(request: VendorMibBrowseRequest): Promise<OperationHandle>;
+  packs: ResolverPacksAPI;
 }
 
 export interface TrapReceiverStatus {
@@ -418,6 +834,8 @@ export interface TrapReceiverStatus {
   count: number;
   drops: number;
   transports?: ('udp4' | 'udp6')[];
+  /** Dual stack was requested but only IPv4 could be bound. */
+  degraded?: boolean;
 }
 
 export interface TrapQuery {
@@ -427,6 +845,11 @@ export interface TrapQuery {
   trap?: string;
   version?: number;
   text?: string;
+  /** Matches the trap OID or name, the source address, or any varbind. */
+  search?: string;
+  /** Keep `text` and `search` from matching the community a proxy forwarded in a varbind. */
+  hideTrapCommunity?: boolean;
+  severity?: 'info' | 'warning' | 'critical';
   unread?: boolean;
   limit?: number;
   offset?: number;
@@ -481,14 +904,184 @@ export interface TrapRuleActions {
   severity?: 'info' | 'warning' | 'critical';
   color?: string;
   notify?: boolean;
-  /** Reserved post-v1 actions. They remain persisted but disabled by the v1 UI/engine. */
-  sound?: boolean;
-  exec?: { command: string };
-  forward?: { host: string; port?: number };
+  /** Version 2 ordered automation actions. IDs remain stable across edits/reorder. */
+  version?: 2;
+  actions?: AutomationAction[];
+}
+
+export type AutomationAction = {
+  id: string;
+  enabled?: boolean;
+  importRequired?: boolean;
+} & (
+  | { kind: 'notify'; titleTemplate: string; bodyTemplate: string }
+  | { kind: 'sound'; soundId: string; repeat: 1 | 2 | 3 }
+  | {
+      kind: 'email';
+      profileId: string;
+      to: string[];
+      subjectTemplate: string;
+      bodyTemplate: string;
+    }
+  | { kind: 'forward-trap'; agentId: string; mode: 'trap' | 'inform' }
+  | { kind: 'command'; templateId: string; arguments: Record<string, string> }
+  | { kind: 'shell'; scriptId: string; arguments: Record<string, string> }
+);
+
+export interface AutomationPreviewRequest {
+  template: string;
+  context: Record<string, unknown>;
+}
+
+export interface AutomationPreviewResult {
+  rendered: string;
+  fields: string[];
+}
+
+export interface AutomationAPI {
+  profiles: {
+    list(): Promise<AutomationProfile[]>;
+    save(input: AutomationProfileDraft): Promise<AutomationProfile>;
+    remove(id: string): Promise<void>;
+    test(id: string): Promise<AutomationProfileTestResult>;
+  };
+  runs: {
+    list(limit?: number): Promise<AutomationRun[]>;
+    get(id: string): Promise<AutomationRun | null>;
+    events(id: string): Promise<AutomationEvent[]>;
+    retry(id: string): Promise<AutomationRun>;
+    cancel(id: string): Promise<AutomationRun>;
+    export(id?: string): Promise<string>;
+  };
+  preview(request: AutomationPreviewRequest): Promise<AutomationPreviewResult>;
+  settings: {
+    get(): Promise<AutomationSettings>;
+    update(patch: Partial<AutomationSettings>): Promise<AutomationSettings>;
+  };
+  /** Queues one action against a synthetic trigger; it really runs. */
+  test(action: AutomationAction, trigger: 'trap' | 'watch'): Promise<AutomationRun>;
+}
+
+export interface DiagnosticsPreviewRequest {
+  redaction?: RedactionOptions;
+  timeoutMs?: number;
+  /** Optional note; the preview returns it redacted and create() exports that copy. */
+  userNote?: string;
+  /** UI preferences of the calling app; only allowlisted keys are exported. */
+  appSettings?: Record<string, unknown>;
+}
+
+export interface DiagnosticsPreview {
+  revision: string;
+  sections: {
+    id: DiagnosticSectionId;
+    fileName: string;
+    byteLength: number;
+    /** The exact redacted text that create() will put in this file. */
+    content: string;
+    redactionCounts: Record<string, number>;
+    error?: string;
+    truncated: boolean;
+  }[];
+  warnings: string[];
+  userNote?: string;
+}
+
+export interface DiagnosticsCreateRequest {
+  previewRevision: string;
+  include: DiagnosticSectionId[];
+  userNote?: string;
+}
+
+export interface DiagnosticsManifest {
+  schemaVersion: 1;
+  generatedAt: number;
+  previewRevision: string;
+  files: { name: string; byteLength: number; sha256: string }[];
+  redactionCounts: Record<string, number>;
+}
+
+export interface DiagnosticsArtifact {
+  id: string;
+  fileName: string;
+  byteLength: number;
+  /** Digest of the ZIP itself, quoted in the issue template. */
+  sha256: string;
+  /** When the engine deletes its copy if the artifact is not disposed earlier. */
+  expiresAt: number;
+  manifest: DiagnosticsManifest;
+  files: { name: string; byteLength: number }[];
+}
+
+export interface DiagnosticsAPI {
+  preview(request?: DiagnosticsPreviewRequest): Promise<DiagnosticsPreview>;
+  create(request: DiagnosticsCreateRequest): Promise<DiagnosticsArtifact>;
+  readChunk(
+    id: string,
+    offset: number,
+    limit?: number,
+  ): Promise<{ base64: string; nextOffset: number; done: boolean }>;
+  dispose(id: string): Promise<void>;
+}
+
+export interface MonitoringExportPreview {
+  validation: MonitoringExportValidation;
+  files: { name: string; content: string }[];
+}
+
+export interface MonitoringExportRecord {
+  id: string;
+  name: string;
+  revision: number;
+  format: MonitoringExportFormat;
+  version: MonitoringExportDraft['version'];
+  draft: MonitoringExportDraft;
+  validation: MonitoringExportValidation;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface MonitoringExportSaveInput {
+  id?: string;
+  draft: MonitoringExportDraft;
+  expectedRevision?: number;
+}
+
+export interface MonitoringExportRenderRequest {
+  id: string;
+  revision: number;
+  acknowledgeWarnings: boolean;
+}
+
+export interface MonitoringExportArtifact {
+  id: string;
+  fileName: string;
+  byteLength: number;
+  revision: number;
+  files: { name: string; byteLength: number }[];
+}
+
+export interface MonitoringExportsAPI {
+  list(): Promise<MonitoringExportRecord[]>;
+  get(id: string): Promise<MonitoringExportRecord | null>;
+  save(input: MonitoringExportSaveInput): Promise<MonitoringExportRecord>;
+  remove(id: string): Promise<void>;
+  validate(draft: MonitoringExportDraft): Promise<MonitoringExportValidation>;
+  /** Renders an unsaved draft so its files can be inspected; nothing is written. */
+  preview(draft: MonitoringExportDraft): Promise<MonitoringExportPreview>;
+  render(request: MonitoringExportRenderRequest): Promise<MonitoringExportArtifact>;
+  readChunk(
+    id: string,
+    offset: number,
+    limit?: number,
+  ): Promise<{ base64: string; nextOffset: number; done: boolean }>;
+  dispose(id: string): Promise<void>;
 }
 
 export interface TrapRule {
   id: string;
+  /** Set when stored data was unreadable; the rule is then disabled until saved again. */
+  diagnostic?: string;
   name: string;
   enabled: boolean;
   priority: number;
@@ -498,8 +1091,12 @@ export interface TrapRule {
   updatedAt: number;
 }
 
-export type TrapRuleDraft = Omit<TrapRule, 'id' | 'createdAt' | 'updatedAt'>;
-export type NotificationAgentSendRequest = NotificationPayload & { agentId: string };
+export type TrapRuleDraft = Omit<TrapRule, 'id' | 'createdAt' | 'updatedAt' | 'diagnostic'>;
+export type NotificationAgentSendRequest = NotificationPayload & {
+  agentId: string;
+  /** Destination UDP port; the profile's SNMP port is never used. Default 162. */
+  port?: number;
+};
 
 export type PollMode = 'raw' | 'delta' | 'rate-per-sec';
 export interface PollSeries {
@@ -535,6 +1132,8 @@ export interface PollWatch {
   operator?: '>' | '<' | '==' | '!=';
   threshold?: number;
   thresholdMode: 'value' | 'raw';
+  onEnterActions?: AutomationAction[];
+  onClearActions?: AutomationAction[];
   breaching: boolean;
   current?: PollSample;
   stats?: { min: number; max: number; avg: number };
@@ -595,6 +1194,8 @@ export interface DiscoveryResult {
   credentialLabel: string;
   credentialAgentId?: string;
   version: SnmpVersion;
+  /** UDP port that answered. */
+  port?: number;
   latencyMs: number;
   sysName?: string;
   sysDescr?: string;
@@ -627,6 +1228,74 @@ export interface PortViewRow {
   inErrorRate?: number;
   outErrorRate?: number;
 }
+
+export interface SwitchMapOperationStatus {
+  handleId: string;
+  agentId: string;
+  state: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed' | 'uncertain';
+  rowsCollected: number;
+  truncated: boolean;
+  startedAt: number;
+  finishedAt?: number;
+  error?: string;
+  result?: SwitchMapCollectionResult;
+}
+
+export interface SwitchMapStartInput {
+  agentId: string;
+  saveSnapshot?: boolean;
+  maxRows?: number;
+  staleEvidenceThresholdMs?: number;
+  snapshotRetention?: number;
+}
+
+export interface SwitchMapAPI {
+  probe(input: { agentId: string }): Promise<SwitchMapProbeResult>;
+  start(input: SwitchMapStartInput): Promise<OperationHandle>;
+  status(handleId: string): Promise<SwitchMapOperationStatus | null>;
+  cancel(handleId: string): Promise<void>;
+  snapshots: {
+    list(agentId?: string): Promise<SwitchMapSnapshotSummary[]>;
+    get(id: string): Promise<SwitchMapSnapshot | null>;
+  };
+  diff(beforeId: string, afterId: string): Promise<SwitchMapDiffRow[]>;
+  export(snapshotId: string, format: 'json' | 'csv'): Promise<string>;
+}
+
+export interface CiscoSnapshotOperationStatus {
+  handleId: string;
+  agentId: string;
+  state: 'queued' | 'running' | 'completed' | 'cancelled' | 'failed' | 'uncertain';
+  startedAt: number;
+  finishedAt?: number;
+  section?: CiscoSnapshotCollectedSection['section'];
+  error?: string;
+  probe?: CiscoSnapshotProbeResult;
+  result?: CiscoSnapshotCollected;
+}
+
+export interface CiscoSnapshotStartInput {
+  agentId: string;
+  saveSnapshot?: boolean;
+  maxRows?: number;
+  sectionTimeoutMs?: number;
+  snapshotRetention?: number;
+  enabledSections?: CiscoSnapshotCollectorSection[];
+}
+
+export interface CiscoSnapshotAPI {
+  probe(input: { agentId: string }): Promise<CiscoSnapshotProbeResult>;
+  start(input: CiscoSnapshotStartInput): Promise<OperationHandle>;
+  status(handleId: string): Promise<CiscoSnapshotOperationStatus | null>;
+  cancel(handleId: string): Promise<void>;
+  snapshots: {
+    list(agentId?: string): Promise<CiscoSnapshotSummary[]>;
+    get(id: string): Promise<CiscoSnapshot | null>;
+  };
+  diff(beforeId: string, afterId: string): Promise<CiscoSnapshotDiff>;
+  export(snapshotId: string, format: 'json' | 'csv' | 'markdown'): Promise<string>;
+}
+
 export interface ToolsAPI {
   polls: {
     list(): Promise<PollSeries[]>;
@@ -703,6 +1372,15 @@ export interface ToolsAPI {
     start(input: { agentAId: string; agentBId: string; baseOid: string }): Promise<OperationHandle>;
     cancel(handleId: string): Promise<void>;
     text(a: string, b: string): Promise<WalkDiffRow[]>;
+    /**
+     * Like `text`, plus the lines that were not understood. `keyColumnOid` (for
+     * example ifDescr) aligns table indexes by that column's values.
+     */
+    textReport(
+      a: string,
+      b: string,
+      options?: { keyColumnOid?: string },
+    ): Promise<{ rows: WalkDiffRow[]; unrecognizedA: number; unrecognizedB: number }>;
     snapshots(aId: string, bId: string): Promise<WalkDiffRow[]>;
   };
   ports: {
@@ -725,6 +1403,8 @@ export interface ToolsAPI {
     }): Promise<OperationHandle>;
     cancel(handleId: string): Promise<void>;
   };
+  switchMap: SwitchMapAPI;
+  cisco: CiscoSnapshotAPI;
 }
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -764,8 +1444,12 @@ export interface MibsAPI {
   startImport(request: MibStartImportRequest): Promise<OperationHandle>;
   list(): Promise<ModuleInfo[]>;
   module(moduleName: string): Promise<ModuleView | null>;
+  /** Raw source retained for a loaded user module, or null for bundled modules. */
+  source(moduleName: string): Promise<string | null>;
   moduleTree(moduleName: string, oid?: string): Promise<ModuleTreeNode[]>;
-  unload(moduleName: string): Promise<void>;
+  /** Loaded user modules that import, directly or transitively, from this module. */
+  dependents(moduleName: string): Promise<string[]>;
+  unload(moduleName: string, options?: { withDependents?: boolean }): Promise<void>;
   /** Children of an OID; omit for the tree roots. */
   tree(oid?: string): Promise<MibNodeSummary[]>;
   /** Detail for a numeric OID or symbol name. */
@@ -776,6 +1460,35 @@ export interface MibsAPI {
   resolve(oid: string): Promise<ResolvedName | null>;
   /** Translate numeric OIDs or symbolic names, preserving instance suffixes. */
   translate(oidOrName: string): Promise<OidTranslation | null>;
+  workspace: MibWorkspaceAPI;
+}
+
+export interface MibWorkspaceGetResult {
+  document: MibWorkspaceDocument;
+  draft: MibWorkspaceRevision | null;
+}
+
+export interface MibWorkspaceAPI {
+  list(): Promise<MibWorkspaceDocument[]>;
+  create(input: MibWorkspaceCreateInput): Promise<MibWorkspaceDocument>;
+  clone(input: MibWorkspaceCloneInput): Promise<MibWorkspaceDocument>;
+  get(id: string): Promise<MibWorkspaceGetResult | null>;
+  saveDraft(id: string, input: MibWorkspaceDraftInput): Promise<MibWorkspaceDocument>;
+  preview(id: string, beforeText?: string): Promise<MibWorkspacePreviewResult>;
+  diff(id: string, beforeText: string): Promise<MibWorkspacePreviewResult>;
+  activate(
+    id: string,
+    expectedDraftRevision: number,
+    confirmationToken: string,
+  ): Promise<MibWorkspaceDocument>;
+  history(id: string): Promise<MibWorkspaceRevision[]>;
+  restore(
+    id: string,
+    revision: number,
+    expectedDraftRevision: number,
+  ): Promise<MibWorkspaceDocument>;
+  export(id: string, revision?: number): Promise<MibWorkspaceExport>;
+  remove(id: string): Promise<void>;
 }
 
 export type LiveMibRefreshMode = 'adaptive' | 'fixed' | 'manual';
@@ -842,6 +1555,8 @@ export interface LiveMibScanStatus {
   startedAt: number;
   updatedAt: number;
   errors: { oid: string; message: string }[];
+  /** The instance cap was reached and more values exist on the device. */
+  truncated?: boolean;
 }
 
 export type LiveMibWriteRequest = AgentTarget & {
@@ -851,6 +1566,8 @@ export type LiveMibWriteRequest = AgentTarget & {
 
 export interface LiveMibWriteResult {
   value: DecodedVarbind;
+  /** The verification read differs from the requested value; `value` is what the device holds. */
+  mismatch?: boolean;
   verified: boolean;
 }
 
@@ -930,6 +1647,16 @@ export interface LiveMibsAPI {
 export interface EngineAPI {
   system: {
     info(): Promise<EngineInfo>;
+    /** Host lifecycle hook; stops owned schedulers, receivers, and active sessions. */
+    shutdown(): Promise<void>;
+    /**
+     * Appliance only, set by its control plane and never by a tenant: the private networks
+     * that outbound connections may reach. Kept for the next start.
+     */
+    setDestinationPolicy(policy: {
+      privateNetworks: 'allow' | 'restrict';
+      allowed: string[];
+    }): Promise<void>;
   };
   packets: {
     history(): Promise<PacketTraceEvent[]>;
@@ -938,7 +1665,10 @@ export interface EngineAPI {
     retryPersistence(): Promise<PacketTraceServiceStatus>;
     clear(): Promise<void>;
     export: {
-      create(): Promise<{ id: string; fileName: string; byteLength: number }>;
+      /** A masked file carries no v1/v2c community; its id says so. */
+      create(options?: {
+        maskCommunities?: boolean;
+      }): Promise<{ id: string; fileName: string; byteLength: number }>;
       readChunk(
         id: string,
         offset: number,
@@ -1018,4 +1748,9 @@ export interface EngineAPI {
   resolver: ResolverAPI;
   tools: ToolsAPI;
   logs: LogsAPI;
+  automation: AutomationAPI;
+  diagnostics: DiagnosticsAPI;
+  exports: {
+    monitoring: MonitoringExportsAPI;
+  };
 }

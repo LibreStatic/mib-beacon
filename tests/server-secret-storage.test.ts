@@ -90,20 +90,22 @@ describe('LAN server credential storage', () => {
   it('injects the configured encrypted store into the LAN server engine', () => {
     const server = readFileSync(new URL('../apps/server/src/server.ts', import.meta.url), 'utf8');
 
-    expect(server).toContain(
-      "import { createServerSecretStore, resolveServerSecretKey, verifyServerSecretStore } from './secrets';",
+    expect(server).toMatch(
+      /import \{\s*createServerSecretStore,\s*resolveServerSecretKey,\s*verifyServerSecretStore,\s*\} from '\.\/secrets';/s,
     );
     expect(server).toContain("filePath: path.join(DATA_DIR, 'credentials.json')");
     expect(server).toContain('key: await resolveServerSecretKey({');
+    expect(server).toContain('keyFile: process.env.MIB_BEACON_SERVER_SECRET_KEY_FILE');
     expect(server).toContain("allowGeneratedKey: process.env.MIB_BEACON_SERVER_GENERATE_SECRET_KEY === 'true'");
     expect(server).toContain('await verifyServerSecretStore(secretStoreOptions)');
-    expect(server).toContain('createNodeTransport({ dataDir: DATA_DIR, secrets })');
+    expect(server).toMatch(/createNodeTransport\(\{\s*host:\s*'desktop-daemon',\s*dataDir:\s*DATA_DIR,\s*secrets\s*\}\)/);
   });
 
   it('bootstraps a persisted credential key for the Compose runtime', () => {
     const compose = readFileSync(new URL('../compose.yml', import.meta.url), 'utf8');
 
-    expect(compose).toContain('MIB_BEACON_SERVER_SECRET_KEY: "${MIB_BEACON_SERVER_SECRET_KEY:-}"');
-    expect(compose).toContain('MIB_BEACON_SERVER_GENERATE_SECRET_KEY: "true"');
+    expect(compose).toContain('MIB_BEACON_SERVER_SECRET_KEY_FILE: /run/secrets/mibbeacon-server-key');
+    expect(compose).toMatch(/MIB_BEACON_SERVER_GENERATE_SECRET_KEY:\s+['"]false['"]/);
+    expect(compose).toContain('mibbeacon-server-key:');
   });
 });

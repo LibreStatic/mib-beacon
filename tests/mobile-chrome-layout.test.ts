@@ -6,21 +6,20 @@ function read(path: string): string {
 }
 
 describe('mobile application chrome', () => {
-  it('uses two equally sized 44px square header actions', () => {
+  it('keeps one phone header with 44px actions and one account button', () => {
     const appRoot = read('packages/app/src/AppRoot.tsx');
 
-    expect(appRoot.match(/<MobileHeaderAction\b/g)).toHaveLength(2);
+    expect(appRoot.match(/<MobileHeaderAction\b/g)).toHaveLength(1);
+    expect(appRoot).toContain('<AccountMenu variant="icon" all />');
     expect(appRoot).toMatch(/mobileHeaderAction:\s*\{[^}]*width:\s*44[^}]*height:\s*44/s);
   });
 
-  it('reserves the collapsed packet trigger lane above compact content', () => {
+  it('reserves the collapsed packet trigger lane below compact content', () => {
     const appRoot = read('packages/app/src/AppRoot.tsx');
     const packetLayout = read('packages/app/src/packet-console.ts');
 
     expect(packetLayout).toContain('export const MOBILE_PACKET_CONSOLE_COLLAPSED_SIZE = 24;');
     expect(appRoot).toContain("mode === 'compact' ? styles.mobileBody : null");
-    expect(appRoot).toMatch(
-      /mobileBody:\s*\{[^}]*paddingTop:\s*MOBILE_PACKET_CONSOLE_COLLAPSED_SIZE[^}]*\}/s,
-    );
+    expect(appRoot).toContain('mobileBody: { paddingBottom: packetDockHeight(Platform.OS) }');
   });
 });

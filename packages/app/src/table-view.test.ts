@@ -6,7 +6,13 @@ describe('Table View row assembly', () => {
     const rows = buildTableRows(
       [
         { oid: '1.3.6.1.1.10.0.0.1.80', type: 2, typeName: 'Integer', value: 1, isError: false },
-        { oid: '1.3.6.1.2.10.0.0.1.80', type: 4, typeName: 'OctetString', value: 'open', isError: false },
+        {
+          oid: '1.3.6.1.2.10.0.0.1.80',
+          type: 4,
+          typeName: 'OctetString',
+          value: 'open',
+          isError: false,
+        },
         { oid: '1.3.6.1.1.10.0.0.2.443', type: 2, typeName: 'Integer', value: 2, isError: false },
       ],
       [

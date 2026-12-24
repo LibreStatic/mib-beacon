@@ -1,10 +1,22 @@
 import type { ParseDiagnostic } from './diagnostics';
 import { MibStore } from './mib-store';
-import type { MibTextFile } from './types';
+import { normalizeMibSource } from './normalize';
+import type { ImportResult, MibTextFile } from './types';
+import {
+  importsFromText,
+  PARSER_HASH_ALGORITHM,
+  PARSER_PROTOCOL_VERSION,
+  hashParserInput,
+  validateParserSnapshot,
+  type ParserError,
+  type ParserProgress,
+  type ParserSnapshot,
+  type ParserSymbol,
+  type ParserTable,
+  type ParserOptions,
+} from './worker/protocol';
 
-export interface NormalizedMibSource extends MibTextFile {
-  diagnostics: ParseDiagnostic[];
-}
+export { normalizeMibSource, type NormalizedMibSource } from './normalize';
 
 export interface ParsedFile {
   name: string;
@@ -22,114 +34,6 @@ export interface ParsedBatch {
 export interface IncrementalParseOptions {
   yieldEvery?: number;
   onProgress?: (progress: { completed: number; total: number; file: ParsedFile }) => void;
-}
-
-export function normalizeMibSource(source: MibTextFile): NormalizedMibSource {
-  const diagnostics: ParseDiagnostic[] = [];
-  let content = source.content;
-  if (content.startsWith('\uFEFF')) {
-    content = content.slice(1);
-    diagnostics.push(
-      recovered(source.name, 1, 'Stripped UTF-8 byte-order mark', 'stripped UTF-8 BOM'),
-    );
-  }
-  if (/\r/.test(content)) {
-    content = content.replace(/\r\n?/g, '\n');
-    diagnostics.push(
-      recovered(source.name, 1, 'Normalized CR/CRLF line endings', 'normalized line endings'),
-    );
-  }
-  if (/\t/.test(content)) {
-    const line = firstLineOf(content, /\t/);
-    content = content.replace(/\t/g, '  ');
-    diagnostics.push(
-      recovered(source.name, line, 'Expanded tab characters', 'expanded tab characters'),
-    );
-  }
-  if (/\f/.test(content)) {
-    const line = firstLineOf(content, /\f/);
-    content = content.replace(/\f/g, '\n');
-    diagnostics.push(
-      recovered(
-        source.name,
-        line,
-        'Replaced formfeed page break',
-        'replaced formfeed with newline',
-      ),
-    );
-  }
-  // eslint-disable-next-line no-control-regex -- these are the exact invalid SMI bytes we remove
-  const controlCharacters = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
-  content = content.replace(controlCharacters, (character, offset) => {
-    const code = character.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0');
-    diagnostics.push(
-      recovered(
-        source.name,
-        lineAt(content, offset),
-        `Removed control character U+${code}`,
-        `removed control character U+${code}`,
-      ),
-    );
-    return '';
-  });
-  const identifierRecoveries = new Set<string>();
-  content = replaceCodeIdentifiers(content, (identifier, offset) => {
-    if (!identifier.includes('_')) return identifier;
-    if (!identifierRecoveries.has(identifier)) {
-      diagnostics.push(
-        recovered(
-          source.name,
-          lineAt(content, offset),
-          `Replaced underscores in identifier ${identifier}`,
-          `replaced underscore in identifier ${identifier}`,
-        ),
-      );
-      identifierRecoveries.add(identifier);
-    }
-    return identifier.replace(/_/g, '-');
-  });
-  const structure = structureOnly(content);
-  if (
-    /\{\s*enterprises\b/i.test(structure) &&
-    !/\bIMPORTS\b[\s\S]*?\benterprises\b[\s\S]*?;/i.test(structure)
-  ) {
-    if (/\bIMPORTS\b/i.test(structure)) {
-      content = content.replace(/\bIMPORTS\b/i, 'IMPORTS\n  enterprises FROM SNMPv2-SMI\n');
-    } else {
-      content = content.replace(
-        /\b(?:PIB-)?DEFINITIONS\s*::=\s*BEGIN\b/i,
-        (header) => `${header}\nIMPORTS enterprises FROM SNMPv2-SMI;`,
-      );
-    }
-    diagnostics.push({
-      severity: 'recovered',
-      file: source.name,
-      module: 'SNMPv2-SMI',
-      symbol: 'enterprises',
-      message: 'Injected omitted well-known enterprises import',
-      recovery: 'injected enterprises import from SNMPv2-SMI',
-    });
-  }
-  content = content.replace(
-    /\bCounter64\s+FROM\s+([A-Za-z][A-Za-z0-9-]*)/gi,
-    (clause, provider: string, offset: number) => {
-      if (provider.toUpperCase() === 'SNMPV2-SMI') return clause;
-      diagnostics.push({
-        severity: 'recovered',
-        file: source.name,
-        module: 'SNMPv2-SMI',
-        line: lineAt(content, offset),
-        symbol: 'Counter64',
-        message: `Counter64 was imported from ${provider}; its standard provider is SNMPv2-SMI`,
-        recovery: `rewrote Counter64 import from ${provider} to SNMPv2-SMI`,
-      });
-      return 'Counter64 FROM SNMPv2-SMI';
-    },
-  );
-  content = sanitizeDescriptions(content, source.name, diagnostics);
-  content = dropUnresolvedOidAssignments(content, source.name, diagnostics);
-  addMacroCompatibilityDiagnostics(content, source.name, diagnostics);
-  return { ...source, content, diagnostics };
 }
 
 export function parseModules(input: MibTextFile[]): ParsedBatch {
@@ -155,24 +59,176 @@ export async function parseModulesIncremental(
   return batchFromFiles(files);
 }
 
-function parseSource(store: MibStore, source: MibTextFile): ParsedFile {
-  const normalized = normalizeMibSource(source);
-  const diagnostics = [...normalized.diagnostics];
-  const moduleNames = definedModules(normalized.content);
-  let content = normalized.content;
-  if (moduleNames.length > 0 && !/\bEND\s*$/i.test(structureOnly(content).trim())) {
-    content = `${content.trimEnd()}\nEND`;
-    diagnostics.push({
-      severity: 'recovered',
-      file: source.name,
-      module: moduleNames[0],
-      line: content.split('\n').length,
-      message: 'Appended missing terminating END statement',
-      recovery: 'appended terminating END',
-    });
+/**
+ * Parse into a JSON-safe result. The live catalog is never passed across this
+ * boundary; its compiled modules may be supplied as context, and the compiled
+ * output is installed on the owner side without parsing again.
+ */
+export async function parseToSnapshot(
+  input: MibTextFile[],
+  options: ParserOptions = {},
+  signalProgress?: (progress: ParserProgress) => void,
+  isCancelled: () => boolean = () => false,
+): Promise<ParserSnapshot> {
+  const inputHash = hashParserInput(input);
+  const errors: ParserError[] = [];
+  const total = input.length;
+  const progress = (value: ParserProgress) => signalProgress?.({ ...value });
+  progress({ stage: 'queued', completed: 0, total });
+
+  const store = new MibStore();
+  if (options.context) store.installCompiled(options.context);
+  const before = store.userModuleNames();
+  let result: ImportResult = { loaded: [], errors: [] };
+  if (!isCancelled()) {
+    let lastYield = Date.now();
+    try {
+      result = options.replaceModules?.length
+        ? store.replaceTexts(input, options.replaceModules)
+        : await store.importTextsResumable(input, {
+            isCancelled,
+            onFile: (completed, file) => progress({ stage: 'parsing', completed, total, file }),
+            yieldToHost: async () => {
+              if (Date.now() - lastYield < 30) return;
+              await new Promise<void>((resolve) => setTimeout(resolve, 0));
+              lastYield = Date.now();
+            },
+          });
+    } catch (error) {
+      if (!isCancelled()) throw error;
+    }
   }
 
-  const result = store.importTexts([{ ...normalized, content }]);
+  const cancelled = isCancelled();
+  if (cancelled) {
+    errors.push({ code: 'PARSER_CANCELLED', message: 'Parser job cancelled' });
+    result = { loaded: [], errors: [] };
+  }
+  for (const error of result.errors) {
+    errors.push({
+      code: 'PARSER_FAILED',
+      message: error.message.slice(0, 1_000),
+      ...(input.some((file) => file.name === error.name) ? { file: error.name } : {}),
+    });
+  }
+  const after = new Set(store.userModuleNames());
+  const compiled = store.exportCompiled(result.loaded);
+  const normalizationDiagnostics: ParseDiagnostic[][] = [];
+  const parsedFiles = cancelled
+    ? []
+    : input.map((file): ParsedFile => {
+        const diagnostics = (result.diagnostics ?? []).filter((item) => item.file === file.name);
+        const modules = compiled.documents.find((doc) => doc.content === file.content)?.modules;
+        return {
+          name: file.name,
+          status: !modules
+            ? 'failed'
+            : diagnostics.length > 0
+              ? 'recovered-with-diagnostics'
+              : 'ok',
+          modules: modules ? [...modules] : [],
+          diagnostics,
+        };
+      });
+  const normalizedFiles = input.map((file) => {
+    const { diagnostics, ...normalized } = normalizeMibSource(file);
+    normalizationDiagnostics.push(diagnostics);
+    return normalized;
+  });
+  const stage: ParserProgress['stage'] = cancelled
+    ? 'cancelled'
+    : result.loaded.length === 0 && errors.length > 0
+      ? 'failed'
+      : 'completed';
+  const last = parsedFiles.at(-1)?.name;
+  const terminal: ParserProgress = {
+    stage,
+    completed: parsedFiles.length,
+    total,
+    ...(last ? { file: last } : {}),
+  };
+  progress(terminal);
+  return {
+    protocolVersion: PARSER_PROTOCOL_VERSION,
+    hashAlgorithm: PARSER_HASH_ALGORITHM,
+    inputHash,
+    files: input.map((file) => ({ ...file })),
+    normalizedFiles,
+    loaded: [...result.loaded],
+    parsedFiles,
+    diagnostics: result.diagnostics ?? [],
+    symbols: options.reviewOnly ? [] : extractSymbols(normalizedFiles, parsedFiles),
+    tables: options.reviewOnly ? [] : extractTables(normalizedFiles, parsedFiles),
+    imports: options.reviewOnly
+      ? []
+      : normalizedFiles.flatMap((file) => importsFromText(file.content)),
+    normalizationDiagnostics,
+    progress: terminal,
+    errors,
+    ...(options.reviewOnly ? {} : { compiled }),
+    removed: before.filter((module) => !after.has(module)),
+    result,
+  };
+}
+
+/** Install a validated, completed snapshot; the live store is untouched on failure. */
+export function applyParsedSnapshot(store: MibStore, snapshot: ParserSnapshot): string[] {
+  validateParserSnapshot(snapshot);
+  if (snapshot.progress.stage !== 'completed' || !snapshot.compiled) {
+    throw new Error('Cannot apply an incomplete or failed parser snapshot');
+  }
+  const candidate = store.fork();
+  candidate.remove(snapshot.removed ?? []);
+  const taken = new Set(candidate.userModuleNames());
+  const duplicate = snapshot.loaded.find((module) => taken.has(module));
+  if (duplicate) throw new Error(`Parser snapshot rejected: ${duplicate} is already loaded`);
+  candidate.installCompiled(snapshot.compiled);
+  store.adopt(candidate);
+  return [...snapshot.loaded];
+}
+
+function extractSymbols(files: MibTextFile[], parsedFiles: ParsedFile[]): ParserSymbol[] {
+  const result: ParserSymbol[] = [];
+  for (const file of files) {
+    const modules = parsedFiles.find((parsed) => parsed.name === file.name)?.modules ?? [];
+    for (const match of file.content.matchAll(/\b([A-Za-z][A-Za-z0-9-]*)\s+(OBJECT IDENTIFIER|OBJECT-TYPE|OBJECT-IDENTITY|NOTIFICATION-TYPE|MODULE-IDENTITY)\b/gi)) {
+      const module = modules[0];
+      const kind = symbolKind(match[2]);
+      if (module && match[1]) result.push({ module, name: match[1], kind });
+    }
+  }
+  return result;
+}
+
+function symbolKind(value: string | undefined): ParserSymbol['kind'] {
+  switch (value?.toUpperCase()) {
+    case 'OBJECT IDENTIFIER': return 'object-identifier';
+    case 'OBJECT-TYPE': return 'object-type';
+    case 'OBJECT-IDENTITY': return 'object-identity';
+    case 'NOTIFICATION-TYPE': return 'notification';
+    case 'MODULE-IDENTITY': return 'module-identity';
+    default: return 'other';
+  }
+}
+
+function extractTables(files: MibTextFile[], parsedFiles: ParsedFile[]): ParserTable[] {
+  const tables: ParserTable[] = [];
+  for (const file of files) {
+    const module = parsedFiles.find((parsed) => parsed.name === file.name)?.modules[0];
+    if (!module) continue;
+    for (const match of file.content.matchAll(/\b([A-Za-z][A-Za-z0-9-]*)\s+OBJECT-TYPE\b([\s\S]*?)(?=\n[A-Za-z][A-Za-z0-9-]*\s+(?:OBJECT|MODULE|NOTIFICATION)|\nEND\b)/gi)) {
+      const body = match[2] ?? '';
+      if (!/\bINDEX\b|\bAUGMENTS\b/i.test(body)) continue;
+      const columns = [...body.matchAll(/\b([A-Za-z][A-Za-z0-9-]*)\b/g)].map((item) => item[1]!).filter((name) => !/^(OBJECT|TYPE|INDEX|AUGMENTS)$/i.test(name));
+      tables.push({ module, name: match[1]!, columns: [...new Set(columns)].slice(0, 32) });
+    }
+  }
+  return tables;
+}
+
+function parseSource(store: MibStore, source: MibTextFile): ParsedFile {
+  const result = store.importTexts([source]);
+  const diagnostics = [...(result.diagnostics ?? [])].filter((item) => item.severity !== 'error');
   if (result.loaded.length > 0) {
     return {
       name: source.name,
@@ -181,7 +237,6 @@ function parseSource(store: MibStore, source: MibTextFile): ParsedFile {
       diagnostics,
     };
   }
-
   for (const error of result.errors) {
     if (error.missingImports?.length) {
       for (const missing of error.missingImports) {
@@ -206,192 +261,4 @@ function batchFromFiles(files: ParsedFile[]): ParsedBatch {
     files,
     diagnostics: files.flatMap((file) => file.diagnostics),
   };
-}
-
-function recovered(file: string, line: number, message: string, recovery: string): ParseDiagnostic {
-  return { severity: 'recovered', file, line, message, recovery };
-}
-
-function firstLineOf(content: string, pattern: RegExp): number {
-  const offset = content.search(pattern);
-  return offset < 0 ? 1 : lineAt(content, offset);
-}
-
-function lineAt(content: string, offset: number): number {
-  return content.slice(0, offset).split('\n').length;
-}
-
-function definedModules(content: string): string[] {
-  return [
-    ...structureOnly(content).matchAll(
-      /\b([A-Za-z][A-Za-z0-9-]*)\s+(?:PIB-)?DEFINITIONS\s*::=\s*BEGIN\b/gi,
-    ),
-  ].flatMap((match) => (match[1] ? [match[1]] : []));
-}
-
-function structureOnly(content: string): string {
-  return content.replace(/--[^\r\n]*/g, '').replace(/"(?:""|[^"])*"/g, '""');
-}
-
-function replaceCodeIdentifiers(
-  content: string,
-  transform: (identifier: string, offset: number) => string,
-): string {
-  let output = '';
-  let offset = 0;
-  let inString = false;
-  let inComment = false;
-  while (offset < content.length) {
-    const character = content[offset]!;
-    const next = content[offset + 1];
-    if (inComment) {
-      output += character;
-      offset += 1;
-      if (character === '\n' || character === '\r') inComment = false;
-      continue;
-    }
-    if (inString) {
-      output += character;
-      offset += 1;
-      if (character === '"' && next === '"') {
-        output += next;
-        offset += 1;
-      } else if (character === '"') inString = false;
-      continue;
-    }
-    if (character === '-' && next === '-') {
-      output += '--';
-      offset += 2;
-      inComment = true;
-      continue;
-    }
-    if (character === '"') {
-      output += character;
-      offset += 1;
-      inString = true;
-      continue;
-    }
-    if (/[A-Za-z]/.test(character)) {
-      const match = content.slice(offset).match(/^[A-Za-z][A-Za-z0-9_-]*/)!;
-      output += transform(match[0], offset);
-      offset += match[0].length;
-      continue;
-    }
-    output += character;
-    offset += 1;
-  }
-  return output;
-}
-
-function sanitizeDescriptions(
-  content: string,
-  file: string,
-  diagnostics: ParseDiagnostic[],
-): string {
-  return content.replace(
-    /(\bDESCRIPTION\s+")([\s\S]*?)("\s*)(?=(?:REFERENCE|DEFVAL|INDEX|AUGMENTS|::=))/gi,
-    (whole, opening: string, body: string, closing: string, offset: number) => {
-      const sentinel = '\uE000';
-      const sanitized = body
-        .replace(/[“”]/g, "'")
-        .replace(/''/g, "'")
-        .replace(/""/g, sentinel)
-        .replace(/"/g, '""')
-        .replaceAll(sentinel, '""');
-      if (sanitized === body) return whole;
-      diagnostics.push({
-        severity: 'recovered',
-        file,
-        line: lineAt(content, offset),
-        message: 'Sanitized malformed punctuation and unescaped quotes in DESCRIPTION',
-        recovery: 'sanitized DESCRIPTION string',
-      });
-      return `${opening}${sanitized}${closing}`;
-    },
-  );
-}
-
-function dropUnresolvedOidAssignments(
-  content: string,
-  file: string,
-  diagnostics: ParseDiagnostic[],
-): string {
-  const structure = structureOnly(content);
-  const known = new Set(['iso', 'ccitt', 'joint-iso-ccitt']);
-  for (const match of structure.matchAll(
-    /\b([A-Za-z][A-Za-z0-9-]*)\s+(?:OBJECT IDENTIFIER|OBJECT-TYPE|MODULE-IDENTITY|OBJECT-IDENTITY|NOTIFICATION-TYPE)\b/gi,
-  )) {
-    if (match[1]) known.add(match[1]);
-  }
-  for (const clause of structure.matchAll(/\bIMPORTS\b([\s\S]*?);/gi)) {
-    for (const group of clause[1]?.matchAll(
-      /([A-Za-z][A-Za-z0-9-]*(?:\s*,\s*[A-Za-z][A-Za-z0-9-]*)*)\s+FROM\s+[A-Za-z][A-Za-z0-9-]*/gi,
-    ) ?? []) {
-      group[1]?.split(/\s*,\s*/).forEach((symbol) => known.add(symbol));
-    }
-  }
-  return content.replace(
-    /(^|\n)([ \t]*)([A-Za-z][A-Za-z0-9-]*)\s+OBJECT IDENTIFIER\s*::=\s*\{\s*([A-Za-z][A-Za-z0-9-]*)\s+\d+\s*\}[^\r\n]*/gi,
-    (whole, prefix: string, _indent: string, symbol: string, parent: string, offset: number) => {
-      if (known.has(parent)) return whole;
-      diagnostics.push({
-        severity: 'warning',
-        file,
-        line: lineAt(content, offset),
-        symbol,
-        message: `Dropped ${symbol} because parent ${parent} cannot be resolved`,
-        recovery: 'kept loadable objects and dropped unresolved object',
-      });
-      return prefix;
-    },
-  );
-}
-
-function addMacroCompatibilityDiagnostics(
-  content: string,
-  file: string,
-  diagnostics: ParseDiagnostic[],
-): void {
-  const structure = structureOnly(content);
-  const module = definedModules(content)[0];
-  const identityCount = [...structure.matchAll(/\bMODULE-IDENTITY\b/gi)].length;
-  if (/\bOBJECT-TYPE\b/i.test(structure) && identityCount === 0) {
-    diagnostics.push({
-      severity: 'warning',
-      file,
-      module,
-      message: 'Module defines managed objects without a MODULE-IDENTITY declaration',
-      recovery: 'accepted module without MODULE-IDENTITY',
-    });
-  } else if (identityCount > 1) {
-    diagnostics.push({
-      severity: 'warning',
-      file,
-      module,
-      message: `Module contains ${identityCount} MODULE-IDENTITY declarations`,
-      recovery: 'accepted duplicate MODULE-IDENTITY declarations',
-    });
-  }
-  if (/\bACCESS\b/i.test(structure) && /\bMAX-ACCESS\b/i.test(structure)) {
-    diagnostics.push({
-      severity: 'warning',
-      file,
-      module,
-      message: 'Module mixes SMIv1 ACCESS with SMIv2 MAX-ACCESS clauses',
-      recovery: 'accepted mixed SMIv1 and SMIv2 access macros',
-    });
-  }
-  for (const match of structure.matchAll(
-    /(?:^|\n)[ \t]*([A-Z][A-Za-z0-9-]*)\s+(?:OBJECT IDENTIFIER|OBJECT-TYPE|OBJECT-IDENTITY|NOTIFICATION-TYPE|MODULE-IDENTITY)\b/g,
-  )) {
-    diagnostics.push({
-      severity: 'warning',
-      file,
-      module,
-      line: match.index === undefined ? undefined : lineAt(structure, match.index),
-      symbol: match[1],
-      message: `Value identifier ${match[1]} starts with an uppercase letter`,
-      recovery: 'accepted uppercase value identifier',
-    });
-  }
 }

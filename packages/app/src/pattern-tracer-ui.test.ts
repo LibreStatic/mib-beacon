@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import toolsScreenSource from './screens/ToolsScreen.tsx?raw';
+import { toolsScreenSource } from './tools-screen-source.test-helper';
 import chartSource from './components/ToolLineChart.tsx?raw';
 import appRootSource from './AppRoot.tsx?raw';
 
@@ -17,7 +17,7 @@ describe('pattern tracer UI wiring', () => {
     expect(appRootSource).toContain('disposePatternPersistentCollectionsController(engine)');
     expect(toolsScreenSource).toContain('hiddenPatternSessionIds');
     expect(toolsScreenSource).toContain("['done', 'error', 'pattern-finished']");
-    expect(toolsScreenSource).toContain("patternStopping ? 'STOPPING' : 'RUNNING'");
+    expect(toolsScreenSource).toMatch(/patternStopping\s*\?\s*'STOPPING'\s*:\s*'RUNNING'/);
   });
 
   it('renders marker lines and a latency polyline in the exported SVG', () => {

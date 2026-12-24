@@ -1,21 +1,61 @@
 name: mib-beacon
 
+# Default deployment: rootless Podman or rootless Docker. The server refuses a rootful
+# runtime unless compose.rootful.yml adds the explicit opt-in.
+
 services:
   mibbeacon-server:
     build:
       context: .
       dockerfile: apps/server/Dockerfile
     init: true
-    network_mode: host
+    # In a rootless runtime, container UID 0 is the unprivileged user that owns the
+    # runtime socket, the key file, and the IPC directory.
+    user: "${MIB_BEACON_CONTAINER_USER:-0:0}"
+    # Published on loopback for the TLS reverse proxy. Trap ports belong to the tenant
+    # workers: see MIB_BEACON_WORKER_TRAP_PORTS.
+    ports:
+      - "${MIB_BEACON_SERVER_BIND:-127.0.0.1}:${MIB_BEACON_SERVER_PORT:-8899}:${MIB_BEACON_SERVER_PORT:-8899}/tcp"
     environment:
       MIB_BEACON_SERVER_HOST: 0.0.0.0
       MIB_BEACON_SERVER_PORT: ${MIB_BEACON_SERVER_PORT:-8899}
       MIB_BEACON_SERVER_DATA: /data
-      MIB_BEACON_SERVER_SECRET_KEY: "${MIB_BEACON_SERVER_SECRET_KEY:-}"
-      MIB_BEACON_SERVER_GENERATE_SECRET_KEY: "true"
+      MIB_BEACON_SERVER_SECRET_KEY_FILE: /run/secrets/mibbeacon-server-key
+      MIB_BEACON_SERVER_GENERATE_SECRET_KEY: 'false'
+      MIB_BEACON_TENANT_WORKER_RUNTIME: docker
+      MIB_BEACON_WORKER_IMAGE: ${MIB_BEACON_WORKER_IMAGE:?Set MIB_BEACON_WORKER_IMAGE to a digest-pinned worker image}
+      MIB_BEACON_WORKER_NETWORK: ${MIB_BEACON_WORKER_NETWORK:-mibbeacon-workers}
+      MIB_BEACON_WORKER_IPC_ROOT: ${MIB_BEACON_WORKER_IPC_ROOT:?Set MIB_BEACON_WORKER_IPC_ROOT to an absolute host path}
+      MIB_BEACON_SERVER_TRUSTED_TLS_PROXY: ${MIB_BEACON_SERVER_TRUSTED_TLS_PROXY:-}
+      MIB_BEACON_ALLOWED_ORIGINS: ${MIB_BEACON_ALLOWED_ORIGINS:?Set MIB_BEACON_ALLOWED_ORIGINS to the https origin of the TLS proxy}
+      MIB_BEACON_BOOTSTRAP: ${MIB_BEACON_BOOTSTRAP:-0}
+      MIB_BEACON_SERVER_METRICS: ${MIB_BEACON_SERVER_METRICS:-false}
+      MIB_BEACON_WORKER_TRAP_PORTS: ${MIB_BEACON_WORKER_TRAP_PORTS:-}
+      MIB_BEACON_BACKUP_DIR: /backups
+      MIB_BEACON_BACKUP_KEEP: ${MIB_BEACON_BACKUP_KEEP:-7}
+      MIB_BEACON_MAX_ACTIVE_WORKERS: ${MIB_BEACON_MAX_ACTIVE_WORKERS:-}
+      MIB_BEACON_PREWARM_TENANTS: ${MIB_BEACON_PREWARM_TENANTS:-}
+    secrets:
+      - mibbeacon-server-key
+    # Group shared with the worker image for the private IPC sockets.
+    group_add:
+      - "10001"
     volumes:
       - mibbeacon-server-data:/data
+      # Encrypted archives. Point MIB_BEACON_BACKUP_VOLUME at a host directory or another disk.
+      - ${MIB_BEACON_BACKUP_VOLUME:-mibbeacon-server-backups}:/backups
+      - type: bind
+        source: ${MIB_BEACON_RUNTIME_SOCKET:?Set MIB_BEACON_RUNTIME_SOCKET to the rootless Podman or Docker socket}
+        target: /var/run/docker.sock
+        read_only: true
+      - type: bind
+        source: ${MIB_BEACON_WORKER_IPC_ROOT:?Set MIB_BEACON_WORKER_IPC_ROOT to an absolute host path}
+        target: ${MIB_BEACON_WORKER_IPC_ROOT:?Set MIB_BEACON_WORKER_IPC_ROOT to an absolute host path}
     read_only: true
+    cap_drop:
+      - ALL
+    pids_limit: 512
+    mem_limit: 1g
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
     security_opt:
@@ -26,7 +66,7 @@ services:
         - CMD
         - node
         - -e
-        - "fetch('http://127.0.0.1:'+process.env.MIB_BEACON_SERVER_PORT).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+        - "fetch('http://127.0.0.1:'+process.env.MIB_BEACON_SERVER_PORT+'/api/v1/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
       interval: 30s
       timeout: 5s
       start_period: 10s
@@ -34,3 +74,8 @@ services:
 
 volumes:
   mibbeacon-server-data:
+  mibbeacon-server-backups:
+
+secrets:
+  mibbeacon-server-key:
+    file: ${MIB_BEACON_SERVER_SECRET_KEY_FILE:?Set MIB_BEACON_SERVER_SECRET_KEY_FILE to a mode-0600 base64 32-byte key file}

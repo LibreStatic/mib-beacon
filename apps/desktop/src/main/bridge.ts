@@ -59,7 +59,7 @@ export function registerEngineBridge(
           pending.push(event);
           pendingResolverEvents.set(event.handleId, pending);
         }
-        if (['done', 'error', 'partial', 'cancelled', 'expired'].includes(event.kind)) {
+        if (['done', 'error', 'partial', 'incomplete', 'cancelled', 'expired'].includes(event.kind)) {
           ownerByHandle.delete(event.handleId);
         }
         return;

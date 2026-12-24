@@ -4,6 +4,8 @@ import { getActiveSettingsSection } from './settings-navigation';
 describe('getActiveSettingsSection', () => {
   const offsets = {
     appearance: 0,
+    language: 60,
+    runtime: 120,
     liveMibs: 220,
     updates: 440,
     privacy: 660,
@@ -23,6 +25,10 @@ describe('getActiveSettingsSection', () => {
 
   it('falls back to appearance while section layouts are incomplete', () => {
     expect(getActiveSettingsSection({}, 500)).toBe('appearance');
+  });
+
+  it('tracks the runtime capability section', () => {
+    expect(getActiveSettingsSection(offsets, 100)).toBe('runtime');
   });
 
   it('keeps the final category active when the page reaches its maximum scroll', () => {

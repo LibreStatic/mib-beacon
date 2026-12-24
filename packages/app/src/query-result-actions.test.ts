@@ -1,9 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  canOpenResultTable,
-  copyResultText,
-  resolveResultNode,
-} from './query-result-actions';
+import { canOpenResultTable, copyResultText, resolveResultNode } from './query-result-actions';
 
 describe('query result actions', () => {
   it('resolves an instance OID to its loaded MIB definition before inspection', async () => {
@@ -39,7 +35,9 @@ describe('query result actions', () => {
   it('falls back to the legacy browser copy path when Clipboard API is unavailable', async () => {
     const legacyCopy = vi.fn().mockReturnValue(true);
 
-    await expect(copyResultText('sysObjectID.0\tvalue\tOID', { legacyCopy })).resolves.toBeUndefined();
+    await expect(
+      copyResultText('sysObjectID.0\tvalue\tOID', { legacyCopy }),
+    ).resolves.toBeUndefined();
     expect(legacyCopy).toHaveBeenCalledWith('sysObjectID.0\tvalue\tOID');
   });
 

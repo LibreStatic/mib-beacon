@@ -19,6 +19,7 @@ describe('versioned AGENTS validation matrix', () => {
       'agents',
       'traps',
       'tools',
+      'mibs',
       'settings',
     ]);
     expect(matrix.viewports.map(({ width }) => width)).toEqual(
@@ -51,13 +52,27 @@ describe('versioned AGENTS validation matrix', () => {
     );
   });
 
+  it('audits every route of the browser audit and executes each declared assertion', () => {
+    const script = fs.readFileSync('dev/audit/validation-matrix.py', 'utf8');
+    const audit = fs.readFileSync('dev/audit/ui-browser-audit.py', 'utf8');
+    const block = audit.split('ROUTES = (')[1]!.split('\nVIEWPORTS')[0]!;
+    for (const [, id] of block.matchAll(/\("([a-z-]+)",/g)) {
+      expect(matrix.routes.map((route) => route.id)).toContain(id);
+    }
+    for (const assertion of matrix.browserAssertions) {
+      expect(script, assertion).toContain(`"${assertion}"`);
+    }
+    expect(matrix.routes.some((route) => (route as { split?: boolean }).split)).toBe(true);
+    expect(script).toContain('split workspace has no pane divider');
+  });
+
   it('is enforced by CI and Android release jobs', () => {
     const ci = fs.readFileSync('.github/workflows/ci.yml', 'utf8');
     const release = fs.readFileSync('.github/workflows/release.yml', 'utf8');
     const browserAudit = fs.readFileSync('dev/audit/validation-matrix.py', 'utf8');
     expect(ci).toContain('python3 dev/audit/validation-matrix.py');
     expect(ci).toContain('MIB_BEACON_AUDIT_COMMIT: ${{ github.sha }}');
-    expect(release).toContain('reactivecircus/android-emulator-runner@v2');
+    expect(release).toContain('reactivecircus/android-emulator-runner@');
     expect(release).toContain(
       `dev/audit/android-native-effects/run.sh "$(find apps/mobile/android/app/build/outputs/apk/release -name '*.apk' -print -quit)"`,
     );

@@ -1,10 +1,16 @@
 import type { StorageAdapter, Transport } from '@mibbeacon/transport';
-import type { ImportResult, MibStore } from '@mibbeacon/smi';
+import type {
+  ImportResult,
+  MibStore,
+  ParserProgress,
+} from '@mibbeacon/smi';
+import type { NodeParserClient, ParserClientJob } from '@mibbeacon/smi/node';
 import { normalizeNumericOid } from '@mibbeacon/smi/client';
 import {
   IanaEnterpriseClient,
   MibResolver,
   OidBaseClient,
+  approvedCatalogHosts,
   OidRefClient,
   enterpriseNumberFromOid,
   type MibImport,
@@ -13,6 +19,7 @@ import {
   type IanaEnterpriseRecord,
   type ResolverProgress,
   type ResolverResult,
+  type SourceConfig,
 } from '@mibbeacon/resolver';
 import type {
   MibStartImportRequest,
@@ -21,6 +28,9 @@ import type {
   ResolverOperationState,
   ResolverOperationStatus,
   ResolverOperationResult,
+  ResolverHealthSchedule,
+  ResolverHealthSchedulePatch,
+  ResolverSourceHealthSummary,
   ResolverSourceDraft,
   ResolverSettings,
   VendorMibBrowseRequest,
@@ -35,19 +45,44 @@ import { PersistentMibCache, ResolverSourceStore } from './db/resolver-store';
 import { validateMibFileBatch } from './mib-file-limits';
 import type { AsyncMutationQueue } from './async-mutex';
 import { persistMibCatalog } from './db/mib-catalog-store';
+import { MibPackController } from './mib-pack-controller';
+import {
+  classifyResolverHealth,
+  ResolverHealthStore,
+  type ResolverSourceHealthRecord,
+} from './resolver-health';
 
 const DEFAULT_CONSENT_TTL_MS = 5 * 60 * 1_000;
 const URL_MAX_BYTES = 5 * 1024 * 1024;
+const LOOKUP_TTL_MS = 7 * 24 * 60 * 60 * 1_000;
+const NEGATIVE_LOOKUP_TTL_MS = 60 * 60 * 1_000;
+const HEALTH_MIN_INTERVAL_MS = 60 * 60 * 1_000;
+const HEALTH_MAX_INTERVAL_MS = 30 * 24 * 60 * 60 * 1_000;
+const HEALTH_SCHEDULE_KEY = 'resolver.health.schedule';
+const HEALTH_SOURCE_SCHEDULES_KEY = 'resolver.health.sourceSchedules';
+const DEFAULT_HEALTH_SCHEDULE: ResolverHealthSchedule = {
+  enabled: false,
+  intervalMs: 24 * 60 * 60 * 1_000,
+  concurrency: 2,
+};
 const DEFAULT_SETTINGS: ResolverSettings = {
   enabled: true,
   autoResolveImports: false,
   externalConsentRemembered: false,
 };
 
+
 interface ResolverServiceOptions {
   now?: () => number;
   consentTtlMs?: number;
   oidBaseIntervalMs?: number;
+  /** Optional host-owned parser client. Node hosts may provide the worker-backed client. */
+  parserClient?: NodeParserClient;
+  /** Lazy factory keeps node:worker_threads out of React Native startup paths. */
+  parserClientFactory?: () => Promise<NodeParserClient>;
+  parserTimeoutMs?: number;
+  /** Told how each local parse ran, so diagnostics can report it. */
+  onParserMode?: (mode: 'worker' | 'resumable' | 'direct') => void;
 }
 
 interface ImportOperation {
@@ -58,13 +93,21 @@ interface ImportOperation {
     | { modules: string[]; preferredSourceId?: string }
     | { cachedModules: string[] }
     | { sourceTest: { sourceId: string; module: string } }
+    | { sourceBrowse: { sourceIdOrDraft: string | ResolverSourceDraft; path: string } }
+    | { healthCheck: { sourceId: string } }
     | { sourcePreview: ResolverSourceDraft }
+    | { sourceProbe: ResolverSourceDraft }
+    | { sourceFile: { sourceId: string; path: string } }
     | { oidLookup: { oid: string; network: boolean } }
     | { vendorBrowse: VendorMibBrowseRequest };
   consent?: (allowed: boolean) => void;
   consentTimer?: ReturnType<typeof setTimeout>;
   stagedStore?: MibStore;
   stagedCache?: StagedMibCache;
+  /** Downloaded once, reused when the import runs again after consent. */
+  files?: { name: string; content: string }[];
+  needsConsent?: boolean;
+  consented?: boolean;
 }
 
 class StagedMibCache implements MibCache {
@@ -93,10 +136,26 @@ class StagedMibCache implements MibCache {
   }
 }
 
+function cancelledImport(files: readonly { name: string }[]): ImportResult {
+  return {
+    loaded: [],
+    errors: [
+      {
+        name: files.map((file) => file.name).join(', '),
+        code: 'MIB_PARSE_FAILED',
+        message: 'Parser operation cancelled',
+      },
+    ],
+  };
+}
+
 export class ResolverService {
   readonly api: ResolverAPI;
   private readonly cache: PersistentMibCache;
   private readonly sourceStore: ResolverSourceStore;
+  private readonly healthStore: ResolverHealthStore;
+  private healthSchedulerTimer?: ReturnType<typeof setInterval>;
+  private readonly scheduledHealthRuns = new Set<string>();
   private readonly operations = new Map<string, ImportOperation>();
   private readonly now: () => number;
   private readonly consentTtlMs: number;
@@ -104,6 +163,12 @@ export class ResolverService {
   private oidBaseLastRequestAt = Number.NEGATIVE_INFINITY;
   private oidBaseQueue: Promise<void> = Promise.resolve();
   private sequence = 0;
+  private readonly packs: MibPackController;
+  private readonly parserClient?: NodeParserClient;
+  private readonly parserClientFactory?: () => Promise<NodeParserClient>;
+  private readonly parserTimeoutMs: number;
+  private readonly onParserMode: ResolverServiceOptions['onParserMode'];
+  private parserClientPromise?: Promise<NodeParserClient | null>;
 
   constructor(
     private readonly transport: Transport,
@@ -116,19 +181,75 @@ export class ResolverService {
     this.now = options.now ?? Date.now;
     this.consentTtlMs = options.consentTtlMs ?? DEFAULT_CONSENT_TTL_MS;
     this.oidBaseIntervalMs = Math.max(0, options.oidBaseIntervalMs ?? 1_000);
+    this.parserClient = options.parserClient;
+    this.parserClientFactory = options.parserClientFactory;
+    this.parserTimeoutMs = Math.max(1, Math.trunc(options.parserTimeoutMs ?? 30_000));
+    this.onParserMode = options.onParserMode;
     this.cache = new PersistentMibCache(db, transport.files);
     this.sourceStore = new ResolverSourceStore(db, transport.secrets, transport.platform, this.now);
+    this.healthStore = new ResolverHealthStore(db, this.now);
+    this.healthStore.reconcileInterrupted();
     this.sourceStore.seedBuiltIns();
+    this.packs = new MibPackController({
+      transport,
+      db,
+      mibStore,
+      bus,
+      mutationQueue,
+      cache: this.cache,
+      now: this.now,
+      networkPolicy: () => {
+        const settings = this.readSettings();
+        return { enabled: settings.enabled, consentRemembered: settings.externalConsentRemembered };
+      },
+    });
     this.api = this.buildApi();
+    this.refreshHealthScheduler();
+  }
+
+  async shutdown(): Promise<void> {
+    this.packs.close();
+    if (this.healthSchedulerTimer) clearInterval(this.healthSchedulerTimer);
+    this.healthSchedulerTimer = undefined;
+    if (this.parserClient) return;
+    const client = await this.parserClientPromise?.catch(() => null);
+    if (client) await client.close();
   }
 
   startImport(request: MibStartImportRequest): { handleId: string } {
     if ('files' in request && request.files) validateMibFileBatch(request.files);
     const operation = this.createOperation(request);
-    void this.mutationQueue
-      .run(() => this.runImport(operation))
-      .catch((error) => this.failUnexpected(operation, error));
+    void this.runExclusive(operation, () => this.runImport(operation)).catch((error) =>
+      this.failUnexpected(operation, error),
+    );
     return { handleId: operation.status.handleId };
+  }
+
+  /**
+   * Run a catalog mutation in the exclusive queue. A task that needs consent
+   * returns first, so the queue is free while the user decides; it then runs
+   * again from a fresh stage, which revalidates the catalog as it is by then.
+   */
+  private async runExclusive(
+    operation: ImportOperation,
+    task: () => Promise<void>,
+  ): Promise<void> {
+    for (;;) {
+      await this.mutationQueue.run(async () => {
+        if (isTerminal(operation.status.state)) return;
+        operation.status.loadedModules = [];
+        operation.status.failures = [];
+        await task();
+      });
+      if (!operation.needsConsent) return;
+      operation.needsConsent = false;
+      operation.stagedStore = undefined;
+      operation.stagedCache = undefined;
+      const allowed = await this.waitForConsent(operation);
+      if (!allowed || operation.controller.signal.aborted || isTerminal(operation.status.state))
+        return;
+      operation.consented = true;
+    }
   }
 
   private buildApi(): ResolverAPI {
@@ -142,21 +263,21 @@ export class ResolverService {
         if (response.allow && !response.askAgain) {
           this.writeSettings({ externalConsentRemembered: true });
         }
-        if (!response.allow)
+        if (!response.allow) {
+          if ('healthCheck' in operation.request) {
+            this.persistHealthRecord(operation, {
+              state: 'uncertain',
+              stage: 'cancellation',
+              errorMessage: 'External access denied',
+            });
+          }
           this.finish(operation, 'cancelled', 'cancelled', { reason: 'External access denied' });
+        }
         const resume = operation.consent;
         operation.consent = undefined;
         resume(response.allow);
       },
-      cancel: async (handleId) => {
-        const operation = this.operations.get(handleId);
-        if (!operation || isTerminal(operation.status.state)) return;
-        operation.controller.abort();
-        if (operation.consentTimer) clearTimeout(operation.consentTimer);
-        operation.consent?.(false);
-        operation.consent = undefined;
-        this.finish(operation, 'cancelled', 'cancelled', { reason: 'Cancelled by user' });
-      },
+      cancel: async (handleId) => this.cancelOperation(handleId),
       status: async (handleId) => {
         const operation = this.operations.get(handleId);
         return operation ? cloneStatus(operation.status) : null;
@@ -178,6 +299,27 @@ export class ResolverService {
           );
           return { handleId: operation.status.handleId };
         },
+        probeHostKey: async (draft) => {
+          const operation = this.createOperation({ sourceProbe: draft });
+          void this.runHostKeyProbe(operation, draft).catch((error) =>
+            this.failUnexpected(operation, error),
+          );
+          return { handleId: operation.status.handleId };
+        },
+        readFile: async (sourceId, path) => {
+          const operation = this.createOperation({ sourceFile: { sourceId, path } });
+          void this.runSourceFile(operation, sourceId, path).catch((error) =>
+            this.failUnexpected(operation, error),
+          );
+          return { handleId: operation.status.handleId };
+        },
+        browse: async (sourceIdOrDraft, path = '') => {
+          const operation = this.createOperation({ sourceBrowse: { sourceIdOrDraft, path } });
+          void this.runSourceBrowse(operation, sourceIdOrDraft, path).catch((error) =>
+            this.failUnexpected(operation, error),
+          );
+          return { handleId: operation.status.handleId };
+        },
         preview: async (draft) => {
           const operation = this.createOperation({ sourcePreview: draft });
           void this.runSourcePreview(operation, draft).catch((error) =>
@@ -187,6 +329,20 @@ export class ResolverService {
         },
         exportCustom: async () => this.sourceStore.exportCustom(),
         importCustom: (serialized) => this.sourceStore.importCustom(serialized),
+      },
+      health: {
+        schedule: async () => this.readHealthSchedule(),
+        summary: async () => this.healthSummary(),
+        history: async (sourceId, limit) => this.healthStore.history(sourceId, limit),
+        check: async (sourceId) => {
+          const operation = this.createOperation({ healthCheck: { sourceId } });
+          void this.runHealthCheck(operation, sourceId).catch((error) =>
+            this.failUnexpected(operation, error),
+          );
+          return { handleId: operation.status.handleId };
+        },
+        cancel: async (handleId) => this.cancelOperation(handleId),
+        updateSchedule: async (patch) => this.updateHealthSchedule(patch),
       },
       cache: {
         stats: async () => this.cache.stats(),
@@ -200,9 +356,9 @@ export class ResolverService {
           modules,
           preferredSourceId: options.preferredSourceId,
         });
-        void this.mutationQueue
-          .run(() => this.runExplicitResolution(operation, modules, options.preferredSourceId))
-          .catch((error) => this.failUnexpected(operation, error));
+        void this.runExclusive(operation, () =>
+          this.runExplicitResolution(operation, modules, options.preferredSourceId),
+        ).catch((error) => this.failUnexpected(operation, error));
         return { handleId: operation.status.handleId };
       },
       loadCachedModules: async (modules) => {
@@ -235,6 +391,7 @@ export class ResolverService {
         );
         return { handleId: operation.status.handleId };
       },
+      packs: this.packs.api,
     };
   }
 
@@ -264,22 +421,29 @@ export class ResolverService {
     if (!('files' in operation.request || 'url' in operation.request)) return;
     operation.stagedStore = this.mibStore.fork();
     operation.stagedCache = new StagedMibCache(this.cache);
-    const files = await this.materializeRequest(operation.request, operation.controller.signal);
+    operation.files ??=
+      'files' in operation.request && operation.request.files
+        ? operation.request.files.map((file) => ({ ...file }))
+        : await this.materializeRequest(operation.request, operation.controller.signal);
+    const files = operation.files;
     if (operation.controller.signal.aborted) return;
     const replaceModules =
       'files' in operation.request && operation.request.files
         ? (operation.request.replaceModules ?? [])
         : [];
-    const initial = this.importIntoStage(operation, files, replaceModules);
+    const initial = await this.importIntoStage(operation, files, replaceModules);
     operation.status.loadedModules.push(...initial.loaded);
     this.emit(operation, 'local-result', initial);
     const missing = collectMissing(initial);
     if (missing.length === 0) {
-      const state = initial.errors.length === 0 ? 'done' : 'error';
+      // A defective file never discards the rest of the batch.
+      const state =
+        initial.errors.length === 0 ? 'done' : initial.loaded.length > 0 ? 'partial' : 'error';
       operation.status.failures.push(
         ...initial.errors.map((error) => ({ message: error.message })),
       );
-      if (state === 'done') await this.commitStage(operation);
+      if (state !== 'error' && !operation.controller.signal.aborted)
+        await this.commitStage(operation);
       this.finish(operation, state, state, initial);
       return;
     }
@@ -374,10 +538,9 @@ export class ResolverService {
       return;
     }
     const settings = this.readSettings();
-    if (!settings.externalConsentRemembered) {
-      const allowed = await this.waitForConsent(operation);
-      if (!allowed || operation.controller.signal.aborted || isTerminal(operation.status.state))
-        return;
+    if (!settings.externalConsentRemembered && !operation.consented) {
+      operation.needsConsent = true;
+      return;
     }
     this.transition(operation, 'resolving');
     const networkResult = await this.runResolver(operation, missing, sources, preferredSourceId);
@@ -472,9 +635,10 @@ export class ResolverService {
     const stagedStore = this.requireStage(operation);
     for (const document of result.documents) {
       if (stagedStore.listModules().some((module) => module.name === document.module)) continue;
-      const imported = stagedStore.importTexts([
-        { name: document.module, content: document.content },
-      ]);
+      const imported = stagedStore.importTexts(
+        [{ name: document.module, content: document.content }],
+        { existing: 'skip' },
+      );
       operation.status.loadedModules.push(...imported.loaded);
       operation.status.failures.push(
         ...imported.errors.map((error) => ({ module: document.module, message: error.message })),
@@ -492,7 +656,7 @@ export class ResolverService {
         ? (operation.request.replaceModules ?? [])
         : [];
     const retry = retryFiles.length
-      ? this.importIntoStage(operation, retryFiles, replaceModules)
+      ? await this.importIntoStage(operation, retryFiles, replaceModules)
       : { loaded: [], errors: [] };
     operation.status.loadedModules = unique([...operation.status.loadedModules, ...retry.loaded]);
     operation.status.failures.push(
@@ -500,19 +664,31 @@ export class ResolverService {
       ...retry.errors.map((error) => ({ message: error.message })),
     );
     const hasFailures = operation.status.failures.length > 0 || resolution.status !== 'resolved';
-    const state: ResolverOperationState = hasFailures ? 'error' : 'done';
+    // The catalog changes only as a whole; every validated download is kept. A
+    // closure that stayed incomplete is 'incomplete'; a rejected input file is an error.
+    const fetched = resolution.documents.filter((document) => !document.fromCache);
+    const incomplete = resolution.status !== 'resolved' && fetched.length > 0;
+    const state = hasFailures ? (incomplete ? 'incomplete' : 'error') : 'done';
     if (hasFailures) operation.status.loadedModules = [];
-    if (state === 'done' && !operation.controller.signal.aborted) {
-      await this.commitStage(operation);
-      try {
-        await operation.stagedCache?.commit();
-      } catch (error) {
-        this.emit(operation, 'cache-warning', {
-          message: error instanceof Error ? error.message : String(error),
-        });
-      }
+    if (operation.controller.signal.aborted) return;
+    if (state === 'done') await this.commitStage(operation);
+    try {
+      await operation.stagedCache?.commit();
+    } catch (error) {
+      this.emit(operation, 'cache-warning', {
+        message: error instanceof Error ? error.message : String(error),
+      });
     }
-    this.finish(operation, state, state, { resolution, retry });
+    this.finish(operation, state, state, {
+      resolution,
+      retry,
+      ...(state !== 'done' && fetched.length > 0
+        ? {
+            cachedModules: fetched.map((document) => document.module),
+            message: `Saved ${fetched.length} downloaded module(s) for the next attempt; the catalog was not changed.`,
+          }
+        : {}),
+    });
   }
 
   private waitForConsent(operation: ImportOperation): Promise<boolean> {
@@ -552,16 +728,141 @@ export class ResolverService {
     return [{ name: request.url.split('/').pop() || 'downloaded-mib', content: response.text }];
   }
 
-  private importIntoStage(
+  private async importIntoStage(
     operation: ImportOperation,
     files: { name: string; content: string; relativePath?: string }[],
     replaceModules: string[] = [],
-  ): ImportResult {
+  ): Promise<ImportResult> {
     const stagedStore = this.requireStage(operation);
-    const result = replaceModules.length
-      ? stagedStore.replaceTexts(files, replaceModules)
-      : stagedStore.importTexts(files);
-    return result;
+    this.emitParserProgress(operation, { stage: 'queued', completed: 0, total: files.length });
+    // Inspection normalizes every source on this thread, so it runs only when the
+    // text shows a gap. The parse reports anything this quick look misses.
+    const missingImports = stagedStore.hasExternalImports(files)
+      ? stagedStore.inspectFiles(files).externalMissingImports
+      : [];
+    // Missing imports are resolver semantics, not a worker failure. Resolve
+    // them before waiting for worker startup so consent remains prompt and no
+    // standalone parse can obscure the dependency graph.
+    if (missingImports.length > 0) {
+      this.emitParserProgress(operation, { stage: 'parsing', completed: 0, total: files.length });
+      this.emitParserProgress(operation, { stage: 'failed', completed: files.length, total: files.length });
+      return {
+        loaded: [],
+        errors: missingImports.map(({ module, symbols, requestedBy }) => ({
+          name: requestedBy.join(', '),
+          code: 'MIB_MISSING_IMPORTS' as const,
+          missingImports: [{ module, symbols }],
+          message: `Import dependencies first: ${module} (${symbols.join(', ')})`,
+        })),
+      };
+    }
+    const importDirectly = async (): Promise<ImportResult> => {
+      const mode = replaceModules.length ? 'direct' : 'resumable';
+      const report = (stage: ParserProgress['stage'], completed: number, file?: string) =>
+        this.emitParserProgress(operation, {
+          stage,
+          completed,
+          total: files.length,
+          mode,
+          ...(file ? { file } : {}),
+        });
+      this.onParserMode?.(mode);
+      report('parsing', 0);
+      let result: ImportResult;
+      try {
+        result = replaceModules.length
+          ? stagedStore.replaceTexts(files, replaceModules)
+          : await stagedStore.importTextsResumable(files, {
+              isCancelled: () => operation.controller.signal.aborted,
+              onFile: (completed, file) => report('parsing', completed, file),
+            });
+      } catch (error) {
+        if (!operation.controller.signal.aborted) throw error;
+        return cancelledImport(files);
+      }
+      report(result.loaded.length === 0 && result.errors.length > 0 ? 'failed' : 'completed', files.length);
+      return result;
+    };
+    // Keep local injected clients synchronous through job submission so an
+    // immediate cancellation can still reach the active parser job. The
+    // factory path remains lazy for hosts that must not load worker_threads.
+    const client = this.parserClient ?? (await this.getParserClient());
+    if (!client) return importDirectly();
+    this.onParserMode?.('worker');
+    const context = stagedStore.exportCompiled();
+    const job: ParserClientJob = client.parseFiles(files, {
+      timeoutMs: this.parserTimeoutMs,
+      onProgress: (progress) =>
+        this.emitParserProgress(operation, { ...progress, mode: 'worker' }),
+      ...(context.documents.length > 0 ? { context } : {}),
+      ...(replaceModules.length > 0 ? { replaceModules } : {}),
+    });
+    const cancel = () => job.cancel('Resolver operation cancelled');
+    operation.controller.signal.addEventListener('abort', cancel, { once: true });
+    try {
+      let result: Awaited<typeof job.promise>;
+      try {
+        result = await job.promise;
+      } catch (error) {
+        // Only a worker that cannot be loaded falls back; a crashed one stays visible.
+        if ((error as { code?: unknown })?.code !== 'PARSER_WORKER_UNAVAILABLE') throw error;
+        return await importDirectly();
+      }
+      if (operation.controller.signal.aborted || result.snapshot.progress.stage === 'cancelled') {
+        return cancelledImport(files);
+      }
+      const { validateParserSnapshot } = await import('@mibbeacon/smi');
+      validateParserSnapshot(result.snapshot);
+      const { compiled, removed, result: parsed, progress, errors } = result.snapshot;
+      if (!compiled || !parsed || progress.stage !== 'completed') {
+        return (
+          parsed ?? {
+            loaded: [],
+            errors: [
+              {
+                name: files.map((file) => file.name).join(', '),
+                code: 'MIB_PARSE_FAILED',
+                message:
+                  errors.map((error) => error.message).join('; ') || 'Parser snapshot is incomplete',
+              },
+            ],
+          }
+        );
+      }
+      this.emitParserProgress(operation, {
+        stage: 'applying', completed: files.length, total: files.length, mode: 'worker',
+      });
+      // Install the worker's compiled modules into the isolated stage without
+      // parsing again. The active MibStore is untouched.
+      stagedStore.remove(removed ?? []);
+      stagedStore.installCompiled(compiled);
+      return parsed;
+    } finally {
+      operation.controller.signal.removeEventListener('abort', cancel);
+    }
+  }
+
+  private async getParserClient(): Promise<NodeParserClient | null> {
+    if (this.parserClient) return this.parserClient;
+    if (!this.parserClientFactory) return null;
+    if (!this.parserClientPromise) {
+      this.parserClientPromise = this.parserClientFactory().catch((error) => {
+        const code = (error as { code?: unknown })?.code;
+        if (code === 'PARSER_WORKER_UNAVAILABLE') return null;
+        throw error;
+      });
+    }
+    return this.parserClientPromise;
+  }
+
+  private emitParserProgress(
+    operation: ImportOperation,
+    progress: Omit<ParserProgress, 'stage'> & {
+      stage: ParserProgress['stage'] | 'applying';
+      mode?: 'worker' | 'resumable' | 'direct';
+    },
+  ): void {
+    this.emit(operation, 'parser-progress', progress);
   }
 
   private requireStage(operation: ImportOperation): MibStore {
@@ -604,13 +905,22 @@ export class ResolverService {
     const loaded = this.mibStore.index.resolve(oid);
     const cachedMatch = await this.lookupCachedOid(oid);
     throwIfAborted(signal);
-    const cached = this.db.get<{ value_json: string; expires_at: number }>(
-      "SELECT value_json, expires_at FROM resolver_lookup_cache WHERE kind = 'aggregate' AND lookup_key = ?",
+    const cached = this.db.get<{ value_json: string; expires_at: number; stored_at: number }>(
+      "SELECT value_json, expires_at, stored_at FROM resolver_lookup_cache WHERE kind = 'aggregate' AND lookup_key = ?",
       [oid],
     );
-    if (cached && cached.expires_at > this.now()) {
+    const stored = cached ? (JSON.parse(cached.value_json) as OidLookupResult) : undefined;
+    // Empty answers, including any written by earlier releases during an outage,
+    // are only trusted briefly.
+    const emptyAndOld =
+      stored &&
+      !stored.enterprise &&
+      !stored.oidBase &&
+      !stored.oidRef &&
+      cached!.stored_at + NEGATIVE_LOOKUP_TTL_MS <= this.now();
+    if (stored && !emptyAndOld && cached!.expires_at > this.now()) {
       return {
-        ...(JSON.parse(cached.value_json) as OidLookupResult),
+        ...stored,
         loaded,
         cached: cachedMatch,
         fromCache: true,
@@ -631,10 +941,16 @@ export class ResolverService {
         fromCache: false,
         candidates,
       };
+    const failedSources: string[] = [];
+    const attempt = <T>(source: string, lookup: Promise<T>): Promise<T | null> =>
+      lookup.catch(() => {
+        failedSources.push(source);
+        return null;
+      });
     const [enterprise, oidBase, oidRef] = await Promise.all([
-      this.lookupIanaEnterprise(oid, signal).catch(() => null),
-      this.lookupOidBase(oid, signal).catch(() => null),
-      new OidRefClient(this.transport.http).lookup(oid, signal).catch(() => null),
+      attempt('IANA', this.lookupIanaEnterprise(oid, signal)),
+      attempt('oid-base', this.lookupOidBase(oid, signal)),
+      attempt('oidref', new OidRefClient(this.transport.http).lookup(oid, signal)),
     ]);
     throwIfAborted(signal);
     const relevantCandidates = this.sourceStore.candidates([
@@ -653,11 +969,14 @@ export class ResolverService {
       fromCache: false,
       candidates: relevantCandidates,
     };
+    // A partial answer is not stored: the next lookup asks every source again.
+    if (failedSources.length > 0) return { ...result, failedSources: failedSources.sort() };
+    const ttl = enterprise || oidBase || oidRef ? LOOKUP_TTL_MS : NEGATIVE_LOOKUP_TTL_MS;
     this.db.run(
       `INSERT INTO resolver_lookup_cache (kind, lookup_key, value_json, expires_at, stored_at)
        VALUES ('aggregate', ?, ?, ?, ?) ON CONFLICT(kind, lookup_key) DO UPDATE SET
        value_json=excluded.value_json, expires_at=excluded.expires_at, stored_at=excluded.stored_at`,
-      [oid, JSON.stringify(result), this.now() + 7 * 24 * 60 * 60 * 1_000, this.now()],
+      [oid, JSON.stringify(result), this.now() + ttl, this.now()],
     );
     return result;
   }
@@ -725,7 +1044,7 @@ export class ResolverService {
 
   private finish(
     operation: ImportOperation,
-    state: Extract<ResolverOperationState, 'done' | 'partial' | 'error' | 'cancelled' | 'expired'>,
+    state: Extract<ResolverOperationState, 'done' | 'partial' | 'incomplete' | 'error' | 'cancelled' | 'expired'>,
     eventKind: string,
     payload: unknown,
   ): void {
@@ -746,7 +1065,10 @@ export class ResolverService {
         operation.status.handleId,
         state,
         JSON.stringify(summarizeRequest(operation.request)),
-        JSON.stringify(safeResult),
+        // Retrieved file text is delivered to the caller, never kept in history.
+        JSON.stringify(safeResult, (key, value: unknown) =>
+          key === 'fileText' ? undefined : value,
+        ),
         operation.status.startedAt,
         this.now(),
       ],
@@ -807,6 +1129,230 @@ export class ResolverService {
     this.finish(operation, result.ok ? 'done' : 'error', result.ok ? 'done' : 'error', result);
   }
 
+  private async runHostKeyProbe(
+    operation: ImportOperation,
+    draft: ResolverSourceDraft,
+  ): Promise<void> {
+    if (this.rejectExternalWhenDisabled(operation)) return;
+    const config = draft.config;
+    if ((config.kind !== 'sftp' && config.kind !== 'scp') || !this.transport.ssh) {
+      this.finish(operation, 'error', 'error', {
+        message: 'Reading a host key requires an SFTP or SCP source on an SSH-capable host',
+      });
+      return;
+    }
+    if (!config.host.trim() || /[\s/:]/.test(config.host)) {
+      this.finish(operation, 'error', 'error', { message: 'SSH host must be a hostname' });
+      return;
+    }
+    operation.status.sourceHosts = [config.host];
+    if (!this.readSettings().externalConsentRemembered) {
+      const allowed = await this.waitForConsent(operation);
+      if (!allowed || isTerminal(operation.status.state)) return;
+    }
+    this.transition(operation, 'resolving');
+    const probe = await this.transport.ssh.probeHostKey({
+      host: config.host,
+      port: config.port,
+      username: config.username,
+      credentialRef: '',
+      credentialKind: config.credentialKind,
+      signal: operation.controller.signal,
+    });
+    throwIfAborted(operation.controller.signal);
+    this.finish(operation, 'done', 'done', {
+      kind: 'source-host-key',
+      sourceId: config.id,
+      fingerprintSha256: probe.fingerprintSha256,
+    });
+  }
+
+  private async runSourceFile(
+    operation: ImportOperation,
+    sourceId: string,
+    path: string,
+  ): Promise<void> {
+    if (this.rejectExternalWhenDisabled(operation)) return;
+    const config = this.sourceStore.get(sourceId);
+    if (!config || config.kind === 'cache' || !config.enabled) {
+      this.finish(operation, 'error', 'error', { message: 'Source is disabled or unavailable' });
+      return;
+    }
+    operation.status.sourceHosts = sourceHostsForConfig(config);
+    if (!this.readSettings().externalConsentRemembered) {
+      const allowed = await this.waitForConsent(operation);
+      if (!allowed || isTerminal(operation.status.state)) return;
+    }
+    this.transition(operation, 'resolving');
+    const file = await this.sourceStore.readFile(
+      sourceId,
+      path,
+      this.transport,
+      operation.controller.signal,
+    );
+    throwIfAborted(operation.controller.signal);
+    validateMibResponse(file.text);
+    this.finish(operation, 'done', 'done', {
+      kind: 'source-file',
+      sourceId,
+      name: file.name,
+      fileText: file.text,
+    });
+  }
+
+  private async runSourceBrowse(
+    operation: ImportOperation,
+    sourceIdOrDraft: string | ResolverSourceDraft,
+    path: string,
+  ): Promise<void> {
+    if (this.rejectExternalWhenDisabled(operation)) return;
+    const configured = typeof sourceIdOrDraft === 'string'
+      ? this.sourceStore.get(sourceIdOrDraft)
+      : sourceIdOrDraft.config;
+    if (!configured || configured.kind === 'cache') {
+      this.finish(operation, 'error', 'error', { message: 'Source is unavailable or not browsable' });
+      return;
+    }
+    operation.status.sourceHosts = sourceHostForBrowse(configured);
+    if (!this.readSettings().externalConsentRemembered) {
+      const allowed = await this.waitForConsent(operation);
+      if (!allowed || isTerminal(operation.status.state)) return;
+    }
+    this.transition(operation, 'resolving');
+    const result = await this.sourceStore.browse(
+      sourceIdOrDraft,
+      path,
+      this.transport,
+      operation.controller.signal,
+    );
+    throwIfAborted(operation.controller.signal);
+    this.finish(operation, 'done', 'done', result);
+  }
+
+  private async runHealthCheck(operation: ImportOperation, sourceId: string): Promise<void> {
+    const config = this.sourceStore.get(sourceId);
+    const revision = this.healthStore.nextRevision(sourceId);
+    this.persistHealthRecord(operation, {
+      state: 'checking',
+      stage: 'configuration',
+      revision,
+    });
+
+    if (!config || config.kind === 'cache' || !config.enabled || config.validationError) {
+      const record = this.persistHealthRecord(operation, {
+        state: 'degraded',
+        stage: 'configuration',
+        revision,
+        checkedAt: this.now(),
+        errorMessage: config?.validationError ?? 'Source is disabled or unavailable',
+        responseMetadata: { mode: 'configuration' },
+      });
+      this.finish(operation, 'done', 'done', { kind: 'source-health', sourceId, record });
+      return;
+    }
+    if (!this.readSettings().enabled) {
+      const record = this.persistHealthRecord(operation, {
+        state: 'disabled',
+        stage: 'configuration',
+        revision,
+        checkedAt: this.now(),
+        errorMessage: 'Resolver network access is disabled in Settings',
+        responseMetadata: { mode: 'settings-disabled' },
+      });
+      this.finish(operation, 'done', 'done', { kind: 'source-health', sourceId, record });
+      return;
+    }
+    operation.status.sourceHosts = sourceHostsForConfig(config);
+    if (!this.readSettings().externalConsentRemembered) {
+      const allowed = await this.waitForConsent(operation);
+      if (!allowed || isTerminal(operation.status.state)) return;
+    }
+    this.transition(operation, 'resolving');
+    const startedAt = this.now();
+    try {
+      let classification;
+      let responseMetadata: Record<string, unknown>;
+      if (config.testModule) {
+        const result = await this.sourceStore.test(
+          sourceId,
+          config.testModule,
+          this.transport,
+          operation.controller.signal,
+        );
+        classification = classifyResolverHealth({
+          ok: result.ok,
+          stage: result.stage ?? (result.ok ? 'validation' : 'fetch'),
+          error: result.message,
+          httpStatus: result.httpStatus,
+        });
+        responseMetadata = {
+          mode: 'module-test',
+          module: config.testModule,
+          ...(result.code ? { code: result.code } : {}),
+          ...(result.httpStatus === undefined ? {} : { httpStatus: result.httpStatus }),
+        };
+      } else if (isBrowsableConfig(config)) {
+        const result = await this.sourceStore.browse(
+          sourceId,
+          '',
+          this.transport,
+          operation.controller.signal,
+        );
+        classification = classifyResolverHealth({ ok: true, stage: 'index-list' });
+        responseMetadata = {
+          mode: 'root-list',
+          entries: result.entries.length,
+          truncated: result.truncated,
+        };
+      } else {
+        classification = classifyResolverHealth({
+          ok: false,
+          stage: 'configuration',
+          error: 'Source has no configured health probe module',
+        });
+        responseMetadata = { mode: 'configuration' };
+      }
+      const checkedAt = this.now();
+      const record = this.persistHealthRecord(operation, {
+        state: classification.state,
+        stage: classification.stage,
+        revision,
+        checkedAt,
+        latencyMs: Math.max(0, checkedAt - startedAt),
+        nextDueAt: this.nextHealthDue(sourceId, checkedAt),
+        responseMetadata,
+        errorMessage: classification.errorMessage,
+      });
+      this.finish(operation, 'done', 'done', { kind: 'source-health', sourceId, record });
+    } catch (error) {
+      if (operation.controller.signal.aborted) {
+        if (!isTerminal(operation.status.state)) {
+          this.persistHealthRecord(operation, {
+            state: 'uncertain',
+            stage: 'unknown-after-disconnect',
+            revision,
+            responseMetadata: { mode: 'aborted' },
+            errorMessage: 'Probe ended before its outcome was confirmed',
+          });
+        }
+        return;
+      }
+      const classification = classifyResolverHealth({ error });
+      const checkedAt = this.now();
+      const record = this.persistHealthRecord(operation, {
+        state: classification.state,
+        stage: classification.stage,
+        revision,
+        checkedAt,
+        latencyMs: Math.max(0, checkedAt - startedAt),
+        nextDueAt: this.nextHealthDue(sourceId, checkedAt),
+        responseMetadata: { mode: 'probe-error' },
+        errorMessage: classification.errorMessage,
+      });
+      this.finish(operation, 'done', 'done', { kind: 'source-health', sourceId, record });
+    }
+  }
+
   private async runSourcePreview(
     operation: ImportOperation,
     draft: ResolverSourceDraft,
@@ -818,14 +1364,14 @@ export class ResolverService {
       });
       return;
     }
-    let host: string;
+    let hosts: string[];
     try {
-      host = new URL(draft.config.catalogUrl).host;
+      hosts = approvedCatalogHosts(draft.config);
     } catch {
       this.finish(operation, 'error', 'error', { message: 'Invalid JSON catalog URL' });
       return;
     }
-    operation.status.sourceHosts = [host];
+    operation.status.sourceHosts = hosts;
     if (!this.readSettings().externalConsentRemembered) {
       const allowed = await this.waitForConsent(operation);
       if (!allowed || isTerminal(operation.status.state)) return;
@@ -956,6 +1502,163 @@ export class ResolverService {
     };
   }
 
+  private cancelOperation(handleId: string): void {
+    const operation = this.operations.get(handleId);
+    if (!operation || isTerminal(operation.status.state)) return;
+    if ('healthCheck' in operation.request) {
+      this.persistHealthRecord(operation, {
+        state: 'uncertain',
+        stage: 'cancellation',
+        errorMessage: 'Cancelled by user',
+        responseMetadata: { mode: 'cancelled' },
+      });
+    }
+    operation.controller.abort();
+    if (operation.consentTimer) clearTimeout(operation.consentTimer);
+    operation.consent?.(false);
+    operation.consent = undefined;
+    this.finish(operation, 'cancelled', 'cancelled', { reason: 'Cancelled by user' });
+  }
+
+  private persistHealthRecord(
+    operation: ImportOperation,
+    input: {
+      state: ResolverSourceHealthRecord['state'];
+      stage: ResolverSourceHealthRecord['stage'];
+      revision?: number;
+      latencyMs?: number;
+      checkedAt?: number;
+      nextDueAt?: number;
+      responseMetadata?: Record<string, unknown>;
+      errorMessage?: string;
+    },
+  ): ResolverSourceHealthRecord {
+    if (!('healthCheck' in operation.request)) {
+      throw new Error('Health record requires a health-check operation');
+    }
+    const sourceId = operation.request.healthCheck.sourceId;
+    const record: ResolverSourceHealthRecord = {
+      runId: operation.status.handleId,
+      sourceId,
+      state: input.state,
+      stage: input.stage,
+      ...(input.latencyMs === undefined ? {} : { latencyMs: input.latencyMs }),
+      ...(input.checkedAt === undefined ? {} : { checkedAt: input.checkedAt }),
+      ...(input.nextDueAt === undefined ? {} : { nextDueAt: input.nextDueAt }),
+      responseMetadata: input.responseMetadata ?? {},
+      ...(input.errorMessage ? { errorMessage: input.errorMessage } : {}),
+      revision: input.revision ?? this.healthStore.nextRevision(sourceId),
+    };
+    this.healthStore.save(record);
+    return record;
+  }
+
+  private healthSummary(): ResolverSourceHealthSummary[] {
+    return this.sourceStore.list().map((config) => {
+      const view = this.healthStore.view(config.id);
+      const current = view.current;
+      const schedule = this.healthScheduleFor(config.id);
+      return {
+        sourceId: config.id,
+        state: config.validationError
+          ? 'degraded'
+          : !config.enabled
+            ? 'disabled'
+            : current?.state ?? 'never-checked',
+        ...(current?.stage ? { stage: current.stage } : {}),
+        ...(current?.latencyMs === undefined ? {} : { latencyMs: current.latencyMs }),
+        ...(current?.checkedAt === undefined ? {} : { checkedAt: current.checkedAt }),
+        ...(current?.nextDueAt === undefined ? {} : { nextDueAt: current.nextDueAt }),
+        ...(current ? { remediation: healthRemediation(current.stage) } : {}),
+        ...(view.confirmed ? { confirmed: view.confirmed } : {}),
+        ...(view.current ? { current: view.current } : {}),
+        schedule,
+      };
+    });
+  }
+
+  private healthScheduleFor(sourceId: string): ResolverHealthSchedule {
+    const global = this.readHealthSchedule();
+    const overrides = getSetting<Record<string, Partial<ResolverHealthSchedule>>>(
+      this.db,
+      HEALTH_SOURCE_SCHEDULES_KEY,
+    ) ?? {};
+    const override = overrides[sourceId];
+    const merged = normalizeHealthSchedule({
+      ...global,
+      ...(override ?? { enabled: false }),
+    });
+    return { ...merged, enabled: global.enabled && merged.enabled };
+  }
+
+  private readHealthSchedule(): ResolverHealthSchedule {
+    const stored = getSetting<Partial<ResolverHealthSchedule>>(this.db, HEALTH_SCHEDULE_KEY) ?? {};
+    return normalizeHealthSchedule({ ...DEFAULT_HEALTH_SCHEDULE, ...stored });
+  }
+
+  private updateHealthSchedule(patch: ResolverHealthSchedulePatch): ResolverHealthSchedule {
+    if (patch.sourceId) {
+      if (!this.sourceStore.get(patch.sourceId)) {
+        throw new Error(`Unknown resolver source: ${patch.sourceId}`);
+      }
+      const overrides = getSetting<Record<string, Partial<ResolverHealthSchedule>>>(
+        this.db,
+        HEALTH_SOURCE_SCHEDULES_KEY,
+      ) ?? {};
+      const current = this.healthScheduleFor(patch.sourceId);
+      const next = normalizeHealthSchedule({ ...current, ...withoutSourceId(patch) });
+      overrides[patch.sourceId] = {
+        enabled: next.enabled,
+        intervalMs: next.intervalMs,
+        concurrency: next.concurrency,
+      };
+      setSetting(this.db, HEALTH_SOURCE_SCHEDULES_KEY, overrides);
+      this.refreshHealthScheduler();
+      return this.healthScheduleFor(patch.sourceId);
+    }
+    const next = normalizeHealthSchedule({ ...this.readHealthSchedule(), ...patch });
+    setSetting(this.db, HEALTH_SCHEDULE_KEY, next);
+    this.refreshHealthScheduler();
+    return next;
+  }
+
+  private nextHealthDue(sourceId: string, checkedAt: number): number | undefined {
+    const schedule = this.healthScheduleFor(sourceId);
+    return schedule.enabled ? checkedAt + schedule.intervalMs : undefined;
+  }
+
+  private refreshHealthScheduler(): void {
+    if (this.healthSchedulerTimer) clearInterval(this.healthSchedulerTimer);
+    this.healthSchedulerTimer = undefined;
+    if (!this.readHealthSchedule().enabled) return;
+    this.healthSchedulerTimer = setInterval(() => {
+      void this.runDueHealthChecks();
+    }, 60 * 1_000);
+    unrefTimer(this.healthSchedulerTimer as ReturnType<typeof setTimeout>);
+    void this.runDueHealthChecks();
+  }
+
+  private async runDueHealthChecks(): Promise<void> {
+    const global = this.readHealthSchedule();
+    const settings = this.readSettings();
+    if (!global.enabled || !settings.enabled || !settings.externalConsentRemembered) return;
+    const now = this.now();
+    const due = this.sourceStore.list().filter((config) => {
+      if (!config.enabled || config.validationError || !this.healthScheduleFor(config.id).enabled)
+        return false;
+      if (this.scheduledHealthRuns.has(config.id)) return false;
+      const current = this.healthStore.view(config.id).current;
+      return current?.state !== 'checking' && (!current?.checkedAt || (current.nextDueAt ?? 0) <= now);
+    });
+    for (const config of due.slice(0, global.concurrency)) {
+      this.scheduledHealthRuns.add(config.id);
+      const operation = this.createOperation({ healthCheck: { sourceId: config.id } });
+      void this.runHealthCheck(operation, config.id)
+        .catch((error) => this.failUnexpected(operation, error))
+        .finally(() => this.scheduledHealthRuns.delete(config.id));
+    }
+  }
+
   private rejectExternalWhenDisabled(operation: ImportOperation): boolean {
     if (this.readSettings().enabled) return false;
     const result = {
@@ -1023,11 +1726,75 @@ function cloneStatus(status: ResolverOperationStatus): ResolverOperationStatus {
 }
 
 function isTerminal(state: ResolverOperationState): boolean {
-  return ['done', 'partial', 'error', 'cancelled', 'expired'].includes(state);
+  return ['done', 'partial', 'incomplete', 'error', 'cancelled', 'expired'].includes(state);
 }
 
 function unique(values: string[]): string[] {
   return [...new Set(values)];
+}
+
+function isBrowsableConfig(config: SourceConfig): boolean {
+  return config.kind === 'ftp' || config.kind === 'webdav' || config.kind === 'sftp' || config.kind === 'scp';
+}
+
+function sourceHostsForConfig(config: SourceConfig): string[] {
+  if (config.kind === 'ftp' || config.kind === 'sftp' || config.kind === 'scp') return [config.host];
+  if (config.kind === 'webdav') {
+    try {
+      return [new URL(config.baseUrl).host];
+    } catch {
+      return [config.id];
+    }
+  }
+  if (config.kind === 'http-template') {
+    try {
+      return [new URL(config.urlTemplate.replaceAll('@mib@', 'MODULE-MIB')).host];
+    } catch {
+      return [config.id];
+    }
+  }
+  if (config.kind === 'json-catalog') {
+    try {
+      return approvedCatalogHosts(config);
+    } catch {
+      return [config.id];
+    }
+  }
+  return config.kind === 'github-tree' ? ['api.github.com'] : [];
+}
+
+function healthRemediation(stage: ResolverSourceHealthRecord['stage']): string {
+  switch (stage) {
+    case 'configuration': return 'Review the source configuration and credentials.';
+    case 'connect': return 'Verify DNS, host, port, and network access.';
+    case 'tls-host-key': return 'Verify TLS trust or the pinned SSH host key.';
+    case 'authentication': return 'Update the source credential in its host secret store.';
+    case 'index-list': return 'Verify the source root and listing/index permission.';
+    case 'validation': return 'Check the returned module format and source mapping.';
+    case 'rate-limit': return 'Wait before retrying or use a different source.';
+    case 'timeout': return 'Verify reachability and increase the source timeout if supported.';
+    case 'cancellation': return 'Run the check again when the source is ready.';
+    case 'unknown-after-disconnect': return 'Reconcile by running a fresh explicit check.';
+  }
+}
+
+function withoutSourceId(patch: ResolverHealthSchedulePatch): Partial<ResolverHealthSchedule> {
+  const { sourceId: _sourceId, ...schedule } = patch;
+  return schedule;
+}
+
+function normalizeHealthSchedule(input: Partial<ResolverHealthSchedule>): ResolverHealthSchedule {
+  const intervalMs = Number.isFinite(input.intervalMs)
+    ? Math.min(HEALTH_MAX_INTERVAL_MS, Math.max(HEALTH_MIN_INTERVAL_MS, Math.trunc(input.intervalMs!)))
+    : DEFAULT_HEALTH_SCHEDULE.intervalMs;
+  const concurrency = Number.isFinite(input.concurrency)
+    ? Math.min(4, Math.max(1, Math.trunc(input.concurrency!)))
+    : DEFAULT_HEALTH_SCHEDULE.concurrency;
+  return {
+    enabled: input.enabled === true,
+    intervalMs,
+    concurrency,
+  };
 }
 
 async function mapConcurrent<T, U>(
@@ -1062,6 +1829,22 @@ function summarizeRequest(request: ImportOperation['request']): unknown {
       },
     };
   }
+  if ('sourceProbe' in request) {
+    return { sourceProbe: { id: request.sourceProbe.config.id } };
+  }
+  if ('sourceFile' in request) return request;
+  if ('sourceBrowse' in request) {
+    return {
+      sourceBrowse: {
+        sourceId:
+          typeof request.sourceBrowse.sourceIdOrDraft === 'string'
+            ? request.sourceBrowse.sourceIdOrDraft
+            : request.sourceBrowse.sourceIdOrDraft.config.id,
+        path: request.sourceBrowse.path,
+      },
+    };
+  }
+  if ('healthCheck' in request) return request;
   if ('oidLookup' in request) return request;
   if ('vendorBrowse' in request) return request;
   if ('url' in request) return { url: request.url };
@@ -1077,6 +1860,32 @@ function redactPayload(value: unknown): unknown {
     result[key] = redactPayload(child);
   }
   return result;
+}
+
+function sourceHostForBrowse(config: ResolverSourceDraft['config']): string[] {
+  if (config.kind === 'ftp' || config.kind === 'sftp' || config.kind === 'scp') return [config.host];
+  if (config.kind === 'webdav') {
+    try {
+      return [new URL(config.baseUrl).host];
+    } catch {
+      return [config.id];
+    }
+  }
+  if (config.kind === 'http-template') {
+    try {
+      return [new URL(config.urlTemplate.replaceAll('@mib@', 'MODULE-MIB')).host];
+    } catch {
+      return [config.id];
+    }
+  }
+  if (config.kind === 'json-catalog') {
+    try {
+      return approvedCatalogHosts(config);
+    } catch {
+      return [config.id];
+    }
+  }
+  return ['api.github.com'];
 }
 
 function validateMibResponse(content: string): void {

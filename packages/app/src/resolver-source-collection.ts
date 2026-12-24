@@ -1,3 +1,4 @@
+import { translateNow } from './i18n/runtime';
 import type { EngineAPI, ResolverSourceDraft, SourceConfig } from '@mibbeacon/core/client';
 import { isAmbiguousRemoteError } from './live-mib-settings-transaction';
 import { structuralRemoteEditEquality } from './remote-edit-transaction';
@@ -633,23 +634,26 @@ export class ResolverSourceCollectionController {
 export function resolverSourceCollectionStatusText(
   state: ResolverSourceCollectionSnapshot,
 ): string {
-  if (state.readiness.phase === 'loading') return 'Loading authoritative resolver sources…';
-  if (state.readiness.phase === 'error') return `Source load failed. ${state.readiness.error}`;
+  if (state.readiness.phase === 'loading') return translateNow('sourcesUi.sourcesLoading');
+  if (state.readiness.phase === 'error')
+    return translateNow('sourcesUi.sourcesLoadFailed', { error: state.readiness.error ?? '' });
   switch (state.phase) {
     case 'confirmed':
-      return 'Sources confirmed.';
+      return translateNow('sourcesUi.sourcesConfirmed');
     case 'queued':
-      return `${state.queued} source change${state.queued === 1 ? '' : 's'} queued.`;
+      return translateNow('sourcesUi.changesQueued', { count: state.queued });
     case 'updating':
-      return `Updating sources${state.queued ? ` · ${state.queued} queued` : ''}…`;
+      return state.queued
+        ? translateNow('sourcesUi.updatingQueued', { queued: state.queued })
+        : translateNow('sourcesUi.updatingSources');
     case 'success':
-      return 'Source changes saved and confirmed.';
+      return translateNow('sourcesUi.changesSaved');
     case 'error-reverted':
-      return `Source change rejected; restored confirmed sources. ${state.error ?? ''}`;
+      return translateNow('sourcesUi.changeRejected', { error: state.error ?? '' });
     case 'uncertain':
-      return `Source change outcome uncertain; reconcile with the engine. ${state.error ?? ''}`;
+      return translateNow('sourcesUi.changeUncertain', { error: state.error ?? '' });
     case 'conflict':
-      return `Remote sources differ from the requested change. ${state.error ?? ''}`;
+      return translateNow('sourcesUi.changeConflict', { error: state.error ?? '' });
   }
 }
 

@@ -5,6 +5,7 @@ import {
   PassiveFtpClient,
   buildFtpPathCandidates,
   renderFtpPath,
+  type FtpListRequest,
   type FtpRetrieveRequest,
 } from './ftp';
 
@@ -131,7 +132,13 @@ describe('FTP source helpers', () => {
       '/mibs/if-mib', '/mibs/if-mib.txt', '/mibs/if-mib.mib', '/mibs/if-mib.my',
       '/mibs/if-mib.TXT', '/mibs/if-mib.MIB', '/mibs/if-mib.MY',
     ]);
-    expect(buildFtpPathCandidates('/mibs/@mib@', 'IF-MIB', '.my')).toEqual(['/mibs/IF-MIB.my']);
+    // A fixed extension limits the variants to that extension, with or without its dot.
+    const fixed = [
+      '/mibs/If-Mib.my', '/mibs/If-Mib.MY', '/mibs/IF-MIB.my',
+      '/mibs/IF-MIB.MY', '/mibs/if-mib.my', '/mibs/if-mib.MY',
+    ];
+    expect(buildFtpPathCandidates('/mibs/@mib@', 'If-Mib', '.my')).toEqual(fixed);
+    expect(buildFtpPathCandidates('/mibs/@mib@', 'If-Mib', 'my')).toEqual(fixed);
   });
 });
 
@@ -206,12 +213,30 @@ describe('FTP safety and compatibility', () => {
     await expect(client.retrieve(request)).rejects.toMatchObject({
       name: 'FtpProtocolError',
       code: 550,
-      stage: 'retrieve',
+      step: 'retrieve',
+      stage: 'index-list',
     });
   });
 });
 
 describe('FtpSource', () => {
+  it('browses the directory prefix instead of the module placeholder', async () => {
+    let listed: FtpListRequest | undefined;
+    const source = new FtpSource({
+      id: 'ftp-browse', kind: 'ftp', name: 'MIB FTP', enabled: true, priority: 1,
+      host: 'ftp.example.test', secure: 'none', anonymous: true, pathTemplate: '/mibs/@mib@',
+    }, {
+      retrieve: async () => new Uint8Array(),
+      list: async (request) => {
+        listed = request;
+        return { entries: [], truncated: false };
+      },
+    });
+
+    await source.browse();
+    expect(listed?.path).toBe('/mibs');
+  });
+
   it('probes paths, validates content, and attributes the accepted file', async () => {
     const requests: FtpRetrieveRequest[] = [];
     const client = {

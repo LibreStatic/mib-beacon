@@ -1,4 +1,5 @@
 import type { MibNodeDetail, MibsAPI } from '@mibbeacon/core/client';
+import { translateNow } from './i18n/runtime';
 
 type ResultMibsAPI = Pick<MibsAPI, 'resolve' | 'node'>;
 
@@ -56,5 +57,5 @@ export async function copyResultText(
     }
   }
   if (environment.legacyCopy?.(text)) return;
-  throw new Error('Could not copy the result row in this browser.');
+  throw new Error(translateNow('queryUi.copyRowFailed'));
 }

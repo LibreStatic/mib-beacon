@@ -9,14 +9,29 @@ import {
   View,
   type TextInput,
 } from 'react-native';
-import { Card, Field, KindGlyph, Mono, Pill, Text, useTheme } from '@mibbeacon/ui';
+import {
+  Icon,
+  a11yState,
+  Card,
+  Field,
+  KindGlyph,
+  LtrText,
+  Mono,
+  Pill,
+  Text,
+  useTheme,
+  useModalAnimation,
+} from '@mibbeacon/ui';
+import { commandIcon } from '../command-icons';
 import type { ThemeDescriptor } from '@mibbeacon/ui/theme-values';
 import type { MibNodeKind, MibSearchHit } from '@mibbeacon/core/client';
 import type { AppAction } from '../action-registry';
 import { MibObjectNotFoundError } from '../actions';
+import { useTranslate } from '../i18n/context';
 import {
   PaletteHistoryController,
   buildPaletteEntries,
+  paletteGroupLabel,
   parsePaletteQuery,
   validatePaletteRecentOids,
   type PaletteEntry,
@@ -99,6 +114,7 @@ function CommandPaletteCommands({
 }: CommandPaletteProps) {
   const engine = useEngine();
   const t = useTheme();
+  const translate = useTranslate();
   const inputRef = useRef<TextInput>(null);
   const previousFocus = useRef<{ focus?: () => void; isConnected?: boolean } | null>(null);
   const controller = useMemo(() => new PaletteHistoryController(historyStorage), [historyStorage]);
@@ -109,6 +125,7 @@ function CommandPaletteCommands({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  useFollowActiveRow(activeIndex, visible);
   const parsed = parsePaletteQuery(input);
 
   useEffect(() => {
@@ -259,27 +276,29 @@ function CommandPaletteCommands({
   const emptyMessage = searching
     ? null
     : parsed.mode === 'oids' && !parsed.query
-      ? 'Type an object name or numeric OID after @.'
+      ? translate('shellUi.palette.emptyOidPrompt')
       : parsed.mode === 'oids'
-        ? 'No loaded MIB objects match this search.'
-        : 'No commands match this search.';
+        ? translate('shellUi.palette.emptyOid')
+        : translate('shellUi.palette.emptyCommands');
 
+  const fadeAnimation = useModalAnimation('fade');
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
+    <Modal visible={visible} transparent animationType={fadeAnimation} onRequestClose={close}>
       <View style={styles.backdrop} accessibilityViewIsModal>
         <Pressable
           style={StyleSheet.absoluteFill}
           accessibilityRole="button"
-          accessibilityLabel="Close command palette"
+          accessibilityLabel={translate('shellUi.palette.close')}
           onPress={close}
         />
         <Card style={styles.card}>
           <View style={styles.inputRow}>
-            <Text style={[styles.prompt, { color: t.accent }]}>&gt;</Text>
+            <Icon name="search" size={20} color={t.accent} />
             <Field
               ref={inputRef}
-              accessibilityLabel="Command palette input"
-              placeholder="Type a command or @ to search OIDs…"
+              {...{ 'aria-activedescendant': rowId(activeIndex) }}
+              accessibilityLabel={translate('shellUi.palette.inputLabel')}
+              placeholder={translate('shellUi.palette.placeholder')}
               value={input}
               onChangeText={(value) => {
                 setInput(value);
@@ -302,25 +321,26 @@ function CommandPaletteCommands({
                   {entry.section !== previousSection ? (
                     <View style={styles.sectionRow}>
                       <Text style={[styles.sectionLabel, { color: t.textDim }]}>
-                        {entry.section}
+                        {paletteGroupLabel(entry.section)}
                       </Text>
                       {entry.section === 'Recents' && recents.length ? (
                         <Pressable
                           accessibilityRole="button"
-                          accessibilityLabel="Clear command palette recents"
+                          accessibilityLabel={translate('shellUi.palette.clearRecentsLabel')}
                           onPress={() => controller.clear()}
                         >
-                          <Text style={[styles.clearText, { color: t.accent }]}>Clear recents</Text>
+                          <Text style={[styles.clearText, { color: t.accent }]}>
+                            {translate('shellUi.palette.clearRecents')}
+                          </Text>
                         </Pressable>
                       ) : null}
                     </View>
                   ) : null}
                   <PaletteRow
+                    id={rowId(index)}
                     entry={entry}
                     active={index === activeIndex}
-                    disabled={
-                      busy || (entry.kind === 'command' && !entry.command.enabled.value)
-                    }
+                    disabled={busy || (entry.kind === 'command' && !entry.command.enabled.value)}
                     onHover={() => setActiveIndex(index)}
                     onPress={() => void activate(entry)}
                   />
@@ -341,7 +361,7 @@ function CommandPaletteCommands({
           ) : null}
           <View style={[styles.footer, { borderTopColor: t.border }]}>
             <Mono dim size={10}>
-              ↑↓ Navigate · Enter Select · Esc Close
+              {translate('shellUi.palette.footerKeys')}
             </Mono>
             <Mono dim size={10}>
               {shortcutHint}
@@ -386,11 +406,13 @@ function ThemeCommandPalette({
   onEnableOpenVsx: () => void;
 }) {
   const t = useTheme();
+  const translate = useTranslate();
   const inputRef = useRef<TextInput>(null);
   const previewCache = useRef(new Map<string, { themes: ThemeDescriptor[]; warnings: string[] }>());
   const previewRequest = useRef(0);
   const [input, setInput] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  useFollowActiveRow(activeIndex, visible);
   const [catalogResults, setCatalogResults] = useState<OpenVsxThemeListing[]>([]);
   const [searching, setSearching] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -443,7 +465,7 @@ function ThemeCommandPalette({
           key: 'enable-open-vsx',
           kind: 'enable',
           section: 'Open VSX',
-          label: 'Enable Open VSX theme catalog',
+          label: translate('shellUi.theme.enableCatalog'),
         },
       ];
     return catalogResults.map((listing) => ({
@@ -452,7 +474,7 @@ function ThemeCommandPalette({
       section: 'Open VSX' as const,
       listing,
     }));
-  }, [catalogResults, currentThemeIds, input, openVsxEnabled, themes, view]);
+  }, [catalogResults, currentThemeIds, input, openVsxEnabled, themes, translate, view]);
 
   useEffect(() => setActiveIndex(0), [entries.length, input, view]);
 
@@ -591,27 +613,33 @@ function ThemeCommandPalette({
 
   const placeholder =
     view === 'theme-picker'
-      ? 'Select Color Theme (Up/Down Keys to Preview)'
+      ? translate('shellUi.theme.selectPlaceholder')
       : openVsxEnabled
-        ? 'Search licensed Open VSX color themes'
-        : 'Open VSX catalog is disabled';
+        ? translate('shellUi.theme.searchPlaceholder')
+        : translate('shellUi.theme.catalogDisabled');
 
+  const fadeAnimation = useModalAnimation('fade');
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={back}>
+    <Modal visible={visible} transparent animationType={fadeAnimation} onRequestClose={back}>
       <View style={styles.backdrop} accessibilityViewIsModal>
         <Pressable
           style={StyleSheet.absoluteFill}
           accessibilityRole="button"
-          accessibilityLabel="Close theme picker"
+          accessibilityLabel={translate('shellUi.theme.closePicker')}
           onPress={close}
         />
         <Card style={styles.card}>
           <View style={styles.inputRow}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={back}>
-              <Text style={[styles.backGlyph, { color: t.textDim }]}>‹</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={translate('shellUi.theme.back')}
+              onPress={back}
+            >
+              <Icon name="chevron-left" size={22} color={t.textDim} />
             </Pressable>
             <Field
               ref={inputRef}
+              {...{ 'aria-activedescendant': rowId(activeIndex) }}
               accessibilityLabel={placeholder}
               placeholder={placeholder}
               value={input}
@@ -641,33 +669,45 @@ function ThemeCommandPalette({
                     : entry.label;
               const metadata =
                 entry.kind === 'catalog'
-                  ? `${entry.listing.id} · ${entry.listing.license} · ${entry.listing.downloadCount.toLocaleString()} downloads`
+                  ? [
+                      entry.listing.id,
+                      entry.listing.license,
+                      translate('shellUi.theme.downloads', {
+                        count: entry.listing.downloadCount,
+                      }),
+                    ].join(' · ')
                   : entry.kind === 'theme'
-                    ? `${entry.theme.scheme}${entry.theme.highContrast ? ' · high contrast' : ''}`
+                    ? [
+                        translate(`shellUi.theme.scheme_${entry.theme.scheme}`),
+                        ...(entry.theme.highContrast
+                          ? [translate('shellUi.theme.highContrast')]
+                          : []),
+                      ].join(' · ')
                     : entry.kind === 'enable'
-                      ? 'Required before MIB Beacon contacts the Eclipse-hosted registry.'
-                      : 'Search and preview licensed themes from Open VSX.';
+                      ? translate('shellUi.theme.enableHint')
+                      : translate('shellUi.theme.browseHint');
               const active = index === activeIndex;
               return (
                 <View key={entry.key}>
                   {entry.section !== previousSection ? (
                     <View style={styles.sectionRow}>
                       <Text style={[styles.sectionLabel, { color: t.textDim }]}>
-                        {entry.section}
+                        {paletteGroupLabel(entry.section)}
                       </Text>
                     </View>
                   ) : null}
                   <Pressable
+                    nativeID={rowId(index)}
                     accessibilityRole="button"
                     accessibilityLabel={label}
                     accessibilityHint={
                       entry.kind === 'theme' || entry.kind === 'catalog'
-                        ? 'Hover or focus to preview. Press to apply.'
+                        ? translate('shellUi.theme.previewHint')
                         : undefined
                     }
-                    accessibilityState={{
+                    {...a11yState({
                       selected: active || previewedKey === entry.key,
-                    }}
+                    })}
                     onHoverIn={() => preview(entry)}
                     onFocus={() => preview(entry)}
                     onPress={(event) => {
@@ -684,29 +724,27 @@ function ThemeCommandPalette({
                       styles.resultRow,
                       {
                         backgroundColor: active ? t.components.selected.background : 'transparent',
-                        borderLeftColor: active ? t.components.selected.border : 'transparent',
+                        borderStartColor: active ? t.components.selected.border : 'transparent',
                       },
                     ]}
                   >
                     <View style={styles.glyph}>
-                      <Text
-                        style={[
-                          styles.commandGlyph,
-                          { color: active ? t.components.selected.icon : t.textDim },
-                        ]}
-                      >
-                        {entry.kind === 'browse'
-                          ? '+'
-                          : entry.kind === 'enable'
-                            ? '◉'
-                            : entry.kind === 'catalog'
-                              ? downloadingId === entry.listing.id
-                                ? '↧'
-                                : '◐'
-                              : entry.current
-                                ? '✓'
-                                : '◐'}
-                      </Text>
+                      <Icon
+                        name={
+                          entry.kind === 'browse'
+                            ? 'add'
+                            : entry.kind === 'enable'
+                              ? 'globe'
+                              : entry.kind === 'catalog'
+                                ? downloadingId === entry.listing.id
+                                  ? 'download'
+                                  : 'theme'
+                                : entry.current
+                                  ? 'check'
+                                  : 'theme'
+                        }
+                        color={active ? t.components.selected.icon : t.textDim}
+                      />
                     </View>
                     <View style={styles.resultCopy}>
                       <Text
@@ -731,7 +769,7 @@ function ThemeCommandPalette({
                       </Text>
                     </View>
                     {entry.kind === 'catalog' && entry.listing.verified ? (
-                      <Pill text="VERIFIED" color={t.ok} />
+                      <Pill text={translate('shellUi.theme.verified')} color={t.ok} />
                     ) : null}
                   </Pressable>
                 </View>
@@ -740,8 +778,8 @@ function ThemeCommandPalette({
             {!entries.length && !searching ? (
               <Text style={[styles.empty, { color: t.textDim }]}>
                 {input.trim().length < 2
-                  ? 'Type at least two characters to search themes.'
-                  : 'No licensed color themes matched.'}
+                  ? translate('shellUi.theme.typeTwo')
+                  : translate('shellUi.theme.noMatches')}
               </Text>
             ) : null}
           </ScrollView>
@@ -752,10 +790,10 @@ function ThemeCommandPalette({
           ) : null}
           <View style={[styles.footer, { borderTopColor: t.border }]}>
             <Mono dim size={10}>
-              ↑↓ Preview · Enter Apply · Esc Back
+              {translate('shellUi.theme.footerKeys')}
             </Mono>
             <Mono dim size={10}>
-              Hover previews · Tap once previews · Tap again applies
+              {translate('shellUi.theme.footerPointer')}
             </Mono>
           </View>
         </Card>
@@ -764,13 +802,25 @@ function ThemeCommandPalette({
   );
 }
 
+const rowId = (index: number) => `palette-row-${index}`;
+
+/** Keeps the keyboard-highlighted row in view; there are far more rows than fit. */
+function useFollowActiveRow(activeIndex: number, visible: boolean): void {
+  useEffect(() => {
+    if (!visible || typeof document === 'undefined') return;
+    document.getElementById(rowId(activeIndex))?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeIndex, visible]);
+}
+
 function PaletteRow({
+  id,
   entry,
   active,
   disabled,
   onHover,
   onPress,
 }: {
+  id: string;
   entry: DisplayEntry;
   active: boolean;
   disabled: boolean;
@@ -778,6 +828,7 @@ function PaletteRow({
   onPress: () => void;
 }) {
   const t = useTheme();
+  const translate = useTranslate();
   const oid = entry.kind === 'oid' ? entry.item : null;
   const backgroundColor = disabled
     ? t.components.disabled.background
@@ -796,13 +847,17 @@ function PaletteRow({
       : t.textDim;
   return (
     <Pressable
+      nativeID={id}
       accessibilityRole="button"
       accessibilityLabel={
         entry.kind === 'command'
           ? `${entry.command.label}${entry.command.enabled.reason ? `. ${entry.command.enabled.reason}` : ''}`
-          : `Open ${entry.item.name} at ${entry.item.oid}`
+          : translate('shellUi.palette.openOid', {
+              name: entry.item.name,
+              oid: entry.item.oid,
+            })
       }
-      accessibilityState={{ selected: active, disabled }}
+      {...a11yState({ selected: active, disabled })}
       disabled={disabled}
       onHoverIn={onHover}
       onPress={onPress}
@@ -810,11 +865,8 @@ function PaletteRow({
         styles.resultRow,
         {
           backgroundColor,
-          borderLeftColor: disabled
-            ? t.components.disabled.border
-            : active
-              ? t.components.selected.border
-              : 'transparent',
+          // A disabled row still shows that it is the current one.
+          borderStartColor: active ? t.components.selected.border : 'transparent',
         },
       ]}
     >
@@ -822,9 +874,7 @@ function PaletteRow({
         {entry.kind === 'oid' ? (
           <KindGlyph kind={(entry.item.nodeKind ?? 'node') as MibNodeKind} />
         ) : (
-          <Text style={[styles.commandGlyph, { color: secondaryForeground }]}>
-            {entry.command.glyph}
-          </Text>
+          <Icon name={commandIcon(entry.command.glyph)} color={secondaryForeground} />
         )}
       </View>
       <View style={styles.resultCopy}>
@@ -832,7 +882,7 @@ function PaletteRow({
           {entry.kind === 'command' ? entry.command.label : entry.item.name}
         </Text>
         {oid ? (
-          <Text style={[styles.oidMetadata, { color: secondaryForeground }]}>{oid.oid}</Text>
+          <LtrText style={[styles.oidMetadata, { color: secondaryForeground }]}>{oid.oid}</LtrText>
         ) : entry.kind === 'command' && entry.command.enabled.reason ? (
           <Text style={[styles.oidMetadata, { color: secondaryForeground }]}>
             {entry.command.enabled.reason}
@@ -840,9 +890,7 @@ function PaletteRow({
         ) : null}
       </View>
       {oid?.module ? <Pill text={oid.module} /> : null}
-      {entry.recent ? (
-        <Text style={[styles.recentMark, { color: secondaryForeground }]}>↺</Text>
-      ) : null}
+      {entry.recent ? <Icon name="history" size={15} color={secondaryForeground} /> : null}
     </Pressable>
   );
 }
@@ -858,9 +906,7 @@ const styles = StyleSheet.create({
     paddingTop: '8%',
   },
   card: { width: '100%', maxWidth: 680, maxHeight: '78%', padding: 8, gap: 0 },
-  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 6 },
-  prompt: { fontFamily: 'monospace', fontSize: 22, fontWeight: '900' },
-  backGlyph: { fontSize: 28, lineHeight: 28, width: 28, textAlign: 'center' },
+  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 6, paddingStart: 10 },
   input: { borderWidth: 0, fontSize: 16 },
   results: { minHeight: 120 },
   resultsContent: { paddingBottom: 6 },
@@ -873,12 +919,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  sectionLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase' },
+  sectionLabel: { fontSize: 12, fontWeight: '600' },
   clearText: { fontSize: 11, fontWeight: '700' },
   resultRow: {
     minHeight: 50,
-    borderLeftWidth: 3,
-    borderRadius: 8,
+    borderStartWidth: 3,
+    borderRadius: 6,
     paddingHorizontal: 10,
     paddingVertical: 7,
     flexDirection: 'row',
@@ -886,12 +932,10 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   glyph: { width: 25, alignItems: 'center' },
-  commandGlyph: { fontSize: 18, fontWeight: '800' },
   resultCopy: { flex: 1, minWidth: 0, gap: 2 },
   resultTitle: { fontSize: 13, fontWeight: '700' },
   themeMetadata: { fontFamily: 'monospace', fontSize: 10 },
   oidMetadata: { fontFamily: 'monospace', fontSize: 11 },
-  recentMark: { fontSize: 15 },
   empty: { paddingVertical: 28, paddingHorizontal: 12, textAlign: 'center', fontSize: 13 },
   error: { paddingHorizontal: 10, paddingVertical: 7, fontSize: 12 },
   footer: {

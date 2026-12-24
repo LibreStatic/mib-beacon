@@ -70,6 +70,12 @@ export interface CryptoProvider {
   /** Lists available cipher names (used by the spike to probe DES availability). */
   availableCiphers(): string[];
   hasCipher(name: string): boolean;
+  sha256(data: Uint8Array): Uint8Array;
+  /**
+   * Verifies a detached Ed25519 signature with a raw 32-byte public key. Only hosts
+   * whose runtime lacks WebCrypto Ed25519 implement it.
+   */
+  verifyEd25519?(publicKey: Uint8Array, signature: Uint8Array, data: Uint8Array): boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -127,13 +133,20 @@ export interface SecretStore {
 
 export interface HttpRequest {
   url: string;
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'POST' | 'HEAD' | 'PROPFIND';
   headers?: Record<string, string>;
   body?: string;
   timeoutMs?: number;
   signal?: AbortSignal;
   /** Cap on downloaded bytes; reject beyond it (guards against soft-200 giants). */
   maxBytes?: number;
+  /**
+   * Called with the request URL and with every redirect target before it is
+   * contacted. Throw to refuse the hop.
+   */
+  checkUrl?: (url: URL) => void;
+  /** Refuse hosts that resolve to loopback, private, or link-local addresses. */
+  denyPrivateAddresses?: (url: URL) => boolean;
 }
 
 export interface HttpResponse {
@@ -151,21 +164,151 @@ export interface HttpClient {
 export interface CommandResult {
   exitCode: number | null;
   signal?: string;
+  stdout?: string;
+  stderr?: string;
+  truncated?: boolean;
+  /** The time limit passed; the command was stopped and its outcome is not known. */
+  timedOut?: boolean;
+}
+
+export type CommandKind = 'direct' | 'shell';
+
+export interface CommandRunOptions {
+  signal?: AbortSignal;
+  onLine?: (line: string, stream: 'stdout' | 'stderr') => void;
+  kind?: CommandKind;
+  cwd?: string;
+  env?: Record<string, string>;
+  timeoutMs?: number;
+  maxOutputBytes?: number;
 }
 
 export interface CommandRunner {
-  run(
-    command: string,
-    args: string[],
-    options?: { signal?: AbortSignal; onLine?: (line: string, stream: 'stdout' | 'stderr') => void },
-  ): Promise<CommandResult>;
+  run(command: string, args: string[], options?: CommandRunOptions): Promise<CommandResult>;
 }
+
+export interface NotificationSink {
+  notify(input: { title: string; body: string }): Promise<void>;
+}
+
+export interface SoundPlayer {
+  play(soundId: string, repeat: 1 | 2 | 3): Promise<void>;
+}
+
+export interface EmailRequest {
+  host: string;
+  port: number;
+  secure: boolean;
+  username: string;
+  password: string;
+  to: string[];
+  subject: string;
+  text: string;
+  /** Optional CA material is supplied by reference-resolved host policy. */
+  ca?: string;
+}
+
+export type EmailDeliveryPhase = 'connect' | 'tls' | 'auth' | 'accepted' | 'unknown';
+
+export interface EmailResult {
+  accepted: string[];
+  rejected: string[];
+}
+
+export interface SmtpDeliveryError extends Error {
+  phase: 'configuration' | 'connect' | 'tls' | 'auth' | 'rejected' | 'data';
+  /** True when the server certainly did not accept the message. */
+  notAccepted: boolean;
+  /** True for a transient failure that is safe to retry. */
+  retryable: boolean;
+}
+
+export interface EmailClient {
+  send(request: EmailRequest): Promise<EmailResult>;
+}
+
+// ---------------------------------------------------------------------------
+// Pinned SSH file transport (Node hosts only)
+// ---------------------------------------------------------------------------
+
+export type SshCredentialKind = 'password' | 'private-key';
+
+export interface SshConnectionOptions {
+  host: string;
+  port?: number;
+  username: string;
+  credentialRef: string;
+  credentialKind: SshCredentialKind;
+  passphraseRef?: string;
+  /** OpenSSH public-key SHA-256 fingerprint; the sha256: prefix and padding are optional. */
+  hostKeySha256?: string;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+
+export interface SshPathOptions extends SshConnectionOptions {
+  path: string;
+  root?: string;
+  maxBytes?: number;
+}
+
+export interface SshBrowseOptions extends SshConnectionOptions {
+  root: string;
+  path?: string;
+  maxEntries?: number;
+  /** Applied to file names before the entry limit. */
+  filter?: (name: string) => boolean;
+}
+
+export interface SshHostKeyProbe {
+  fingerprintSha256: string;
+  status: 'match' | 'requires-confirmation';
+}
+
+export interface SshFileEntry {
+  name: string;
+  path: string;
+  kind: 'directory' | 'file';
+  size?: number;
+  modifiedAt?: number;
+}
+
+export interface SshBrowseResult {
+  entries: SshFileEntry[];
+  truncated: boolean;
+}
+
+export interface SshFileClient {
+  probeHostKey(options: Omit<SshConnectionOptions, 'hostKeySha256'> & { hostKeySha256?: string }): Promise<SshHostKeyProbe>;
+  listSftp(options: SshBrowseOptions): Promise<SshBrowseResult>;
+  readSftp(options: SshPathOptions): Promise<Uint8Array>;
+  readScp(options: SshPathOptions): Promise<Uint8Array>;
+}
+
+/** Runtime that owns a transport instance. Used for capability negotiation. */
+export type RuntimeTransportHost =
+  | 'desktop-embedded'
+  | 'desktop-daemon'
+  | 'android'
+  | 'ios'
+  | 'appliance'
+  | 'cli-local'
+  | 'cli-remote';
 
 // ---------------------------------------------------------------------------
 // The complete platform surface handed to the engine.
 // ---------------------------------------------------------------------------
 
+/** Which private networks an appliance may connect to; public ones are always reachable. */
+export interface DestinationPolicy {
+  privateNetworks: 'allow' | 'restrict';
+  /** IP addresses and CIDR blocks reachable under `restrict`. */
+  allowed: string[];
+}
+
 export interface Transport {
+  /** Present on appliance hosts, which refuse loopback, link-local, and metadata addresses. */
+  destinations?: { setPolicy(policy: DestinationPolicy): void };
   udp: UdpSocketFactory;
   tcp: TcpSocketFactory;
   crypto: CryptoProvider;
@@ -175,8 +318,14 @@ export interface Transport {
   http: HttpClient;
   /** Present only on hosts allowed to spawn a fixed system command. */
   commands?: CommandRunner;
+  notifications?: NotificationSink;
+  sounds?: SoundPlayer;
+  email?: EmailClient;
+  ssh?: SshFileClient;
   /** Which platform backend is active (for diagnostics/logging only). */
   readonly platform: 'node' | 'react-native';
+  /** Runtime host that owns this transport. */
+  readonly host: RuntimeTransportHost;
   /** Host OS used only for fixed platform command argument selection. */
   readonly hostOs?: string;
 }

@@ -1,4 +1,5 @@
 import type { StorageAdapter } from '@mibbeacon/transport';
+import { normalizeTrapRuleActions } from '../automation/action-migration';
 
 export interface Migration {
   id: number;
@@ -296,10 +297,321 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE poll_pattern_sessions ADD COLUMN request_intent_json TEXT;
       ALTER TABLE poll_pattern_sessions ADD COLUMN operation_handle_id TEXT;
       CREATE UNIQUE INDEX IF NOT EXISTS poll_pattern_sessions_request_id_idx
-        ON poll_pattern_sessions(request_id) WHERE request_id IS NOT NULL;
+      ON poll_pattern_sessions(request_id) WHERE request_id IS NOT NULL;
+    `,
+  },
+  {
+    id: 12,
+    name: 'automation_runtime',
+    up: `
+      CREATE TABLE IF NOT EXISTS automation_profiles (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        config_json TEXT NOT NULL,
+        secret_ref TEXT,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS automation_runs (
+        id TEXT PRIMARY KEY,
+        trigger_json TEXT NOT NULL,
+        action_id TEXT NOT NULL,
+        action_kind TEXT NOT NULL,
+        action_ordinal INTEGER NOT NULL,
+        snapshot_json TEXT NOT NULL,
+        state TEXT NOT NULL,
+        attempt INTEGER NOT NULL DEFAULT 0,
+        next_attempt_at INTEGER NOT NULL,
+        lease_owner TEXT,
+        lease_expires_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        error_code TEXT,
+        error_message TEXT,
+        retry_of_run_id TEXT,
+        output_summary_json TEXT,
+        revision INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS automation_runs_due_idx
+        ON automation_runs(state, next_attempt_at, action_ordinal, created_at);
+      CREATE INDEX IF NOT EXISTS automation_runs_trigger_idx
+        ON automation_runs(action_id, created_at);
+      CREATE TABLE IF NOT EXISTS automation_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        run_id TEXT NOT NULL,
+        from_state TEXT,
+        to_state TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        detail_json TEXT
+      );
+      CREATE INDEX IF NOT EXISTS automation_events_run_idx
+        ON automation_events(run_id, id);
+    `,
+  },
+  {
+    id: 13,
+    name: 'trap_rule_actions_v2',
+    up: `SELECT 1;`,
+  },
+  {
+    id: 14,
+    name: 'watch_transition_actions',
+    up: `
+      ALTER TABLE poll_watches ADD COLUMN on_enter_actions_json TEXT NOT NULL DEFAULT '[]';
+      ALTER TABLE poll_watches ADD COLUMN on_clear_actions_json TEXT NOT NULL DEFAULT '[]';
+    `,
+  },
+  {
+    id: 15,
+    name: 'monitoring_exports',
+    up: `
+      CREATE TABLE IF NOT EXISTS monitoring_exports (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        format TEXT NOT NULL,
+        version TEXT NOT NULL,
+        draft_json TEXT NOT NULL,
+        validation_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS monitoring_exports_updated_at
+        ON monitoring_exports(updated_at DESC, id DESC);
+    `,
+  },
+  {
+    id: 16,
+    name: 'mib_workspace_documents_and_revisions',
+    up: `
+      CREATE TABLE IF NOT EXISTS mib_workspace_documents (
+        id TEXT PRIMARY KEY,
+        module_name TEXT,
+        title TEXT NOT NULL,
+        source TEXT NOT NULL CHECK (source IN ('catalog-clone', 'upload', 'blank')),
+        base_module_hash TEXT,
+        confirmed_revision INTEGER NOT NULL DEFAULT 0,
+        draft_revision INTEGER NOT NULL,
+        dirty INTEGER NOT NULL DEFAULT 1,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS mib_workspace_documents_updated_at_idx
+        ON mib_workspace_documents(updated_at DESC, id DESC);
+
+      CREATE TABLE IF NOT EXISTS mib_workspace_revisions (
+        document_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        text_utf8 TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        origin_json TEXT NOT NULL,
+        parse_json TEXT NOT NULL,
+        operation TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY(document_id, revision),
+        FOREIGN KEY(document_id) REFERENCES mib_workspace_documents(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS mib_workspace_revisions_document_created_idx
+        ON mib_workspace_revisions(document_id, created_at DESC, revision DESC);
+    `,
+  },
+  {
+    id: 17,
+    name: 'resolver_source_health',
+    up: `
+      CREATE TABLE IF NOT EXISTS resolver_source_health (
+        run_id TEXT PRIMARY KEY,
+        source_id TEXT NOT NULL,
+        state TEXT NOT NULL,
+        stage TEXT NOT NULL,
+        latency_ms INTEGER,
+        checked_at INTEGER,
+        next_due_at INTEGER,
+        response_metadata_json TEXT NOT NULL DEFAULT '{}',
+        error_message TEXT,
+        revision INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS resolver_source_health_source_checked_idx
+        ON resolver_source_health(source_id, checked_at DESC, run_id DESC);
+      CREATE INDEX IF NOT EXISTS resolver_source_health_source_state_idx
+      ON resolver_source_health(source_id, state, checked_at DESC);
+    `,
+  },
+  {
+    id: 18,
+    name: 'mib_pack_persistence',
+    up: `
+      CREATE TABLE IF NOT EXISTS mib_pack_publishers (
+        publisher TEXT NOT NULL,
+        key_fingerprint TEXT NOT NULL,
+        key_id TEXT NOT NULL,
+        lineage_id TEXT NOT NULL,
+        trusted INTEGER NOT NULL DEFAULT 1,
+        first_seen_at INTEGER NOT NULL,
+        last_seen_at INTEGER NOT NULL,
+        PRIMARY KEY (publisher, key_fingerprint)
+      );
+      CREATE INDEX IF NOT EXISTS mib_pack_publishers_lineage_idx
+        ON mib_pack_publishers(publisher, lineage_id, trusted);
+
+      CREATE TABLE IF NOT EXISTS mib_pack_manifest_snapshots (
+        id TEXT PRIMARY KEY,
+        publisher TEXT NOT NULL,
+        key_id TEXT NOT NULL,
+        key_fingerprint TEXT NOT NULL,
+        lineage_id TEXT NOT NULL,
+        generated_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        manifest_hash TEXT NOT NULL,
+        manifest_json TEXT NOT NULL,
+        captured_at INTEGER NOT NULL,
+        UNIQUE(publisher, key_fingerprint, generated_at, manifest_hash)
+      );
+      CREATE INDEX IF NOT EXISTS mib_pack_manifest_snapshots_order_idx
+        ON mib_pack_manifest_snapshots(publisher, lineage_id, generated_at DESC);
+
+      CREATE TABLE IF NOT EXISTS mib_pack_consents (
+        publisher TEXT NOT NULL,
+        pack_id TEXT NOT NULL,
+        version TEXT NOT NULL,
+        license_name TEXT NOT NULL,
+        license_url TEXT NOT NULL,
+        license_hash TEXT NOT NULL,
+        consented_at INTEGER NOT NULL,
+        consent_version INTEGER NOT NULL,
+        PRIMARY KEY(publisher, pack_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS mib_pack_versions (
+        publisher TEXT NOT NULL,
+        pack_id TEXT NOT NULL,
+        version TEXT NOT NULL,
+        manifest_snapshot_id TEXT NOT NULL,
+        installed_at INTEGER NOT NULL,
+        removed_at INTEGER,
+        PRIMARY KEY(publisher, pack_id, version),
+        FOREIGN KEY(manifest_snapshot_id) REFERENCES mib_pack_manifest_snapshots(id)
+      );
+      CREATE TABLE IF NOT EXISTS mib_pack_files (
+        publisher TEXT NOT NULL,
+        pack_id TEXT NOT NULL,
+        version TEXT NOT NULL,
+        module TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        content_key TEXT NOT NULL,
+        bytes INTEGER NOT NULL,
+        PRIMARY KEY(publisher, pack_id, version, module),
+        FOREIGN KEY(publisher, pack_id, version)
+          REFERENCES mib_pack_versions(publisher, pack_id, version) ON DELETE CASCADE
+      );
+      CREATE TABLE IF NOT EXISTS mib_pack_installed (
+        publisher TEXT NOT NULL,
+        pack_id TEXT NOT NULL,
+        version TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('installed', 'removed', 'uncertain')),
+        update_available_version TEXT,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY(publisher, pack_id),
+        FOREIGN KEY(publisher, pack_id, version)
+          REFERENCES mib_pack_versions(publisher, pack_id, version)
+      );
+    `,
+  },
+  {
+    id: 19,
+    name: 'switch_map_snapshots',
+    up: `
+      CREATE TABLE IF NOT EXISTS switch_map_snapshots (
+        id TEXT PRIMARY KEY,
+        agent_id TEXT NOT NULL,
+        captured_at INTEGER NOT NULL,
+        payload_hash TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        warnings_json TEXT NOT NULL,
+        row_count INTEGER NOT NULL,
+        truncated INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS switch_map_snapshots_agent_time_idx
+        ON switch_map_snapshots(agent_id, captured_at DESC, id DESC);
+    `,
+  },
+  {
+    id: 20,
+    name: 'cisco_snapshot_history',
+    up: `
+      CREATE TABLE IF NOT EXISTS cisco_snapshot_snapshots (
+        id TEXT PRIMARY KEY,
+        agent_id TEXT NOT NULL,
+        captured_at INTEGER NOT NULL,
+        device_identity_json TEXT NOT NULL,
+        section_states_json TEXT NOT NULL,
+        warnings_json TEXT NOT NULL,
+        payload_hash TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS cisco_snapshot_snapshots_agent_time_idx
+        ON cisco_snapshot_snapshots(agent_id, captured_at DESC, id DESC);
+    `,
+  },
+  {
+    id: 21,
+    name: 'poll_watches_many_per_series',
+    up: `
+      ALTER TABLE poll_series ADD COLUMN last_uptime INTEGER;
+      CREATE TABLE poll_watches_next (
+        id TEXT PRIMARY KEY,
+        series_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        operator TEXT,
+        threshold REAL,
+        threshold_mode TEXT NOT NULL DEFAULT 'value',
+        breaching INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        on_enter_actions_json TEXT NOT NULL DEFAULT '[]',
+        on_clear_actions_json TEXT NOT NULL DEFAULT '[]',
+        FOREIGN KEY(series_id) REFERENCES poll_series(id) ON DELETE CASCADE
+      );
+      INSERT INTO poll_watches_next
+        SELECT id,series_id,name,operator,threshold,threshold_mode,breaching,created_at,updated_at,
+               on_enter_actions_json,on_clear_actions_json
+        FROM poll_watches;
+      DROP TABLE poll_watches;
+      ALTER TABLE poll_watches_next RENAME TO poll_watches;
+      CREATE INDEX poll_watches_series_idx ON poll_watches(series_id);
+    `,
+  },
+  {
+    id: 22,
+    name: 'automation_run_source',
+    up: `
+      ALTER TABLE automation_runs ADD COLUMN source_id TEXT;
+      CREATE INDEX IF NOT EXISTS automation_runs_source_idx
+        ON automation_runs(source_id, created_at);
     `,
   },
 ];
+
+function migrateLegacyTrapActions(db: StorageAdapter): void {
+  const rows = db.all<{ id: string; actions_json: string }>(
+    'SELECT id, actions_json FROM trap_rules',
+  );
+  for (const row of rows) {
+    try {
+      const result = normalizeTrapRuleActions(JSON.parse(row.actions_json));
+      db.run('UPDATE trap_rules SET actions_json = ? WHERE id = ?', [
+        JSON.stringify(result.actions),
+        row.id,
+      ]);
+    } catch {
+      // A duplicate v2 ID is left for the rule editor to surface; migration never drops a rule.
+    }
+  }
+}
 
 /** Apply any migrations newer than the recorded version. Idempotent. */
 export function runMigrations(db: StorageAdapter, migrations: Migration[] = MIGRATIONS): number {
@@ -313,6 +625,7 @@ export function runMigrations(db: StorageAdapter, migrations: Migration[] = MIGR
     if (m.id <= current) continue;
     db.transaction(() => {
       db.exec(m.up);
+      if (m.id === 13) migrateLegacyTrapActions(db);
       db.run('INSERT INTO schema_migrations (id, name, applied_at) VALUES (?, ?, ?)', [
         m.id,
         m.name,

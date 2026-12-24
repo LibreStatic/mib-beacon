@@ -1,3 +1,4 @@
+import { translateNow } from './i18n/runtime';
 import type { HostUpdateStatus } from './AppRoot';
 import { isAmbiguousRemoteError } from './live-mib-settings-transaction';
 import {
@@ -31,24 +32,9 @@ export type UpdatePreferenceReadiness =
   { phase: 'unloaded' | 'loading' | 'ready' } | { phase: 'error'; error: string };
 
 export function updatePreferenceStatusText(state: RemoteEditState<boolean>): string {
-  switch (state.phase) {
-    case 'confirmed':
-      return 'Saved and confirmed.';
-    case 'dirty':
-      return 'Unsaved preference change.';
-    case 'queued':
-      return 'Preference save queued.';
-    case 'updating':
-      return 'Saving preference…';
-    case 'success':
-      return 'Preference saved successfully.';
-    case 'error-reverted':
-      return `Preference rejected; restored the last confirmed value. ${state.error}`;
-    case 'uncertain':
-      return `Preference outcome uncertain; check the remote value. ${state.error}`;
-    case 'conflict':
-      return `Remote preference differs from the submitted value. ${state.error}`;
-  }
+  return translateNow(`settingsPages.prefStatus_${state.phase}`, {
+    reason: 'error' in state ? String(state.error ?? '') : '',
+  }).trim();
 }
 
 interface UpdateStatusRequestToken {
@@ -211,7 +197,7 @@ export class AutomaticUpdatePreferenceController {
         if (!snapshot) {
           this.readinessState = {
             phase: 'error',
-            error: 'The desktop host did not return an authoritative update preference.',
+            error: translateNow('settingsPages.prefNoAuthority'),
           };
           this.emit();
           return snapshot;
@@ -345,7 +331,7 @@ export class AutomaticUpdatePreferenceController {
               this.state,
               AUTOMATIC_UPDATE_PREFERENCE_SCOPE,
               requestId,
-              'The desktop host rejected the preference update.',
+              translateNow('settingsPages.prefHostRejected'),
             ),
           );
           continue;

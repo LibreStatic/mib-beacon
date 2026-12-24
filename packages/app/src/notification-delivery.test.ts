@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createBrowserNotificationAdapter,
-  notifyTrapRule,
+  showIfPermitted,
   notifyWatchAlert,
   type HostNotificationAdapter,
 } from './notification-delivery';
@@ -20,15 +20,7 @@ describe('notification delivery preferences', () => {
 
     const adapter = createBrowserNotificationAdapter({ Notification: FakeNotification });
 
-    await notifyTrapRule(
-      adapter,
-      { trapRules: true, watchAlerts: true },
-      {
-        record: { trapName: 'Link down', trapOid: '1.3.6', sourceAddress: '192.0.2.10' },
-        rules: [{ name: 'Critical links' }],
-      },
-      () => true,
-    );
+    await showIfPermitted(adapter, { title: 'Link down', body: '1.3.6' }, () => true);
 
     expect(requestPermission).not.toHaveBeenCalled();
     expect(constructed).toEqual([]);
@@ -43,12 +35,6 @@ describe('notification delivery preferences', () => {
       show: vi.fn(async (message) => sent.push(message)),
     };
 
-    await notifyTrapRule(
-      adapter,
-      { trapRules: false, watchAlerts: true },
-      { record: { trapName: 'Ignored trap', sourceAddress: '192.0.2.11' } },
-      () => true,
-    );
     await notifyWatchAlert(
       adapter,
       { trapRules: false, watchAlerts: true },

@@ -46,6 +46,10 @@ export class QueryArtifactStore {
     if (!input.name.trim() || !input.agentId || !input.oid.trim()) {
       throw new Error('Bookmark name, saved agent, and OID are required');
     }
+    // No value is stored, so a saved Set could not be repeated faithfully.
+    if (input.operation === 'set') {
+      throw new Error('Set operations cannot be bookmarked');
+    }
     this.db.run(
       `INSERT INTO operation_bookmarks
        (id, name, agent_id, oid, operation, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,

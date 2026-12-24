@@ -8,15 +8,17 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import { Text, useTheme } from '@mibbeacon/ui';
+import { a11yState, Icon, Text, useTheme, type IconName } from '@mibbeacon/ui';
 import type { EngineInfo } from '@mibbeacon/core/client';
+import { useTranslate } from '../i18n/context';
 import type { NavigationTab } from '../navigation';
 import type { Tab } from '../store';
+import { AccountMenu, TenantSwitcher } from './AccountMenu';
 import { MibBeaconMark } from './MibBeaconMark';
 import { PacketActivityLights } from './PacketConsole';
 
-export const NAVIGATION_ITEM_MIN_HEIGHT = 46;
-export const NAVIGATION_ACTION_MIN_HEIGHT = 42;
+export const NAVIGATION_ITEM_MIN_HEIGHT = 44;
+export const NAVIGATION_ACTION_MIN_HEIGHT = 44;
 
 function NavigationItem({
   item,
@@ -42,8 +44,14 @@ function NavigationItem({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={item.label}
-      accessibilityState={{ selected: active }}
+      {...a11yState({ selected: active })}
+      aria-current={active ? 'page' : undefined}
       onLayout={onLayout}
+      // Hover-only names would be invisible to keyboard and touch users.
+      onFocus={() => onHoverChange(true)}
+      onBlur={() => onHoverChange(false)}
+      onLongPress={() => onHoverChange(true)}
+      onPressOut={() => onHoverChange(false)}
       onHoverIn={() => {
         setHovered(true);
         onHoverChange(true);
@@ -61,32 +69,26 @@ function NavigationItem({
             : hovered || pressed
               ? t.components.hover.background
               : 'transparent',
-          borderColor: active
-            ? t.components.selected.border
-            : hovered || pressed
-              ? t.components.hover.border
-              : 'transparent',
+          // The bar is the non-color cue of the current destination.
+          borderStartColor: active ? t.components.selected.border : 'transparent',
         },
       ]}
     >
       <View style={styles.navGlyphWrap}>
-        <Text
-          style={[
-            styles.navGlyph,
-            {
-              color: active
-                ? t.components.selected.icon
-                : hovered
-                  ? t.components.hover.icon
-                  : expanded
-                    ? t.workbench.sideBarForeground
-                    : t.workbench.activityBarForeground,
-            },
-          ]}
-        >
-          {item.glyph}
-        </Text>
-        {badgeCount ? (
+        <Icon
+          name={item.icon}
+          size={20}
+          color={
+            active
+              ? t.components.selected.icon
+              : hovered
+                ? t.components.hover.icon
+                : expanded
+                  ? t.workbench.sideBarForeground
+                  : t.workbench.activityBarForeground
+          }
+        />
+        {badgeCount && !expanded ? (
           <View style={[styles.badge, { backgroundColor: t.components.badge.background }]}>
             <Text style={[styles.badgeText, { color: t.components.badge.foreground }]}>
               {badgeCount > 99 ? '99+' : badgeCount}
@@ -99,6 +101,7 @@ function NavigationItem({
           style={[
             styles.navLabel,
             {
+              fontWeight: active ? '700' : '500',
               color: active
                 ? t.components.selected.foreground
                 : hovered
@@ -109,6 +112,19 @@ function NavigationItem({
         >
           {item.label}
         </Text>
+      ) : null}
+      {badgeCount && expanded ? (
+        <View
+          style={[
+            styles.badge,
+            styles.badgeTrailing,
+            { backgroundColor: t.components.badge.background },
+          ]}
+        >
+          <Text style={[styles.badgeText, { color: t.components.badge.foreground }]}>
+            {badgeCount > 99 ? '99+' : badgeCount}
+          </Text>
+        </View>
       ) : null}
     </Pressable>
   );
@@ -136,13 +152,36 @@ export function AppNavigation({
   onShortcuts: () => void;
 }) {
   const t = useTheme();
+  const translate = useTranslate();
+  const commandsLabel = translate('shellUi.nav.commandPalette');
+  const shortcutsLabel = translate('shellUi.nav.shortcuts');
+  const newWindowLabel = translate('shellUi.nav.newWindow');
   const [scrollRegionY, setScrollRegionY] = useState(0);
   const [scrollOffsetY, setScrollOffsetY] = useState(0);
-  const [itemLayouts, setItemLayouts] = useState<Record<string, { y: number; height: number }>>({});
+  const [itemLayouts, setItemLayouts] = useState<
+    Record<string, { y: number; height: number; footer?: boolean }>
+  >({});
   const [hoveredLabel, setHoveredLabel] = useState<string | null>(null);
+  const [footerY, setFooterY] = useState(0);
   const hoveredLayout = hoveredLabel ? itemLayouts[hoveredLabel] : undefined;
+  const actionProps = (label: string) => ({
+    onHoverChange: (hovered: boolean) => setHoveredLabel(hovered ? label : null),
+    onLayout: (event: LayoutChangeEvent) => {
+      const { y, height } = event.nativeEvent.layout;
+      setItemLayouts((current) => {
+        const previous = current[label];
+        if (previous?.y === y && previous.height === height) return current;
+        return { ...current, [label]: { y, height, footer: true } };
+      });
+    },
+  });
+  // The footer offset is added here: web reports each layout once, in no fixed order.
   const tooltipTop = hoveredLayout
-    ? scrollRegionY + hoveredLayout.y - scrollOffsetY + (hoveredLayout.height - 36) / 2
+    ? scrollRegionY +
+      (hoveredLayout.footer ? footerY : 0) +
+      hoveredLayout.y -
+      scrollOffsetY +
+      (hoveredLayout.height - 36) / 2
     : null;
   return (
     <View
@@ -154,7 +193,7 @@ export function AppNavigation({
           backgroundColor: expanded
             ? t.workbench.sideBarBackground
             : t.workbench.activityBarBackground,
-          borderRightColor: t.workbench.panelBorder,
+          borderEndColor: t.workbench.panelBorder,
         },
       ]}
     >
@@ -165,13 +204,18 @@ export function AppNavigation({
             <Text style={[styles.brandTitle, { color: t.workbench.sideBarForeground }]}>
               MIB Beacon
             </Text>
-            <Text style={[styles.brandKicker, { color: t.textDim }]}>Network workbench</Text>
+            <Text style={[styles.brandKicker, { color: t.textDim }]}>
+              {translate('shellUi.nav.brandKicker')}
+            </Text>
           </View>
         ) : null}
       </View>
+      <View style={expanded ? styles.tenant : styles.tenantRail}>
+        <TenantSwitcher labelled={expanded} />
+      </View>
       <ScrollView
         nativeID="app-navigation-scroll-region"
-        accessibilityLabel="Workbench navigation and actions"
+        accessibilityLabel={translate('shellUi.nav.regionLabel')}
         style={styles.navigationScroll}
         contentContainerStyle={styles.navigationScrollContent}
         showsVerticalScrollIndicator
@@ -205,35 +249,46 @@ export function AppNavigation({
             />
           ))}
         </View>
-        <View style={styles.sidebarFooter}>
+        <View
+          style={styles.sidebarFooter}
+          onLayout={(event) => setFooterY(event.nativeEvent.layout.y)}
+        >
           <View style={styles.packetLightsDesktop}>
-            <PacketActivityLights compact={!expanded} />
+            <PacketActivityLights compact={!expanded} labelColor={t.workbench.sideBarForeground} />
           </View>
           <NavigationAction
-            label="Command palette"
-            glyph="⌘"
+            label={commandsLabel}
+            shortLabel={translate('shellUi.nav.commandsShort')}
+            {...actionProps(commandsLabel)}
+            icon="command"
             expanded={expanded}
             onPress={onCommands}
           />
           <NavigationAction
-            label="Keyboard shortcuts"
-            glyph="?"
+            label={shortcutsLabel}
+            shortLabel={translate('shellUi.nav.shortcutsShort')}
+            {...actionProps(shortcutsLabel)}
+            icon="help"
             expanded={expanded}
             onPress={onShortcuts}
           />
           {onNewWindow ? (
             <NavigationAction
-              label="New window"
-              glyph="＋"
+              label={newWindowLabel}
+              {...actionProps(newWindowLabel)}
+              icon="window-new"
               expanded={expanded}
               onPress={onNewWindow}
             />
           ) : null}
+          <AccountMenu variant={expanded ? 'sidebar' : 'icon'} />
           {expanded && info ? (
-            <View style={[styles.engineStatus, { borderTopColor: t.border }]}>
+            <View style={[styles.engineStatus, { borderTopColor: t.components.divider }]}>
               <View style={[styles.statusDot, { backgroundColor: t.ok }]} />
               <View style={{ flex: 1 }}>
-                <Text style={[styles.engineTitle, { color: t.text }]}>Engine ready</Text>
+                <Text style={[styles.engineTitle, { color: t.text }]}>
+                  {translate('shellUi.nav.engineReady')}
+                </Text>
                 <Text style={[styles.engineMeta, { color: t.textDim }]} numberOfLines={1}>
                   {info.platform} · net-snmp {info.netSnmpVersion}
                 </Text>
@@ -262,14 +317,21 @@ export function AppNavigation({
 
 function NavigationAction({
   label,
-  glyph,
+  shortLabel = label,
+  icon,
   expanded,
   onPress,
+  onHoverChange,
+  onLayout,
 }: {
   label: string;
-  glyph: string;
+  /** Visible text in the expanded sidebar when the full name does not fit. */
+  shortLabel?: string;
+  icon: IconName;
   expanded: boolean;
   onPress: () => void;
+  onHoverChange: (hovered: boolean) => void;
+  onLayout: (event: LayoutChangeEvent) => void;
 }) {
   const t = useTheme();
   return (
@@ -277,20 +339,25 @@ function NavigationAction({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
+      onLayout={onLayout}
+      onHoverIn={() => onHoverChange(true)}
+      onHoverOut={() => onHoverChange(false)}
+      onFocus={() => onHoverChange(true)}
+      onBlur={() => onHoverChange(false)}
+      onLongPress={() => onHoverChange(true)}
+      onPressOut={() => onHoverChange(false)}
       style={({ pressed }) => [
         styles.navigationAction,
         expanded ? styles.navItemExpanded : styles.navItemRail,
-        { backgroundColor: pressed ? t.surfaceAlt : 'transparent', borderColor: t.border },
+        { backgroundColor: pressed ? t.components.hover.background : 'transparent' },
       ]}
     >
-      <Text style={[styles.navigationActionGlyph, { color: t.accent }]}>{glyph}</Text>
+      <View style={styles.navGlyphWrap}>
+        <Icon name={icon} size={18} color={t.accent} />
+      </View>
       {expanded ? (
-        <Text style={[styles.navLabel, { color: t.text }]}>
-          {label === 'Command palette'
-            ? 'Commands'
-            : label === 'Keyboard shortcuts'
-              ? 'Shortcuts'
-              : label}
+        <Text style={[styles.navLabel, { color: t.workbench.sideBarForeground }]}>
+          {shortLabel}
         </Text>
       ) : null}
     </Pressable>
@@ -299,7 +366,7 @@ function NavigationAction({
 
 const styles = StyleSheet.create({
   sidebar: {
-    borderRightWidth: 1,
+    borderEndWidth: 1,
     paddingVertical: 14,
     alignItems: 'center',
     minHeight: 0,
@@ -317,24 +384,26 @@ const styles = StyleSheet.create({
   },
   brandRail: { marginBottom: 14 },
   brandCopy: { flex: 1, minWidth: 0 },
-  brandTitle: { fontSize: 15, fontWeight: '800' },
-  brandKicker: { fontSize: 8, fontWeight: '800', letterSpacing: 1.15, marginTop: 2 },
+  brandTitle: { fontSize: 15, fontWeight: '700' },
+  brandKicker: { fontSize: 10, marginTop: 1 },
+  tenant: { alignSelf: 'stretch', marginBottom: 10 },
+  tenantRail: { marginBottom: 6 },
   navigationScroll: { flex: 1, minHeight: 0, alignSelf: 'stretch' },
   navigationScrollContent: { flexGrow: 1, overflow: 'visible' },
-  navItems: { flexGrow: 1, flexShrink: 0, alignSelf: 'stretch', gap: 5 },
+  navItems: { flexGrow: 1, flexShrink: 0, alignSelf: 'stretch', gap: 2 },
   navItem: {
     minHeight: NAVIGATION_ITEM_MIN_HEIGHT,
-    borderWidth: 1,
+    borderStartWidth: 3,
+    borderRadius: 6,
     flexDirection: 'row',
     alignItems: 'center',
   },
-  navItemExpanded: { borderRadius: 9, paddingHorizontal: 12, gap: 11 },
-  navItemRail: { borderRadius: 10, justifyContent: 'center', paddingHorizontal: 0 },
+  navItemExpanded: { paddingHorizontal: 9, gap: 11 },
+  navItemRail: { justifyContent: 'center', paddingEnd: 3 },
   navGlyphWrap: { width: 26, alignItems: 'center' },
-  navGlyph: { fontSize: 20, lineHeight: 24, fontWeight: '700' },
   navTooltip: {
     position: 'absolute',
-    left: 64,
+    start: 64,
     minHeight: 36,
     minWidth: 96,
     borderWidth: 1,
@@ -345,16 +414,17 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   navTooltipText: { fontSize: 12, fontWeight: '700', textAlign: 'center' },
-  navLabel: { fontSize: 13, fontWeight: '700' },
-  sidebarFooter: { flexShrink: 0, alignSelf: 'stretch', gap: 8, marginTop: 12 },
+  navLabel: { fontSize: 14, flexShrink: 1 },
+  sidebarFooter: { flexShrink: 0, alignSelf: 'stretch', gap: 4, marginTop: 12 },
   packetLightsDesktop: { minHeight: 22, alignItems: 'center', justifyContent: 'center' },
   navigationAction: {
     minHeight: NAVIGATION_ACTION_MIN_HEIGHT,
-    borderWidth: 1,
+    borderStartWidth: 3,
+    borderColor: 'transparent',
+    borderRadius: 6,
     flexDirection: 'row',
     alignItems: 'center',
   },
-  navigationActionGlyph: { width: 26, textAlign: 'center', fontSize: 20, fontWeight: '700' },
   engineStatus: {
     borderTopWidth: 1,
     paddingHorizontal: 5,
@@ -369,7 +439,7 @@ const styles = StyleSheet.create({
   badge: {
     position: 'absolute',
     top: -4,
-    right: -12,
+    end: -12,
     minWidth: 16,
     height: 16,
     borderRadius: 8,
@@ -377,5 +447,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { color: '#fff', fontSize: 9, fontWeight: '800' },
+  badgeTrailing: { position: 'relative', top: 0, end: 0, marginStart: 'auto' },
+  badgeText: { fontSize: 9, fontWeight: '800' },
 });

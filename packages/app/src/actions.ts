@@ -1,4 +1,7 @@
-import { inferWireType, normalizeNumericOid, validateVarbindInput } from '@mibbeacon/core/client';
+import { inferWireType, normalizeNumericOid } from '@mibbeacon/core/client';
+import { varbindInputError } from './mib-set-editor';
+import { translateNow } from './i18n/runtime';
+import { publishEngineParserProgress } from './file-import';
 import type {
   AgentCreateDraft,
   AgentProfile,
@@ -13,6 +16,7 @@ import type {
   MibTextFile,
   NotificationSendRequest,
   NotificationAgentSendRequest,
+  TrapRecord,
   TrapQuery,
   OidLookupResult,
   VendorMibBrowseResult,
@@ -23,7 +27,15 @@ import type {
   SourceConfig,
   SnmpVarbindInput,
 } from '@mibbeacon/core/client';
-import { useAppStore, type AgentForm, type FileImportDraft, type QueryOperation } from './store';
+import { TRAP_PAGE_SIZE } from './trap-query';
+import {
+  useAppStore,
+  type AgentForm,
+  type FileImportDraft,
+  type QueryOperation,
+  type TableFetchState,
+} from './store';
+import { isUncertainFailure } from './capabilities';
 import { replaceRouteForTab } from './routes';
 import { engineStartArbitration } from './engine-start-arbitration';
 import {
@@ -55,6 +67,7 @@ export function buildAgentSpec(form: AgentForm, defaultPort = 161): AgentSpec {
       privProtocol: form.v3.level === 'authPriv' ? form.v3.privProtocol : undefined,
       privKey: form.v3.level === 'authPriv' ? form.v3.privKey : undefined,
       context: form.v3.context || undefined,
+      contextEngineId: form.v3.contextEngineId || undefined,
     };
   } else {
     spec.community = form.community;
@@ -104,7 +117,7 @@ export async function numericOid(engine: EngineAPI, value: string): Promise<stri
   const trimmed = value.trim();
   if (/^\d+(?:\.\d+)+$/.test(trimmed)) return trimmed;
   const translated = await engine.mibs.translate(trimmed);
-  if (!translated) throw new Error(`OID or symbol "${trimmed}" could not be resolved`);
+  if (!translated) throw new Error(translateNow('shellUi.actions.unresolved', { value: trimmed }));
   return translated.oid;
 }
 
@@ -139,7 +152,7 @@ async function runOneShot(
   const agentTarget = buildAgentTarget(s.agent, s.selectedAgentId);
   const target = groupId ? ({ groupId } as const) : agentTarget;
   if (!groupId && !s.selectedAgentId && !s.agent.host.trim()) {
-    s.setQueryError('Enter an agent host first.');
+    s.setQueryError(translateNow('shellUi.actions.enterAgentHost'));
     return;
   }
   s.setQueryError(null);
@@ -194,7 +207,7 @@ export async function runSet(
   const agentTarget = buildAgentTarget(s.agent, s.selectedAgentId);
   const target = groupId ? ({ groupId } as const) : agentTarget;
   if (!groupId && !s.selectedAgentId && !s.agent.host.trim()) {
-    s.setQueryError('Enter an agent host first.');
+    s.setQueryError(translateNow('shellUi.actions.enterAgentHost'));
     return;
   }
   s.setQueryError(null);
@@ -222,7 +235,7 @@ export async function runSet(
     s.clearSetStaging();
     s.pushToast({
       tone: 'success',
-      message: `Set request sent (${varbinds.length} varbind${varbinds.length === 1 ? '' : 's'})`,
+      message: translateNow('shellUi.actions.setSent', { count: varbinds.length }),
     });
   } catch (e) {
     if (!engineStartArbitration.isCurrent(startClaim, owns)) return;
@@ -241,7 +254,7 @@ export async function prepareSetReview(
   const startClaim = engineStartArbitration.begin(engine, 'query-operation');
   const state = useAppStore.getState();
   const varbinds = state.setStaging.length > 0 ? state.setStaging : [state.setDraft];
-  const validationError = varbinds.map(validateVarbindInput).find(Boolean);
+  const validationError = varbinds.map(varbindInputError).find(Boolean);
   if (validationError) {
     state.setQueryError(validationError);
     return;
@@ -279,7 +292,7 @@ export async function runWalk(
   const agentTarget = buildAgentTarget(s.agent, s.selectedAgentId);
   const target = groupId ? ({ groupId } as const) : agentTarget;
   if (!groupId && !s.selectedAgentId && !s.agent.host.trim()) {
-    s.setQueryError('Enter an agent host first.');
+    s.setQueryError(translateNow('shellUi.actions.enterAgentHost'));
     return;
   }
   s.setQueryError(null);
@@ -290,9 +303,10 @@ export async function runWalk(
   try {
     const baseOid = await numericOid(engine, s.oid);
     if (!engineStartArbitration.isCurrent(startClaim, owns)) return;
+    const maxVarbinds = s.queryResultLimit;
     const { handleId } = groupId
-      ? await engine.ops.start({ ...target, kind: 'walk', baseOid })
-      : await engine.ops.startWalk({ ...agentTarget, baseOid });
+      ? await engine.ops.start({ ...target, kind: 'walk', baseOid, maxVarbinds })
+      : await engine.ops.startWalk({ ...agentTarget, baseOid, maxVarbinds });
     await engineStartArbitration.accept(
       startClaim,
       handleId,
@@ -312,10 +326,15 @@ export async function stopWalk(
 ): Promise<void> {
   if (!owns()) return;
   engineStartArbitration.begin(engine, 'query-operation');
-  const { running, setRunning } = useAppStore.getState();
+  const { running, setRunning, tableView } = useAppStore.getState();
+  if (tableView?.fetch && (tableView.fetch.phase === 'starting' || running)) {
+    setTableFetch({ phase: 'cancelled', request: tableView.fetch.request });
+  }
   if (running) {
     await engine.ops.cancel(running);
     if (!owns() || useAppStore.getState().running !== running) return;
+    const state = useAppStore.getState();
+    if (state.results.length > 0) state.setResultsGap('cancelled');
     setRunning(null);
   }
 }
@@ -334,8 +353,75 @@ export async function openTableView(
     entry = await engine.mibs.node(node.oid.split('.').slice(0, -1).join('.'), node.module);
   }
   if (!owns()) return;
-  if (!entry || entry.kind !== 'entry') throw new Error(`${node.name} is not a table or entry`);
-  openLiveMibScope(entry.oid);
+  if (!entry || entry.kind !== 'entry')
+    throw new Error(translateNow('shellUi.actions.notTable', { name: node.name }));
+
+  const childSummaries = await engine.mibs.tree(entry.oid);
+  if (!owns()) return;
+  const childDetails = await Promise.all(
+    childSummaries
+      .filter((child) => child.kind === 'column')
+      .map((child) => engine.mibs.node(child.oid, child.module ?? entry!.module)),
+  );
+  if (!owns()) return;
+  const columns = childDetails
+    .filter((child): child is MibNodeDetail => child?.kind === 'column')
+    .map(({ oid, name, access, syntax, textualConventionChain, displayHint }) => ({
+      oid,
+      name,
+      access,
+      syntax,
+      textualConventionChain,
+      displayHint,
+    }));
+  if (columns.length === 0)
+    throw new Error(translateNow('shellUi.actions.noColumns', { name: entry.name }));
+
+  // AUGMENTS entries inherit the base entry's INDEX clause. Follow that chain
+  // before resolving descriptors so composite and IMPLIED indexes decode in
+  // Query's Table View exactly as they do in the MIB catalog.
+  let indexOwner = entry;
+  const visitedEntries = new Set([entry.oid]);
+  while (!indexOwner.indexes?.length && indexOwner.augments?.[0]) {
+    const augmented = await engine.mibs.node(indexOwner.augments[0], indexOwner.module);
+    if (!owns()) return;
+    if (!augmented || augmented.kind !== 'entry' || visitedEntries.has(augmented.oid)) break;
+    visitedEntries.add(augmented.oid);
+    indexOwner = augmented;
+  }
+  const indexes = await Promise.all(
+    (indexOwner.indexes ?? []).map(async (name) => {
+      const detail = await engine.mibs.node(name, indexOwner.module);
+      if (!detail?.syntax) throw new Error(translateNow('shellUi.actions.noIndex', { name }));
+      return {
+        name: detail.name,
+        syntax: detail.syntax,
+        implied: indexOwner.impliedIndexes?.includes(name),
+        displayHint: detail.displayHint,
+      };
+    }),
+  );
+  if (!owns()) return;
+
+  const state = useAppStore.getState();
+  state.setTableView({
+    entryOid: entry.oid,
+    name: entry.name,
+    columns,
+    indexes,
+    selectedColumnOids: columns.map(({ oid }) => oid),
+    rotate: false,
+    pollMs: 0,
+  });
+  state.setTab('query');
+  replaceRouteForTab('query');
+  await runTableView(engine, owns);
+}
+
+function setTableFetch(fetch: TableFetchState): void {
+  useAppStore.setState((state) =>
+    state.tableView ? { tableView: { ...state.tableView, fetch } } : {},
+  );
 }
 
 export async function runTableView(
@@ -351,25 +437,47 @@ export async function runTableView(
   const target = buildOperationTarget(state.agent, state.selectedAgentId, groupId);
   state.setQueryError(null);
   state.setResults([]);
+  state.setStats({ count: 0, batches: 0, ms: 0 });
   state.clearOperationPduLog();
   state.clearAgentOperationStatuses();
+  const request = startClaim.generation;
+  setTableFetch({ phase: 'starting', request });
+  // Another operation took over while this one was starting: only this request's
+  // own state is settled, never a newer one.
+  const abandon = () => {
+    if (owns() && useAppStore.getState().tableView?.fetch?.request === request) {
+      setTableFetch({ phase: 'cancelled', request });
+    }
+  };
   try {
+    const previous = state.running;
+    if (previous) {
+      state.setRunning(null);
+      await engine.ops.cancel(previous).catch(() => undefined);
+      if (!engineStartArbitration.isCurrent(startClaim, owns)) return abandon();
+    }
     const { handleId } = await engine.ops.start({
       ...target,
       kind: 'table-fetch',
       baseOid: view.entryOid,
       columnOids: view.selectedColumnOids,
+      maxVarbinds: state.queryResultLimit,
     });
-    await engineStartArbitration.accept(
+    const accepted = await engineStartArbitration.accept(
       startClaim,
       handleId,
       owns,
       (id) => engine.ops.cancel(id),
-      (id) => state.setRunning(id, Date.now()),
+      (id) => {
+        state.setRunning(id, Date.now());
+        setTableFetch({ phase: 'started', request });
+      },
     );
+    if (!accepted) abandon();
   } catch (error) {
-    if (engineStartArbitration.isCurrent(startClaim, owns))
-      state.setQueryError(describeError(error));
+    if (!engineStartArbitration.isCurrent(startClaim, owns)) return abandon();
+    state.setQueryError(describeError(error));
+    setTableFetch({ phase: isUncertainFailure(error) ? 'uncertain' : 'failed', request });
   }
 }
 
@@ -432,7 +540,7 @@ export async function saveAgentProfile(
   draft: AgentCreateDraft,
   owns: StoreWriteOwnership = alwaysOwnsStoreWrite,
 ): Promise<AgentProfileSaveOutcome> {
-  if (!owns()) throw new Error('Agent command lost engine ownership');
+  if (!owns()) throw new Error(translateNow('shellUi.actions.commandLostOwnership'));
   const controller = agentPersistentCollectionsController(engine, owns);
   const profile = editingId
     ? await controller.updateProfile(editingId, draft, owns)
@@ -457,9 +565,9 @@ export async function testAgentProfile(
   id: string,
   owns: StoreWriteOwnership = alwaysOwnsStoreWrite,
 ): Promise<AgentProfileTestOutcome> {
-  if (!owns()) throw new Error('Agent test lost engine ownership');
+  if (!owns()) throw new Error(translateNow('shellUi.actions.testLostOwnership'));
   const result = await engine.agents.test(id);
-  if (!owns()) throw new Error('Agent test lost engine ownership');
+  if (!owns()) throw new Error(translateNow('shellUi.actions.testLostOwnership'));
   try {
     await refreshAgentProfiles(engine, owns);
     return { result, refreshError: null };
@@ -563,9 +671,9 @@ export function performTrapRecordMutation(
   const mutation = queue.tail
     .catch(() => undefined)
     .then(async () => {
-      if (!owns()) throw new Error('Trap record mutation lost engine ownership');
+      if (!owns()) throw new Error(translateNow('shellUi.actions.trapMutationLostOwnership'));
       await remote();
-      if (!owns()) throw new Error('Trap record mutation lost engine ownership');
+      if (!owns()) throw new Error(translateNow('shellUi.actions.trapMutationLostOwnership'));
       invalidateTrapRecordAuthority(engine);
       apply();
     })
@@ -575,6 +683,22 @@ export function performTrapRecordMutation(
   queue.exact.set(intent, { resource, promise: mutation });
   queue.tail = mutation;
   return mutation;
+}
+
+/** Deletions change how many traps are stored, which no receiver event reports. */
+export async function refreshTrapStoredCount(
+  engine: EngineAPI,
+  owns: StoreWriteOwnership = alwaysOwnsStoreWrite,
+): Promise<void> {
+  try {
+    const { count } = await engine.traps.status();
+    if (owns()) {
+      const { receiver, setReceiver } = useAppStore.getState();
+      setReceiver({ ...receiver, count });
+    }
+  } catch {
+    // The deletion itself succeeded; the next status event or reload corrects the count.
+  }
 }
 
 export async function refreshTrapReceiverStatus(
@@ -619,6 +743,9 @@ export async function toggleReceiver(
       s.setReceiver({ running: false });
     } else {
       try {
+        const requested = Number(port);
+        if (port.trim() && !(Number.isInteger(requested) && requested >= 1 && requested <= 65535))
+          throw new Error(translateNow('trapsUi.invalidListenPort'));
         const status = await engine.traps.startReceiver({
           ...(port.trim() ? { port: Number(port) } : {}),
           disableAuthorization: options.disableAuthorization ?? true,
@@ -653,9 +780,46 @@ export async function refreshTrapRecords(
 ): Promise<void> {
   if (!owns()) return;
   const generation = invalidateTrapRecordAuthority(engine);
-  const records = await engine.traps.query({ ...query, limit: 10_000 });
+  const records = await engine.traps.query({ ...query, limit: TRAP_PAGE_SIZE });
   if (owns() && trapRecordRefreshGeneration.get(engine) === generation)
-    useAppStore.getState().setTrapRecords(records);
+    useAppStore
+      .getState()
+      .setTrapRecords(records, { query, hasMore: records.length === TRAP_PAGE_SIZE });
+}
+
+/** Appends the next older page. Keyed by time, so live inserts and deletes cannot skip rows. */
+export async function loadMoreTrapRecords(
+  engine: EngineAPI,
+  owns: StoreWriteOwnership = alwaysOwnsStoreWrite,
+): Promise<void> {
+  const { records, trapQuery, trapHasMore } = useAppStore.getState();
+  const oldest = records.at(-1);
+  if (!owns() || !trapHasMore || !oldest) return;
+  const generation = trapRecordRefreshGeneration.get(engine);
+  const loaded = new Set(records.map(({ id }) => id));
+  const sameInstant = records.filter((item) => item.receivedAt === oldest.receivedAt).length;
+  const limit = TRAP_PAGE_SIZE + sameInstant;
+  const page = await engine.traps.query({ ...trapQuery, to: oldest.receivedAt, limit });
+  const current = useAppStore.getState();
+  if (!owns() || trapRecordRefreshGeneration.get(engine) !== generation) return;
+  if (current.trapQuery !== trapQuery) return;
+  useAppStore
+    .getState()
+    .setTrapRecords([...current.records, ...page.filter(({ id }) => !loaded.has(id))], {
+      query: trapQuery,
+      hasMore: page.length === limit,
+    });
+}
+
+/** Every stored trap matching the filter, read from the engine rather than the loaded list. */
+export async function queryAllTraps(engine: EngineAPI, query: TrapQuery): Promise<TrapRecord[]> {
+  const size = 5_000;
+  const all: TrapRecord[] = [];
+  for (let offset = 0; ; offset += size) {
+    const page = await engine.traps.query({ ...query, limit: size, offset });
+    all.push(...page);
+    if (page.length < size) return all;
+  }
 }
 
 export async function markTrapRead(
@@ -686,7 +850,7 @@ export async function deleteTrap(
     () => engine.traps.delete([id]),
     () => useAppStore.getState().removeTrap(id),
     owns,
-  );
+  ).then(() => refreshTrapStoredCount(engine, owns));
 }
 
 export async function sendNotification(
@@ -701,7 +865,7 @@ export async function sendNotification(
   const selectedProfile = s.agentProfiles.find((profile) => profile.id === s.notificationAgentId);
   const sendsV1 = selectedProfile ? selectedProfile.version === 'v1' : form.target.version === 'v1';
   if (!s.notificationAgentId && !target.host) {
-    s.setSendError('Enter a destination host first.');
+    s.setSendError(translateNow('shellUi.actions.enterDestination'));
     return;
   }
   const payload = {
@@ -719,7 +883,11 @@ export async function sendNotification(
       : {}),
   };
   const request: NotificationSendRequest | NotificationAgentSendRequest = s.notificationAgentId
-    ? { agentId: s.notificationAgentId, ...payload }
+    ? {
+        agentId: s.notificationAgentId,
+        port: Number(s.notificationAgentPort) || 162,
+        ...payload,
+      }
     : { target, ...payload };
   s.setSendBusy(true);
   s.setSendError(null);
@@ -728,7 +896,12 @@ export async function sendNotification(
     const result = await engine.traps.send(request);
     if (!owns()) return;
     s.addSendHistory({ id, request, result });
-    s.pushToast({ tone: 'success', message: `${form.kind === 'inform' ? 'Inform' : 'Trap'} sent` });
+    s.pushToast({
+      tone: 'success',
+      message: translateNow(
+        form.kind === 'inform' ? 'shellUi.actions.informSent' : 'shellUi.actions.trapSent',
+      ),
+    });
   } catch (e) {
     if (!owns()) return;
     const error = describeError(e);
@@ -944,7 +1117,7 @@ export async function cancelImport(
 // Resolver
 // --------------------------------------------------------------------------
 
-const TERMINAL_STATES = new Set(['done', 'partial', 'error', 'cancelled', 'expired']);
+const TERMINAL_STATES = new Set(['done', 'partial', 'incomplete', 'error', 'cancelled', 'expired']);
 
 type ResolverRefreshSnapshot = readonly [
   Awaited<ReturnType<EngineAPI['resolver']['settings']['get']>>,
@@ -1075,17 +1248,20 @@ async function syncResolverOperation(
   engine: EngineAPI,
   handleId: string,
   owns: StoreWriteOwnership = alwaysOwnsStoreWrite,
+  /** The handle is the running import, which may be replaced or cancelled while waiting. */
+  importing = false,
 ): Promise<void> {
   const status = await engine.resolver.status(handleId);
   if (!owns()) return;
-  if (!status) throw new Error(`Resolver operation status is unavailable: ${handleId}`);
+  if (!status)
+    throw new Error(translateNow('shellUi.actions.resolverStatusUnavailable', { id: handleId }));
   const s = useAppStore.getState();
   if (status.state === 'awaiting-consent') {
     s.setBrowserImportOpen(false);
     dismissFileImportReviewForOperation(handleId);
     await waitForFileImportReviewDismissal();
     if (!owns()) return;
-    if (useAppStore.getState().importHandle !== handleId) return;
+    if (importing && useAppStore.getState().importHandle !== handleId) return;
     s.enqueueConsent({
       handleId,
       missingModules: status.missingModules,
@@ -1116,7 +1292,7 @@ async function syncImportOrCancel(
   owns: StoreWriteOwnership = alwaysOwnsStoreWrite,
 ): Promise<void> {
   try {
-    await syncResolverOperation(engine, handleId, owns);
+    await syncResolverOperation(engine, handleId, owns, true);
   } catch (error) {
     try {
       await engine.resolver.cancel(handleId);
@@ -1275,6 +1451,11 @@ export async function handleResolverEvent(
 
   if (isImport) {
     if (event.kind === 'local-result') s.setLastImport(payload as unknown as ImportResult);
+    if (event.kind === 'parser-progress')
+      publishEngineParserProgress(
+        event.handleId!,
+        payload as unknown as Parameters<typeof publishEngineParserProgress>[1],
+      );
     if (event.kind === 'source-progress') {
       s.setImportStatus(
         operationStatusForEvent(useAppStore.getState().importStatus, event.handleId!, 'resolving'),
@@ -1451,7 +1632,12 @@ export async function saveResolverSource(
     else await controller.create(draft, retry, owns);
     assertResolverSourceMutationSettled(controller);
     if (owns())
-      s.pushToast({ tone: 'success', message: existingId ? 'Source updated' : 'Source added' });
+      s.pushToast({
+        tone: 'success',
+        message: translateNow(
+          existingId ? 'shellUi.actions.sourceUpdated' : 'shellUi.actions.sourceAdded',
+        ),
+      });
   } catch (e) {
     if (owns()) s.setResolverError(describeError(e));
     throw e;
@@ -1526,7 +1712,7 @@ export async function testResolverSource(
       if (useAppStore.getState().sourceTestHandles[sourceId] === priorHandle)
         useAppStore.getState().finishSourceTest(sourceId, {
           state: 'cancelled',
-          message: 'Superseded by a newer source test.',
+          message: translateNow('shellUi.actions.testSuperseded'),
         });
     }
     const { handleId } = await engine.resolver.sources.test(sourceId, module.trim());
@@ -1682,7 +1868,7 @@ export async function loadLookupCandidate(
       : await engine.resolver.resolveModules([module], { preferredSourceId });
     if (!owns()) return;
     state.beginImport(handleId);
-    await syncResolverOperation(engine, handleId, owns);
+    await syncResolverOperation(engine, handleId, owns, true);
   } catch (error) {
     if (owns()) state.setResolverError(describeError(error));
   } finally {
@@ -1757,8 +1943,9 @@ export async function unloadModule(
   engine: EngineAPI,
   name: string,
   owns: StoreWriteOwnership = alwaysOwnsStoreWrite,
+  options: { withDependents?: boolean } = {},
 ): Promise<void> {
-  await engine.mibs.unload(name);
+  await engine.mibs.unload(name, options);
   await refreshModules(engine, owns);
   if (!owns()) return;
   const s = useAppStore.getState();
@@ -1905,7 +2092,7 @@ export async function openSearchHit(
   try {
     const detail = await selectNode(engine, oid, owns);
     if (!owns()) return;
-    if (!detail) throw new Error(`MIB object is no longer available: ${oid}`);
+    if (!detail) throw new Error(translateNow('shellUi.actions.objectGone', { oid }));
     await revealOid(engine, oid, owns);
     const current = useAppStore.getState();
     if (owns() && current.search === activeQuery) {
@@ -1926,7 +2113,7 @@ export class MibObjectNotFoundError extends Error {
   readonly code = 'MIB_OBJECT_NOT_FOUND';
 
   constructor(readonly oid: string) {
-    super(`MIB object is no longer available: ${oid}`);
+    super(translateNow('shellUi.actions.objectGone', { oid }));
     this.name = 'MibObjectNotFoundError';
   }
 }
@@ -1999,7 +2186,7 @@ export function getNodeOperationPlan(
       allowed: false,
       oid: detail.oid,
       requiresInstance: false,
-      reason: 'Get and Set require a scalar or column object.',
+      reason: translateNow('shellUi.actions.needsScalarOrColumn'),
     };
   }
   if (operation === 'get' && detail.access === 'not-accessible') {
@@ -2007,7 +2194,7 @@ export function getNodeOperationPlan(
       allowed: false,
       oid: detail.oid,
       requiresInstance: false,
-      reason: 'This object is not directly readable.',
+      reason: translateNow('shellUi.actions.notReadable'),
     };
   }
   if (operation === 'set' && !isWritable(detail)) {
@@ -2015,7 +2202,7 @@ export function getNodeOperationPlan(
       allowed: false,
       oid: detail.oid,
       requiresInstance: false,
-      reason: 'This object is not writable.',
+      reason: translateNow('shellUi.actions.notWritable'),
     };
   }
   if ((operation === 'get' || operation === 'set') && detail.kind === 'column') {
@@ -2026,7 +2213,7 @@ export function getNodeOperationPlan(
           allowed: false,
           oid: `${detail.oid}.`,
           requiresInstance: true,
-          reason: 'Enter the row instance suffix before running this operation.',
+          reason: translateNow('shellUi.actions.needsInstance'),
         };
   }
   const oid =
@@ -2049,13 +2236,15 @@ export async function prepareNodeOperation(
   s.setQueryPane('setup');
   s.setBrowserConsoleOpen(true);
   if (s.running) {
-    s.setQueryError('Stop the running walk before starting another operation.');
+    s.setQueryError(translateNow('shellUi.actions.walkRunning'));
     return;
   }
   s.setQueryOperation(operation);
   s.setOid(plan.oid);
   s.setOidName(detail.name);
-  s.setQueryError(plan.allowed ? null : (plan.reason ?? 'This operation is unavailable.'));
+  s.setQueryError(
+    plan.allowed ? null : (plan.reason ?? translateNow('shellUi.actions.operationUnavailable')),
+  );
   if (operation === 'set') {
     s.updateSetDraft({ oid: plan.oid, type: inferWireType(detail.syntax), value: '' });
   }

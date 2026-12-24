@@ -12,7 +12,7 @@ import { ResolverService } from './resolver-service';
 describe('resolver cache clear serialization', () => {
   it('waits behind resolver mutations on the shared queue', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'resolver-cache-queue-'));
-    const transport = createNodeTransport({ dataDir: directory });
+    const transport = createNodeTransport({ host: 'cli-local', dataDir: directory });
     const db = nodeStorageFactory.open(':memory:');
     runMigrations(db);
     const queue = new AsyncMutationQueue();

@@ -2,6 +2,9 @@ import net from 'node:net';
 import tls from 'node:tls';
 import type { TcpSocket, TcpSocketFactory, TcpTlsOptions } from '../types';
 
+/** Runs before a connection; returns the name lookup to connect through. */
+export type ConnectGate = (host: string) => Promise<net.LookupFunction>;
+
 class NodeTcpSocket implements TcpSocket {
   private sock: net.Socket | null = null;
   private host: string | undefined;
@@ -20,19 +23,23 @@ class NodeTcpSocket implements TcpSocket {
     for (const listener of this.closeListeners) listener();
   };
 
-  connect(port: number, host: string, opts?: { tls?: boolean }): Promise<void> {
+  constructor(private readonly gate?: ConnectGate) {}
+
+  async connect(port: number, host: string, opts?: { tls?: boolean }): Promise<void> {
     this.host = host;
-    return new Promise((resolve, reject) => {
+    const lookup = this.gate ? await this.gate(host) : undefined;
+    const route = { port, host, ...(lookup ? { lookup } : {}) };
+    await new Promise<void>((resolve, reject) => {
       const onErr = (e: Error) => reject(e);
       if (opts?.tls) {
-        const s = tls.connect({ port, host, rejectUnauthorized: false }, () => {
+        const s = tls.connect({ ...route, rejectUnauthorized: false }, () => {
           s.off('error', onErr);
           resolve();
         });
         s.once('error', onErr);
         this.setSocket(s);
       } else {
-        const s = net.connect({ port, host }, () => {
+        const s = net.connect(route, () => {
           s.off('error', onErr);
           resolve();
         });
@@ -47,9 +54,11 @@ class NodeTcpSocket implements TcpSocket {
     const plainSocket = this.sock;
     this.unbindSocket(plainSocket);
     return new Promise((resolve, reject) => {
+      const name = options.serverName ?? this.host ?? '';
       const secureSocket = tls.connect({
         socket: plainSocket,
-        servername: options.serverName ?? this.host,
+        // SNI forbids IP addresses; the certificate is still checked against them.
+        ...(net.isIP(name) ? { host: name } : { servername: name }),
         rejectUnauthorized: options.rejectUnauthorized ?? true,
       });
       const onError = (error: Error): void => reject(error);
@@ -105,6 +114,8 @@ class NodeTcpSocket implements TcpSocket {
   }
 }
 
-export const nodeTcpFactory: TcpSocketFactory = {
-  create: () => new NodeTcpSocket(),
-};
+export function createNodeTcpFactory(gate?: ConnectGate): TcpSocketFactory {
+  return { create: () => new NodeTcpSocket(gate) };
+}
+
+export const nodeTcpFactory: TcpSocketFactory = createNodeTcpFactory();

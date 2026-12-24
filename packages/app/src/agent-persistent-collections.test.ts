@@ -1,3 +1,4 @@
+import { toolsScreenSource } from './tools-screen-source.test-helper';
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -70,7 +71,7 @@ describe('AgentPersistentCollectionsController', () => {
         /engine\.agents\.(create|update|delete|groups\.(create|update|delete))\s*\(/,
       );
     }
-    const tools = readFileSync(join(__dirname, 'screens', 'ToolsScreen.tsx'), 'utf8');
+    const tools = toolsScreenSource;
     expect(tools).not.toContain('engine.tools.discovery.saveAgent(');
     expect(tools).toContain('.saveDiscoveredProfile(');
   });
@@ -323,7 +324,10 @@ describe('AgentPersistentCollectionsController', () => {
 
   it('mounts visible shared recovery and gates profile/discovery submits cross-screen', () => {
     for (const screen of ['ToolsScreen.tsx', 'LiveMibsScreen.tsx']) {
-      const source = readFileSync(join(__dirname, 'screens', screen), 'utf8');
+      const source =
+        screen === 'ToolsScreen.tsx'
+          ? toolsScreenSource
+          : readFileSync(join(__dirname, 'screens', screen), 'utf8');
       expect(source).toContain('<AgentCollectionRecovery engine={engine} owns={ownsEngine} />');
       expect(source).toContain('agentCollectionsBlocked');
     }
@@ -331,9 +335,9 @@ describe('AgentPersistentCollectionsController', () => {
       join(__dirname, 'components', 'AgentCollectionRecovery.tsx'),
       'utf8',
     );
-    expect(recovery).toContain('Reconcile agents');
-    expect(recovery).toContain('Acknowledge and re-enter');
-    expect(recovery).toContain('Acknowledge uncertainty');
+    expect(recovery).toContain("translate('agentsUi.reconcileAgents')");
+    expect(recovery).toContain("translate('agentsUi.acknowledgeReenter')");
+    expect(recovery).toContain("translate('agentsUi.acknowledgeUncertainty')");
   });
 
   it('drops queued credential commands when the active credential write fails', async () => {
@@ -364,7 +368,7 @@ describe('AgentPersistentCollectionsController', () => {
 
   it('clears credential drafts on sensitive failures across mounted screens', () => {
     const agents = readFileSync(join(__dirname, 'screens', 'AgentsScreen.tsx'), 'utf8');
-    const tools = readFileSync(join(__dirname, 'screens', 'ToolsScreen.tsx'), 'utf8');
+    const tools = toolsScreenSource;
     const live = readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf8');
     expect(agents).toMatch(
       /setEditor\([\s\S]*community:\s*''[\s\S]*authKey:\s*''[\s\S]*privKey:\s*''/,
@@ -372,11 +376,11 @@ describe('AgentPersistentCollectionsController', () => {
     expect(tools).toMatch(
       /setTargetEditor\([\s\S]*community:\s*''[\s\S]*authKey:\s*''[\s\S]*privKey:\s*''/,
     );
-    const pollCreate = tools.split('title="Create series"')[1]?.split('</Card>')[0];
+    const pollCreate = tools.split('title="Create series"')[1]?.split('</Surface>')[0];
     expect(pollCreate).not.toContain("setCommunities('')");
-    const discoverySave = tools.split('title="Save agent"')[1]?.split('title="Open Query"')[0];
+    const discoverySave = tools.split('title="Save agent"')[1]?.split('toolsUi.openQuery')[0];
     expect(discoverySave).toContain("setCommunities('')");
-    expect(discoverySave).toContain('communityForDiscoveryResult(result.credentialLabel)');
+    expect(discoverySave).toContain('communityForDiscoveryResult(detail.credentialLabel)');
     expect(discoverySave).toContain('!community');
     expect(live).toMatch(
       /setProfileEditor\([\s\S]*community:\s*''[\s\S]*authKey:\s*''[\s\S]*privKey:\s*''/,
@@ -391,8 +395,8 @@ describe('AgentPersistentCollectionsController', () => {
     expect(agents).toMatch(/finally \{\s*if \(ownsEngine\(\)\) setTestingId\(null\)/);
     expect(agents).toMatch(/finally \{\s*if \(ownsEngine\(\)\) setDeletingId\(null\)/);
     expect(agents).toMatch(/accessibilityLiveRegion="polite"[\s\S]*agentCollectionStatusText/);
-    const tools = readFileSync(join(__dirname, 'screens', 'ToolsScreen.tsx'), 'utf8');
-    const discoverySave = tools.split('title="Save agent"')[1]?.split('title="Open Query"')[0];
+    const tools = toolsScreenSource;
+    const discoverySave = tools.split('const saveDiscovered = ')[1]?.split('const profileFor')[0];
     expect(discoverySave).toMatch(/finally\([\s\S]*if \(!ownsEngine\(\)\) return/);
   });
 });

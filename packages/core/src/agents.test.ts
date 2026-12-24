@@ -22,7 +22,7 @@ describe('agent profiles and groups', () => {
     const database = join(directory, 'mibbeacon.db');
     const values = new Map<string, string>();
     const engine = createEngine(
-      createNodeTransport({ dataDir: directory, secrets: encryptedSecrets(values) }),
+      createNodeTransport({ host: 'cli-local', dataDir: directory, secrets: encryptedSecrets(values) }),
       { dbPath: database },
     );
     const saved = await engine.agents.create({
@@ -48,7 +48,7 @@ describe('agent profiles and groups', () => {
     const database = join(directory, 'mibbeacon.db');
     const secretValues = new Map<string, string>();
     const engine = createEngine(
-      createNodeTransport({ dataDir: directory, secrets: encryptedSecrets(secretValues) }),
+      createNodeTransport({ host: 'cli-local', dataDir: directory, secrets: encryptedSecrets(secretValues) }),
       { dbPath: database },
     );
 
@@ -88,7 +88,7 @@ describe('agent profiles and groups', () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-agent-groups-'));
     const resolvedAgents: AgentSpec[] = [];
     const engine = createEngine(
-      createNodeTransport({ dataDir: directory, secrets: encryptedSecrets() }),
+      createNodeTransport({ host: 'cli-local', dataDir: directory, secrets: encryptedSecrets() }),
       {
         dbPath: join(directory, 'mibbeacon.db'),
         agentTester: async (agent) => {
@@ -147,7 +147,7 @@ describe('agent profiles and groups', () => {
   });
 
   it('rejects secret persistence when encrypted storage is unavailable', async () => {
-    const engine = createEngine(createNodeTransport({ dataDir: tmpdir() }), { dbPath: ':memory:' });
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: tmpdir() }), { dbPath: ':memory:' });
     await expect(
       engine.agents.create({
         profile: { name: 'Unsafe', host: '127.0.0.1', version: 'v2c' },
@@ -160,7 +160,7 @@ describe('agent profiles and groups', () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-agent-test-'));
     const requests: string[][] = [];
     const engine = createEngine(
-      createNodeTransport({ dataDir: directory, secrets: encryptedSecrets() }),
+      createNodeTransport({ host: 'cli-local', dataDir: directory, secrets: encryptedSecrets() }),
       {
         dbPath: join(directory, 'mibbeacon.db'),
         agentTester: async (_agent, oids) => {
@@ -194,7 +194,7 @@ describe('agent profiles and groups', () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-agent-target-'));
     const seen: unknown[] = [];
     const engine = createEngine(
-      createNodeTransport({ dataDir: directory, secrets: encryptedSecrets() }),
+      createNodeTransport({ host: 'cli-local', dataDir: directory, secrets: encryptedSecrets() }),
       {
         dbPath: join(directory, 'mibbeacon.db'),
         agentTester: async (agent, oids) => {
@@ -228,7 +228,7 @@ describe('agent profiles and groups', () => {
 
   it('streams generic operation batches and completion statistics', async () => {
     const engine = createEngine(
-      createNodeTransport({ dataDir: tmpdir(), secrets: encryptedSecrets() }),
+      createNodeTransport({ host: 'cli-local', dataDir: tmpdir(), secrets: encryptedSecrets() }),
       {
         dbPath: ':memory:',
         agentTester: async (_agent, oids) =>
@@ -277,7 +277,7 @@ describe('agent profiles and groups', () => {
     let active = 0;
     let maxActive = 0;
     const engine = createEngine(
-      createNodeTransport({ dataDir: tmpdir(), secrets: encryptedSecrets() }),
+      createNodeTransport({ host: 'cli-local', dataDir: tmpdir(), secrets: encryptedSecrets() }),
       {
         dbPath: ':memory:',
         agentTester: async (agent, oids) => {
@@ -345,7 +345,7 @@ describe('agent profiles and groups', () => {
   it('validates version-dependent credentials and unavailable DES before persistence', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-agent-validation-'));
     const secretValues = new Map<string, string>();
-    const transport = createNodeTransport({
+    const transport = createNodeTransport({ host: 'cli-local',
       dataDir: directory,
       secrets: encryptedSecrets(secretValues),
     });

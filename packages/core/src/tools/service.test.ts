@@ -37,7 +37,7 @@ describe('tools service', () => {
   it('recovers an active pattern control handle from its stable request identity', async () => {
     vi.useFakeTimers();
     try {
-      const engine = createEngine(createNodeTransport({ secrets: encryptedSecrets() }), {
+      const engine = createEngine(createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() }), {
         dbPath: ':memory:',
       });
       const agent = await savedAgent(engine);
@@ -91,7 +91,7 @@ describe('tools service', () => {
   });
 
   it('rolls back the passive annotation session when any event insert fails', async () => {
-    const transport = createNodeTransport({ secrets: encryptedSecrets() });
+    const transport = createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() });
     const open = transport.storage.open.bind(transport.storage);
     let failPatternEvent = false;
     const failingTransport: Transport = {
@@ -148,7 +148,7 @@ describe('tools service', () => {
     const directory = await mkdtemp(join(tmpdir(), 'mibbeacon-pattern-restart-'));
     const dbPath = join(directory, 'engine.sqlite');
     try {
-      const transport = createNodeTransport({ secrets: encryptedSecrets() });
+      const transport = createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() });
       const first = createEngine(transport, {
         dbPath,
         agentTester: async (_agent, oids) => oids.map((oid) => varbind(oid, 42, 'Gauge')),
@@ -169,7 +169,7 @@ describe('tools service', () => {
         color: '#ef4444',
       });
 
-      const restarted = createEngine(createNodeTransport({ secrets: encryptedSecrets() }), {
+      const restarted = createEngine(createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() }), {
         dbPath,
         agentTester: async (_agent, oids) => oids.map((oid) => varbind(oid, 42, 'Gauge')),
       });
@@ -192,7 +192,7 @@ describe('tools service', () => {
       const tester = vi.fn(async (_agent, oids: string[]) =>
         oids.map((oid) => varbind(oid, 42, 'Gauge')),
       );
-      const engine = createEngine(createNodeTransport({ secrets: encryptedSecrets() }), {
+      const engine = createEngine(createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() }), {
         dbPath: ':memory:',
         agentTester: tester,
         tools: { now: () => now },
@@ -232,7 +232,7 @@ describe('tools service', () => {
   });
 
   it('persists passive pattern annotations and includes them in CSV export', async () => {
-    const transport = createNodeTransport({ secrets: encryptedSecrets() });
+    const transport = createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() });
     const engine = createEngine(transport, {
       dbPath: ':memory:',
       agentTester: async (_agent, oids) => oids.map((oid) => varbind(oid, 42, 'Gauge')),
@@ -290,9 +290,11 @@ describe('tools service', () => {
     let now = 0;
     let counter = '18446744073709551610';
     const tester = vi.fn(async (_agent, oids: string[]) =>
-      oids.map((oid) => varbind(oid, counter)),
+      oids.map((oid) =>
+        oid === '1.3.6.1.2.1.1.3.0' ? varbind(oid, now, 'TimeTicks') : varbind(oid, counter),
+      ),
     );
-    const transport = createNodeTransport({ secrets: encryptedSecrets() });
+    const transport = createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() });
     const engine = createEngine(transport, {
       dbPath: ':memory:',
       agentTester: tester,
@@ -322,6 +324,14 @@ describe('tools service', () => {
       operator: '>',
       threshold: 10,
       thresholdMode: 'value',
+      onEnterActions: [{
+        id: 'watch-enter-notify', kind: 'notify',
+        titleTemplate: '{{watch.name}} entered', bodyTemplate: '{{watch.value}}',
+      }],
+      onClearActions: [{
+        id: 'watch-clear-notify', kind: 'notify',
+        titleTemplate: '{{watch.name}} cleared', bodyTemplate: '{{watch.value}}',
+      }],
     });
     const alerts: unknown[] = [];
     engine.events.subscribe('tools', (event) => {
@@ -330,7 +340,9 @@ describe('tools service', () => {
 
     await engine.tools.polls.sampleNow();
     expect(tester).toHaveBeenCalledTimes(1);
-    expect(tester.mock.calls[0]?.[1]).toHaveLength(2);
+    // Two series OIDs plus sysUpTime, which exposes restarts for delta/rate series.
+    expect(tester.mock.calls[0]?.[1]).toHaveLength(3);
+    expect(tester.mock.calls[0]?.[1]).toContain('1.3.6.1.2.1.1.3.0');
     now = 1_000;
     counter = '25';
     // Force due while preserving the production scheduler's persisted due field.
@@ -342,6 +354,21 @@ describe('tools service', () => {
     const samples = await engine.tools.polls.samples(first.id);
     expect(samples.at(-1)?.value).toBe(31);
     expect(alerts).toHaveLength(1);
+    await expect(engine.tools.watches.list()).resolves.toEqual(
+      expect.arrayContaining([expect.objectContaining({
+        id: expect.any(String),
+        onEnterActions: [expect.objectContaining({ id: 'watch-enter-notify' })],
+        onClearActions: [expect.objectContaining({ id: 'watch-clear-notify' })],
+        breaching: true,
+      })]),
+    );
+    await expect(engine.automation.runs.list()).resolves.toEqual(
+      expect.arrayContaining([expect.objectContaining({
+        actionId: 'watch-enter-notify',
+        trigger: expect.objectContaining({ kind: 'watch-transition', transition: 'entered' }),
+        state: 'queued',
+      })]),
+    );
     expect(await engine.tools.polls.exportCsv(first.id)).toContain(
       'timestamp,raw_value,value,type',
     );
@@ -350,7 +377,7 @@ describe('tools service', () => {
   it('persists poll history across an engine restart', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'mibbeacon-tools-'));
     const dbPath = join(dir, 'tools.db');
-    const transport = createNodeTransport({ dataDir: dir, secrets: encryptedSecrets() });
+    const transport = createNodeTransport({ host: 'cli-local', dataDir: dir, secrets: encryptedSecrets() });
     const first = createEngine(transport, {
       dbPath,
       agentTester: async (_agent, oids) => oids.map((oid) => varbind(oid, 42, 'Gauge')),
@@ -365,7 +392,7 @@ describe('tools service', () => {
     });
     await first.tools.polls.sampleNow([series.id]);
 
-    const second = createEngine(createNodeTransport({ dataDir: dir, secrets: transport.secrets }), {
+    const second = createEngine(createNodeTransport({ host: 'cli-local', dataDir: dir, secrets: transport.secrets }), {
       dbPath,
     });
     await expect(second.tools.polls.samples(series.id)).resolves.toMatchObject([
@@ -378,7 +405,7 @@ describe('tools service', () => {
     const tester = vi.fn(async () => {
       throw new Error('fixture timeout');
     });
-    const engine = createEngine(createNodeTransport({ secrets: encryptedSecrets() }), {
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() }), {
       dbPath: ':memory:',
       agentTester: tester,
       tools: { now: () => now },
@@ -402,12 +429,11 @@ describe('tools service', () => {
     now = 1_000;
     await engine.tools.polls.sampleNow([series.id]);
     expect((await engine.tools.polls.list())[0]).toMatchObject({ errorCount: 2, nextDueAt: 3_000 });
+    // An explicit request reads at once, even while the schedule is backing off.
     now = 2_000;
     await engine.tools.polls.sampleNow([series.id]);
-    expect(tester).toHaveBeenCalledTimes(2);
-    now = 3_000;
-    await engine.tools.polls.sampleNow([series.id]);
-    expect((await engine.tools.polls.list())[0]).toMatchObject({ errorCount: 3, nextDueAt: 7_000 });
+    expect(tester).toHaveBeenCalledTimes(3);
+    expect((await engine.tools.polls.list())[0]).toMatchObject({ errorCount: 3, nextDueAt: 6_000 });
     expect(degraded).toEqual([false, false, true]);
   });
 
@@ -418,7 +444,7 @@ describe('tools service', () => {
       const tester = vi.fn(async () => {
         throw new Error('fixture timeout');
       });
-      const engine = createEngine(createNodeTransport({ secrets: encryptedSecrets() }), {
+      const engine = createEngine(createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() }), {
         dbPath: ':memory:',
         agentTester: tester,
       });
@@ -458,7 +484,7 @@ describe('tools service', () => {
         varbind(oid, oid.endsWith('5.0') ? `device-${agent.host}` : 'fixture', 'OctetString'),
       );
     });
-    const engine = createEngine(createNodeTransport({ secrets: encryptedSecrets() }), {
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() }), {
       dbPath: ':memory:',
       agentTester: tester,
     });
@@ -486,7 +512,7 @@ describe('tools service', () => {
   });
 
   it('optionally pre-pings desktop discovery hosts and skips ICMP-negative addresses', async () => {
-    const base = createNodeTransport({ secrets: encryptedSecrets() });
+    const base = createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() });
     const run = vi.fn(async (_command: string, args: string[]) => ({
       exitCode: args.at(-1) === '192.0.2.1' ? 0 : 1,
     }));
@@ -532,7 +558,7 @@ describe('tools service', () => {
       await blockedProbe;
       return oids.map((oid) => varbind(oid, 'fixture', 'OctetString'));
     });
-    const engine = createEngine(createNodeTransport({ secrets: encryptedSecrets() }), {
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() }), {
       dbPath: ':memory:',
       agentTester: tester,
     });
@@ -570,7 +596,7 @@ describe('tools service', () => {
   });
 
   it('streams fixed-command reachability output and rejects it when unavailable', async () => {
-    const base = createNodeTransport();
+    const base = createNodeTransport({ host: 'cli-local' });
     const run = vi.fn(async (_command, _args, options) => {
       options?.onLine?.('64 bytes from fixture', 'stdout');
       options?.onLine?.('2 packets transmitted, 2 received, 0% packet loss', 'stdout');
@@ -639,7 +665,7 @@ describe('tools service', () => {
   });
 
   it('creates deduplicated HC or 32-bit port monitoring series', async () => {
-    const engine = createEngine(createNodeTransport({ secrets: encryptedSecrets() }), {
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', secrets: encryptedSecrets() }), {
       dbPath: ':memory:',
     });
     const agent = await savedAgent(engine);
@@ -665,7 +691,7 @@ describe('tools service', () => {
 
   it('diffs persisted walk snapshots through the same aligned diff model', async () => {
     const dataDir = await mkdtemp(join(tmpdir(), 'mibbeacon-snapshot-diff-'));
-    const engine = createEngine(createNodeTransport({ dataDir }), { dbPath: ':memory:' });
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir }), { dbPath: ':memory:' });
     const a = await engine.ops.snapshots.create({
       name: 'before',
       agentName: 'fixture',

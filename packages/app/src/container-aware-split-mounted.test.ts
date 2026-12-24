@@ -22,8 +22,15 @@ vi.mock('react-native', () => ({
 }));
 
 vi.mock('@mibbeacon/ui', () => ({
+  a11yState: (state: object) => ({ accessibilityState: state }),
+  useMotionResolution: () => 'full',
+  useModalAnimation: (animation: string) => animation,
   Button: 'Button',
-  useTheme: () => ({ accentSoft: '#123456', border: '#abcdef' }),
+  useTheme: () => ({
+    accentSoft: '#123456',
+    border: '#abcdef',
+    components: { divider: '#abcdef' },
+  }),
 }));
 
 import {
@@ -32,11 +39,70 @@ import {
   restoreDrawerFocus,
   transferFocusForInactivePaneChange,
 } from './components/SplitWorkspace';
-import { TRAP_SPLIT_MINIMUMS } from './responsive-layout';
+import { SPLIT_DIVIDER_WIDTH, TRAP_SPLIT_MINIMUMS } from './responsive-layout';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('mounted container-aware split transitions', () => {
+  it('exposes the adjustable divider range directly to web accessibility APIs', () => {
+    const renderer = createRoot();
+    act(() =>
+      renderer.render(
+        createElement(ContainerAwareSplitWorkspace, {
+          workspace: 'browse',
+          minPrimary: 300,
+          minSecondary: 380,
+          primary: createElement(View, { testID: 'primary' }),
+          secondary: createElement(View, { testID: 'secondary' }),
+        }),
+      ),
+    );
+    const measure = renderer.container.queryAll(
+      (node) => typeof node.props.onLayout === 'function',
+    )[0]!;
+
+    act(() => measure.props.onLayout({ nativeEvent: { layout: { width: 900 } } }));
+
+    const divider = renderer.container.queryAll(
+      (node) => node.props.accessibilityRole === 'adjustable',
+    )[0]!;
+    expect(divider.props.accessibilityValue).toEqual({ min: 0, max: 100, now: 50 });
+    expect(divider.props['aria-valuemin']).toBe(0);
+    expect(divider.props['aria-valuemax']).toBe(100);
+    expect(divider.props['aria-valuenow']).toBe(50);
+  });
+
+  it('sizes a split pane by width, because native Yoga ignores a changed flex basis', () => {
+    const renderer = createRoot();
+    act(() =>
+      renderer.render(
+        createElement(ContainerAwareSplitWorkspace, {
+          workspace: 'browse',
+          primary: createElement(View, { testID: 'primary' }),
+          secondary: createElement(View, { testID: 'secondary' }),
+        }),
+      ),
+    );
+    const measure = renderer.container.queryAll(
+      (node) => typeof node.props.onLayout === 'function',
+    )[0]!;
+
+    act(() => measure.props.onLayout({ nativeEvent: { layout: { width: 900 } } }));
+
+    const sized = renderer.container.queryAll((node) =>
+      [node.props.style].flat().some((style) => style?.flexBasis !== undefined),
+    );
+    expect(sized).toHaveLength(1);
+    expect([sized[0]!.props.style].flat()).toContainEqual(
+      expect.objectContaining({
+        flexGrow: 0,
+        flexShrink: 0,
+        flexBasis: 'auto',
+        width: expect.any(Number),
+      }),
+    );
+  });
+
   it('skips a disabled first focus candidate when moving focus into a pane', () => {
     const disabled = {
       disabled: true,
@@ -397,17 +463,19 @@ describe('mounted container-aware split transitions', () => {
     expect(mountCount).toBe(1);
     expect(one((node) => node.props.testID === 'trap-inspector')).toBeDefined();
     act(() => draftOwner().props.onTouchEnd('edited-before-measurement'));
-    act(() => measure.props.onLayout({ nativeEvent: { layout: { width: 748 } } }));
+    const splitWidth =
+      TRAP_SPLIT_MINIMUMS.minPrimary + SPLIT_DIVIDER_WIDTH + TRAP_SPLIT_MINIMUMS.minSecondary;
+    act(() => measure.props.onLayout({ nativeEvent: { layout: { width: splitWidth - 1 } } }));
     expect(draftOwner().props.accessibilityLabel).toBe('edited-before-measurement');
     expect(mountCount).toBe(1);
     expect(splitDirection()).toBe('column');
 
-    act(() => measure.props.onLayout({ nativeEvent: { layout: { width: 749 } } }));
+    act(() => measure.props.onLayout({ nativeEvent: { layout: { width: splitWidth } } }));
     expect(draftOwner().props.accessibilityLabel).toBe('edited-before-measurement');
     expect(mountCount).toBe(1);
     expect(splitDirection()).toBe('row');
 
-    act(() => measure.props.onLayout({ nativeEvent: { layout: { width: 748 } } }));
+    act(() => measure.props.onLayout({ nativeEvent: { layout: { width: splitWidth - 1 } } }));
     expect(draftOwner().props.accessibilityLabel).toBe('edited-before-measurement');
     expect(mountCount).toBe(1);
     expect(splitDirection()).toBe('column');

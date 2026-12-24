@@ -7,5 +7,12 @@
     "noEmit": true
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "files": [
+    "src/browse-search.test.ts",
+    "src/engine-lifetime-actions.test.ts",
+    "src/engine-owned-actions.test.ts",
+    "src/resolver-refresh.test.ts",
+    "src/unified-workbench.test.ts"
+  ],
   "exclude": ["**/*.test.ts", "**/*.test.tsx"]
 }

@@ -1,5 +1,9 @@
 import type { EngineAPI } from '@mibbeacon/core/client';
-import { performTrapRecordMutation, type StoreWriteOwnership } from './actions';
+import {
+  performTrapRecordMutation,
+  refreshTrapStoredCount,
+  type StoreWriteOwnership,
+} from './actions';
 import { useAppStore } from './store';
 
 const alwaysOwns = () => true;
@@ -33,5 +37,5 @@ export async function clearTrapCapture(
     () => engine.traps.clear(),
     () => useAppStore.getState().clearTraps(),
     owns,
-  );
+  ).then(() => refreshTrapStoredCount(engine, owns));
 }

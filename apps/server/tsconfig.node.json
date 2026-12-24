@@ -5,5 +5,27 @@
     "lib": ["ES2022"],
     "noEmit": true
   },
-  "include": ["src/server.ts", "vite.config.ts"]
+  "include": [
+    "src/server.ts",
+    "src/cli/main.ts",
+    "src/transport-security.ts",
+    "src/workers/protocol.ts",
+    "src/workers/tenant-volume.ts",
+    "src/workers/worker-launcher.ts",
+    "src/workers/supervisor.ts",
+    "src/workers/worker-main.ts",
+    "src/workers/child-process-launcher.ts",
+    "src/workers/podman-launcher.ts",
+    "src/workers/docker-launcher.ts",
+    "src/workers/docker-runtime.ts",
+    "src/workers/worker-handshake.ts",
+    "src/workers/worker-process.ts",
+    "src/workers/docker-worker-transport.ts",
+    "src/workers/docker-tenant-integration.ts",
+    "src/workers/tenant-engine-client.ts",
+    "src/workers/checkpoint.ts",
+    "src/workers/in-process-transport.ts",
+    "src/workers/socket-transport.ts",
+    "vite.config.ts"
+  ]
 }

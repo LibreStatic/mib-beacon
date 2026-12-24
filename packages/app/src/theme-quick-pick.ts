@@ -1,3 +1,4 @@
+import { translateNow } from './i18n/runtime';
 import type { ThemeDescriptor } from '@mibbeacon/ui/theme-values';
 
 export type ThemeQuickPickEntry =
@@ -49,7 +50,7 @@ export function buildThemeQuickPickEntries(
       key: 'browse-additional-themes',
       kind: 'browse',
       section: 'Actions',
-      label: '+ Browse Additional Color Themes...',
+      label: translateNow('shellUi.misc.browseThemes'),
     },
   ];
   for (const section of ['light', 'dark', 'high-contrast'] as const) {

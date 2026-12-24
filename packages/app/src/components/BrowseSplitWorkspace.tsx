@@ -46,10 +46,12 @@ export function BrowseSplitWorkspace({
     <ContainerAwareSplitWorkspace
       workspace="browse"
       {...BROWSE_NAVIGATOR_SPLIT_MINIMUMS}
+      // Keeps the detail beside the tree on a square foldable (about 600 px of content).
+      {...(expanded ? {} : { minPrimary: 290, minSecondary: 280 })}
       inactivePane={selected ? 'secondary' : 'primary'}
       inactiveSecondaryHeader={
         selected ? (
-          <View style={[styles.drawerBar, { borderBottomColor: t.border }]}>
+          <View style={[styles.drawerBar, { borderBottomColor: t.components.divider }]}>
             <Button
               title={treeDrawer.openLabel}
               small
@@ -80,15 +82,18 @@ export function BrowseSplitWorkspace({
       {...BROWSE_CATALOG_SPLIT_MINIMUMS}
       splitEnabled={expanded}
       inactivePane="secondary"
+      // Below the expanded breakpoint the module strip opens the catalog drawer instead.
       inactiveSecondaryHeader={
-        <View style={[styles.drawerBar, { borderBottomColor: t.border }]}>
-          <Button
-            title={catalogDrawer.openLabel}
-            small
-            variant="ghost"
-            onPress={catalogDrawer.onOpen}
-          />
-        </View>
+        expanded ? (
+          <View style={[styles.drawerBar, { borderBottomColor: t.components.divider }]}>
+            <Button
+              title={catalogDrawer.openLabel}
+              small
+              variant="ghost"
+              onPress={catalogDrawer.onOpen}
+            />
+          </View>
+        ) : undefined
       }
       primaryDrawer={{
         open: catalogDrawer.open,
@@ -109,7 +114,8 @@ const styles = StyleSheet.create({
   drawerBar: {
     minHeight: 48,
     borderBottomWidth: 1,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     justifyContent: 'center',
+    alignItems: 'flex-start',
   },
 });

@@ -3,8 +3,10 @@ interface Closable {
 }
 
 interface PoolEntry<T extends Closable> {
-  session: T;
+  session: T | null;
   tail: Promise<void>;
+  /** The task that currently holds the session, if any. */
+  running: Promise<unknown>;
 }
 
 /** Reuses a session per target and serializes work that shares that session. */
@@ -14,25 +16,40 @@ export class SerializedSessionPool<T extends Closable> {
   run<R>(key: string, create: () => T, task: (session: T) => Promise<R>): Promise<R> {
     let entry = this.entries.get(key);
     if (!entry) {
-      entry = { session: create(), tail: Promise.resolve() };
+      entry = { session: null, tail: Promise.resolve(), running: Promise.resolve() };
       this.entries.set(key, entry);
     }
-    const result = entry.tail.then(() => task(entry!.session));
-    entry.tail = result.then(
+    const current = entry;
+    const result = current.tail.then(() => {
+      // Resolved when the task starts, not when it is queued: cancelling or
+      // editing the agent must not leave pending work on a closed session.
+      current.session ??= create();
+      const running = task(current.session);
+      current.running = running.catch(() => undefined);
+      return running;
+    });
+    current.tail = result.then(
       () => undefined,
       () => undefined,
     );
     return result;
   }
 
+  /** Retire the session; queued and later tasks create a fresh one. */
   invalidate(key: string): void {
     const entry = this.entries.get(key);
-    if (!entry) return;
-    this.entries.delete(key);
-    void entry.tail.finally(() => entry.session.close());
+    if (!entry?.session) return;
+    const retired = entry.session;
+    entry.session = null;
+    void entry.running.finally(() => retired.close());
   }
 
   close(): void {
-    for (const key of [...this.entries.keys()]) this.invalidate(key);
+    for (const entry of this.entries.values()) {
+      const retired = entry.session;
+      entry.session = null;
+      if (retired) void entry.running.finally(() => retired.close());
+    }
+    this.entries.clear();
   }
 }

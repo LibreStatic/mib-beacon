@@ -1,11 +1,7 @@
 import { useEffect, useRef } from 'react';
-import {
-  AccessibilityInfo,
-  Pressable,
-  StyleSheet,
-  View,
-} from 'react-native';
-import { Button, Label, useTheme, type Theme } from '@mibbeacon/ui';
+import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
+import { Button, Icon, Label, MotionView, useTheme, type Theme } from '@mibbeacon/ui';
+import type { MotionResolution } from '@mibbeacon/ui/motion';
 import { useAppStore } from '../store';
 import type { ToastItem, ToastTone } from '../toast-queue';
 
@@ -31,6 +27,7 @@ export function ToastHost() {
   const t = useTheme();
   const toasts = useAppStore((s) => s.toasts);
   const dismissToast = useAppStore((s) => s.dismissToast);
+  const motionResolution = useAppStore((s) => s.motionResolution);
   const announced = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -52,7 +49,14 @@ export function ToastHost() {
         pointerEvents="box-none"
       >
         {toasts.map((toast) => (
-          <ToastCard key={toast.id} toast={toast} accent={toneColor(toast.tone, t)} theme={t} onDismiss={dismissToast} />
+          <ToastCard
+            key={toast.id}
+            toast={toast}
+            accent={toneColor(toast.tone, t)}
+            theme={t}
+            onDismiss={dismissToast}
+            motionResolution={motionResolution}
+          />
         ))}
       </View>
     </View>
@@ -64,48 +68,74 @@ function ToastCard({
   accent,
   theme: t,
   onDismiss,
+  motionResolution,
 }: {
   toast: ToastItem;
   accent: string;
   theme: Theme;
   onDismiss: (id: string) => void;
+  motionResolution: MotionResolution;
 }) {
   const isError = toast.tone === 'error';
   return (
-    <Pressable
-      onPress={() => onDismiss(toast.id)}
-      accessibilityRole={isError ? 'alert' : 'text'}
-      accessibilityLiveRegion={isError ? 'assertive' : 'polite'}
-      accessibilityLabel={toast.message}
-      style={[
-        styles.card,
-        {
-          backgroundColor: t.surface,
-          borderColor: t.border,
-          borderLeftColor: accent,
-          gap: t.space.sm,
-          paddingVertical: t.space.sm,
-          paddingHorizontal: t.space.md,
-        },
-      ]}
-    >
-      <View style={styles.message}>
-        <Label tone={toast.tone === 'success' ? 'ok' : toast.tone === 'warn' ? 'warn' : isError ? 'error' : 'dim'}>
-          {toast.message}
-        </Label>
-      </View>
-      {toast.actionLabel ? (
-        <Button
-          title={toast.actionLabel}
-          variant="ghost"
-          small
-          onPress={() => {
-            toast.onAction?.();
-            onDismiss(toast.id);
-          }}
+    <MotionView transition="toast" motionResolution={motionResolution}>
+      <Pressable
+        onPress={() => onDismiss(toast.id)}
+        accessibilityRole={isError ? 'alert' : 'text'}
+        accessibilityLiveRegion={isError ? 'assertive' : 'polite'}
+        accessibilityLabel={toast.message}
+        style={[
+          styles.card,
+          {
+            backgroundColor: t.surface,
+            borderColor: t.components.divider,
+            borderStartColor: accent,
+            gap: t.space.sm,
+            paddingVertical: t.space.sm,
+            paddingHorizontal: t.space.md,
+          },
+        ]}
+      >
+        <Icon
+          name={
+            toast.tone === 'success'
+              ? 'success'
+              : toast.tone === 'warn'
+                ? 'warning'
+                : isError
+                  ? 'error'
+                  : 'info'
+          }
+          color={accent}
         />
-      ) : null}
-    </Pressable>
+        <View style={styles.message}>
+          <Label
+            tone={
+              toast.tone === 'success'
+                ? 'ok'
+                : toast.tone === 'warn'
+                  ? 'warn'
+                  : isError
+                    ? 'error'
+                    : 'dim'
+            }
+          >
+            {toast.message}
+          </Label>
+        </View>
+        {toast.actionLabel ? (
+          <Button
+            title={toast.actionLabel}
+            variant="text"
+            small
+            onPress={() => {
+              toast.onAction?.();
+              onDismiss(toast.id);
+            }}
+          />
+        ) : null}
+      </Pressable>
+    </MotionView>
   );
 }
 
@@ -127,8 +157,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderLeftWidth: 4,
-    borderRadius: 10,
+    borderStartWidth: 4,
+    borderRadius: 8,
+    shadowColor: '#000000',
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
   },
   message: { flex: 1, flexShrink: 1 },
 });

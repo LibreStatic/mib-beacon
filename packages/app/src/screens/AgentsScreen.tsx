@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import {
   Button,
-  Card,
   Chip,
+  DataTable,
   Dialog,
+  EmptyState,
   Field,
   Label,
   Mono,
-  Pill,
+  PageHeader,
   Row,
-  SectionTitle,
+  Section,
+  StatusPill,
+  Tabs,
   Text,
   useTheme,
 } from '@mibbeacon/ui';
@@ -25,7 +28,7 @@ import {
 } from '../actions';
 import { useAppStore } from '../store';
 import { useResponsiveLayout } from '../responsive-context';
-import { WorkspaceHeader } from '../components/WorkspaceHeader';
+import { AgentCollectionRecovery } from '../components/AgentCollectionRecovery';
 import { AgentProfileDialog } from '../components/AgentProfileDialog';
 import { agentDraftFromEditor, editAgentProfile, EMPTY_AGENT_EDITOR } from '../agent-profile-form';
 import {
@@ -37,10 +40,13 @@ import {
   useRegisteredCatalogActions,
 } from '../action-registry-react';
 import { keyboardAction } from '../keyboard-action-catalog';
+import { useTranslate } from '../i18n/context';
+import { activeLocale } from '../i18n/runtime';
 
 type AgentManagementSection = 'profiles' | 'groups';
 
 export function AgentsScreen({ info }: { info: EngineInfo | null }) {
+  const translate = useTranslate();
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
@@ -63,6 +69,7 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
   } | null>(null);
   const [groupName, setGroupName] = useState('');
   const [groupMembers, setGroupMembers] = useState<string[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const collections = agentPersistentCollectionsController(engine, ownsEngine);
   const collectionState = useSyncExternalStore(
     collections.subscribe,
@@ -82,6 +89,12 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
     'uncertain',
     'conflict',
   ].includes(collectionState.phase);
+
+  // Only a change in flight locks the form. A failed or unknown outcome keeps Cancel usable and
+  // offers its recovery inside the dialog.
+  const collectionBusy = ['queued', 'updating'].includes(collectionState.phase);
+  const explain = (message: string) =>
+    /safeStorage|decrypt/i.test(message) ? translate('agentsUi.keyringUnreadable') : message;
 
   const refreshGroups = useCallback(
     () => refreshAgentGroups(engine, ownsEngine),
@@ -103,49 +116,55 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
   }, [reset]);
   const agentActions = useMemo(
     () => [
-      keyboardAction('agents:refresh', 'Refresh agents and groups', 'Agents', () =>
+      keyboardAction('agents:refresh', translate('agentsUi.refreshAgents'), 'Agents', () =>
         Promise.all([refreshAgentProfiles(engine, ownsEngine), refreshGroups()]).then(
           () => undefined,
         ),
       ),
-      keyboardAction('agents:new-profile', 'Create agent profile', 'Agents', openCreate, {
-        enabled: collectionBlocked
-          ? { value: false, reason: 'Agent profile storage is not ready for changes.' }
-          : { value: true },
-        glyph: '+',
-      }),
-      keyboardAction('agents:show-profiles', 'Show agent profiles', 'Agents', () =>
+      keyboardAction(
+        'agents:new-profile',
+        translate('agentsUi.createProfile'),
+        'Agents',
+        openCreate,
+        {
+          enabled: collectionBlocked
+            ? { value: false, reason: translate('agentsUi.storageNotReady') }
+            : { value: true },
+          glyph: '+',
+        },
+      ),
+      keyboardAction('agents:show-profiles', translate('agentsUi.showProfiles'), 'Agents', () =>
         setManagementSection('profiles'),
       ),
-      keyboardAction('agents:show-groups', 'Show agent groups', 'Agents', () =>
+      keyboardAction('agents:show-groups', translate('agentsUi.showGroups'), 'Agents', () =>
         setManagementSection('groups'),
       ),
       keyboardAction(
         'agents:reconcile',
-        'Reconcile agent state',
+        translate('agentsUi.reconcileState'),
         'Agents',
         () => collections.reconcile(),
         {
           enabled: ['uncertain', 'conflict'].includes(collectionState.phase)
             ? { value: true }
-            : { value: false, reason: 'Agent state does not require reconciliation.' },
+            : { value: false, reason: translate('agentsUi.noReconcile') },
         },
       ),
       keyboardAction(
         'agents:retry',
-        'Retry failed agent change',
+        translate('agentsUi.retryChange'),
         'Agents',
         () => collections.retryFailed(),
         {
           enabled:
             collectionState.phase === 'error-reverted' && collectionState.retryable
               ? { value: true }
-              : { value: false, reason: 'There is no retryable agent change.' },
+              : { value: false, reason: translate('agentsUi.noRetry') },
         },
       ),
       keyboardAction(
         'agents:acknowledge',
-        'Acknowledge agent state error',
+        translate('agentsUi.acknowledgeError'),
         'Agents',
         () => {
           if (collectionState.phase === 'uncertain') collections.acknowledgeUncertainty();
@@ -154,7 +173,7 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
         {
           enabled: canAcknowledgeRecovery
             ? { value: true }
-            : { value: false, reason: 'There is no acknowledgeable agent state error.' },
+            : { value: false, reason: translate('agentsUi.noAcknowledge') },
         },
       ),
     ],
@@ -167,6 +186,7 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
       openCreate,
       ownsEngine,
       refreshGroups,
+      translate,
     ],
   );
   useRegisteredCatalogActions('agents', agentActions);
@@ -186,14 +206,15 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
       const state = useAppStore.getState();
       state.pushToast({
         tone: 'success',
-        message: editingId ? 'Profile saved' : 'Profile created',
+        message: editingId
+          ? translate('agentsUi.profileSaved')
+          : translate('agentsUi.profileCreated'),
       });
       closeEditor();
       if (outcome.refreshError) {
         state.pushToast({
           tone: 'warn',
-          message:
-            'Profile saved, but the list could not be refreshed. Confirmed values are shown.',
+          message: translate('agentsUi.savedNotRefreshed'),
         });
       }
     } catch (caught) {
@@ -202,7 +223,11 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
       const originalMessage = caught instanceof Error ? caught.message : String(caught);
       let message = editingId
         ? originalMessage
-        : `${originalMessage} — The create outcome could not be confirmed. Check the list before retrying.`;
+        : translate('agentsUi.createUnconfirmed', { message: originalMessage });
+      // The engine hides why it refused a secret; on the desktop app the keyring is the usual cause.
+      if (!editingId && info?.host.startsWith('desktop')) {
+        message = `${message} ${translate('agentsUi.keyringHint')}`;
+      }
       if (editingId) {
         try {
           await collections.reconcile();
@@ -212,14 +237,14 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
             .profiles.find((profile) => profile.id === editingId);
           if (confirmed) {
             setEditor(editAgentProfile(confirmed));
-            message = `${originalMessage} — Restored the last confirmed profile values.`;
+            message = translate('agentsUi.restoredProfile', { message: originalMessage });
           } else {
             closeEditor();
-            message = `${originalMessage} — The profile no longer exists.`;
+            message = translate('agentsUi.profileGone', { message: originalMessage });
           }
         } catch {
           if (!ownsEngine()) return;
-          message = `${originalMessage} — The save outcome could not be confirmed. Retry or reopen the profile.`;
+          message = translate('agentsUi.saveUnconfirmed', { message: originalMessage });
         }
       }
       if (!ownsEngine()) return;
@@ -240,7 +265,7 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
       if (refreshError) {
         useAppStore.getState().pushToast({
           tone: 'warn',
-          message: 'Connection succeeded, but profile metadata could not be refreshed.',
+          message: translate('agentsUi.testNotRefreshed'),
         });
       }
     } catch (caught) {
@@ -249,7 +274,9 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
       setTestState({
         profileId: id,
         result: null,
-        error: `${detail.message ?? String(caught)}${detail.hint ? ` — ${detail.hint}` : ''}`,
+        error: explain(
+          `${detail.message ?? String(caught)}${detail.hint ? ` — ${detail.hint}` : ''}`,
+        ),
       });
     } finally {
       if (ownsEngine()) setTestingId(null);
@@ -267,7 +294,7 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
     } catch (caught) {
       if (!ownsEngine()) return;
       const originalMessage = caught instanceof Error ? caught.message : String(caught);
-      message = `${originalMessage} — The delete outcome could not be confirmed.`;
+      message = translate('agentsUi.deleteUnconfirmed', { message: originalMessage });
       await Promise.allSettled([refreshAgentProfiles(engine, ownsEngine), refreshGroups()]);
       if (!ownsEngine()) return;
       if (!useAppStore.getState().agentProfiles.some(({ id }) => id === profile.id)) {
@@ -288,11 +315,13 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
     if (editingId === profile.id) closeEditor();
     if (testState?.profileId === profile.id) setTestState(null);
     setDeleteCandidate(null);
-    useAppStore.getState().pushToast({ tone: 'success', message: 'Profile deleted' });
+    useAppStore
+      .getState()
+      .pushToast({ tone: 'success', message: translate('agentsUi.profileDeleted') });
     if (refreshWarning) {
       useAppStore.getState().pushToast({
         tone: 'warn',
-        message: 'Profile deleted, but related lists could not be refreshed.',
+        message: translate('agentsUi.deletedNotRefreshed'),
       });
     }
   };
@@ -300,49 +329,152 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
   const remove = (profile: AgentProfile) => setDeleteCandidate(profile);
 
   const compact = mode === 'compact';
-  const showProfiles = !compact || managementSection === 'profiles';
-  const showGroups = !compact || managementSection === 'groups';
+  const showProfiles = managementSection === 'profiles';
+  const showGroups = managementSection === 'groups';
+  const selected = profiles.find((profile) => profile.id === selectedId) ?? profiles[0] ?? null;
+
+  const openEdit = (profile: AgentProfile) => {
+    setEditingId(profile.id);
+    setEditor(editAgentProfile(profile));
+    setError(null);
+    setEditorOpen(true);
+  };
+  const lastUsed = (profile: AgentProfile) =>
+    profile.lastUsedAt
+      ? new Date(profile.lastUsedAt).toLocaleString(activeLocale())
+      : translate('agentsUi.neverUsed');
+  const status = (profile: AgentProfile) => {
+    if (testingId === profile.id) return <StatusPill label={translate('agentsUi.testing')} />;
+    if (testState?.profileId !== profile.id) {
+      return <StatusPill label={translate('agentsUi.statusNotTested')} />;
+    }
+    return testState.error ? (
+      <StatusPill tone="danger" label={translate('agentsUi.statusFailed')} />
+    ) : (
+      <StatusPill tone="success" label={translate('agentsUi.statusConnected')} />
+    );
+  };
+  const testResult = (profile: AgentProfile) =>
+    testState?.profileId !== profile.id ? null : testState.error ? (
+      <View accessibilityLiveRegion="polite" style={[styles.result, { borderColor: t.error }]}>
+        <Label tone="error">{testState.error}</Label>
+      </View>
+    ) : testState.result ? (
+      <View accessibilityLiveRegion="polite" style={[styles.result, { borderColor: t.ok }]}>
+        <Label tone="ok">
+          {translate('agentsUi.connected', { ms: testState.result.latencyMs })}
+        </Label>
+        {testState.result.varbinds.map((varbind) => (
+          <Mono key={varbind.oid} size={11}>
+            {varbind.name ?? varbind.oid} = {String(varbind.value)}
+          </Mono>
+        ))}
+      </View>
+    ) : null;
+  // Phones have no room for a detail pane, so each row carries its own menu there.
+  const rowActions = (profile: AgentProfile) => [
+    {
+      key: 'test',
+      label: translate('agentsUi.test'),
+      icon: 'play' as const,
+      disabled: testingId !== null || deletingId === profile.id,
+      onPress: () => {
+        setSelectedId(profile.id);
+        void runTest(profile.id);
+      },
+    },
+    {
+      key: 'edit',
+      label: translate('agentsUi.edit'),
+      icon: 'edit' as const,
+      disabled: deletingId === profile.id,
+      onPress: () => openEdit(profile),
+    },
+    {
+      key: 'delete',
+      label: translate('agentsUi.delete'),
+      icon: 'delete' as const,
+      danger: true,
+      disabled: deletingId !== null || testingId === profile.id,
+      onPress: () => remove(profile),
+    },
+  ];
+  const property = (label: string, value: string) => (
+    <View style={[styles.property, { borderBottomColor: t.components.divider }]}>
+      <Text style={[styles.propertyLabel, { color: t.textDim }]}>{label}</Text>
+      <Text style={[styles.propertyValue, { color: t.text }]}>{value}</Text>
+    </View>
+  );
 
   return (
     <View style={styles.root}>
-      <WorkspaceHeader
-        title="Agent profiles"
-        subtitle="ENCRYPTED CREDENTIALS · CONNECTION TESTS · REUSABLE GROUPS"
-        actions={<Pill text={`${profiles.length} SAVED`} color={t.accent} />}
-      />
-      <ScrollView contentContainerStyle={styles.content}>
+      <PageHeader
+        title={translate('agentsUi.agents')}
+        subtitle={translate('agentsUi.savedCount', { count: profiles.length })}
+        actions={
+          <Button
+            icon="add"
+            title={translate('agentsUi.newProfile')}
+            onPress={() => void dispatchAction('agents:new-profile')}
+          />
+        }
+      >
+        <Tabs
+          label={translate('agentsUi.section')}
+          value={managementSection}
+          tabs={[
+            {
+              key: 'profiles',
+              label: translate('agentsUi.profilesCount', { total: profiles.length }),
+            },
+            { key: 'groups', label: translate('agentsUi.groupsCount', { total: groups.length }) },
+          ]}
+          onChange={(section) =>
+            void dispatchAction(
+              section === 'profiles' ? 'agents:show-profiles' : 'agents:show-groups',
+            )
+          }
+        />
+      </PageHeader>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View accessibilityLiveRegion="polite">
-          <Label
-            tone={
-              collectionState.phase === 'error-reverted' || collectionState.phase === 'conflict'
-                ? 'error'
-                : 'dim'
-            }
-          >
-            {agentCollectionStatusText(collectionState)}
-          </Label>
+          {['confirmed', 'success'].includes(collectionState.phase) ? null : (
+            <Label
+              tone={
+                collectionState.phase === 'error-reverted' || collectionState.phase === 'conflict'
+                  ? 'error'
+                  : 'dim'
+              }
+            >
+              {agentCollectionStatusText(collectionState)}
+            </Label>
+          )}
         </View>
         {['error-reverted', 'uncertain', 'conflict'].includes(collectionState.phase) ? (
           <Row style={styles.wrap}>
             <Button
-              title="Reconcile"
+              title={translate('agentsUi.reconcile')}
               small
               variant="ghost"
               onPress={() => void dispatchAction('agents:reconcile')}
             />
             {collectionState.phase === 'error-reverted' && collectionState.retryable ? (
-              <Button title="Retry" small onPress={() => void dispatchAction('agents:retry')} />
+              <Button
+                title={translate('agentsUi.retry')}
+                small
+                onPress={() => void dispatchAction('agents:retry')}
+              />
             ) : null}
             {collectionState.phase === 'uncertain' && collectionState.canAcknowledgeUncertainty ? (
               <Button
-                title="Acknowledge uncertainty"
+                title={translate('agentsUi.acknowledgeUncertainty')}
                 small
                 variant="ghost"
                 onPress={() => void dispatchAction('agents:acknowledge')}
               />
             ) : collectionState.phase !== 'uncertain' ? (
               <Button
-                title="Acknowledge"
+                title={translate('agentsUi.acknowledge')}
                 small
                 variant="ghost"
                 onPress={() => void dispatchAction('agents:acknowledge')}
@@ -350,205 +482,165 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
             ) : null}
           </Row>
         ) : null}
-        {compact ? (
-          <View
-            accessibilityRole="radiogroup"
-            accessibilityLabel="Agent management section"
-            style={[styles.sectionTabs, { borderColor: t.border }]}
-          >
-            {(
-              [
-                ['profiles', `Profiles (${profiles.length})`],
-                ['groups', `Groups (${groups.length})`],
-              ] as const
-            ).map(([section, label]) => {
-              const selected = managementSection === section;
-              return (
-                <Pressable
-                  key={section}
-                  accessibilityRole="radio"
-                  accessibilityLabel={label}
-                  accessibilityState={{ checked: selected }}
-                  aria-checked={selected}
-                  onPress={() =>
-                    void dispatchAction(
-                      section === 'profiles' ? 'agents:show-profiles' : 'agents:show-groups',
-                    )
+        {showProfiles ? (
+          profiles.length === 0 ? (
+            <EmptyState
+              icon="agents"
+              title={translate('agentsUi.noProfiles')}
+              action={{
+                label: translate('agentsUi.addProfile'),
+                icon: 'add',
+                onPress: () => void dispatchAction('agents:new-profile'),
+              }}
+            />
+          ) : (
+            <View style={compact ? styles.stack : styles.split}>
+              <View style={styles.table}>
+                <DataTable
+                  label={translate('agentsUi.savedAgents')}
+                  virtualized={false}
+                  rows={profiles}
+                  rowKey={(profile) => profile.id}
+                  selectedKey={compact ? undefined : selected?.id}
+                  onSelect={(key) => setSelectedId(key)}
+                  rowActions={compact ? rowActions : undefined}
+                  rowActionsLabel={(profile) =>
+                    translate('agentsUi.actionsFor', { name: profile.name })
                   }
-                  style={({ pressed }) => [
-                    styles.sectionTab,
+                  columns={[
                     {
-                      backgroundColor: selected || pressed ? t.accentSoft : 'transparent',
-                      borderColor: selected ? t.accent : 'transparent',
+                      key: 'name',
+                      title: translate('agentsUi.name'),
+                      flex: 2,
+                      compact: 'title',
+                      text: (profile) => profile.name,
+                    },
+                    {
+                      key: 'address',
+                      title: translate('agentsUi.columnAddress'),
+                      flex: 2,
+                      mono: true,
+                      compact: 'meta',
+                      text: (profile) => `${profile.host}:${profile.port}`,
+                    },
+                    {
+                      key: 'version',
+                      title: translate('agentsUi.columnVersion'),
+                      width: 72,
+                      compact: 'meta',
+                      text: (profile) => profile.version,
+                    },
+                    {
+                      key: 'used',
+                      title: translate('agentsUi.columnLastUsed'),
+                      flex: 2,
+                      hideBelow: 640,
+                      compact: 'meta',
+                      text: lastUsed,
+                    },
+                    {
+                      key: 'status',
+                      title: translate('agentsUi.columnStatus'),
+                      width: 120,
+                      compact: 'trailing',
+                      render: status,
                     },
                   ]}
-                >
-                  <Text style={[styles.sectionTabText, { color: selected ? t.accent : t.textDim }]}>
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        ) : null}
-        {showProfiles ? (
-          <Card style={styles.card}>
-            <View style={styles.heading}>
-              <SectionTitle>Saved agents</SectionTitle>
-              <Button
-                title="New profile"
-                small
-                variant="ghost"
-                onPress={() => void dispatchAction('agents:new-profile')}
-              />
-            </View>
-            {profiles.length === 0 ? (
-              <View style={styles.stack}>
-                <Label tone="dim">No saved profiles yet.</Label>
-                <Row>
-                  <Button
-                    title="Add profile"
-                    small
-                    onPress={() => void dispatchAction('agents:new-profile')}
-                  />
-                </Row>
+                />
+                {compact && selected ? testResult(selected) : null}
               </View>
-            ) : (
-              profiles.map((profile) => (
-                <View key={profile.id} style={[styles.profileRow, { borderColor: t.border }]}>
-                  <View style={styles.profileCopy}>
-                    <Text style={{ color: t.text, fontWeight: '700' }}>{profile.name}</Text>
-                    <Mono dim size={11}>
-                      {profile.host}:{profile.port} · {profile.transport} · {profile.version}
-                    </Mono>
-                    <Label tone="dim" size={10}>
-                      {profile.lastUsedAt
-                        ? `Last used ${new Date(profile.lastUsedAt).toLocaleString()}`
-                        : 'Never used'}
-                    </Label>
-                  </View>
-                  <Row style={styles.wrap}>
+              {!compact && selected ? (
+                <Section title={selected.name} framed style={styles.detail}>
+                  {property(
+                    translate('agentsUi.columnAddress'),
+                    `${selected.host}:${selected.port}`,
+                  )}
+                  {property(translate('agentsUi.transport'), selected.transport)}
+                  {property(translate('agentsUi.snmpVersion'), selected.version)}
+                  {property(translate('agentsUi.columnLastUsed'), lastUsed(selected))}
+                  <Row style={styles.actions}>
                     <Button
-                      title="Edit"
-                      small
-                      disabled={deletingId === profile.id}
-                      onPress={() => {
-                        setEditingId(profile.id);
-                        setEditor(editAgentProfile(profile));
-                        setError(null);
-                        setEditorOpen(true);
-                      }}
-                    />
-                    <Button
-                      title="Test"
+                      icon="play"
+                      title={translate('agentsUi.test')}
                       small
                       variant="ghost"
-                      loading={testingId === profile.id}
-                      loadingTitle="Testing…"
-                      disabled={testingId !== null || deletingId === profile.id}
-                      onPress={() => void runTest(profile.id)}
+                      loading={testingId === selected.id}
+                      loadingTitle={translate('agentsUi.testing')}
+                      disabled={testingId !== null || deletingId === selected.id}
+                      onPress={() => void runTest(selected.id)}
                     />
                     <Button
-                      title="Delete"
+                      icon="edit"
+                      title={translate('agentsUi.edit')}
+                      small
+                      variant="ghost"
+                      disabled={deletingId === selected.id}
+                      onPress={() => openEdit(selected)}
+                    />
+                    <Button
+                      title={translate('agentsUi.delete')}
                       small
                       variant="danger"
-                      loading={deletingId === profile.id}
-                      loadingTitle="Deleting…"
-                      disabled={deletingId !== null || testingId === profile.id}
-                      onPress={() => remove(profile)}
+                      loading={deletingId === selected.id}
+                      loadingTitle={translate('agentsUi.deleting')}
+                      disabled={deletingId !== null || testingId === selected.id}
+                      onPress={() => remove(selected)}
                     />
                   </Row>
-                  {testState?.profileId === profile.id ? (
-                    testState.error ? (
-                      <View style={[styles.result, { borderColor: t.error }]}>
-                        <Label tone="error">{testState.error}</Label>
-                      </View>
-                    ) : testState.result ? (
-                      <View style={[styles.result, { borderColor: t.ok }]}>
-                        <Label tone="ok">
-                          Connection succeeded · {testState.result.latencyMs} ms
-                        </Label>
-                        {testState.result.varbinds.map((varbind) => (
-                          <Mono key={varbind.oid} size={11}>
-                            {varbind.name ?? varbind.oid} = {String(varbind.value)}
-                          </Mono>
-                        ))}
-                      </View>
-                    ) : null
-                  ) : null}
-                </View>
-              ))
-            )}
-          </Card>
+                  {testResult(selected)}
+                </Section>
+              ) : null}
+            </View>
+          )
         ) : null}
 
         {showGroups ? (
-          <Card style={styles.card}>
-            <SectionTitle>Agent groups</SectionTitle>
-            <Field label="Group name" value={groupName} onChangeText={setGroupName} />
-            {!profiles.length ? (
-              <Label tone="dim">Create a saved profile here before assembling a group.</Label>
-            ) : null}
-            <Row style={styles.wrap}>
-              {profiles.map((profile) => (
-                <Chip
-                  key={profile.id}
-                  label={profile.name}
-                  active={groupMembers.includes(profile.id)}
-                  onPress={() =>
-                    setGroupMembers((current) =>
-                      current.includes(profile.id)
-                        ? current.filter((id) => id !== profile.id)
-                        : [...current, profile.id],
-                    )
-                  }
-                />
-              ))}
-            </Row>
-            {!groupMembers.length ? (
-              <Label tone="warn" size={11}>
-                Select at least one saved profile before creating a group.
-              </Label>
-            ) : null}
-            <Button
-              title="Create group"
-              small
-              disabled={!groupName.trim() || !groupMembers.length || collectionBlocked}
-              onPress={() =>
-                void collections
-                  .createGroup({ name: groupName, agentIds: groupMembers }, ownsEngine)
-                  .then(async () => {
-                    if (!ownsEngine()) return;
-                    setGroupName('');
-                    setGroupMembers([]);
-                    await refreshGroups();
-                  })
-                  .catch((caught) => {
-                    if (!ownsEngine()) return;
-                    useAppStore.getState().pushToast({
-                      tone: 'error',
-                      message: caught instanceof Error ? caught.message : String(caught),
-                    });
-                  })
-              }
-            />
-            {groups.map((group) => (
-              <View key={group.id} style={[styles.groupRow, { borderColor: t.border }]}>
-                <View style={styles.profileCopy}>
-                  <Text style={{ color: t.text, fontWeight: '700' }}>{group.name}</Text>
-                  <Label tone="dim" size={11}>
-                    {group.agentIds.length} agents
-                  </Label>
-                </View>
+          <View style={styles.groups}>
+            <Section title={translate('agentsUi.groupsTitle')}>
+              <Field
+                label={translate('agentsUi.groupName')}
+                value={groupName}
+                onChangeText={setGroupName}
+              />
+              {!profiles.length ? (
+                <Label tone="dim">{translate('agentsUi.needProfile')}</Label>
+              ) : null}
+              <Row style={styles.wrap}>
+                {profiles.map((profile) => (
+                  <Chip
+                    key={profile.id}
+                    label={profile.name}
+                    active={groupMembers.includes(profile.id)}
+                    onPress={() =>
+                      setGroupMembers((current) =>
+                        current.includes(profile.id)
+                          ? current.filter((id) => id !== profile.id)
+                          : [...current, profile.id],
+                      )
+                    }
+                  />
+                ))}
+              </Row>
+              {!groupMembers.length ? (
+                <Label tone="dim" size={12}>
+                  {translate('agentsUi.selectOne')}
+                </Label>
+              ) : null}
+              <Row>
                 <Button
-                  title="Delete"
+                  title={translate('agentsUi.createGroup')}
                   small
-                  variant="danger"
-                  disabled={collectionBlocked}
+                  variant="ghost"
+                  disabled={!groupName.trim() || !groupMembers.length || collectionBlocked}
                   onPress={() =>
                     void collections
-                      .deleteGroup(group.id, ownsEngine)
-                      .then(refreshGroups)
+                      .createGroup({ name: groupName, agentIds: groupMembers }, ownsEngine)
+                      .then(async () => {
+                        if (!ownsEngine()) return;
+                        setGroupName('');
+                        setGroupMembers([]);
+                        await refreshGroups();
+                      })
                       .catch((caught) => {
                         if (!ownsEngine()) return;
                         useAppStore.getState().pushToast({
@@ -558,9 +650,40 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
                       })
                   }
                 />
-              </View>
-            ))}
-          </Card>
+              </Row>
+              {groups.map((group) => (
+                <View
+                  key={group.id}
+                  style={[styles.groupRow, { borderColor: t.components.divider }]}
+                >
+                  <View style={styles.groupCopy}>
+                    <Text style={{ color: t.text, fontWeight: '700' }}>{group.name}</Text>
+                    <Label tone="dim" size={12}>
+                      {translate('agentsUi.memberCount', { count: group.agentIds.length })}
+                    </Label>
+                  </View>
+                  <Button
+                    title={translate('agentsUi.delete')}
+                    small
+                    variant="danger"
+                    disabled={collectionBlocked}
+                    onPress={() =>
+                      void collections
+                        .deleteGroup(group.id, ownsEngine)
+                        .then(refreshGroups)
+                        .catch((caught) => {
+                          if (!ownsEngine()) return;
+                          useAppStore.getState().pushToast({
+                            tone: 'error',
+                            message: caught instanceof Error ? caught.message : String(caught),
+                          });
+                        })
+                    }
+                  />
+                </View>
+              ))}
+            </Section>
+          </View>
         ) : null}
       </ScrollView>
       <AgentProfileDialog
@@ -569,14 +692,23 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
         editor={editor}
         error={error}
         info={info}
-        busy={editorBusy || collectionBlocked}
+        busy={editorBusy || collectionBusy}
+        blocked={collectionBlocked}
+        recovery={
+          collectionBlocked && !collectionBusy ? (
+            <AgentCollectionRecovery engine={engine} owns={ownsEngine} />
+          ) : null
+        }
         onEditorChange={setEditor}
         onSubmit={() => void save()}
-        onClose={closeEditor}
+        onClose={() => {
+          // Closing resets the form: not while a save could still fail and need it.
+          if (!editorBusy) closeEditor();
+        }}
       />
       <Dialog
         visible={Boolean(deleteCandidate)}
-        title="Delete agent profile?"
+        title={translate('agentsUi.deleteTitle')}
         subtitle={deleteCandidate?.name}
         scrollable={false}
         dismissable={deletingId === null}
@@ -586,16 +718,16 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
         footer={
           <>
             <Button
-              title="Cancel"
+              title={translate('agentsUi.cancel')}
               variant="ghost"
               disabled={deletingId !== null}
               onPress={() => setDeleteCandidate(null)}
             />
             <Button
-              title="Delete"
+              title={translate('agentsUi.delete')}
               variant="danger"
               loading={deletingId !== null}
-              loadingTitle="Deleting…"
+              loadingTitle={translate('agentsUi.deleting')}
               onPress={() => {
                 if (deleteCandidate) void confirmDeleteProfile(deleteCandidate);
               }}
@@ -603,10 +735,7 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
           </>
         }
       >
-        <Label tone="warn">
-          This removes the saved target and its encrypted credentials. Agent groups will be
-          refreshed automatically.
-        </Label>
+        <Label tone="warn">{translate('agentsUi.deleteBody')}</Label>
       </Dialog>
     </View>
   );
@@ -614,37 +743,30 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, minWidth: 0, minHeight: 0 },
-  content: { padding: 14, paddingBottom: 40, maxWidth: 1050, width: '100%', alignSelf: 'center' },
-  card: { marginBottom: 14 },
-  sectionTabs: {
+  content: { padding: 14, paddingBottom: 40, gap: 12 },
+  stack: { gap: 8 },
+  split: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 16 },
+  table: { flexGrow: 3, flexShrink: 1, flexBasis: 360, minWidth: 0, gap: 8 },
+  detail: { flexGrow: 1, flexShrink: 1, flexBasis: 280, maxWidth: 420, minWidth: 0 },
+  property: {
     flexDirection: 'row',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 3,
-    marginBottom: 12,
-    gap: 3,
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
   },
-  sectionTab: {
-    flex: 1,
-    minHeight: 44,
-    borderWidth: 1,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-  },
-  sectionTabText: { fontSize: 12, fontWeight: '800' },
-  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  profileRow: { borderWidth: 1, borderRadius: 10, padding: 10, marginTop: 8, gap: 8 },
-  profileCopy: { flex: 1, minWidth: 180, gap: 2 },
+  propertyLabel: { flexBasis: 100, fontSize: 13 },
+  propertyValue: { flexGrow: 1, flexShrink: 1, fontSize: 13 },
+  actions: { flexWrap: 'wrap', gap: 8, paddingVertical: 12 },
+  groups: { maxWidth: 720 },
+  groupCopy: { flex: 1, minWidth: 0, gap: 2 },
   groupRow: {
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 1,
     paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  result: { borderWidth: 1, borderRadius: 10, padding: 10, marginTop: 10, gap: 4 },
+  result: { borderWidth: 1, borderRadius: 8, padding: 10, gap: 4 },
   wrap: { flexWrap: 'wrap' },
-  stack: { gap: 8 },
 });

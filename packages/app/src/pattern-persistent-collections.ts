@@ -1,3 +1,4 @@
+import { translateNow } from './i18n/runtime';
 import type {
   EngineAPI,
   PatternTraceEvent,
@@ -44,6 +45,14 @@ const canonical = (value: unknown): string => {
 };
 
 /** Retained per-engine authority and FIFO transaction boundary for pattern trace persistence. */
+/** Words for the internal `pattern:<change>` labels. */
+export function patternChangeName(label: string): string {
+  const change = label.slice('pattern:'.length);
+  return change === 'start' || change === 'annotate' || change === 'cancel' || change === 'remove'
+    ? translateNow(`toolScreens.patternChange_${change}`)
+    : label;
+}
+
 export class PatternPersistentCollectionsController {
   private state: PatternPersistentCollectionsSnapshot = {
     sessions: [],
@@ -243,7 +252,7 @@ export class PatternPersistentCollectionsController {
         const confirmation = this.confirm(failed.command, authority, failed.result);
         if (!confirmation.ok) {
           const conflict = new Error(
-            `Authoritative pattern state does not confirm ${failed.command.label}`,
+            translateNow('toolScreens.patternNotConfirmed', { change: patternChangeName(failed.command.label) }),
           );
           this.commit(authority, token);
           this.set({ ...this.state, phase: 'conflict', error: conflict.message });
@@ -277,7 +286,7 @@ export class PatternPersistentCollectionsController {
     if (!this.active) return Promise.reject(new Error('Pattern controller was disposed'));
     if (['error-reverted', 'uncertain', 'conflict'].includes(this.state.phase))
       return Promise.reject(
-        new Error('Recover pattern persistence before submitting another change'),
+        new Error(translateNow('toolScreens.patternRecoverFirst')),
       );
     const admitted = this.admitted.get(key);
     if (admitted) return admitted as Promise<T>;
@@ -368,7 +377,7 @@ export class PatternPersistentCollectionsController {
         if (!isAmbiguousRemoteError(cause)) {
           this.recordFailure(command, result, lifecycle);
           this.discardQueued(
-            new Error('Queued pattern changes were discarded; recover pattern persistence'),
+            new Error(translateNow('toolScreens.patternDiscardedRecover')),
             lifecycle,
           );
           this.set({
@@ -420,7 +429,7 @@ export class PatternPersistentCollectionsController {
         const confirmation = this.confirm(command, authority, result);
         if (!confirmation.ok) {
           const conflict = new Error(
-            `Authoritative pattern state does not confirm ${command.label}`,
+            translateNow('toolScreens.patternNotConfirmed', { change: patternChangeName(command.label) }),
           );
           this.set({
             ...this.state,
@@ -430,7 +439,7 @@ export class PatternPersistentCollectionsController {
             error: conflict.message,
           });
           this.discardQueued(
-            new Error('Queued pattern changes were discarded; recover pattern persistence'),
+            new Error(translateNow('toolScreens.patternDiscardedRecover')),
             lifecycle,
           );
           command.reject(conflict);
@@ -464,7 +473,7 @@ export class PatternPersistentCollectionsController {
         }
         this.recordFailure(command, result, lifecycle);
         this.discardQueued(
-          new Error('Queued pattern changes were discarded; reconcile pattern persistence'),
+          new Error(translateNow('toolScreens.patternDiscardedReconcile')),
           lifecycle,
         );
         if (this.state.phase !== 'conflict')

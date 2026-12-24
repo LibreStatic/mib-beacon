@@ -1,5 +1,6 @@
 /// <reference path="../../../smi/src/net-snmp.d.ts" />
 import snmp from 'net-snmp';
+import { Buffer } from 'buffer';
 import type { Varbind, Session, V3User } from 'net-snmp';
 import { mapSnmpError, MibBeaconError } from '../errors';
 import type {
@@ -119,6 +120,8 @@ export class SnmpSession {
       timeout: spec.timeoutMs ?? 5000,
       retries: spec.retries ?? 1,
       transport: spec.transport ?? 'udp4',
+      // SNMPv3 contextName, stamped by net-snmp on every scoped PDU.
+      ...(spec.version === 'v3' && spec.v3?.context ? { context: spec.v3.context } : {}),
     };
     if (spec.version === 'v3') {
       if (!spec.v3) throw new MibBeaconError('INTERNAL', 'v3 session requires credentials');
@@ -134,7 +137,34 @@ export class SnmpSession {
     } else {
       this.session = snmp.createSession(spec.host, spec.community ?? 'public', options);
     }
+    this.applyContextEngineId();
     this.attachPacketTrace();
+  }
+
+  /**
+   * net-snmp has no option for contextEngineID: it falls back to the
+   * authoritative engine id unless the PDU already carries one.
+   */
+  private applyContextEngineId(): void {
+    const configured = this.spec.version === 'v3' ? this.spec.v3?.contextEngineId?.trim() : '';
+    if (!configured) return;
+    const compact = configured.replace(/^0x/i, '').replace(/[\s:-]/g, '');
+    if (!/^(?:[0-9a-f]{2}){5,32}$/i.test(compact)) {
+      this.close();
+      throw new MibBeaconError(
+        'REQ_FAILED',
+        'Context engine id must be 5 to 32 bytes written as hexadecimal.',
+      );
+    }
+    const contextEngineID = Buffer.from(compact, 'hex');
+    const session = this.session as Session & {
+      sendV3Req(pdu: { contextEngineID?: unknown }, ...rest: unknown[]): void;
+    };
+    const send = session.sendV3Req;
+    session.sendV3Req = function (pdu, ...rest) {
+      pdu.contextEngineID = contextEngineID;
+      return send.call(this, pdu, ...rest);
+    };
   }
 
   get(oids: string[]): Promise<DecodedVarbind[]> {
@@ -168,12 +198,15 @@ export class SnmpSession {
           requestOids: string[],
           requestNonRepeaters: number,
           requestMaxRepetitions: number,
-          callback: (error: Error | null, varbinds: Varbind[]) => void,
+          callback: (error: Error | null, varbinds: Array<Varbind | Varbind[]>) => void,
         ): void;
       };
       bulkSession.getBulk(oids, nonRepeaters, maxRepetitions, (error, varbinds) => {
         if (error) return reject(mapSnmpError(error));
-        resolve(varbinds.map(decodeVarbind));
+        // net-snmp groups repeating columns into nested arrays while returning
+        // non-repeaters as individual varbinds. Normalize both shapes before
+        // decoding so downstream consumers always receive a flat batch.
+        resolve(varbinds.flatMap((varbind) => varbind).map(decodeVarbind));
       });
     });
   }
@@ -181,10 +214,25 @@ export class SnmpSession {
   set(inputs: SnmpVarbindInput[]): Promise<DecodedVarbind[]> {
     this.activeOperation = 'set';
     const encoded = inputs.map(encodeVarbindInput);
+    // A Set is never retransmitted: a lost response would apply it twice, which
+    // corrupts objects that accumulate blocks. A timeout is an unknown outcome.
+    const tunable = this.session as Session & { retries: number };
+    const retries = tunable.retries;
+    tunable.retries = 0;
     return new Promise((resolve, reject) => {
       this.session.set(encoded, (error, varbinds) => {
+        tunable.retries = retries;
         if (error) {
           const mapped = mapSnmpError(error);
+          if (mapped.code === 'TIMEOUT') {
+            return reject(
+              new MibBeaconError(
+                'TIMEOUT',
+                `${mapped.message}. The Set was not retransmitted and may have been applied: read the value back before retrying.`,
+                { hint: mapped.hint, cause: error },
+              ),
+            );
+          }
           const errorIndex = inputs.findIndex((input) => error.message.includes(input.oid));
           if (errorIndex >= 0) {
             return reject(
@@ -322,8 +370,9 @@ export class SnmpSession {
       let previousOid: string | null = null;
       let guardError: MibBeaconError | null = null;
       const maxVarbinds = opts.maxVarbinds ?? 100_000;
-      const feed = (varbinds: Varbind[]) => {
-        if (guardError) return;
+      // net-snmp keeps requesting until the feed callback returns true.
+      const feed = (varbinds: Varbind[]): boolean => {
+        if (guardError) return true;
         const decoded = varbinds.map(decodeVarbind);
         for (const varbind of decoded) {
           if (previousOid && compareOids(varbind.oid, previousOid) <= 0) {
@@ -332,7 +381,7 @@ export class SnmpSession {
               `Agent returned non-increasing OID ${varbind.oid} after ${previousOid}`,
               { hint: 'The agent is misbehaving; reduce GetBulk sizing or use GetNext.' },
             );
-            return;
+            return true;
           }
           previousOid = varbind.oid;
         }
@@ -342,10 +391,15 @@ export class SnmpSession {
             `Walk hard cap of ${maxVarbinds} varbinds was reached`,
             { hint: 'Narrow the subtree or explicitly raise the walk cap.' },
           );
-          return;
+          // Deliver what still fits so a capped walk keeps its partial result.
+          const remaining = decoded.slice(0, maxVarbinds - total);
+          total += remaining.length;
+          if (remaining.length) onBatch(remaining);
+          return true;
         }
         total += decoded.length;
         onBatch(decoded);
+        return false;
       };
       this.session.subtree(baseOid, opts.maxRepetitions ?? 20, feed, (error) => {
         if (guardError) return reject(guardError);

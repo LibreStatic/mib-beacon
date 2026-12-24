@@ -5,6 +5,7 @@ import { getSetting, setSetting } from '../db/migrate';
 import { MibBeaconError } from '../errors';
 import type { EventBus } from '../events';
 import type { AgentSpec, DecodedVarbind, SnmpVarbindInput } from '../snmp/types';
+import { parseHexOctets } from '../snmp/wire-types';
 import type {
   AgentTarget,
   LiveMibScanRequest,
@@ -61,6 +62,7 @@ interface InternalUpload extends LiveMibUpload {
 }
 
 const UPLOAD_TTL_MS = 15 * 60_000;
+const TFTP_RETRANSMIT_MS = 1_000;
 
 interface LiveMibServiceOperations {
   resolveAgent(target: AgentTarget): Promise<AgentSpec>;
@@ -70,6 +72,7 @@ interface LiveMibServiceOperations {
     oid: string,
     onBatch: (batch: DecodedVarbind[]) => void,
     signal: AbortSignal,
+    options?: { maxRepetitions?: number; maxVarbinds?: number },
   ): Promise<void>;
   set(agent: AgentSpec, varbinds: SnmpVarbindInput[]): Promise<DecodedVarbind[]>;
   decorate(varbinds: DecodedVarbind[]): DecodedVarbind[];
@@ -139,11 +142,10 @@ export class LiveMibService {
         );
         if (!verified)
           throw new MibBeaconError('REQ_FAILED', 'The Set completed but verification returned no value');
+        // A device may truncate or normalize what it accepted. The read-back is
+        // authoritative, so return it instead of pretending the Set was undone.
         if (!this.matchesRequestedValue(request.varbind, verified))
-          throw new MibBeaconError(
-            'REQ_FAILED',
-            `Device read-back ${this.varbindText(verified)} differs from requested ${request.varbind.value}`,
-          );
+          return { value: verified, verified: false, mismatch: true };
         return { value: verified, verified: true };
       },
       uploads: {
@@ -169,27 +171,32 @@ export class LiveMibService {
     requested: SnmpVarbindInput,
     verified: DecodedVarbind,
   ): boolean {
-    if (
-      /^(?:Integer|Integer32|Unsigned32|Counter32|Counter64|Gauge32|TimeTicks)$/.test(
-        requested.type,
-      )
-    )
-      return Number(verified.rawValue ?? verified.value) === Number(requested.value);
-    if (requested.encoding === 'hex') {
-      const expected = requested.value.replace(/^0x/i, '').replace(/[\s:-]/g, '').toLowerCase();
-      const actual = verified.rawHex ?? verified.rawValue ?? verified.value;
-      const actualHex =
-        Buffer.isBuffer(actual)
-          ? Buffer.from(actual).toString('hex')
-          : String(actual).replace(/^0x/i, '').replace(/[\s:-]/g, '').toLowerCase();
-      return actualHex === expected;
+    const actual = verified.rawValue ?? verified.value;
+    if (['Integer', 'Counter', 'Gauge', 'TimeTicks', 'Counter64'].includes(requested.type)) {
+      try {
+        return BigInt(String(actual).trim()) === BigInt(requested.value.trim());
+      } catch {
+        return false;
+      }
     }
-    return String(verified.value) === requested.value;
-  }
-
-  private varbindText(varbind: DecodedVarbind): string {
-    const value = varbind.value;
-    return Buffer.isBuffer(value) ? Buffer.from(value).toString('hex') : String(value);
+    if (requested.type === 'OctetString' || requested.type === 'Opaque') {
+      // Compare octets: the decoded text of a binary or non-ASCII value is hex.
+      const expected =
+        requested.encoding === 'hex'
+          ? parseHexOctets(requested.value)
+          : [...new TextEncoder().encode(requested.value)];
+      const octets =
+        verified.rawHex !== undefined
+          ? parseHexOctets(verified.rawHex)
+          : requested.encoding === 'hex'
+            ? parseHexOctets(String(actual))
+            : [...new TextEncoder().encode(String(actual))];
+      return (
+        octets.length === expected.length &&
+        octets.every((octet, index) => octet === expected[index])
+      );
+    }
+    return String(actual) === requested.value.trim();
   }
 
   private validateMibVarbind(varbind: SnmpVarbindInput): void {
@@ -274,6 +281,12 @@ export class LiveMibService {
     this.emitScan(status, 'progress');
     let next = 0;
     let limitReached = false;
+    const accept = (batch: DecodedVarbind[]) => {
+      const room = Math.max(0, maxInstances - status.count);
+      // Only values that did not fit prove the result is partial.
+      if (batch.length > room) limitReached = true;
+      this.acceptBatch(status, this.operations.decorate(batch.slice(0, room)));
+    };
     try {
       const agent = await this.operations.resolveAgent(request);
       const worker = async () => {
@@ -281,25 +294,19 @@ export class LiveMibService {
           const task = tasks[next++]!;
           try {
             if (task.kind === 'get') {
-              const batch = this.operations.decorate(await this.operations.get(agent, [task.oid]));
-              this.acceptBatch(status, batch.slice(0, Math.max(0, maxInstances - status.count)));
+              accept(await this.operations.get(agent, [task.oid]));
             } else {
               await this.operations.walk(
                 agent,
                 task.oid,
                 (batch) => {
-                  this.acceptBatch(
-                    status,
-                    this.operations
-                      .decorate(batch)
-                      .slice(0, Math.max(0, maxInstances - status.count)),
-                  );
-                  if (status.count >= maxInstances) {
-                    limitReached = true;
-                    controller.abort();
-                  }
+                  accept(batch);
+                  if (limitReached) controller.abort();
                 },
                 controller.signal,
+                // One past the instance cap, so truncation is observable and the
+                // session's own 100 000 default never cuts a larger scan.
+                { maxVarbinds: maxInstances + 1 },
               );
             }
           } catch (error) {
@@ -318,6 +325,8 @@ export class LiveMibService {
       await Promise.all(
         Array.from({ length: Math.min(concurrency, Math.max(tasks.length, 1)) }, worker),
       );
+      if (limitReached || (status.count >= maxInstances && next < tasks.length))
+        status.truncated = true;
       status.state = controller.signal.aborted && !limitReached
         ? 'cancelled'
         : status.errors.length === 0
@@ -534,7 +543,12 @@ export class LiveMibService {
       }
     } catch (error) {
       status.state = controller.signal.aborted ? 'cancelled' : 'error';
-      status.message = error instanceof Error ? error.message : String(error);
+      status.message =
+        error instanceof MibBeaconError && error.code === 'TIMEOUT'
+          ? `Outcome unknown: a Set timed out and was not retransmitted. Verify the device before retrying. (${error.message})`
+          : error instanceof Error
+            ? error.message
+            : String(error);
     } finally {
       status.updatedAt = Date.now();
       this.workflowControllers.delete(status.handleId);
@@ -566,11 +580,14 @@ export class LiveMibService {
     const timeoutMs = clamp(options?.timeoutMs ?? 120_000, 1_000, 30 * 60_000);
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let retransmit: ReturnType<typeof setTimeout> | undefined;
     let removeMessage = () => {};
     let removeError = () => {};
     let rejectTransfer: (error: Error) => void = () => {};
     const close = async () => {
+      settled = true;
       if (timer) clearTimeout(timer);
+      if (retransmit) clearTimeout(retransmit);
       removeMessage();
       removeError();
       signal.removeEventListener('abort', abort);
@@ -604,6 +621,13 @@ export class LiveMibService {
           packet[2] = (block >> 8) & 0xff;
           packet[3] = block & 0xff;
           packet.set(data, 4);
+          await transmit(packet);
+        };
+        // DATA or its ACK can be lost: repeat the block until the next ACK arrives.
+        const transmit = async (packet: Uint8Array) => {
+          if (settled || !client) return;
+          if (retransmit) clearTimeout(retransmit);
+          retransmit = setTimeout(() => void transmit(packet).catch(finish), TFTP_RETRANSMIT_MS);
           await socket.send(packet, client.port, client.address);
         };
         removeError = socket.onError((error) => finish(error));
@@ -632,7 +656,8 @@ export class LiveMibService {
           if (!client || message.address !== client.address || message.port !== client.port) return;
           if (opcode !== 4) return;
           const acknowledged = (message.data[2] ?? 0) * 256 + (message.data[3] ?? 0);
-          if (acknowledged !== block) return;
+          // The wire block number is 16 bits and rolls over past 65535.
+          if (acknowledged !== (block & 0xffff)) return;
           status.sentBytes = Math.min(bytes.length, block * 512);
           status.updatedAt = Date.now();
           this.emitWorkflow(status);
@@ -644,9 +669,11 @@ export class LiveMibService {
           timeoutMs,
         );
         signal.addEventListener('abort', abort, { once: true });
+        if (signal.aborted) abort();
       });
-      await trigger();
-      await transfer;
+      // Both are observed at once: a cancel or timeout while the control Set is
+      // still pending must not leave a rejection unhandled.
+      await Promise.all([transfer, trigger()]);
     } finally {
       await close();
     }

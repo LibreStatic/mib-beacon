@@ -1,3 +1,4 @@
+import { translateNow } from './i18n/runtime';
 import type { LiveMibSettings } from '@mibbeacon/core/client';
 import {
   acknowledgeRemoteEditError,
@@ -70,13 +71,16 @@ export function validateLiveMibNumericFormDraft(
   for (const key of LIVE_MIB_NUMERIC_KEYS) {
     const text = form.values[key];
     if (!/^-?\d+$/.test(text)) {
-      return { valid: false, reason: `${numericFieldLabel(key)} must be a whole number.` };
+      return {
+        valid: false,
+        reason: translateNow('shellUi.misc.wholeNumber', { name: numericFieldLabel(key) }),
+      };
     }
     const value = Number(text);
     if (!Number.isSafeInteger(value)) {
       return {
         valid: false,
-        reason: `${numericFieldLabel(key)} is outside the safe number range.`,
+        reason: translateNow('shellUi.misc.unsafeNumber', { name: numericFieldLabel(key) }),
       };
     }
     if (form.touched.includes(key)) (parsed as Record<string, number>)[key] = value;
@@ -89,13 +93,7 @@ export function validateLiveMibNumericFormDraft(
 }
 
 function numericFieldLabel(key: LiveMibNumericKey): string {
-  return {
-    refreshIntervalMs: 'Refresh interval',
-    staleAfterMs: 'Stale-after interval',
-    writeDebounceMs: 'Change debounce',
-    documentAutoCollapseThreshold: 'Auto-collapse threshold',
-    maximumUploadBytes: 'Maximum staged upload bytes',
-  }[key];
+  return translateNow(`settingsPages.liveName_${key}`);
 }
 
 export interface LiveMibSettingsTransport<T extends ScopeValue> {
@@ -126,24 +124,9 @@ export function normalizeLiveMibScopeDraft<K extends LiveMibSettingsScopeKey>(
 }
 
 export function liveMibSettingsStatusText<T>(state: RemoteEditState<T>): string {
-  switch (state.phase) {
-    case 'confirmed':
-      return 'Saved and confirmed.';
-    case 'dirty':
-      return 'Unsaved changes.';
-    case 'queued':
-      return 'Save queued.';
-    case 'updating':
-      return 'Saving…';
-    case 'success':
-      return 'Saved successfully.';
-    case 'error-reverted':
-      return `Save rejected; restored the last confirmed values. ${state.error}`;
-    case 'uncertain':
-      return `Save outcome uncertain; checking the remote settings. ${state.error}`;
-    case 'conflict':
-      return `Remote settings differ from the submitted values. ${state.error}`;
-  }
+  return translateNow(`settingsPages.liveStatus_${state.phase}`, {
+    reason: 'error' in state ? String(state.error ?? '') : '',
+  }).trim();
 }
 
 export function resolveLiveMibSettingsForScope(

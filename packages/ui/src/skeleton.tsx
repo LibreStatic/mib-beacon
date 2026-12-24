@@ -1,10 +1,6 @@
 import { useEffect, useRef } from 'react';
-import {
-  Animated,
-  type DimensionValue,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import { Animated, type DimensionValue, type StyleProp, type ViewStyle } from 'react-native';
+import { useMotionResolution } from './primitives';
 import { useTheme } from './theme';
 
 /**
@@ -25,7 +21,12 @@ export function Skeleton({
 }) {
   const t = useTheme();
   const pulse = useRef(new Animated.Value(0.4)).current;
+  const reduced = useMotionResolution() === 'reduce';
   useEffect(() => {
+    if (reduced) {
+      pulse.setValue(0.7);
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
@@ -34,7 +35,7 @@ export function Skeleton({
     );
     loop.start();
     return () => loop.stop();
-  }, [pulse]);
+  }, [pulse, reduced]);
   return (
     <Animated.View
       accessibilityElementsHidden

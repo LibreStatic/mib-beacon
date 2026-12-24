@@ -6,7 +6,7 @@ const enabled = process.env['MIBBEACON_SYSTEM_COMMAND_FIXTURE'] === '1';
 
 describe.runIf(enabled)('system reachability commands', () => {
   it.each(['ping', 'traceroute'] as const)('streams %s output on the Linux desktop host', async (kind) => {
-    const engine = createEngine(createNodeTransport(), { dbPath: ':memory:' });
+    const engine = createEngine(createNodeTransport({ host: 'cli-local' }), { dbPath: ':memory:' });
     const lines: string[] = [];
     let handleId = '';
     let finish!: (kind: string) => void;

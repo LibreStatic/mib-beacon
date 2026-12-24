@@ -67,6 +67,10 @@ Foundation for graphs, watches, and port view:
   historical annotations. Trace sessions/events are stored separately from poll samples, preserving
   delta/rate calculations while adding configurable-color timestamp markers and measured latency
   overlays. CSV export retains sample context plus a complete trace-event section.
+- **Walk diff alignment:** rows align by OID. Index-tuple alignment is optional through a key
+  column (for example ifDescr) that remaps the second walk's table indexes; it is exposed by
+  `compare.textReport`, which also counts unrecognized `snmpwalk` lines.
+- **Watches:** a series accepts several watches (for example a lower and an upper threshold).
 - **T3:** persisted watch cards show current/min/max/average/last-change values and sparklines.
   Raw or derived thresholds emit a transition-only `watch-alert`; the app maps that event to the
   same host Notification API used by trap rules.

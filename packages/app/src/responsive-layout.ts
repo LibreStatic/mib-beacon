@@ -20,7 +20,7 @@ export const BROWSE_NAVIGATOR_SPLIT_MINIMUMS = {
 
 export const QUERY_SPLIT_MINIMUMS = { minPrimary: 340, minSecondary: 420 } as const;
 export const EMBEDDED_QUERY_SPLIT_MINIMUMS = { minPrimary: 340, minSecondary: 360 } as const;
-export const TRAP_SPLIT_MINIMUMS = { minPrimary: 340, minSecondary: 400 } as const;
+export const TRAP_SPLIT_MINIMUMS = { minPrimary: 300, minSecondary: 340 } as const;
 
 export const SPLIT_DIVIDER_WIDTH = 9;
 export const SPLIT_ACCESSIBILITY_STEP = 24;
@@ -96,7 +96,7 @@ const DEFAULT_RATIOS: Record<WorkspaceKey, number> = {
   mibModules: 0.2,
   operationConsole: 0.42,
   query: 0.36,
-  traps: 0.42,
+  traps: 0.6,
   mibs: 0.36,
   settings: 0.28,
 };

@@ -1,3 +1,5 @@
+import type { ParseDiagnostic } from './diagnostics';
+
 /** Kind of a node in the OID tree, derived from its MACRO/syntax/position. */
 export type MibNodeKind =
   | 'module-identity'
@@ -58,6 +60,9 @@ export interface ModuleInfo {
   lastUpdated?: string;
   revision?: string;
   organization?: string;
+  /** Outcome of parsing a user module; absent for bundled base modules. */
+  parseStatus?: 'ok' | 'recovered' | 'warnings';
+  diagnosticCount?: number;
 }
 
 export interface ModuleDependency {
@@ -69,6 +74,7 @@ export interface ModuleDependency {
 export interface ModuleView {
   module: ModuleInfo;
   dependencies: ModuleDependency[];
+  diagnostics?: ParseDiagnostic[];
 }
 
 export type ModuleTreeRole = 'module' | 'dependency' | 'parent';
@@ -82,9 +88,11 @@ export interface ImportResult {
   errors: {
     name: string;
     message: string;
-    code?: 'MIB_MISSING_IMPORTS' | 'MIB_PARSE_FAILED';
+    code?: 'MIB_MISSING_IMPORTS' | 'MIB_PARSE_FAILED' | 'MIB_ALREADY_LOADED';
     missingImports?: { module: string; symbols: string[] }[];
   }[];
+  /** What parsing recovered, warned about or rejected. */
+  diagnostics?: ParseDiagnostic[];
 }
 
 export interface MibTextFile {
@@ -92,6 +100,9 @@ export interface MibTextFile {
   content: string;
   relativePath?: string;
 }
+
+/** JSON-safe file payload used at parser worker boundaries. */
+export type SerializableMibTextFile = Readonly<MibTextFile>;
 
 export interface MibFileImportInspection {
   module: string;

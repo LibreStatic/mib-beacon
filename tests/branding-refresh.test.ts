@@ -158,7 +158,10 @@ describe('branding refresh', () => {
 
     expect(appNavigation).toContain('styles.brandLockup');
     expect(appRoot).toContain('styles.compactBrand');
-    expect(appNavigation).toContain('>Network workbench</Text>');
+    expect(appNavigation).toContain('shellUi.nav.brandKicker');
+    expect(read('packages/app/src/i18n/locales/shell-ui.ts')).toContain(
+      "brandKicker: 'Network workbench'",
+    );
     expect(appNavigation).toContain("flexDirection: 'row'");
   });
 

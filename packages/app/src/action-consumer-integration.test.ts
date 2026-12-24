@@ -1,10 +1,12 @@
+import { settingsSource } from './settings-source.testkit';
+import { toolsScreenSource as toolsSource } from './tools-screen-source.test-helper';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const appRoot = readFileSync(new URL('./AppRoot.tsx', import.meta.url), 'utf8');
 const queryScreen = readFileSync(new URL('./screens/QueryScreen.tsx', import.meta.url), 'utf8');
 const browseScreen = readFileSync(new URL('./screens/BrowseScreen.tsx', import.meta.url), 'utf8');
-const toolsScreen = readFileSync(new URL('./screens/ToolsScreen.tsx', import.meta.url), 'utf8');
+const toolsScreen = toolsSource;
 const trapsScreen = readFileSync(new URL('./screens/TrapsScreen.tsx', import.meta.url), 'utf8');
 const packetConsole = readFileSync(
   new URL('./components/PacketConsole.tsx', import.meta.url),
@@ -15,10 +17,11 @@ const liveMibsScreen = readFileSync(
   new URL('./screens/LiveMibsScreen.tsx', import.meta.url),
   'utf8',
 );
-const settingsScreen = readFileSync(
-  new URL('./screens/SettingsScreen.tsx', import.meta.url),
+const mibWorkspaceScreen = readFileSync(
+  new URL('./screens/MibWorkspaceScreen.tsx', import.meta.url),
   'utf8',
 );
+const settingsScreen = settingsSource();
 
 describe('registered Query action lifecycle', () => {
   it('mounts Query action registration persistently above conditional screens', () => {
@@ -39,7 +42,7 @@ describe('registered Query action lifecycle', () => {
 
   it('routes operation chips, run/stop buttons, and shortcuts through registry action IDs', () => {
     expect(queryScreen).toContain(
-      'dispatchQueryAction(`query:prepare-${QUERY_OPERATION_SLUGS[item.key]}`)',
+      'dispatchQueryAction(`query:prepare-${QUERY_OPERATION_SLUGS[key]}`)',
     );
     expect(queryScreen).toContain("dispatchQueryAction('query:run-current')");
     expect(queryScreen).toContain("dispatchQueryAction('query:stop')");
@@ -60,6 +63,7 @@ describe('registered Query action lifecycle', () => {
     expect(agentsScreen).toContain("dispatchAction('agents:reconcile')");
     expect(liveMibsScreen).toContain("useRegisteredCatalogActions('liveMibs'");
     expect(liveMibsScreen).toContain("'live-mibs:refresh',");
+    expect(mibWorkspaceScreen).toContain("useRegisteredCatalogActions('mibWorkspace'");
     expect(settingsScreen).toContain("useRegisteredCatalogActions('settings'");
     expect(settingsScreen).toContain('dispatchRegistered(');
   });

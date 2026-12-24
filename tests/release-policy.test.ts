@@ -2,100 +2,79 @@ import { describe, expect, it } from 'vitest';
 
 import { planReleaseCleanup } from '../dev/release-policy.mjs';
 
+let nextId = 1;
 function release(
-  id: number,
   tag: string,
-  size: number,
-  options: { draft?: boolean; prerelease?: boolean; createdAt?: string } = {},
+  options: { draft?: boolean; prerelease?: boolean; size?: number } = {},
 ) {
+  const size = options.size ?? 1_500_000_000;
   return {
-    id,
+    id: nextId++,
     tag_name: tag,
     draft: options.draft ?? false,
-    prerelease: options.prerelease ?? false,
-    created_at: options.createdAt ?? `2026-01-${String(id).padStart(2, '0')}T00:00:00Z`,
+    prerelease: options.prerelease ?? tag.includes('-'),
     assets: size === 0 ? [] : [{ size }],
   };
 }
 
+const deletedTags = (releases: ReturnType<typeof release>[], targetTag: string) =>
+  planReleaseCleanup({ releases, targetTag }).deleted.map(({ tag }) => tag);
+
 describe('release cleanup policy', () => {
-  it('keeps every release when the replacement fits under the cap', () => {
-    const plan = planReleaseCleanup({
-      releases: [release(1, 'v0.0.1-alpha.1', 100)],
-      targetTag: 'v0.0.1-beta.1',
-      newReleaseBytes: 200,
-      capBytes: 500,
-    });
+  it('keeps the last five stable releases regardless of their size', () => {
+    const releases = ['1', '2', '3', '4', '5', '6', '7'].map((minor) => release(`v0.${minor}.0`));
 
-    expect(plan.deleted).toEqual([]);
-    expect(plan.projectedBytes).toBe(300);
-    expect(plan.oversizeNewRelease).toBe(false);
+    expect(deletedTags(releases, 'v0.7.0')).toEqual(['v0.1.0', 'v0.2.0']);
   });
 
-  it('deletes oldest prereleases before stable releases', () => {
-    const plan = planReleaseCleanup({
-      releases: [
-        release(1, 'v0.0.1', 180, { createdAt: '2026-01-01T00:00:00Z' }),
-        release(2, 'v0.0.2-beta.1', 120, {
-          prerelease: true,
-          createdAt: '2026-02-01T00:00:00Z',
-        }),
-        release(3, 'v0.0.2-beta.2', 110, {
-          prerelease: true,
-          createdAt: '2026-03-01T00:00:00Z',
-        }),
-      ],
-      targetTag: 'v0.0.3-beta.1',
-      newReleaseBytes: 200,
-      capBytes: 500,
-    });
+  it('keeps the previous prerelease so an rc1 to rc2 update can run', () => {
+    const releases = [
+      release('v0.6.0'),
+      release('v0.7.0-beta.1'),
+      release('v0.7.0-rc.1'),
+      release('v0.7.0-rc.2'),
+    ];
 
-    expect(plan.deleted.map(({ tag }) => tag)).toEqual(['v0.0.2-beta.1']);
-    expect(plan.projectedBytes).toBe(490);
+    expect(deletedTags(releases, 'v0.7.0-rc.2')).toEqual(['v0.7.0-beta.1']);
   });
 
-  it('falls back to the oldest stable release after drafts and prereleases', () => {
-    const plan = planReleaseCleanup({
-      releases: [
-        release(1, 'v0.0.1', 150),
-        release(2, 'v0.0.2', 150),
-        release(3, 'draft', 50, { draft: true }),
-      ],
-      targetTag: 'v0.0.3-beta.1',
-      newReleaseBytes: 400,
-      capBytes: 500,
-    });
+  it('does not count prereleases against the five stable releases', () => {
+    const releases = [
+      ...['1', '2', '3', '4', '5'].map((minor) => release(`v0.${minor}.0`)),
+      release('v0.6.0-rc.1'),
+    ];
 
-    expect(plan.deleted.map(({ tag }) => tag)).toEqual(['draft', 'v0.0.1', 'v0.0.2']);
-    expect(plan.projectedBytes).toBe(400);
+    expect(deletedTags(releases, 'v0.6.0-rc.1')).toEqual([]);
   });
 
-  it('replaces the target release assets without deleting its release', () => {
-    const plan = planReleaseCleanup({
-      releases: [
-        release(1, 'v0.0.1-beta.1', 450, { prerelease: true }),
-        release(2, 'v0.0.1-alpha.1', 100, { prerelease: true }),
-      ],
-      targetTag: 'v0.0.1-beta.1',
-      newReleaseBytes: 350,
-      capBytes: 500,
-    });
+  it('orders by version, not by list position', () => {
+    const releases = ['0.10.0', '0.2.0', '0.9.0', '0.1.0', '0.3.0', '0.4.0'].map((version) =>
+      release(`v${version}`),
+    );
 
-    expect(plan.deleted).toEqual([]);
-    expect(plan.replacedTargetBytes).toBe(450);
-    expect(plan.projectedBytes).toBe(450);
+    expect(deletedTags(releases, 'v0.10.0')).toEqual(['v0.1.0']);
   });
 
-  it('deletes all releases with assets but allows an oversized new release', () => {
-    const plan = planReleaseCleanup({
-      releases: [release(1, 'v0.0.1', 100), release(2, 'empty-draft', 0, { draft: true })],
-      targetTag: 'v0.0.2-beta.1',
-      newReleaseBytes: 600,
-      capBytes: 500,
-    });
+  it('never deletes newer releases or releases this pipeline did not create', () => {
+    const releases = [
+      release('v1.0.0'),
+      release('manual-snapshot'),
+      release('v0.9.0-rc.1'),
+      release('v0.9.0-rc.2'),
+      release('v0.9.0-rc.3'),
+      release('v0.8.0', { draft: true, size: 0 }),
+    ];
 
-    expect(plan.deleted.map(({ tag }) => tag)).toEqual(['v0.0.1']);
-    expect(plan.projectedBytes).toBe(600);
-    expect(plan.oversizeNewRelease).toBe(true);
+    expect(deletedTags(releases, 'v0.9.0-rc.3')).toEqual(['v0.8.0', 'v0.9.0-rc.1']);
+  });
+
+  it.each([
+    ['missing', []],
+    ['still a draft', [release('v0.7.0', { draft: true })]],
+    ['without assets', [release('v0.7.0', { size: 0 })]],
+  ])('refuses to delete anything while the new release is %s', (_state, target) => {
+    expect(() =>
+      planReleaseCleanup({ releases: [release('v0.1.0'), ...target], targetTag: 'v0.7.0' }),
+    ).toThrow(/refusing to delete/);
   });
 });

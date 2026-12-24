@@ -43,6 +43,7 @@ dev/corpus/*
 !dev/corpus/corpus-lock.json
 
 # local env / secrets
+.secrets/
 .env
 .env.local
 *.local
@@ -58,3 +59,10 @@ Thumbs.db
 
 # playwright screenshots
 .playwright-mcp/
+
+# visual regression: web build and diff artifacts (baselines are committed)
+dev/visual/.web/
+dev/visual/results/
+
+# screenshots and DOM dumps of audit runs stay local
+docs/audits/ui-browser/*/raw/

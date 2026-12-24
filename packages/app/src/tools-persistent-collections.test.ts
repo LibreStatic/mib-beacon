@@ -157,6 +157,35 @@ describe('ToolsPersistentCollectionsController', () => {
     );
   });
 
+  it('persists ordered actions for both watch threshold edges', async () => {
+    const api = fixture();
+    const controller = new ToolsPersistentCollectionsController(api.engine);
+    await controller.load();
+    const onEnterActions = [
+      {
+        id: 'enter-notify',
+        kind: 'notify' as const,
+        titleTemplate: 'Entered',
+        bodyTemplate: '{{watch.value}}',
+      },
+    ];
+    const onClearActions = [
+      { id: 'clear-sound', kind: 'sound' as const, soundId: 'default', repeat: 1 as const },
+    ];
+
+    await controller.saveWatch({
+      seriesId: 'a',
+      name: 'with-actions',
+      thresholdMode: 'value',
+      onEnterActions,
+      onClearActions,
+    });
+
+    expect(api.tools.watches.save).toHaveBeenCalledWith(
+      expect.objectContaining({ onEnterActions, onClearActions }),
+    );
+  });
+
   it('surfaces an initial refresh failure as retryable readiness error', async () => {
     const api = fixture();
     api.tools.polls.list.mockRejectedValueOnce(new Error('offline'));

@@ -1,9 +1,12 @@
+import type { IconName } from '@mibbeacon/ui/icon-paths';
 import type { ResponsiveMode } from './responsive-layout';
+import { translateNow } from './i18n/runtime';
 import type { Tab } from './store';
 
 export interface NavigationTab {
   key: Tab;
   glyph: string;
+  icon: IconName;
   label: string;
   description?: string;
 }
@@ -11,76 +14,101 @@ export interface NavigationTab {
 export interface CompactNavigationItem {
   key: Tab | 'more';
   glyph: string;
+  icon: IconName;
   label: string;
 }
 
 export const BROWSE_TITLE = 'Browse';
 
-const COMPACT_PRIMARY_TABS: NavigationTab[] = [
-  { key: 'browse', glyph: '⌬', label: BROWSE_TITLE },
-  { key: 'query', glyph: '⇄', label: 'Results' },
-  { key: 'traps', glyph: '⚑', label: 'Traps' },
-  { key: 'tools', glyph: '⌁', label: 'Tools' },
+const GLYPHS: Record<Tab, string> = {
+  browse: '⌬',
+  query: '⇄',
+  traps: '⚑',
+  tools: '⌁',
+  liveMibs: '▦',
+  agents: '◎',
+  settings: '⚙',
+  mibs: '✎',
+};
+
+const ICONS: Record<Tab, IconName> = {
+  browse: 'browse',
+  query: 'query',
+  traps: 'flag',
+  tools: 'tools',
+  liveMibs: 'live',
+  agents: 'agents',
+  settings: 'settings',
+  mibs: 'edit',
+};
+
+const NAME_KEYS = {
+  browse: 'browse',
+  query: 'query',
+  traps: 'traps',
+  tools: 'tools',
+  liveMibs: 'liveMibs',
+  agents: 'agents',
+  settings: 'settings',
+  mibs: 'mibWorkspace',
+} as const satisfies Record<Tab, string>;
+
+// Labels are resolved on each call: the language can change at runtime.
+function workbenchTab(key: Tab): NavigationTab {
+  return {
+    key,
+    glyph: GLYPHS[key],
+    icon: ICONS[key],
+    label: translateNow(`shellUi.nav.${NAME_KEYS[key]}`),
+  };
+}
+
+function overflowTab(key: 'liveMibs' | 'agents' | 'settings' | 'mibs'): NavigationTab {
+  return {
+    ...workbenchTab(key),
+    description: translateNow(`shellUi.nav.${NAME_KEYS[key]}Description`),
+  };
+}
+
+const COMPACT_OVERFLOW_TABS = ['liveMibs', 'agents', 'settings', 'mibs'] as const;
+
+const compactTabs = (): NavigationTab[] => [
+  workbenchTab('browse'),
+  overflowTab('liveMibs'),
+  workbenchTab('query'),
+  overflowTab('agents'),
+  workbenchTab('traps'),
+  workbenchTab('tools'),
+  overflowTab('settings'),
+  overflowTab('mibs'),
 ];
 
-const COMPACT_OVERFLOW_TABS: NavigationTab[] = [
-  {
-    key: 'liveMibs',
-    glyph: '▦',
-    label: 'Live MIBs',
-    description: 'Scan and edit live values from a saved target.',
-  },
-  {
-    key: 'agents',
-    glyph: '◎',
-    label: 'Agent profiles',
-    description: 'Create, test, edit, and delete saved SNMP targets.',
-  },
-  {
-    key: 'settings',
-    glyph: '⚙',
-    label: 'Settings',
-    description: 'Manage appearance, resolver, capture, and app preferences.',
-  },
-];
-
-const COMPACT_TABS: NavigationTab[] = [
-  COMPACT_PRIMARY_TABS[0]!,
-  COMPACT_OVERFLOW_TABS[0]!,
-  COMPACT_PRIMARY_TABS[1]!,
-  COMPACT_OVERFLOW_TABS[1]!,
-  COMPACT_PRIMARY_TABS[2]!,
-  COMPACT_PRIMARY_TABS[3]!,
-  COMPACT_OVERFLOW_TABS[2]!,
-];
-
-const COMPACT_BOTTOM_NAVIGATION: CompactNavigationItem[] = [
-  ...COMPACT_PRIMARY_TABS,
-  { key: 'more', glyph: '⋯', label: 'More' },
-];
-
-const WORKBENCH_TABS: NavigationTab[] = [
-  { key: 'browse', glyph: '⌬', label: BROWSE_TITLE },
-  { key: 'liveMibs', glyph: '▦', label: 'Live MIBs' },
-  { key: 'query', glyph: '⇄', label: 'Query' },
-  { key: 'agents', glyph: '◎', label: 'Agents' },
-  { key: 'traps', glyph: '⚑', label: 'Traps' },
-  { key: 'tools', glyph: '⌁', label: 'Tools' },
-  { key: 'settings', glyph: '⚙', label: 'Settings' },
+const WORKBENCH_ORDER: readonly Tab[] = [
+  'browse',
+  'mibs',
+  'liveMibs',
+  'query',
+  'agents',
+  'traps',
+  'tools',
+  'settings',
 ];
 
 export function getNavigationTabs(mode: ResponsiveMode): NavigationTab[] {
-  return mode === 'compact' ? COMPACT_TABS : WORKBENCH_TABS;
+  return mode === 'compact' ? compactTabs() : WORKBENCH_ORDER.map(workbenchTab);
 }
 
 export function getCompactBottomNavigationItems(): CompactNavigationItem[] {
-  return COMPACT_BOTTOM_NAVIGATION;
+  return [
+    ...(['browse', 'query', 'traps', 'tools'] as const).map(workbenchTab),
+    { key: 'more', glyph: '⋯', icon: 'more', label: translateNow('shellUi.nav.more') },
+  ];
 }
 
 export function getCompactOverflowTabs(): NavigationTab[] {
-  return COMPACT_OVERFLOW_TABS;
+  return COMPACT_OVERFLOW_TABS.map(overflowTab);
 }
 
 export function isCompactOverflowTab(tab: Tab): boolean {
-  return COMPACT_OVERFLOW_TABS.some((item) => item.key === tab);
+  return (COMPACT_OVERFLOW_TABS as readonly Tab[]).includes(tab);
 }

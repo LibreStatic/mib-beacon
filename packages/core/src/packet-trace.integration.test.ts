@@ -16,7 +16,7 @@ async function freeUdpPort(): Promise<number> {
 describe('live packet tracing', () => {
   it('emits exact outgoing, accepted incoming, and invalid incoming datagrams', async () => {
     const port = await freeUdpPort();
-    const engine = createEngine(createNodeTransport({ dataDir: tmpdir() }), { dbPath: ':memory:' });
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: tmpdir() }), { dbPath: ':memory:' });
     const packets: PacketTraceEvent[] = [];
     const off = engine.events.subscribe('packets', (event) => {
       if (event.kind !== 'packet') return;

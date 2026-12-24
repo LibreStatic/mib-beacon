@@ -88,16 +88,83 @@ export function mergeLiveMibRows(
   return next;
 }
 
+/** Attach metadata for a whole batch with a single copy of the row map. */
 export function attachLiveMibMetadata(
   current: ReadonlyMap<string, LiveMibGridRow>,
-  oid: string,
-  metadata: MibNodeDetail,
+  entries: Iterable<readonly [string, MibNodeDetail]>,
 ): Map<string, LiveMibGridRow> {
-  const row = current.get(oid);
-  if (!row) return new Map(current);
   const next = new Map(current);
-  next.set(oid, { ...row, metadata });
+  for (const [oid, metadata] of entries) {
+    const row = next.get(oid);
+    if (row) next.set(oid, { ...row, metadata });
+  }
   return next;
+}
+
+/** The part of a resolution that depends only on the object, not the instance. */
+export interface LiveMibDefinitionRef {
+  definitionOid: string;
+  module?: string;
+}
+
+/**
+ * Resolve metadata for a batch with one node lookup per definition. Instances of
+ * a known definition are matched by OID prefix without another engine call.
+ */
+export function createLiveMibMetadataLoader(source: {
+  resolve(oid: string): Promise<LiveMibDefinitionRef | null | undefined>;
+  node(oid: string, module?: string): Promise<MibNodeDetail | null | undefined>;
+}) {
+  const definitions = new Map<string, Promise<MibNodeDetail | null>>();
+  // Only columns and scalars own everything below them; a resolution that fell
+  // back to an ancestor node must not capture its unrelated descendants.
+  const leaves = new Map<string, MibNodeDetail>();
+  const known = (oid: string) => {
+    let end = oid.length;
+    while ((end = oid.lastIndexOf('.', end - 1)) > 0) {
+      const match = leaves.get(oid.slice(0, end));
+      if (match) return match;
+    }
+    return undefined;
+  };
+  let chain: Promise<unknown> = Promise.resolve();
+  const lookup = async (oid: string): Promise<MibNodeDetail | null> => {
+    const cached = known(oid);
+    if (cached) return cached;
+    const resolved = await source.resolve(oid);
+    if (!resolved) return null;
+    let definition = definitions.get(resolved.definitionOid);
+    if (!definition) {
+      definition = source
+        .node(resolved.definitionOid, resolved.module)
+        .then((detail) => detail ?? null);
+      definitions.set(resolved.definitionOid, definition);
+      void definition.then(
+        (detail) => {
+          if (detail?.kind === 'column' || detail?.kind === 'scalar') {
+            leaves.set(resolved.definitionOid, detail);
+          }
+        },
+        () => undefined,
+      );
+      // A failed lookup must be retried by the next batch.
+      definition.catch(() => definitions.delete(resolved.definitionOid));
+    }
+    return definition;
+  };
+  return (oids: readonly string[]): Promise<Array<[string, MibNodeDetail]>> => {
+    // Batches run one after another so later ones reuse what earlier ones found.
+    const run = chain.then(async () => {
+      const found: Array<[string, MibNodeDetail]> = [];
+      for (const oid of oids) {
+        const detail = await lookup(oid);
+        if (detail) found.push([oid, detail]);
+      }
+      return found;
+    });
+    chain = run.catch(() => undefined);
+    return run;
+  };
 }
 
 export function valueText(value: DecodedVarbind, preferFormatted = true): string {

@@ -10,11 +10,14 @@ export type EngineEventChannel =
   | 'tools'
   | 'logs'
   | 'packets'
-  | 'live-mibs';
+  | 'live-mibs'
+  | 'automation'
+  | 'mib-workspace';
 
 export interface EngineEvent<T = unknown> {
   channel: EngineEventChannel;
   handleId?: string;
+  generation?: number;
   kind: string; // e.g. 'batch' | 'done' | 'error' | 'trap'
   payload: T;
 }

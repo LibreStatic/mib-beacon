@@ -15,6 +15,7 @@
   },
   "peerDependencies": {
     "buffer": "*",
+    "expo": "*",
     "expo-file-system": "*",
     "expo-secure-store": "*",
     "expo-sqlite": "*",
@@ -24,6 +25,9 @@
   },
   "peerDependenciesMeta": {
     "buffer": {
+      "optional": true
+    },
+    "expo": {
       "optional": true
     },
     "expo-file-system": {
@@ -44,5 +48,14 @@
     "react-native-udp": {
       "optional": true
     }
+  },
+  "dependencies": {
+    "@noble/curves": "^2.2.0",
+    "nodemailer": "^9.0.6",
+    "ssh2": "^1.17.0"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^8.0.1",
+    "@types/ssh2": "^1.15.5"
   }
 }

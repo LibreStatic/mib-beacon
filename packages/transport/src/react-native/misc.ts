@@ -5,11 +5,14 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { File } from 'expo-file-system';
 import * as SecureStore from 'expo-secure-store';
 import QuickCrypto from 'react-native-quick-crypto';
+import { fetch as expoFetch } from 'expo/fetch';
 import type { CryptoProvider, FileStore, HttpClient } from '../types';
-import { nodeHttpClient } from '../node/http';
+import { createFetchHttpClient } from '../fetch-http';
 import { createRnSecretStore } from './secure-store';
+import { verifyEd25519 } from './ed25519';
 
 export const rnCrypto: CryptoProvider = {
+  verifyEd25519,
   randomBytes: (n) => new Uint8Array(QuickCrypto.randomBytes(n)),
   availableCiphers: () => {
     const c = QuickCrypto as unknown as { getCiphers?: () => string[] };
@@ -18,6 +21,9 @@ export const rnCrypto: CryptoProvider = {
   hasCipher(name) {
     return this.availableCiphers().includes(name);
   },
+  sha256: (data) =>
+    new Uint8Array(// slice() copies into a buffer that holds exactly these bytes.
+    QuickCrypto.createHash('sha256').update(data.slice().buffer as ArrayBuffer).digest()),
 };
 
 export function createRnFileStore(): FileStore {
@@ -70,5 +76,14 @@ export function createRnFileStore(): FileStore {
 /** expo-secure-store encrypts at rest via the OS keystore. */
 export const rnSecretStore = createRnSecretStore(SecureStore);
 
-/** fetch() exists in the RN runtime; reuse the same capped client as Node. */
-export const rnHttpClient: HttpClient = nodeHttpClient;
+const plainClient = createFetchHttpClient();
+const guardedClient = createFetchHttpClient({ fetch: expoFetch as unknown as typeof fetch });
+
+/**
+ * React Native's built-in fetch ignores `redirect: 'manual'`, so requests that
+ * carry caller headers or a URL policy go through expo/fetch, which returns the
+ * redirect response and lets the capped client decide what each hop receives.
+ */
+export const rnHttpClient: HttpClient = {
+  fetch: (req) => (req.headers || req.checkUrl ? guardedClient : plainClient).fetch(req),
+};

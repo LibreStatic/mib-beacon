@@ -1,12 +1,13 @@
 {
   "schemaVersion": 1,
   "routes": [
-    { "id": "browse", "identity": "Browse" },
+    { "id": "browse", "identity": "Browse", "split": true },
     { "id": "live-mibs", "identity": "Live MIBs" },
-    { "id": "results", "identity": "Operation" },
-    { "id": "agents", "identity": "Agent profiles" },
-    { "id": "traps", "identity": "Receive" },
+    { "id": "results", "identity": "Query", "heading": true },
+    { "id": "agents", "identity": "Agents", "heading": true },
+    { "id": "traps", "identity": "Receive", "split": true },
     { "id": "tools", "identity": "Graphs" },
+    { "id": "mibs", "identity": "Import MIBs", "split": true },
     { "id": "settings", "identity": "Appearance" }
   ],
   "viewports": [

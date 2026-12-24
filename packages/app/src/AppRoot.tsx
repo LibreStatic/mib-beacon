@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEngineInfo } from './use-engine-info';
+import { useCallback, useContext, useEffect, useMemo, useState, useRef } from 'react';
 import {
   Alert,
   Linking,
@@ -9,32 +10,47 @@ import {
   Modal,
   ScrollView,
 } from 'react-native';
+import { ThemeRecoveryBoundary } from './components/ThemeRecoveryBoundary';
 import {
+  a11yState,
   Button,
   CODE_OSS_DEFAULT_THEMES,
   Card,
   Dialog,
+  Icon,
   Label,
+  ListRow,
   SafeAreaBottomInsetProvider,
   SectionTitle,
   Text,
   ThemeProvider,
   getCodeOssDefaultTheme,
+  LtrText,
+  UiStringsProvider,
   useTheme,
+  useModalAnimation,
+  MotionProvider,
+  type IconName,
+  rovingProps,
 } from '@mibbeacon/ui';
 import type { ThemeDescriptor } from '@mibbeacon/ui/theme-values';
 import type {
   DecodedVarbind,
   EngineEvent,
-  EngineInfo,
   PacketTraceEvent,
   PacketTraceServiceStatus,
   TrapRecord,
 } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from './engine-context';
 import { configureThemeStorage, useAppStore, type Tab } from './store';
+import { createI18n, isRtlLocale, type I18nInstance } from './i18n';
+import { formatMessage, setActiveI18n, translateNow } from './i18n/runtime';
 import type { RawThemeImportFile } from './theme-import';
 import type { ThemeStorageAdapter } from './theme-storage';
+import {
+  prepareHydratedLayoutDirection,
+  type HostLayoutDirectionAdapter,
+} from './layout-direction';
 import {
   handleResolverEvent,
   loadChildren,
@@ -84,11 +100,15 @@ import { CommandPalette } from './components/CommandPalette';
 import type { CommandPaletteView } from './components/CommandPalette';
 import { ToastHost } from './components/ToastHost';
 import { MibBeaconMark } from './components/MibBeaconMark';
+import { AccountMenu } from './components/AccountMenu';
 import { AppNavigation } from './components/AppNavigation';
 import { PacketConsole } from './components/PacketConsole';
 import { RegisteredQueryActions } from './components/RegisteredQueryActions';
 import { RegisteredResolverCacheActions } from './components/RegisteredResolverCacheActions';
-import { MOBILE_PACKET_CONSOLE_COLLAPSED_SIZE } from './packet-console';
+import { RegisteredResolverActions } from './components/RegisteredResolverActions';
+import { ApplianceSessionContext, RegisteredApplianceActions } from './appliance-context';
+import { syncNotificationPreferences } from './notification-engine-sync';
+import { packetDockHeight } from './packet-console';
 import {
   createInitialFileSelection,
   stageAcquiredFileImport,
@@ -96,6 +116,7 @@ import {
 } from './file-import';
 import {
   applyPaletteCommandEffect,
+  createPaletteAppAction,
   createBrowserPaletteHistoryStorage,
   getPaletteCommands,
   type PaletteCommand,
@@ -108,17 +129,22 @@ import {
   useActionRegistry,
   useActionRegistrySnapshot,
   useRegisteredActions,
+  useRegisteredActionDispatcher,
 } from './action-registry-react';
 import { catalogFallbackActions } from './keyboard-action-catalog';
 import { acquireBrowserThemeFiles } from './theme-file-picker';
 import { prepareThemeImports } from './theme-import';
 import { PacketBootstrapCoordinator } from './packet-bootstrap-coordinator';
+import { createFrameBatcher } from './frame-batcher';
+import { I18nContext, useTranslate } from './i18n/context';
+import { localeOptions } from './i18n/audit';
+import { useSystemReducedMotion } from './system-reduced-motion';
 import { EngineEffectHarness } from './engine-effect-harness';
 import { runEngineOwnedContinuation } from './engine-owned-continuation';
 import { cleanupAcceptedEngineHandles } from './engine-start-arbitration';
 import {
   createBrowserNotificationAdapter,
-  notifyTrapRule,
+  showIfPermitted,
   notifyWatchAlert,
   type HostNotificationAdapter,
 } from './notification-delivery';
@@ -143,9 +169,9 @@ function authorizeActionConfirmation(action: AppAction): boolean | Promise<boole
       confirmation.title,
       confirmation.description,
       [
-        { text: 'Cancel', style: 'cancel', onPress: () => settle(false) },
+        { text: translateNow('shellUi.app.cancel'), style: 'cancel', onPress: () => settle(false) },
         {
-          text: 'Continue',
+          text: translateNow('shellUi.app.continue'),
           style: confirmation.kind === 'destructive' ? 'destructive' : 'default',
           onPress: () => settle(true),
         },
@@ -184,6 +210,7 @@ export interface AppHostAdapter {
   canOpenWindow: boolean;
   newWindow: () => void;
   setWindowTitle?: (title: string) => void;
+  layoutDirection?: HostLayoutDirectionAdapter;
   updates?: HostUpdateAdapter;
   subscribeOpenFiles?: (listener: (files: RawSelectedFile[]) => void) => () => void;
   savePacketCapture?: (capture: PacketCaptureExportReader) => Promise<void>;
@@ -196,6 +223,9 @@ export interface AppHostAdapter {
 export interface PacketCaptureExportReader {
   fileName: string;
   byteLength: number;
+  /** Defaults to a packet capture when omitted. */
+  mimeType?: string;
+  dialogTitle?: string;
   readChunk(offset: number): Promise<{ base64: string; nextOffset: number; done: boolean }>;
 }
 
@@ -234,12 +264,53 @@ function ThemedAppRoot({
   const darkThemeId = useAppStore((state) => state.darkThemeId);
   const installedThemes = useAppStore((state) => state.installedThemes);
   const densityMode = useAppStore((state) => state.densityMode);
+  const localePreference = useAppStore((state) => state.localePreference);
+  const localeHydrated = useAppStore((state) => state.localeHydrated);
+  const motionResolution = useAppStore((state) => state.motionResolution);
+  useSystemReducedMotion();
+  const [i18nInstance, setI18nInstance] = useState<I18nInstance>();
   const [previewTheme, setPreviewTheme] = useState<ThemeDescriptor | null>(null);
   const actionRegistry = useMemo(() => new ActionRegistry(), []);
   const actionPlatform = resolveActionPlatform(Platform.OS, Boolean(host));
   useEffect(() => {
     void configureThemeStorage(host?.themeStorage ?? paletteHistoryStorage);
   }, [host?.themeStorage, paletteHistoryStorage]);
+  useEffect(() => {
+    let active = true;
+    const systemLocales =
+      typeof navigator !== 'undefined' && navigator.language
+        ? [navigator.language]
+        : [Intl.DateTimeFormat().resolvedOptions().locale];
+    void createI18n(localeOptions(localePreference, systemLocales))
+      .then((instance) => {
+        if (!active) return;
+        if (typeof document !== 'undefined') {
+          document.documentElement.lang = instance.language;
+          document.documentElement.dir = isRtlLocale(instance.language) ? 'rtl' : 'ltr';
+        }
+        // Before the state update, so the re-render reads the new language everywhere.
+        setActiveI18n(instance);
+        setI18nInstance(instance);
+        prepareHydratedLayoutDirection(
+          host?.layoutDirection,
+          localeHydrated,
+          isRtlLocale(instance.language) ? 'rtl' : 'ltr',
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [host?.layoutDirection, localeHydrated, localePreference]);
+  const uiStrings = useMemo(
+    () => ({
+      close: formatMessage(i18nInstance, 'shellUi.app.close'),
+      closeNamed: (name: string) => formatMessage(i18nInstance, 'shellUi.app.closeNamed', { name }),
+      clearSearch: formatMessage(i18nInstance, 'shellUi.app.clearSearch'),
+      showMore: formatMessage(i18nInstance, 'shellUi.app.showMore'),
+    }),
+    [i18nInstance],
+  );
   const density =
     densityMode === 'auto' ? (mode === 'expanded' ? 'compact' : 'comfortable') : densityMode;
   const lightTheme =
@@ -252,40 +323,56 @@ function ThemedAppRoot({
     installedThemes.find(({ id, scheme }) => id === darkThemeId && scheme === 'dark');
   return (
     <SafeAreaBottomInsetProvider bottomInset={safeAreaBottomInset}>
-      <ThemeProvider
-        mode={previewTheme?.scheme ?? themeMode}
-        density={density}
-        lightTheme={lightTheme}
-        darkTheme={darkTheme}
-      >
-        <ActionRegistryProvider
-          registry={actionRegistry}
-          platform={actionPlatform}
-          authorizeConfirmation={authorizeActionConfirmation}
+      <ThemeRecoveryBoundary>
+        <ThemeProvider
+          mode={previewTheme?.scheme ?? themeMode}
+          density={density}
+          lightTheme={lightTheme}
+          darkTheme={darkTheme}
         >
-          <ResponsiveAppRoot
-            host={host}
-            paletteHistoryStorage={paletteHistoryStorage}
-            safeAreaBottomInset={safeAreaBottomInset}
-            onPreviewTheme={setPreviewTheme}
-            onClearThemePreview={() => setPreviewTheme(null)}
-          />
-        </ActionRegistryProvider>
-      </ThemeProvider>
+          <MotionProvider resolution={motionResolution}>
+            <ActionRegistryProvider
+              registry={actionRegistry}
+              platform={actionPlatform}
+              authorizeConfirmation={authorizeActionConfirmation}
+            >
+              <I18nContext.Provider value={i18nInstance}>
+                <UiStringsProvider strings={uiStrings}>
+                  <ResponsiveAppRoot
+                    host={host}
+                    paletteHistoryStorage={paletteHistoryStorage}
+                    safeAreaBottomInset={safeAreaBottomInset}
+                    i18n={i18nInstance}
+                    onPreviewTheme={setPreviewTheme}
+                    onClearThemePreview={() => setPreviewTheme(null)}
+                  />
+                </UiStringsProvider>
+              </I18nContext.Provider>
+            </ActionRegistryProvider>
+          </MotionProvider>
+        </ThemeProvider>
+      </ThemeRecoveryBoundary>
     </SafeAreaBottomInsetProvider>
   );
 }
+
+/** How long an off-route command waits for its screen to register the real action. */
+const FOLLOW_THROUGH_MS = 4_000;
+const reportFollowThroughError = (message: string) =>
+  useAppStore.getState().pushToast({ tone: 'error', message });
 
 function ResponsiveAppRoot({
   host,
   paletteHistoryStorage,
   safeAreaBottomInset,
+  i18n,
   onPreviewTheme,
   onClearThemePreview,
 }: {
   host?: AppHostAdapter;
   paletteHistoryStorage?: PaletteHistoryStorage;
   safeAreaBottomInset: number;
+  i18n?: I18nInstance;
   onPreviewTheme: (theme: ThemeDescriptor) => void;
   onClearThemePreview: () => void;
 }) {
@@ -293,19 +380,35 @@ function ResponsiveAppRoot({
   const ownsEngine = useEngineOwnership();
   const actionRegistry = useActionRegistry();
   const actionPlatform = useActionPlatform();
+  const notificationPreferences = useAppStore((state) => state.notificationPreferences);
+  const sharedEngine = useContext(ApplianceSessionContext) !== null;
+  useEffect(() => {
+    void syncNotificationPreferences(
+      engine.automation?.settings,
+      notificationPreferences,
+      sharedEngine,
+    ).catch(() => undefined);
+  }, [engine, notificationPreferences, sharedEngine]);
   const notificationAdapter = useMemo(
     () => host?.notifications ?? createBrowserNotificationAdapter(),
     [host?.notifications],
   );
   const t = useTheme();
+  const translate = useTranslate();
   const { mode } = useResponsiveLayout();
   const tab = useAppStore((s) => s.tab);
   const setTab = useAppStore((s) => s.setTab);
-  const tabs = getNavigationTabs(mode);
-  const activeTab: Tab = mode !== 'compact' && tab === 'mibs' ? 'browse' : tab;
+  const setMibWorkspaceOpen = useAppStore((s) => s.setMibWorkspaceOpen);
+  // `i18n` is a dependency of everything that holds translated copy.
+  const tabs = useMemo(() => {
+    void i18n;
+    return getNavigationTabs(mode);
+  }, [i18n, mode]);
+  const activeTab: Tab = tab;
   const trapCount = useAppStore((s) => s.unreadTrapCount);
   const consent = useAppStore((s) => s.consent);
-  const [info, setInfo] = useState<EngineInfo | null>(null);
+  const { info, setInfo, infoStatus, infoSnapshot, publishInfo, refreshInfo } =
+    useEngineInfo(engine);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -390,7 +493,9 @@ function ResponsiveAppRoot({
         (cause) => {
           console.error('OS_OPEN_FILE_REVIEW_FAILED', cause);
           state.setResolverError(
-            `Could not review the file opened by the operating system: ${cause instanceof Error ? cause.message : String(cause)}`,
+            translateNow('shellUi.app.openFileReviewFailed', {
+              reason: cause instanceof Error ? cause.message : String(cause),
+            }),
           );
         },
       );
@@ -450,7 +555,10 @@ function ResponsiveAppRoot({
               state.installThemes(imported.themes);
               state.pushToast({
                 tone: imported.warnings.length ? 'warn' : 'success',
-                message: `Installed ${imported.themes.length} color theme${imported.themes.length === 1 ? '' : 's'}${imported.warnings[0] ? ` · ${imported.warnings[0]}` : ''}`,
+                message: [
+                  translateNow('shellUi.app.themesInstalled', { count: imported.themes.length }),
+                  ...imported.warnings.slice(0, 1),
+                ].join(' · '),
               });
             } catch (cause) {
               state.pushToast({
@@ -473,21 +581,40 @@ function ResponsiveAppRoot({
 
   const staticActions = useMemo<AppAction[]>(
     () =>
-      legacyPaletteCommands.map((command) => ({
-        ...command,
-        keyboard: { suitable: true },
-        palette: { exposed: true },
-        enabled: { value: true },
-        confirmation: { kind: 'none' },
-        platforms: ['web', 'desktop', 'native'] as const,
-        execute: () => executePaletteCommand(command),
-      })),
+      legacyPaletteCommands.map((command) =>
+        createPaletteAppAction(command, executePaletteCommand),
+      ),
     [executePaletteCommand, legacyPaletteCommands],
   );
   useRegisteredActions(staticActions);
-  const catalogFallbacks = useMemo(() => catalogFallbackActions(selectTab), [selectTab]);
+  const followUp = useRef<{ id: string; until: number } | null>(null);
+  const catalogFallbacks = useMemo(() => {
+    void i18n;
+    return catalogFallbackActions(
+      selectTab,
+      () => setMibWorkspaceOpen(true),
+      (id) => {
+        followUp.current = { id, until: Date.now() + FOLLOW_THROUGH_MS };
+      },
+    );
+  }, [i18n, selectTab, setMibWorkspaceOpen]);
   useRegisteredActions(catalogFallbacks, -100);
   const registeredActions = useActionRegistrySnapshot();
+  const followThrough = useRegisteredActionDispatcher(reportFollowThroughError);
+  useEffect(() => {
+    const pending = followUp.current;
+    if (!pending) return;
+    if (Date.now() > pending.until) {
+      followUp.current = null;
+      return;
+    }
+    const owned = registeredActions.find((action) => action.id === pending.id);
+    // Wait for the screen's own registration to replace the navigation fallback.
+    if (!owned || catalogFallbacks.includes(owned) || !owned.enabled.value) return;
+    followUp.current = null;
+    setPaletteOpen(false);
+    void followThrough(pending.id);
+  }, [catalogFallbacks, followThrough, registeredActions]);
   const paletteCommands = useMemo(
     () =>
       registeredActions.filter(
@@ -544,10 +671,17 @@ function ResponsiveAppRoot({
     const ownsToken = (token: Parameters<EngineEffectHarness['owns']>[0]) => lifetime.owns(token);
     const applyToken = (token: Parameters<EngineEffectHarness['apply']>[0], mutation: () => void) =>
       lifetime.apply(token, mutation);
+    // Every datagram is an event: apply them once per frame.
+    const packetFrames = createFrameBatcher<PacketTraceEvent>((events) => {
+      if (ownsEngine()) store().addPacketEvents(events);
+    });
     const packetBootstrap = new PacketBootstrapCoordinator({
       setHistory: (events) => ownsEngine() && store().setPacketEvents(events),
-      append: (event) => ownsEngine() && store().addPacketEvent(event),
-      clear: () => ownsEngine() && store().clearPacketEvents(),
+      append: (event) => packetFrames.push(event),
+      clear: () => {
+        packetFrames.clear();
+        if (ownsEngine()) store().clearPacketEvents();
+      },
       setStatus: (status) => ownsEngine() && store().setPacketStatus(status),
       clearStatus: () => ownsEngine() && store().setPacketStatus(null),
     });
@@ -575,14 +709,42 @@ function ResponsiveAppRoot({
         packetBootstrap.status(e.payload as PacketTraceServiceStatus);
       } else if (e.kind === 'cleared') packetBootstrap.cleared();
     });
+    const operationFrames = createFrameBatcher<EngineEvent>((events) => {
+      if (!ownsEngine()) return;
+      const s = store();
+      const pdus: unknown[] = [];
+      const batch: DecodedVarbind[] = [];
+      let batches = 0;
+      for (const event of events) {
+        if (event.handleId !== s.running) continue;
+        if (event.kind === 'pdu') pdus.push(event.payload);
+        else {
+          batches += 1;
+          for (const varbind of event.payload as DecodedVarbind[]) batch.push(varbind);
+        }
+      }
+      if (pdus.length) s.appendOperationPdus(pdus);
+      if (!batches) return;
+      s.appendResults(batch);
+      const stats = store().stats;
+      s.setStats({
+        count: stats.count + batch.length,
+        batches: stats.batches + batches,
+        ms: Date.now() - s.walkStart,
+      });
+    });
     const offOps = engine.events.subscribe('ops', (e: EngineEvent) => {
       const token = lifetime.capture('ops');
       if (!ownsToken(token)) return;
       const s = store();
       if (e.handleId !== s.running) return;
-      if (e.kind === 'pdu') {
-        s.appendOperationPdu(e.payload);
-      } else if (e.kind === 'agent-status') {
+      if (e.kind === 'pdu' || e.kind === 'batch') {
+        operationFrames.push(e);
+        return;
+      }
+      // Status and terminal events apply after the values that preceded them.
+      operationFrames.flush();
+      if (e.kind === 'agent-status') {
         const status = e.payload as {
           agentId: string;
           state: string;
@@ -594,15 +756,6 @@ function ResponsiveAppRoot({
           ...(status.count === undefined ? {} : { count: status.count }),
           ...(status.error ? { message: status.error.message ?? status.error.code } : {}),
         });
-      } else if (e.kind === 'batch') {
-        const batch = e.payload as DecodedVarbind[];
-        s.appendResults(batch);
-        const st = store().stats;
-        s.setStats({
-          count: st.count + batch.length,
-          batches: st.batches + 1,
-          ms: Date.now() - s.walkStart,
-        });
       } else if (e.kind === 'done') {
         const p = e.payload as { count?: number };
         const st = store().stats;
@@ -612,12 +765,17 @@ function ResponsiveAppRoot({
           ms: Date.now() - s.walkStart,
         });
         s.saveQueryResultTab(
-          `${s.queryGroupMode ? (s.agentGroups.find((group) => group.id === s.selectedAgentGroupId)?.name ?? 'Group') : s.selectedAgentId ? (s.agentProfiles.find((profile) => profile.id === s.selectedAgentId)?.name ?? 'Agent') : s.agent.host || 'Ad hoc'} · ${s.queryOperation} · ${s.oid}`,
+          `${s.queryGroupMode ? (s.agentGroups.find((group) => group.id === s.selectedAgentGroupId)?.name ?? translateNow('shellUi.actions.group')) : s.selectedAgentId ? (s.agentProfiles.find((profile) => profile.id === s.selectedAgentId)?.name ?? translateNow('shellUi.actions.agent')) : s.agent.host || translateNow('shellUi.actions.adHoc')} · ${s.queryOperation} · ${s.oid}`,
         );
         s.setRunning(null);
       } else if (e.kind === 'error') {
         const p = e.payload as { message?: string; code?: string };
-        if (p.code !== 'CANCELLED') s.setQueryError(p.message ?? p.code ?? 'walk failed');
+        if (p.code !== 'CANCELLED') {
+          s.setQueryError(p.message ?? p.code ?? translateNow('shellUi.app.walkFailed'));
+          if (store().results.length > 0) {
+            s.setResultsGap(p.code === 'REQ_TOO_BIG' ? 'limit' : 'error');
+          }
+        }
         s.setRunning(null);
       }
     });
@@ -647,10 +805,6 @@ function ResponsiveAppRoot({
             });
           },
         );
-      } else if (e.kind === 'rule-notification') {
-        void notifyTrapRule(notificationAdapter, store().notificationPreferences, e.payload, () =>
-          ownsToken(eventLifetime),
-        ).catch(() => undefined);
       } else if (e.kind === 'status') {
         const status = e.payload as {
           running: boolean;
@@ -672,7 +826,9 @@ function ResponsiveAppRoot({
     });
 
     const offResolver = engine.events.subscribe('resolver', (e: EngineEvent) => {
-      const terminal = ['done', 'partial', 'error', 'cancelled', 'expired'].includes(e.kind);
+      const terminal = ['done', 'partial', 'incomplete', 'error', 'cancelled', 'expired'].includes(
+        e.kind,
+      );
       const eventToken = lifetime.capture('resolver-event-lifetime');
       const errorToken = lifetime.begin(
         terminal ? 'resolver-terminal-error' : `resolver-event-error:${e.handleId ?? 'global'}`,
@@ -698,6 +854,15 @@ function ResponsiveAppRoot({
             store().setResolverError(error instanceof Error ? error.message : String(error)),
           );
         });
+    });
+
+    // Rule notify actions reach clients only when the engine host has no sink of its own.
+    const offAutomation = engine.events.subscribe('automation', (e: EngineEvent) => {
+      if (e.kind !== 'notification') return;
+      const token = lifetime.capture('trap-event-lifetime');
+      void showIfPermitted(notificationAdapter, e.payload as { title: string; body: string }, () =>
+        ownsToken(token),
+      ).catch(() => undefined);
     });
 
     const offTools = engine.events.subscribe('tools', (e: EngineEvent) => {
@@ -736,11 +901,13 @@ function ResponsiveAppRoot({
       .then((status) => packetBootstrap.applyStatus(statusToken, status))
       .catch(() => undefined);
 
+    const infoRevision = infoSnapshot.begin();
+    publishInfo();
     void lifetime.runLatest(
       'info',
       () => engine.system.info(),
-      (nextInfo) => ownsEngine() && setInfo(nextInfo),
-      () => ownsEngine() && setInfo(null),
+      (nextInfo) => ownsEngine() && infoSnapshot.confirm(infoRevision, nextInfo) && publishInfo(),
+      (error) => ownsEngine() && infoSnapshot.reject(infoRevision, error) && publishInfo(),
     );
     const modulesToken = lifetime.begin('modules');
     void refreshModules(engine, () => ownsToken(modulesToken)).catch(() => undefined);
@@ -778,13 +945,16 @@ function ResponsiveAppRoot({
       disposeQueryArtifactCollectionsController(engine);
       disposePatternPersistentCollectionsController(engine);
       packetBootstrap.dispose();
+      operationFrames.clear();
+      packetFrames.clear();
       offOps();
       offTraps();
       offResolver();
       offTools();
+      offAutomation();
       offPackets();
     };
-  }, [engine, notificationAdapter, ownsEngine]);
+  }, [setInfo, engine, notificationAdapter, ownsEngine, infoSnapshot, publishInfo]);
 
   return (
     <View style={[styles.root, { backgroundColor: t.bg }]}>
@@ -794,40 +964,34 @@ function ResponsiveAppRoot({
             styles.header,
             {
               backgroundColor: t.workbench.titleBarBackground,
-              borderBottomColor: t.workbench.panelBorder,
+              borderBottomColor: t.components.divider,
             },
           ]}
         >
           <View style={styles.compactBrand}>
-            <MibBeaconMark size={30} />
-            <View style={styles.compactBrandCopy}>
-              <Text style={[styles.title, { color: t.workbench.titleBarForeground }]}>
-                MIB Beacon
-              </Text>
-              {info ? (
-                <Text style={[styles.sub, { color: t.textDim }]}>
-                  {info.platform} · net-snmp {info.netSnmpVersion}
-                </Text>
-              ) : null}
-            </View>
+            <MibBeaconMark size={28} />
+            <Text
+              numberOfLines={1}
+              style={[styles.title, { color: t.workbench.titleBarForeground }]}
+            >
+              MIB Beacon
+            </Text>
           </View>
           <MobileHeaderAction
-            glyph="⌘"
-            label="Open command palette"
-            hint="Search commands and loaded MIB objects"
+            icon="command"
+            label={translate('shellUi.app.openPalette')}
+            hint={translate('shellUi.app.openPaletteHint')}
             onPress={() => setPaletteOpen(true)}
           />
-          <MobileHeaderAction
-            glyph="?"
-            label="Keyboard shortcuts"
-            onPress={() => setShortcutsOpen(true)}
-          />
+          <AccountMenu variant="icon" all />
         </View>
       ) : null}
 
       <View style={styles.workbench}>
         <RegisteredQueryActions navigateToQuery={navigateToQuery} />
         <RegisteredResolverCacheActions />
+        <RegisteredResolverActions />
+        <RegisteredApplianceActions />
         {mode !== 'compact' ? (
           <AppNavigation
             expanded={mode === 'expanded'}
@@ -859,12 +1023,21 @@ function ResponsiveAppRoot({
           {activeTab === 'agents' ? <AgentsScreen info={info} /> : null}
           {activeTab === 'traps' ? <TrapsScreen info={info} /> : null}
           {activeTab === 'tools' ? (
-            <ToolsScreen info={info} shareChartPng={host?.shareChartPng} />
+            <ToolsScreen
+              info={info}
+              shareChartPng={host?.shareChartPng}
+              saveFile={host?.savePacketCapture}
+              i18n={i18n}
+            />
           ) : null}
           {activeTab === 'mibs' ? <MibsScreen /> : null}
           {activeTab === 'settings' ? (
             <SettingsScreen
+              infoStatus={infoStatus}
+              onRetryInfo={refreshInfo}
               host={host}
+              info={info}
+              i18n={i18n}
               executeAction={executeRegisteredActionById}
               onBrowseThemes={() => {
                 setPaletteView('theme-catalog');
@@ -911,7 +1084,7 @@ function ResponsiveAppRoot({
           commitTheme(selected);
           state.pushToast({
             tone: 'success',
-            message: `Installed and applied ${selected.label}.`,
+            message: translateNow('shellUi.app.themeApplied', { name: selected.label }),
           });
         }}
         onEnableOpenVsx={() => useAppStore.getState().setOpenVsxThemeCatalogEnabled(true)}
@@ -924,6 +1097,10 @@ function ResponsiveAppRoot({
         onSelect={(next) => {
           setMoreOpen(false);
           selectTab(next);
+        }}
+        onShortcuts={() => {
+          setMoreOpen(false);
+          setShortcutsOpen(true);
         }}
       />
 
@@ -944,12 +1121,12 @@ function ResponsiveAppRoot({
 }
 
 function MobileHeaderAction({
-  glyph,
+  icon,
   label,
   hint,
   onPress,
 }: {
-  glyph: string;
+  icon: IconName;
   label: string;
   hint?: string;
   onPress: () => void;
@@ -963,32 +1140,38 @@ function MobileHeaderAction({
       onPress={onPress}
       style={({ pressed }) => [
         styles.mobileHeaderAction,
-        {
-          backgroundColor: pressed ? t.accentSoft : 'transparent',
-          borderColor: t.border,
-        },
+        { backgroundColor: pressed ? t.components.hover.background : 'transparent' },
       ]}
     >
-      <Text style={[styles.mobileHeaderActionGlyph, { color: t.accent }]}>{glyph}</Text>
+      <Icon name={icon} size={22} color={t.accent} />
     </Pressable>
   );
 }
 
 function ShortcutOverlay({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const t = useTheme();
+  const translate = useTranslate();
+  const fadeAnimation = useModalAnimation('fade');
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType={fadeAnimation} onRequestClose={onClose}>
       <View style={styles.modalBackdrop}>
         <Card style={styles.shortcutCard}>
           <View style={styles.shortcutHead}>
-            <SectionTitle>Keyboard shortcuts</SectionTitle>
-            <Button title="Close" small variant="ghost" onPress={onClose} />
+            <SectionTitle>{translate('shellUi.nav.shortcuts')}</SectionTitle>
+            <Button
+              title={translate('shellUi.app.close')}
+              small
+              variant="ghost"
+              onPress={onClose}
+            />
           </View>
           <ScrollView>
             {SHORTCUTS.map(([key, description]) => (
               <View key={key} style={[styles.shortcutRow, { borderBottomColor: t.border }]}>
                 <Text style={[styles.shortcutKey, { color: t.mono }]}>{key}</Text>
-                <Text style={[styles.shortcutDescription, { color: t.text }]}>{description}</Text>
+                <Text style={[styles.shortcutDescription, { color: t.text }]}>
+                  {translate(description)}
+                </Text>
               </View>
             ))}
           </ScrollView>
@@ -1022,7 +1205,7 @@ function BottomNavigation({
         styles.tabbar,
         {
           backgroundColor: t.workbench.activityBarBackground,
-          borderTopColor: t.workbench.panelBorder,
+          borderTopColor: t.components.divider,
           paddingBottom: TABBAR_BASE_PADDING + safeAreaBottomInset,
         },
       ]}
@@ -1035,25 +1218,26 @@ function BottomNavigation({
             key={item.key}
             onPress={destination ? () => onSelect(destination) : onMore}
             accessibilityRole="tab"
+            {...rovingProps(active)}
             accessibilityLabel={item.label}
-            accessibilityState={{ selected: active }}
+            {...a11yState({ selected: active }, 'tab')}
             aria-selected={active}
             style={[
               styles.tab,
-              active ? { backgroundColor: t.components.selected.background } : null,
+              active
+                ? {
+                    backgroundColor: t.components.selected.background,
+                    borderTopColor: t.components.selected.border,
+                  }
+                : null,
             ]}
           >
             <View>
-              <Text
-                style={[
-                  styles.tabGlyph,
-                  {
-                    color: active ? t.components.selected.icon : t.workbench.activityBarForeground,
-                  },
-                ]}
-              >
-                {item.glyph}
-              </Text>
+              <Icon
+                name={item.icon}
+                size={22}
+                color={active ? t.components.selected.icon : t.workbench.activityBarForeground}
+              />
               {item.key === 'traps' && trapCount > 0 ? (
                 <View style={[styles.badge, { backgroundColor: t.components.badge.background }]}>
                   <Text style={[styles.badgeText, { color: t.components.badge.foreground }]}>
@@ -1063,9 +1247,11 @@ function BottomNavigation({
               ) : null}
             </View>
             <Text
+              numberOfLines={1}
               style={[
                 styles.tabLabel,
                 {
+                  fontWeight: active ? '700' : '500',
                   color: active
                     ? t.components.selected.foreground
                     : t.workbench.activityBarForeground,
@@ -1086,19 +1272,22 @@ function CompactMoreDialog({
   destinations,
   onClose,
   onSelect,
+  onShortcuts,
 }: {
   visible: boolean;
   destinations: NavigationTab[];
   onClose: () => void;
   onSelect: (tab: Tab) => void;
+  onShortcuts: () => void;
 }) {
   const t = useTheme();
+  const translate = useTranslate();
   return (
     <Dialog
       visible={visible}
       presentation="sheet"
-      title="More"
-      subtitle="Additional workspaces and preferences"
+      title={translate('shellUi.nav.more')}
+      subtitle={translate('shellUi.nav.moreSubtitle')}
       scrollable={false}
       onRequestClose={onClose}
     >
@@ -1113,25 +1302,27 @@ function CompactMoreDialog({
             style={({ pressed }) => [
               styles.moreMenuItem,
               {
-                backgroundColor: pressed ? t.accentSoft : t.surfaceAlt,
-                borderColor: t.border,
+                backgroundColor: pressed ? t.components.hover.background : 'transparent',
+                borderBottomColor: t.components.divider,
               },
             ]}
           >
-            <View
-              style={[styles.moreMenuGlyph, { backgroundColor: t.surface, borderColor: t.border }]}
-            >
-              <Text style={[styles.moreMenuGlyphText, { color: t.accent }]}>{item.glyph}</Text>
-            </View>
+            <Icon name={item.icon} size={22} color={t.accent} />
             <View style={styles.moreMenuCopy}>
               <Text style={[styles.moreMenuTitle, { color: t.text }]}>{item.label}</Text>
-              <Label tone="dim" size={11}>
+              <Label tone="dim" size={12}>
                 {item.description}
               </Label>
             </View>
-            <Text style={[styles.moreMenuArrow, { color: t.textDim }]}>›</Text>
+            <Icon name="chevron-right" size={16} color={t.textDim} />
           </Pressable>
         ))}
+        <ListRow
+          icon="help"
+          title={translate('shellUi.nav.shortcuts')}
+          divider={false}
+          onPress={onShortcuts}
+        />
       </View>
     </Dialog>
   );
@@ -1149,6 +1340,7 @@ function ResolverConsentModal({
   onRespond: (allow: boolean, askAgain: boolean) => void;
 }) {
   const t = useTheme();
+  const translate = useTranslate();
   const [askAgain, setAskAgain] = useState(true);
   useEffect(() => {
     if (visible) setAskAgain(true);
@@ -1157,42 +1349,47 @@ function ResolverConsentModal({
     <Dialog
       visible={visible}
       onRequestClose={() => onRespond(false, true)}
-      title="External MIB lookup"
-      subtitle="Review missing definitions and external hosts before continuing."
+      title={translate('shellUi.consent.title')}
+      subtitle={translate('shellUi.consent.subtitle')}
       maxWidth={520}
       footer={
         <View style={styles.modalActions}>
-          <Button title="Cancel" variant="ghost" onPress={() => onRespond(false, askAgain)} />
-          <Button title="Continue" onPress={() => onRespond(true, askAgain)} />
+          <Button
+            title={translate('shellUi.app.cancel')}
+            variant="ghost"
+            onPress={() => onRespond(false, askAgain)}
+          />
+          <Button
+            title={translate('shellUi.app.continue')}
+            onPress={() => onRespond(true, askAgain)}
+          />
         </View>
       }
     >
       <Text style={[styles.modalTitle, { color: t.text }]}>
-        Search configured external sources?
+        {translate('shellUi.consent.heading')}
       </Text>
       <Label tone="dim" size={12}>
-        Local parsing found missing definitions. MIB Beacon can contact the enabled hosts below.
-        Valid modules are cached on the engine host (the LAN server when using the web app). These
-        sources are configured for lookup; they are not inherently trusted or endorsed.
+        {translate('shellUi.consent.body')}
       </Label>
       {missingModules.length ? (
         <View style={styles.modalList}>
           {missingModules.map((module) => (
-            <Text key={module} style={[styles.modalCode, { color: t.mono }]}>
+            <LtrText key={module} style={[styles.modalCode, { color: t.mono }]}>
               • {module}
-            </Text>
+            </LtrText>
           ))}
         </View>
       ) : null}
       {sourceHosts.length ? (
         <Label tone="dim" size={11}>
-          Hosts: {sourceHosts.join(', ')}
+          {translate('shellUi.consent.hosts', { hosts: sourceHosts.join(', ') })}
         </Label>
       ) : null}
       <Pressable
         accessibilityRole="checkbox"
-        accessibilityLabel="Ask me again before external MIB lookup"
-        accessibilityState={{ checked: askAgain }}
+        accessibilityLabel={translate('shellUi.consent.askAgainLabel')}
+        {...a11yState({ checked: askAgain }, 'checkbox')}
         onPress={() => setAskAgain((value) => !value)}
         style={styles.checkboxRow}
       >
@@ -1204,11 +1401,11 @@ function ResolverConsentModal({
         >
           <Text style={{ color: t.accentText, fontWeight: '900' }}>{askAgain ? '✓' : ''}</Text>
         </View>
-        <Text style={{ color: t.text, fontSize: 13 }}>Ask me again next time</Text>
+        <Text style={{ color: t.text, fontSize: 13 }}>{translate('shellUi.consent.askAgain')}</Text>
       </Pressable>
       {!askAgain ? (
         <Label tone="warn" size={11}>
-          External access will be remembered until revoked in Settings.
+          {translate('shellUi.consent.remembered')}
         </Label>
       ) : null}
     </Dialog>
@@ -1219,60 +1416,54 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   workbench: { flex: 1, minHeight: 0, flexDirection: 'row' },
   header: {
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 10,
+    paddingStart: 14,
+    paddingEnd: 6,
+    paddingVertical: 4,
     borderBottomWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 4,
   },
-  title: { fontSize: 18, fontWeight: '800' },
-  sub: { fontSize: 11, marginTop: 2 },
+  title: { fontSize: 17, fontWeight: '700', flexShrink: 1 },
   compactBrand: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  compactBrandCopy: { flex: 1, minWidth: 0 },
   mobileHeaderAction: {
     width: 44,
     height: 44,
-    borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  mobileHeaderActionGlyph: { fontSize: 18, fontWeight: '800' },
   body: { flex: 1, minHeight: 0 },
-  mobileBody: { paddingTop: MOBILE_PACKET_CONSOLE_COLLAPSED_SIZE },
-  tabbar: { flexDirection: 'row', borderTopWidth: 1, paddingTop: 6 },
-  tab: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 4 },
-  tabGlyph: { fontSize: 20, lineHeight: 24 },
-  tabLabel: { fontSize: 11, fontWeight: '600' },
-  moreMenu: { gap: 8 },
+  mobileBody: { paddingBottom: packetDockHeight(Platform.OS) },
+  tabbar: { flexDirection: 'row', borderTopWidth: 1 },
+  tab: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    borderTopWidth: 3,
+    borderTopColor: 'transparent',
+  },
+  // Longer translations end in an ellipsis instead of spilling over the neighbour.
+  tabLabel: { fontSize: 11, alignSelf: 'stretch', textAlign: 'center' },
+  moreMenu: {},
   moreMenuItem: {
-    minHeight: 58,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 10,
+    minHeight: 56,
+    borderBottomWidth: 1,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
   },
-  moreMenuGlyph: {
-    width: 38,
-    height: 38,
-    borderWidth: 1,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  moreMenuGlyphText: { fontSize: 20, fontWeight: '800' },
   moreMenuCopy: { flex: 1, minWidth: 0, gap: 2 },
-  moreMenuTitle: { fontSize: 14, fontWeight: '800' },
-  moreMenuArrow: { fontSize: 24, lineHeight: 26 },
+  moreMenuTitle: { fontSize: 15, fontWeight: '600' },
   badge: {
     position: 'absolute',
     top: -4,
-    right: -12,
+    end: -12,
     minWidth: 16,
     height: 16,
     borderRadius: 8,
@@ -1280,7 +1471,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { color: '#fff', fontSize: 9, fontWeight: '800' },
+  badgeText: { fontSize: 9, fontWeight: '800' },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(5, 9, 16, 0.72)',

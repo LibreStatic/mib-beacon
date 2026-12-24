@@ -1,3 +1,5 @@
+import { settingsSource } from './settings-source.testkit';
+import { toolsScreenSource } from './tools-screen-source.test-helper';
 import { act, createElement, useMemo, useState } from 'react';
 import fs from 'node:fs';
 import { createRoot } from 'test-renderer';
@@ -72,9 +74,15 @@ describe('catalog action integrations', () => {
     ['packets', './components/PacketConsole.tsx'],
     ['agents', './screens/AgentsScreen.tsx'],
     ['liveMibs', './screens/LiveMibsScreen.tsx'],
+    ['mibWorkspace', './screens/MibWorkspaceScreen.tsx'],
     ['settings', './screens/SettingsScreen.tsx'],
   ] as const)('%s declares its complete catalog slice and shared dispatch path', (owner, path) => {
-    const text = source(path);
+    const text =
+      owner === 'tools'
+        ? toolsScreenSource
+        : owner === 'settings'
+          ? settingsSource()
+          : source(path);
     expect(text).toContain(`useRegisteredCatalogActions('${owner}'`);
     expect(text).toContain('useRegisteredActionDispatcher');
     if (owner === 'tools') {
@@ -91,6 +99,9 @@ describe('catalog action integrations', () => {
         (value) => !value.startsWith('settings:show-'),
       ))
         expect(text).toContain(`'${id}'`);
+    } else if (owner === 'mibWorkspace') {
+      expect(text).toContain("useRegisteredCatalogActions('mibWorkspace'");
+      for (const id of KEYBOARD_ACTION_IDS[owner]) expect(text).toContain(`'${id}'`);
     } else {
       for (const id of KEYBOARD_ACTION_IDS[owner]) expect(text).toContain(`'${id}'`);
     }
@@ -106,13 +117,13 @@ describe('catalog action integrations', () => {
 
   it('keeps the complete catalog mounted through low-priority route fallbacks', () => {
     const root = source('./AppRoot.tsx');
-    expect(root).toContain('catalogFallbackActions(selectTab)');
+    expect(root).toMatch(/catalogFallbackActions\(\s*selectTab,/);
     expect(root).toContain('useRegisteredActions(catalogFallbacks, -100)');
   });
 
   it('routes destructive pointer controls through the confirmed registry gateway', () => {
     const packets = source('./components/PacketConsole.tsx');
-    const settings = source('./screens/SettingsScreen.tsx');
+    const settings = settingsSource();
     const traps = source('./screens/TrapsScreen.tsx');
     expect(packets).toContain("dispatchAction('packets:clear')");
     expect(packets).toContain("kind: 'destructive'");
@@ -132,7 +143,9 @@ describe('catalog action integrations', () => {
     expect(packets).toContain('const hasPackets = packets.length > 0;');
     expect(packets).toContain('exporting, hasPackets, open');
     expect(traps).toContain('const hasRecords = records.length > 0;');
-    expect(traps).toContain('[hasRecords, mode, receiver.running, requestAction]');
+    expect(traps).toContain(
+      '[hasRecords, mode, receiver.running, requestAction, showSection, translate]',
+    );
   });
 
   it('does not replace confirmed Tools cancel actions for unrelated collection refreshes', () => {

@@ -1,0 +1,61 @@
+# Disposable validators for MIB Beacon monitoring exports. Driven by
+# dev/audit/monitoring-export-validation.mjs; nothing here is a deployment.
+services:
+  generator:
+    image: prom/snmp-generator:v0.30.1
+    profiles: [tools]
+    user: '${MONITORING_UID:-1000}:${MONITORING_GID:-1000}'
+    network_mode: none
+    environment:
+      MIBDIRS: /work/mibs
+    volumes:
+      - ${MONITORING_WORKDIR:?set by the validation script}:/work
+
+  exporter-check:
+    image: prom/snmp-exporter:v0.30.1
+    profiles: [tools]
+    network_mode: none
+    environment:
+      # Placeholders only, so the symbolic credentials in the file can expand.
+      SNMP_COMMUNITY: placeholder
+      SNMPV3_USERNAME: placeholder
+      SNMPV3_AUTH_PASSWORD: placeholder
+      SNMPV3_PRIV_PASSWORD: placeholder
+    volumes:
+      - ${MONITORING_WORKDIR:?set by the validation script}:/work:ro
+
+  zabbix-db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: throwaway-validator
+      POSTGRES_DB: zabbix
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -U, zabbix]
+      interval: 3s
+      retries: 30
+
+  zabbix-server:
+    image: zabbix/zabbix-server-pgsql:alpine-7.4-latest
+    depends_on:
+      zabbix-db:
+        condition: service_healthy
+    environment:
+      DB_SERVER_HOST: zabbix-db
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: throwaway-validator
+      POSTGRES_DB: zabbix
+
+  zabbix-web:
+    image: zabbix/zabbix-web-nginx-pgsql:alpine-7.4-latest
+    depends_on: [zabbix-server]
+    environment:
+      DB_SERVER_HOST: zabbix-db
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: throwaway-validator
+      POSTGRES_DB: zabbix
+      ZBX_SERVER_HOST: zabbix-server
+    ports:
+      - '127.0.0.1::8080'

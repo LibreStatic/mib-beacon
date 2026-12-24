@@ -9,7 +9,16 @@ export async function persistMibCatalog(
   now: () => number = Date.now,
 ): Promise<void> {
   const directory = files.join(files.dataDir(), 'mibs');
-  const documents = store.userSourceDocuments().map((document) => ({
+  const loaded = store.userSourceDocuments();
+  const names = new Set(loaded.map((document) => document.name));
+  // Documents that failed to restore stay in the database instead of being deleted.
+  const unrestored = store.unrestoredDocuments().map((document) => {
+    let name = document.name;
+    for (let suffix = 1; names.has(name); suffix += 1) name = `${document.name}~${suffix}`;
+    names.add(name);
+    return { name, content: document.content };
+  });
+  const documents = [...loaded, ...unrestored].map((document) => ({
     ...document,
     contentKey: contentAddress(document.content),
   }));

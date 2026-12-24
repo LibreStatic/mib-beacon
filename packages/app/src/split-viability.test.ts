@@ -30,12 +30,14 @@ describe('container-aware split activation', () => {
   it('keeps compact Query panes mounted behind an explicit Setup and Results switcher', () => {
     const source = read('./screens/QueryScreen.tsx');
 
-    expect(source).toContain("workspace={embedded ? 'operationConsole' : 'query'}");
+    // The full screen is one column; only the embedded console keeps a split.
+    expect(source).toContain('workspace="operationConsole"');
     expect(source).toContain('stackOnFallback={supportsSplitView}');
     expect(source).toContain("queryPane === 'setup' ? 'primary' : 'secondary'");
-    expect(source).toContain('accessibilityLabel="Operation console view"');
-    expect(source).toContain("title: 'Setup'");
-    expect(source).toContain("title: 'Results'");
+    expect(source).toContain("!supportsSplitView && queryPane !== 'results'");
+    expect(source).toContain("accessibilityLabel={translate('queryUi.consoleView')}");
+    expect(source).toContain("title: translate('queryUi.setup')");
+    expect(source).toContain("title: translate('queryUi.results')");
     expect(source.match(/<TableViewResult/g)).toHaveLength(1);
   });
 

@@ -1,10 +1,21 @@
-import { app, BrowserWindow, ipcMain, Menu, safeStorage, screen } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  Notification,
+  safeStorage,
+  screen,
+  shell,
+  dialog,
+} from 'electron';
 import { autoUpdater } from 'electron-updater';
 import crypto from 'node:crypto';
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createNodeTransport, createPersistentSecretStore } from '@mibbeacon/transport/node';
 import { createEngine, type AgentSpec } from '@mibbeacon/core';
+import { startupMessages } from '@mibbeacon/app/startup-messages';
 import { registerEngineBridge } from './bridge';
 import {
   MAX_ASSOCIATED_FILE_BYTES,
@@ -15,6 +26,7 @@ import {
 } from './file-associations';
 import { UpdateController, type UpdatePreferences, type UpdateStatus } from './update-controller';
 import { PackagedUpdateSmoke } from './update-smoke';
+import { createDesktopNotificationSink, createDesktopSoundPlayer } from './host-effects';
 import { getNextWindowBounds, getVisibleWindowBounds, type Rectangle } from './window-geometry';
 
 const isProbe = process.argv.includes('--probe-crypto');
@@ -47,7 +59,7 @@ async function runCryptoProbe(): Promise<void> {
   // snmpd container. Skips gracefully if the container isn't up.
   const host = process.env.MIB_BEACON_SPIKE_HOST ?? '127.0.0.1';
   const port = Number(process.env.MIB_BEACON_SPIKE_PORT ?? 1611);
-  const engine = createEngine(createNodeTransport({ dataDir: '/tmp/mibbeacon-probe' }), {
+  const engine = createEngine(createNodeTransport({ host: 'desktop-embedded', dataDir: '/tmp/mibbeacon-probe' }), {
     dbPath: ':memory:',
   });
   const oid = '1.3.6.1.2.1.1.1.0';
@@ -103,6 +115,8 @@ const pendingImports: Array<{ name: string; relativePath: string; bytes: number[
 let savedBounds: Rectangle | null = null;
 let releaseWindowBridgeState: (webContentsId: number) => void = () => undefined;
 let updateController: UpdateController | null = null;
+let sharedEngine: ReturnType<typeof createEngine> | null = null;
+let quitting = false;
 
 ipcMain.handle('mibbeacon:open-files:take', (event) => {
   const belongsToAppWindow = [...windows.values()].some(
@@ -343,6 +357,35 @@ function configureApplication(engine: ReturnType<typeof createEngine>): void {
   );
 }
 
+/**
+ * A database that cannot be opened is shown to the user and left alone. Returns null when
+ * the user gives up.
+ */
+function startEngine(): ReturnType<typeof createEngine> | null {
+  for (;;) {
+    try {
+      return createSharedEngine();
+    } catch (error) {
+      console.error('ENGINE_FAILED', error);
+      // Automated smoke runs have nobody to answer a dialog.
+      if (isSmokeTest) return null;
+      const messages = startupMessages(app.getLocale());
+      const choice = dialog.showMessageBoxSync({
+        type: 'error',
+        title: messages.databaseTitle,
+        message: messages.databaseTitle,
+        detail: `${messages.databaseHint}\n\n${messages.details}: ${error instanceof Error ? error.message : String(error)}`,
+        buttons: [messages.retry, messages.showFile, messages.quit],
+        defaultId: 0,
+        cancelId: 2,
+        noLink: true,
+      });
+      if (choice === 2) return null;
+      if (choice === 1) shell.showItemInFolder(join(app.getPath('userData'), 'mibbeacon.db'));
+    }
+  }
+}
+
 function createSharedEngine(): ReturnType<typeof createEngine> {
   const userData = app.getPath('userData');
   const secrets = createPersistentSecretStore({
@@ -353,10 +396,24 @@ function createSharedEngine(): ReturnType<typeof createEngine> {
       isEncrypted: () => safeStorage.isEncryptionAvailable(),
     },
   });
-  const transport = createNodeTransport({ dataDir: userData, secrets });
+  const transport = {
+    ...createNodeTransport({ host: 'desktop-embedded', dataDir: userData, secrets }),
+    notifications: createDesktopNotificationSink(Notification),
+    sounds: createDesktopSoundPlayer(() => shell.beep()),
+  };
   return createEngine(transport, {
     dbPath: join(userData, 'mibbeacon.db'),
+    automation: { enabled: true },
   });
+}
+
+/** Squirrel.Mac only installs updates into a signed application. */
+function canSelfUpdate(): boolean {
+  if (process.platform !== 'darwin') return true;
+  const manifest = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as {
+    mibbeaconSelfUpdate?: boolean | string;
+  };
+  return String(manifest.mibbeaconSelfUpdate) === 'true';
 }
 
 function configureUpdates(): void {
@@ -367,6 +424,7 @@ function configureUpdates(): void {
     readPreferences: readUpdatePreferences,
     writePreferences: writeUpdatePreferences,
     emit: broadcastUpdateStatus,
+    selfUpdate: canSelfUpdate(),
   });
   setTimeout(() => void updateController?.check(false), 15_000);
 }
@@ -440,7 +498,12 @@ if (isProbe) {
         }
       }
       savedBounds = loadSavedBounds();
-      const engine = createSharedEngine();
+      const engine = startEngine();
+      if (!engine) {
+        app.exit(1);
+        return;
+      }
+      sharedEngine = engine;
       console.log('ENGINE_READY', { platform: process.platform, version: app.getVersion() });
       configureUpdates();
       configureApplication(engine);
@@ -456,3 +519,10 @@ if (isProbe) {
     });
   }
 }
+
+app.on('before-quit', (event) => {
+  if (!sharedEngine || quitting) return;
+  event.preventDefault();
+  quitting = true;
+  void sharedEngine.system.shutdown().finally(() => app.quit());
+});

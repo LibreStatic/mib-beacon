@@ -1,5 +1,5 @@
+import { settingsSource } from './settings-source.testkit';
 import { describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
 import type { ResolverSettings } from '@mibbeacon/core/client';
 import { ResolverSettingsController } from './resolver-settings-transaction';
 
@@ -347,9 +347,9 @@ describe('ResolverSettingsController', () => {
   });
 
   it('wires the resolver UI to a per-engine staged controller and recovery actions', () => {
-    const source = readFileSync(new URL('./screens/SettingsScreen.tsx', import.meta.url), 'utf8');
+    const source = settingsSource();
     const section = source
-      .split('<SectionTitle>Privacy & automation</SectionTitle>')[1]
+      .split('export function PrivacySettings')[1]
       ?.split("captureSection('cache')")[0];
     expect(source).toContain('new ResolverSettingsController(');
     expect(source).toContain('[engine],');

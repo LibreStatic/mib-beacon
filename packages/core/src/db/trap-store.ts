@@ -11,6 +11,7 @@ import type {
 } from '../api/engine-api';
 import type { NotificationPayload } from '../snmp/types';
 import type { TrapRecord, TrapV3User } from '../snmp/receiver';
+import { normalizeTrapRuleActions } from '../automation/action-migration';
 import snmp from 'net-snmp';
 
 interface TrapRow {
@@ -131,7 +132,7 @@ export class TrapStore {
       params.push(query.to);
     }
     if (query.source?.trim()) {
-      where.push('source_address LIKE ?');
+      where.push("source_address LIKE ? ESCAPE '\\'");
       params.push(`${escapeLike(query.source.trim())}%`);
     }
     if (query.trap?.trim()) {
@@ -143,9 +144,26 @@ export class TrapStore {
       where.push('version = ?');
       params.push(query.version);
     }
+    // The stored varbinds, or only those a reader may search.
+    const varbindsMatch = query.hideTrapCommunity
+      ? "EXISTS (SELECT 1 FROM json_each(traps.varbinds_json) AS v WHERE json_extract(v.value, '$.oid') <> '1.3.6.1.6.3.18.1.4.0' AND v.value LIKE ? ESCAPE '\\')"
+      : "varbinds_json LIKE ? ESCAPE '\\'";
     if (query.text?.trim()) {
-      where.push("varbinds_json LIKE ? ESCAPE '\\'");
+      where.push(varbindsMatch);
       params.push(`%${escapeLike(query.text.trim())}%`);
+    }
+    if (query.severity !== undefined) {
+      where.push('severity = ?');
+      params.push(query.severity);
+    }
+    if (query.search?.trim()) {
+      where.push(
+        "(trap_oid LIKE ? ESCAPE '\\' OR trap_name LIKE ? ESCAPE '\\' OR source_address LIKE ? ESCAPE '\\' OR " +
+          varbindsMatch +
+          ')',
+      );
+      const term = `%${escapeLike(query.search.trim())}%`;
+      params.push(term, term, term, term);
     }
     if (query.unread !== undefined)
       where.push(query.unread ? 'read_at IS NULL' : 'read_at IS NOT NULL');
@@ -275,6 +293,9 @@ export class TrapStore {
 
   updateRule(id: string, patch: Partial<TrapRuleDraft>): TrapRule {
     const current = this.requireRule(id);
+    if (current.diagnostic && !(patch.condition && patch.actions)) {
+      throw new Error('This rule is damaged: save its conditions and actions again to repair it.');
+    }
     this.writeRule(
       id,
       {
@@ -450,6 +471,7 @@ export class TrapStore {
   private writeRule(id: string, draft: TrapRuleDraft, createdAt: number, updatedAt: number): void {
     const name = requiredName(draft.name, 'Rule');
     if (!Number.isFinite(draft.priority)) throw new Error('Rule priority must be a number');
+    const migrated = normalizeTrapRuleActions(draft.actions, (kind, index) => `${id}-${kind}-${index + 1}`);
     this.db.run(
       `INSERT INTO trap_rules
        (id, name, enabled, priority, condition_json, actions_json, created_at, updated_at)
@@ -463,7 +485,7 @@ export class TrapStore {
         draft.enabled ? 1 : 0,
         Math.trunc(draft.priority),
         JSON.stringify(draft.condition),
-        JSON.stringify(draft.actions),
+        JSON.stringify(migrated.actions),
         createdAt,
         updatedAt,
       ],
@@ -508,17 +530,36 @@ function trapFromRow(row: TrapRow): TrapRecord {
   };
 }
 
+/** A damaged row must not stop capture or hide the other rules. */
 function ruleFromRow(row: RuleRow): TrapRule {
-  return {
+  const base = {
     id: row.id,
     name: row.name,
-    enabled: !!row.enabled,
     priority: row.priority,
-    condition: JSON.parse(row.condition_json) as TrapRule['condition'],
-    actions: JSON.parse(row.actions_json) as TrapRule['actions'],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+  try {
+    const condition = JSON.parse(row.condition_json) as unknown;
+    if (!condition || typeof condition !== 'object') throw new Error('condition is not an object');
+    return {
+      ...base,
+      enabled: !!row.enabled,
+      condition: condition as TrapRule['condition'],
+      actions: normalizeTrapRuleActions(
+        JSON.parse(row.actions_json),
+        (kind, index) => `${row.id}-${kind}-${index + 1}`,
+      ).actions,
+    };
+  } catch (error) {
+    return {
+      ...base,
+      enabled: false,
+      condition: {},
+      actions: { version: 2, actions: [], notify: false },
+      diagnostic: `Stored rule data is unreadable: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
 }
 
 function publicV3User(row: V3UserRow): TrapV3UserProfile {

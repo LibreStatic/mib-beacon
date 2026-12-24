@@ -149,7 +149,8 @@ export class OidBaseClient {
       maxBytes: 1_000_000,
       signal,
     });
-    if (!response.ok) return null;
+    if (response.status === 404 || response.status === 410) return null;
+    if (!response.ok) throw new Error(`oid-base request failed (${response.status})`);
     return parseOidBaseMarkdown(response.text);
   }
 }
@@ -198,7 +199,8 @@ export class OidRefClient {
       maxBytes: 1_000_000,
       signal,
     });
-    if (!response.ok) return null;
+    if (response.status === 404 || response.status === 410) return null;
+    if (!response.ok) throw new Error(`oidref request failed (${response.status})`);
     return parseOidRefHtml(response.text);
   }
 }

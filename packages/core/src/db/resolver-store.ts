@@ -1,10 +1,18 @@
-import type { FileStore, SecretStore, StorageAdapter, Transport } from '@mibbeacon/transport';
+import {
+  TransportError,
+  type FileStore,
+  type SecretStore,
+  type StorageAdapter,
+  type Transport,
+} from '@mibbeacon/transport';
 import {
   BUILTIN_SOURCE_CONFIGS,
   FtpSource,
   GitHubTreeSource,
   HttpTemplateSource,
   JsonCatalogSource,
+  SshSource,
+  WebDavSource,
   evaluateSimpleJsonPath,
   previewJsonCatalog,
   PassiveFtpClient,
@@ -21,6 +29,7 @@ import type {
   ResolverSourceDraft,
   ResolverSourceTestResult,
   ResolverSourcePreviewResult,
+  ResolverSourceBrowseResult,
 } from '../api/engine-api';
 import { contentAddress } from './content-address';
 
@@ -299,7 +308,7 @@ export class ResolverSourceStore {
     if (this.get(draft.config.id))
       throw new Error(`Resolver source already exists: ${draft.config.id}`);
     this.assertCredentialStorage(draft);
-    assertValidSourceConfig(draft.config, this.platform);
+    assertValidSourceConfig(draft.config, this.platform, true);
     const safeDraft = { ...draft, config: stripCallerSecretRefs(draft.config) };
     const config = await this.withSecrets({ ...safeDraft.config, builtIn: false }, safeDraft);
     const customPriorities = this.list()
@@ -314,7 +323,7 @@ export class ResolverSourceStore {
     const current = this.get(sourceId);
     if (!current) throw new Error(`Unknown resolver source: ${sourceId}`);
     this.assertCredentialStorage(draft);
-    assertValidSourceConfig(draft.config, this.platform);
+    assertValidSourceConfig(draft.config, this.platform, true);
     if (!current.builtIn && draft.config.kind === 'cache')
       throw new Error('Cache source is built-in only');
     if (current.builtIn && (draft.config.id !== sourceId || draft.config.kind !== current.kind)) {
@@ -381,13 +390,57 @@ export class ResolverSourceStore {
       if (value.kind === 'cache') throw new Error('Cache source is built-in only');
       configs.push(value);
     }
-    for (const value of configs) {
-      const existing = this.get(value.id);
-      if (existing?.builtIn) continue;
-      if (existing) await this.update(value.id, { config: value });
-      else await this.create({ config: value });
+    // Lower priority values are queried first; keep the file's relative order.
+    const ordered = configs
+      .map((value, index) => ({ value, index }))
+      .sort((a, b) => a.value.priority - b.value.priority || a.index - b.index)
+      .map(({ value }) => value);
+    const snapshot = this.db.all<Record<string, unknown>>('SELECT * FROM resolver_sources');
+    try {
+      const imported: string[] = [];
+      for (const value of ordered) {
+        const existing = this.get(value.id);
+        if (existing?.builtIn) continue;
+        if (existing) await this.update(value.id, { config: value });
+        else await this.create({ config: value });
+        imported.push(value.id);
+      }
+      this.placeFirst(imported);
+    } catch (error) {
+      this.restoreSources(snapshot);
+      throw error;
     }
     return this.list();
+  }
+
+  /** Give the listed custom sources, in order, priority over the other custom ones. */
+  private placeFirst(sourceIds: string[]): void {
+    const others = this.list()
+      .filter((source) => !source.builtIn && !sourceIds.includes(source.id))
+      .map((source) => source.priority);
+    const first = Math.min(0, ...others) - sourceIds.length;
+    this.db.transaction(() => {
+      sourceIds.forEach((id, index) => {
+        this.db.run('UPDATE resolver_sources SET priority = ?, updated_at = ? WHERE id = ?', [
+          first + index,
+          this.now(),
+          id,
+        ]);
+      });
+    });
+  }
+
+  private restoreSources(rows: readonly Record<string, unknown>[]): void {
+    this.db.transaction(() => {
+      this.db.run('DELETE FROM resolver_sources');
+      for (const row of rows) {
+        const columns = Object.keys(row);
+        this.db.run(
+          `INSERT INTO resolver_sources (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`,
+          columns.map((column) => row[column] as string | number | null),
+        );
+      }
+    });
   }
 
   instantiate(transport: Transport): ConfiguredMibSource[] {
@@ -396,27 +449,7 @@ export class ResolverSourceStore {
     return this.list().flatMap((config): ConfiguredMibSource[] => {
       if (!config.enabled || config.kind === 'cache' || config.validationError) return [];
       try {
-        let source: ConfiguredMibSource;
-        if (config.kind === 'http-template')
-          source = new HttpTemplateSource(config, transport.http, resolveSecret);
-        else if (config.kind === 'github-tree') {
-          source = new GitHubTreeSource(
-            config,
-            transport.http,
-            resolveSecret,
-            this.indexStore(config.id),
-          );
-        } else if (config.kind === 'json-catalog') {
-          source = new JsonCatalogSource(
-            config,
-            transport.http,
-            resolveSecret,
-            this.now,
-            this.indexStore(config.id),
-          );
-        } else {
-          source = new FtpSource(config, ftpClient, resolveSecret);
-        }
+        const source = this.createSource(config, transport, resolveSecret, ftpClient);
         this.constructionErrors.delete(config.id);
         return [source];
       } catch (error) {
@@ -427,6 +460,32 @@ export class ResolverSourceStore {
         return [];
       }
     });
+  }
+
+  private createSource(
+    config: SourceConfig,
+    transport: Transport,
+    resolveSecret = (reference: string) => transport.secrets.get(reference),
+    ftpClient = new PassiveFtpClient(transport.tcp),
+  ): ConfiguredMibSource {
+    if (config.kind === 'http-template')
+      return new HttpTemplateSource(config, transport.http, resolveSecret);
+    if (config.kind === 'github-tree')
+      return new GitHubTreeSource(config, transport.http, resolveSecret, this.indexStore(config.id));
+    if (config.kind === 'json-catalog')
+      return new JsonCatalogSource(
+        config,
+        transport.http,
+        resolveSecret,
+        this.now,
+        this.indexStore(config.id),
+        transport.host === 'appliance' || transport.host === 'desktop-daemon',
+      );
+    if (config.kind === 'ftp') return new FtpSource(config, ftpClient, resolveSecret);
+    if (config.kind === 'webdav') return new WebDavSource(config, transport.http, resolveSecret);
+    if (config.kind === 'cache') throw new Error('Cache source has no resolver implementation');
+    if (!transport.ssh) throw new Error('SSH resolver sources require a Node SSH transport');
+    return new SshSource(config, transport.ssh);
   }
 
   async test(
@@ -468,19 +527,32 @@ export class ResolverSourceStore {
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      const stage = /password|credential|secret|auth/i.test(message)
-        ? 'auth'
-        : /jsonpath|configuration|invalid.*(?:url|template|source)/i.test(message)
-          ? 'configuration'
-          : /connect|socket|dns|timed?\s*out|unreachable/i.test(message)
-            ? 'connect'
-            : 'fetch';
+      const typed = error instanceof TransportError ? error : undefined;
+      const stage =
+        typed?.stage === 'authentication'
+          ? 'auth'
+          : typed
+            ? typed.stage === 'index-list'
+              ? 'index'
+              : typed.stage
+            : /password|credential|secret|auth/i.test(message)
+              ? 'auth'
+              : /certificate|self[- ]signed|tls|host key/i.test(message)
+                ? 'tls-host-key'
+                : /jsonpath|configuration|invalid.*(?:url|template|source)/i.test(message)
+                  ? 'configuration'
+                  : /timed?\s*out/i.test(message)
+                    ? 'timeout'
+                    : /connect|socket|dns|unreachable/i.test(message)
+                      ? 'connect'
+                      : 'fetch';
       return {
         ok: false,
         sourceId,
         module,
         message,
         stage,
+        ...(typed?.httpStatus === undefined ? {} : { httpStatus: typed.httpStatus }),
       };
     }
   }
@@ -510,6 +582,7 @@ export class ResolverSourceStore {
       }
     }
     let rawSnippet = '';
+    let unapprovedHosts: string[] = [];
     const entries = await previewJsonCatalog(
       config,
       transport.http,
@@ -519,13 +592,108 @@ export class ResolverSourceStore {
       (snippet) => {
         rawSnippet = snippet;
       },
+      (hosts) => {
+        unapprovedHosts = hosts;
+      },
     );
     return {
       kind: 'source-preview',
       sourceId: config.id,
       entries,
       ...(rawSnippet ? { rawSnippet } : {}),
+      ...(unapprovedHosts.length ? { unapprovedHosts } : {}),
     };
+  }
+
+  async browse(
+    sourceIdOrDraft: string | ResolverSourceDraft,
+    path: string | undefined,
+    transport: Transport,
+    signal?: AbortSignal,
+  ): Promise<ResolverSourceBrowseResult> {
+    const draft = typeof sourceIdOrDraft === 'string' ? undefined : sourceIdOrDraft;
+    const sourceId = typeof sourceIdOrDraft === 'string' ? sourceIdOrDraft : draft!.config.id;
+    const config = draft ? stripCallerSecretRefs(draft.config) : this.get(sourceId);
+    if (!config || config.kind === 'cache')
+      throw new Error(`Unknown browsable resolver source: ${sourceId}`);
+    assertValidSourceConfig(config, this.platform, Boolean(draft));
+    const ephemeralRefs: string[] = [];
+    let browseConfig = config;
+    if (draft) {
+      this.assertCredentialStorage(draft);
+      browseConfig = (await this.withEphemeralSecrets(
+        config,
+        draft,
+        transport.secrets,
+        ephemeralRefs,
+      )) as Exclude<SourceConfig, { kind: 'cache' }>;
+    }
+    try {
+      const source = this.createSource(browseConfig, transport);
+      if (!source.browse) throw new Error(`Resolver source ${sourceId} does not support browsing`);
+      const result = await source.browse(path ?? '', { signal });
+      return Array.isArray(result)
+        ? { kind: 'source-browse', sourceId, path: path ?? '', entries: result, truncated: false }
+        : { kind: 'source-browse', sourceId, path: path ?? '', ...result };
+    } finally {
+      await Promise.all(ephemeralRefs.map((reference) => transport.secrets.delete(reference)));
+    }
+  }
+
+  async readFile(
+    sourceId: string,
+    path: string,
+    transport: Transport,
+    signal?: AbortSignal,
+  ): Promise<{ name: string; text: string }> {
+    const source = this.instantiate(transport).find((candidate) => candidate.id === sourceId);
+    if (!source?.readFile)
+      throw new Error(`Resolver source ${sourceId} cannot retrieve files`);
+    const bytes = await source.readFile(path, { signal });
+    return {
+      name: path.split('/').filter(Boolean).pop() ?? 'remote-mib',
+      text: new TextDecoder().decode(bytes),
+    };
+  }
+
+  private async withEphemeralSecrets(
+    config: SourceConfig,
+    draft: ResolverSourceDraft,
+    secrets: SecretStore,
+    refs: string[],
+  ): Promise<SourceConfig> {
+    const next = stripCallerSecretRefs(config);
+    const prefix = `resolver-browse:${config.id}:${this.now()}`;
+    const set = async (suffix: string, value: string): Promise<string> => {
+      const reference = `${prefix}:${suffix}`;
+      await secrets.set(reference, value);
+      refs.push(reference);
+      return reference;
+    };
+    if (draft.secrets?.password) {
+      if (next.kind === 'webdav') next.auth.passwordRef = await set('password', draft.secrets.password);
+      else if ('passwordRef' in next) next.passwordRef = await set('password', draft.secrets.password);
+    }
+    if (draft.secrets?.privateKey && (next.kind === 'sftp' || next.kind === 'scp')) {
+      next.credentialRef = await set('private-key', draft.secrets.privateKey);
+    } else if (draft.secrets?.password && (next.kind === 'sftp' || next.kind === 'scp')) {
+      next.credentialRef = await set('credential', draft.secrets.password);
+    }
+    if (draft.secrets?.passphrase && (next.kind === 'sftp' || next.kind === 'scp')) {
+      next.passphraseRef = await set('passphrase', draft.secrets.passphrase);
+    }
+    if (draft.secrets?.headers && Object.keys(draft.secrets.headers).length) {
+      if (next.kind === 'webdav') {
+        next.auth.secretHeaders = {};
+        for (const [name, value] of Object.entries(draft.secrets.headers))
+          next.auth.secretHeaders[name] = await set(`header:${headerKey(name)}`, value);
+      } else if (next.kind === 'http-template' || next.kind === 'json-catalog') {
+        next.secretHeaders = {};
+        for (const [name, value] of Object.entries(draft.secrets.headers))
+          next.secretHeaders[name] = await set(`header:${headerKey(name)}`, value);
+      }
+    }
+    return next;
   }
 
   candidates(evidence: string[]): { module: string; sourceId: string; location?: string }[] {
@@ -645,31 +813,96 @@ export class ResolverSourceStore {
   ): Promise<SourceConfig> {
     const next = { ...config } as SourceConfig;
     const candidatePasswordRef =
-      current && 'passwordRef' in current ? current.passwordRef : undefined;
+      current && 'passwordRef' in current
+        ? current.passwordRef
+        : current?.kind === 'webdav'
+          ? current.auth.passwordRef
+          : undefined;
     const candidateTokenRef = current?.kind === 'github-tree' ? current.tokenRef : undefined;
     const currentPasswordRef = isOwnedRef(next.id, candidatePasswordRef)
       ? candidatePasswordRef
       : undefined;
+    const candidateCredentialRef =
+      current?.kind === 'sftp' || current?.kind === 'scp' ? current.credentialRef : undefined;
+    const candidatePassphraseRef =
+      current?.kind === 'sftp' || current?.kind === 'scp' ? current.passphraseRef : undefined;
+    const currentCredentialRef = isOwnedRef(next.id, candidateCredentialRef)
+      ? candidateCredentialRef
+      : undefined;
+    const currentPassphraseRef = isOwnedRef(next.id, candidatePassphraseRef)
+      ? candidatePassphraseRef
+      : undefined;
     const currentTokenRef = isOwnedRef(next.id, candidateTokenRef) ? candidateTokenRef : undefined;
     const currentSecretHeaders =
-      current && (current.kind === 'http-template' || current.kind === 'json-catalog')
+      current &&
+      (current.kind === 'http-template' ||
+        current.kind === 'json-catalog' ||
+        current.kind === 'webdav')
         ? Object.fromEntries(
-            Object.entries(current.secretHeaders ?? {}).filter(([, ref]) =>
-              isOwnedRef(next.id, ref),
-            ),
+            Object.entries(
+              current.kind === 'webdav'
+                ? (current.auth.secretHeaders ?? {})
+                : (current.secretHeaders ?? {}),
+            ).filter(([, ref]) => isOwnedRef(next.id, ref)),
           )
         : undefined;
     const usesPassword =
       next.kind === 'ftp' ||
+      (next.kind === 'webdav' && next.auth.authKind === 'basic') ||
       ((next.kind === 'http-template' || next.kind === 'json-catalog') &&
         next.authKind === 'basic');
+    const usesSshCredential = next.kind === 'sftp' || next.kind === 'scp';
     const clears = new Set(draft.clearSecrets ?? []);
+    // Stored credentials belong to the server they were entered for: whoever points the
+    // source elsewhere must enter them again, or remove them.
+    if (current && destinationOf(current) !== destinationOf(next)) {
+      const withheld = [
+        usesPassword && currentPasswordRef && !draft.secrets?.password && !clears.has('password'),
+        usesSshCredential &&
+          currentCredentialRef &&
+          !draft.secrets?.password &&
+          !draft.secrets?.privateKey &&
+          !clears.has('password'),
+        Object.keys(currentSecretHeaders ?? {}).length > 0 &&
+          (next.kind === 'http-template' ||
+            next.kind === 'json-catalog' ||
+            next.kind === 'webdav') &&
+          !draft.secrets?.headers &&
+          !clears.has('headers'),
+      ];
+      if (withheld.some(Boolean))
+        throw new Error(
+          'The server, port, or protocol of this source changed. Enter its password, key, or secret headers again, or remove them.',
+        );
+    }
+    if (
+      currentCredentialRef &&
+      usesSshCredential &&
+      !draft.secrets?.password &&
+      !draft.secrets?.privateKey &&
+      !clears.has('password')
+    ) {
+      next.credentialRef = currentCredentialRef;
+    }
+    if (currentCredentialRef && (!usesSshCredential || clears.has('password'))) {
+      await this.secrets.delete(currentCredentialRef);
+      if (next.kind === 'sftp' || next.kind === 'scp') delete next.credentialRef;
+    }
+    if (currentPassphraseRef && usesSshCredential && !draft.secrets?.passphrase) {
+      next.passphraseRef = currentPassphraseRef;
+    }
+    if (currentPassphraseRef && !usesSshCredential) {
+      await this.secrets.delete(currentPassphraseRef);
+      delete (next as SourceConfig & { passphraseRef?: string }).passphraseRef;
+    }
     if (currentPasswordRef && usesPassword && !draft.secrets?.password && !clears.has('password')) {
-      (next as SourceConfig & { passwordRef: string }).passwordRef = currentPasswordRef;
+      if (next.kind === 'webdav') next.auth.passwordRef = currentPasswordRef;
+      else (next as SourceConfig & { passwordRef: string }).passwordRef = currentPasswordRef;
     }
     if (currentPasswordRef && (!usesPassword || clears.has('password'))) {
       await this.secrets.delete(currentPasswordRef);
-      delete (next as SourceConfig & { passwordRef?: string }).passwordRef;
+      if (next.kind === 'webdav') delete next.auth.passwordRef;
+      else delete (next as SourceConfig & { passwordRef?: string }).passwordRef;
     }
     if (
       next.kind === 'github-tree' &&
@@ -683,25 +916,28 @@ export class ResolverSourceStore {
       await this.secrets.delete(currentTokenRef);
       if (next.kind === 'github-tree') delete next.tokenRef;
     }
-    if (next.kind === 'http-template' || next.kind === 'json-catalog') {
+    if (next.kind === 'http-template' || next.kind === 'json-catalog' || next.kind === 'webdav') {
       if (currentSecretHeaders && !draft.secrets?.headers && !clears.has('headers')) {
-        next.secretHeaders = { ...currentSecretHeaders };
+        if (next.kind === 'webdav') next.auth.secretHeaders = { ...currentSecretHeaders };
+        else next.secretHeaders = { ...currentSecretHeaders };
       }
       if (clears.has('headers')) {
         await Promise.all(
           Object.values(currentSecretHeaders ?? {}).map((ref) => this.secrets.delete(ref)),
         );
-        delete next.secretHeaders;
+        if (next.kind === 'webdav') delete next.auth.secretHeaders;
+        else delete next.secretHeaders;
       }
       if (draft.secrets?.headers) {
         await Promise.all(
           Object.values(currentSecretHeaders ?? {}).map((ref) => this.secrets.delete(ref)),
         );
-        next.secretHeaders = {};
+        if (next.kind === 'webdav') next.auth.secretHeaders = {};
+        else next.secretHeaders = {};
         for (const [name, value] of Object.entries(draft.secrets.headers)) {
           const ref = `resolver-source:${next.id}:header:${headerKey(name)}`;
           await this.secrets.set(ref, value);
-          next.secretHeaders[name] = ref;
+          (next.kind === 'webdav' ? next.auth.secretHeaders! : next.secretHeaders!)[name] = ref;
         }
       }
     } else if (currentSecretHeaders) {
@@ -710,10 +946,29 @@ export class ResolverSourceStore {
     if (draft.secrets?.password && usesPassword) {
       const reference = `resolver-source:${next.id}:password`;
       await this.secrets.set(reference, draft.secrets.password);
-      (next as SourceConfig & { passwordRef: string }).passwordRef = reference;
+      if (next.kind === 'webdav') next.auth.passwordRef = reference;
+      else (next as SourceConfig & { passwordRef: string }).passwordRef = reference;
       if (currentPasswordRef && currentPasswordRef !== reference)
         await this.secrets.delete(currentPasswordRef);
     }
+    const sshCredential = draft.secrets?.privateKey ?? (usesSshCredential ? draft.secrets?.password : undefined);
+    if (sshCredential && usesSshCredential) {
+      const reference = `resolver-source:${next.id}:credential`;
+      await this.secrets.set(reference, sshCredential);
+      next.credentialRef = reference;
+      next.credentialKind = draft.secrets?.privateKey ? 'private-key' : 'password';
+      if (currentCredentialRef && currentCredentialRef !== reference)
+        await this.secrets.delete(currentCredentialRef);
+    }
+    if (draft.secrets?.passphrase && usesSshCredential) {
+      const reference = `resolver-source:${next.id}:passphrase`;
+      await this.secrets.set(reference, draft.secrets.passphrase);
+      next.passphraseRef = reference;
+      if (currentPassphraseRef && currentPassphraseRef !== reference)
+        await this.secrets.delete(currentPassphraseRef);
+    }
+    if (usesSshCredential && !next.credentialRef)
+      throw new Error('SSH source credential must be provided when creating or replacing a source');
     if (draft.secrets?.token && next.kind === 'github-tree') {
       const reference = `resolver-source:${next.id}:token`;
       await this.secrets.set(reference, draft.secrets.token);
@@ -728,12 +983,27 @@ export class ResolverSourceStore {
     if ('passwordRef' in config && isOwnedRef(config.id, config.passwordRef)) {
       await this.secrets.delete(config.passwordRef!);
     }
+    if (config.kind === 'webdav' && isOwnedRef(config.id, config.auth.passwordRef)) {
+      await this.secrets.delete(config.auth.passwordRef!);
+    }
     if (config.kind === 'github-tree' && isOwnedRef(config.id, config.tokenRef)) {
       await this.secrets.delete(config.tokenRef!);
     }
-    if (config.kind === 'http-template' || config.kind === 'json-catalog') {
+    if (config.kind === 'sftp' || config.kind === 'scp') {
+      if (isOwnedRef(config.id, config.credentialRef)) await this.secrets.delete(config.credentialRef!);
+      if (isOwnedRef(config.id, config.passphraseRef)) await this.secrets.delete(config.passphraseRef!);
+    }
+    if (
+      config.kind === 'http-template' ||
+      config.kind === 'json-catalog' ||
+      config.kind === 'webdav'
+    ) {
       await Promise.all(
-        Object.values(config.secretHeaders ?? {})
+        Object.values(
+          config.kind === 'webdav'
+            ? (config.auth.secretHeaders ?? {})
+            : (config.secretHeaders ?? {}),
+        )
           .filter((ref) => isOwnedRef(config.id, ref))
           .map((ref) => this.secrets.delete(ref)),
       );
@@ -749,6 +1019,8 @@ export class ResolverSourceStore {
   private assertCredentialStorage(draft: ResolverSourceDraft): void {
     const hasCredentials = Boolean(
       draft.secrets?.password ||
+      draft.secrets?.privateKey ||
+      draft.secrets?.passphrase ||
       draft.secrets?.token ||
       (draft.secrets?.headers && Object.keys(draft.secrets.headers).length > 0),
     );
@@ -761,10 +1033,23 @@ export class ResolverSourceStore {
 }
 
 function redactSecretReferences(config: SourceConfig): SourceConfig {
-  const copy = { ...config } as SourceConfig & { passwordRef?: string; tokenRef?: string };
+  const copy = { ...config } as SourceConfig & {
+    passwordRef?: string;
+    tokenRef?: string;
+    credentialRef?: string;
+    passphraseRef?: string;
+  };
   delete copy.passwordRef;
   delete copy.tokenRef;
+  delete copy.credentialRef;
+  delete copy.passphraseRef;
   delete (copy as SourceConfig & { secretHeaders?: Record<string, string> }).secretHeaders;
+  if (copy.kind === 'webdav') {
+    copy.auth = { ...copy.auth };
+    delete copy.auth.passwordRef;
+    delete copy.auth.secretHeaders;
+  }
+  if (copy.kind === 'sftp' || copy.kind === 'scp') copy.credentialRequired = true;
   return copy;
 }
 
@@ -777,12 +1062,46 @@ function stripCallerSecretRefs(config: SourceConfig): SourceConfig {
     passwordRef?: string;
     tokenRef?: string;
     secretHeaders?: Record<string, string>;
+    credentialRef?: string;
+    passphraseRef?: string;
   };
   delete safe.passwordRef;
   delete safe.tokenRef;
   delete safe.secretHeaders;
+  delete safe.credentialRef;
+  delete safe.passphraseRef;
+  if (safe.kind === 'webdav') {
+    safe.auth = { ...safe.auth };
+    delete safe.auth.passwordRef;
+    delete safe.auth.secretHeaders;
+  }
   delete safe.validationError;
   return safe;
+}
+
+/** The protocol, host, and port that a source sends its credentials to. */
+function destinationOf(config: SourceConfig): string {
+  const origin = (url: string) =>
+    url
+      .trim()
+      .toLowerCase()
+      .match(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/)?.[0]
+      .replace(/^(https:\/\/.*):443$|^(http:\/\/.*):80$/, '$1$2') ?? url;
+  switch (config.kind) {
+    case 'http-template':
+      return origin(config.urlTemplate);
+    case 'json-catalog':
+      return origin(config.catalogUrl);
+    case 'webdav':
+      return origin(config.baseUrl);
+    case 'ftp':
+      return `ftp ${config.secure} ${config.host.toLowerCase()} ${config.port ?? 21}`;
+    case 'sftp':
+    case 'scp':
+      return `ssh ${config.host.toLowerCase()} ${config.port ?? 22}`;
+    default:
+      return config.kind;
+  }
 }
 
 function isOwnedRef(sourceId: string, reference?: string): boolean {
@@ -794,14 +1113,33 @@ function sanitizePersistedRefs(config: SourceConfig): SourceConfig {
     passwordRef?: string;
     tokenRef?: string;
     secretHeaders?: Record<string, string>;
+    credentialRef?: string;
+    passphraseRef?: string;
   };
   if (safe.passwordRef && !isOwnedRef(config.id, safe.passwordRef)) delete safe.passwordRef;
   if (safe.tokenRef && !isOwnedRef(config.id, safe.tokenRef)) delete safe.tokenRef;
+  if (safe.credentialRef && !isOwnedRef(config.id, safe.credentialRef)) delete safe.credentialRef;
+  if (safe.passphraseRef && !isOwnedRef(config.id, safe.passphraseRef)) delete safe.passphraseRef;
   if (safe.secretHeaders) {
     safe.secretHeaders = Object.fromEntries(
       Object.entries(safe.secretHeaders).filter(([, ref]) => isOwnedRef(config.id, ref)),
     );
     if (Object.keys(safe.secretHeaders).length === 0) delete safe.secretHeaders;
+  }
+  if (safe.kind === 'webdav') {
+    safe.auth = { ...safe.auth };
+    if (safe.auth.passwordRef && !isOwnedRef(config.id, safe.auth.passwordRef)) {
+      delete safe.auth.passwordRef;
+    }
+    if (safe.auth.secretHeaders) {
+      safe.auth.secretHeaders = Object.fromEntries(
+        Object.entries(safe.auth.secretHeaders).filter(([, ref]) => isOwnedRef(config.id, ref)),
+      );
+      if (Object.keys(safe.auth.secretHeaders).length === 0) delete safe.auth.secretHeaders;
+    }
+  }
+  if (safe.kind === 'sftp' || safe.kind === 'scp') {
+    safe.credentialRequired = Boolean(safe.credentialRef);
   }
   return safe;
 }
@@ -809,7 +1147,11 @@ function sanitizePersistedRefs(config: SourceConfig): SourceConfig {
 function hasStoredSecretReferences(config: SourceConfig): boolean {
   return Boolean(
     ('passwordRef' in config && config.passwordRef) ||
+    (config.kind === 'webdav' &&
+      (config.auth.passwordRef || Object.keys(config.auth.secretHeaders ?? {}).length > 0)) ||
     (config.kind === 'github-tree' && config.tokenRef) ||
+    ((config.kind === 'sftp' || config.kind === 'scp') &&
+      (config.credentialRef || config.passphraseRef)) ||
     ((config.kind === 'http-template' || config.kind === 'json-catalog') &&
       Object.keys(config.secretHeaders ?? {}).length > 0),
   );
@@ -818,6 +1160,7 @@ function hasStoredSecretReferences(config: SourceConfig): boolean {
 function assertValidSourceConfig(
   value: unknown,
   platform: Transport['platform'],
+  allowMissingSecrets = false,
 ): asserts value is SourceConfig {
   if (!isSourceConfig(value)) throw new Error('Invalid resolver source configuration');
   if (!value.id.trim() || !value.name.trim() || !Number.isFinite(value.priority)) {
@@ -840,6 +1183,15 @@ function assertValidSourceConfig(
     assertHttpUrl(value.catalogUrl, 'JSON catalog URL');
     assertJsonPath(value.urlQuery, 'URL JSONPath');
     if (value.nameQuery) assertJsonPath(value.nameQuery, 'Name JSONPath');
+    if (value.additionalHosts !== undefined) {
+      if (
+        !Array.isArray(value.additionalHosts) ||
+        value.additionalHosts.some(
+          (host) => typeof host !== 'string' || !/^(\[[0-9a-fA-F:.]+\]|[^\s/\\:@?#[\]]+)(:\d{1,5})?$/.test(host),
+        )
+      )
+        throw new Error('Additional download hosts must be host names, optionally with a port');
+    }
   }
   if (value.kind === 'ftp') {
     if (!value.host.trim() || /[\s/:]/.test(value.host)) {
@@ -861,6 +1213,32 @@ function assertValidSourceConfig(
         'Explicit FTPS is not supported on React Native because certificate and hostname verification cannot be guaranteed; use FTP or a Node/Electron engine host',
       );
     }
+  }
+  if (value.kind === 'webdav') {
+    assertHttpUrl(value.baseUrl, 'WebDAV base URL');
+    if (!value.root || value.root.includes('\\') || value.root.includes('\0')) {
+      throw new Error('WebDAV root must be a non-empty POSIX path');
+    }
+    if (value.auth.authKind === 'basic' && !value.auth.username?.trim()) {
+      throw new Error('WebDAV basic authentication requires a username');
+    }
+  }
+  if (value.kind === 'sftp' || value.kind === 'scp') {
+    if (!value.host.trim() || /[\s/:]/.test(value.host))
+      throw new Error('SSH host must be a hostname without a scheme, path, or port');
+    if (!value.username.trim() || !value.root.trim() || !value.hostKeySha256.trim())
+      throw new Error('SSH source requires username, root, and a pinned host key');
+    if (!allowMissingSecrets && !value.credentialRef && !value.credentialRequired)
+      throw new Error('SSH source credential is not configured');
+    if (value.kind === 'scp' && !value.pathTemplate.includes('@mib@'))
+      throw new Error('SCP path template must contain @mib@');
+    if (
+      value.port !== undefined &&
+      (!Number.isInteger(value.port) || value.port < 1 || value.port > 65_535)
+    )
+      throw new Error('SSH port must be between 1 and 65535');
+    if (platform === 'react-native')
+      throw new Error('SSH resolver sources require a Node/Electron or appliance engine host');
   }
 }
 
@@ -954,6 +1332,28 @@ function isSourceConfig(value: unknown): value is SourceConfig {
       typeof record.pathTemplate === 'string' &&
       (record.secure === 'none' || record.secure === 'ftps-explicit') &&
       typeof record.anonymous === 'boolean'
+    );
+  }
+  if (record.kind === 'webdav') {
+    const auth = record.auth;
+    return (
+      typeof record.baseUrl === 'string' &&
+      typeof record.root === 'string' &&
+      Boolean(auth) &&
+      typeof auth === 'object' &&
+      !Array.isArray(auth) &&
+      ((auth as Record<string, unknown>).authKind === 'none' ||
+        (auth as Record<string, unknown>).authKind === 'basic')
+    );
+  }
+  if (record.kind === 'sftp' || record.kind === 'scp') {
+    return (
+      typeof record.host === 'string' &&
+      typeof record.root === 'string' &&
+      typeof record.username === 'string' &&
+      (record.credentialKind === 'password' || record.credentialKind === 'private-key') &&
+      typeof record.hostKeySha256 === 'string' &&
+      (record.kind !== 'scp' || typeof record.pathTemplate === 'string')
     );
   }
   return false;

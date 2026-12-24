@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { useAutomationUiCommands } from './automation-ui-commands';
 import type { NavigationTab } from './navigation';
 import {
   PaletteHistoryController,
@@ -11,6 +12,7 @@ import {
   parsePaletteQuery,
   recordPaletteRecent,
   validatePaletteRecentOids,
+  type PaletteCommandContext,
   type PaletteHistoryStorage,
   type PaletteRecentItem,
 } from './command-palette';
@@ -46,9 +48,58 @@ describe('command palette inventory and filtering', () => {
       'window:new',
       'traps:receive',
       'traps:send',
+      'automation:open-history',
+      'automation:pause-queue',
+      'automation:resume-queue',
+      'automation:new-rule',
+      'automation:edit-rule',
+      'automation:new-watch',
+      'automation:edit-watch',
+      'automation:test-profile',
+      'automation:retry-run',
+      'automation:cancel-run',
+      'resolver:browse-source',
+      'resolver:test-source',
+      'resolver:refresh-listing',
+      'resolver:copy-path',
+      'resolver:import-selected-mib',
+      'resolver:check-source-health',
+      'resolver:check-all-source-health',
+      'resolver:cancel-source-health',
+      'resolver:open-health-history',
+      'resolver:toggle-health-schedule',
     ]);
     expect(commands.some(({ id }) => id.startsWith('query:prepare-'))).toBe(false);
     expect(getPaletteCommands(tabs, false).some(({ id }) => id === 'window:new')).toBe(false);
+  });
+
+  it('sends automation commands to the automation settings', () => {
+    const navigate = vi.fn();
+    applyPaletteCommandEffect({ kind: 'automation', action: 'retry-run' }, {
+      navigate,
+    } as unknown as PaletteCommandContext);
+    expect(navigate).toHaveBeenCalledWith('settings');
+    expect(useAutomationUiCommands.getState().pending).toMatchObject({ action: 'retry-run' });
+    useAutomationUiCommands.getState().done();
+  });
+
+  it('opens the screen that owns a rule or watch editor', () => {
+    const navigate = vi.fn();
+    const openTraps = vi.fn();
+    const context = { navigate, openTraps } as unknown as PaletteCommandContext;
+    applyPaletteCommandEffect(
+      { kind: 'automation-editor', target: 'rule', action: 'create' },
+      context,
+    );
+    expect(openTraps).toHaveBeenCalledWith('receive');
+    expect(useAutomationUiCommands.getState().editor).toEqual({ target: 'rule', action: 'create' });
+    applyPaletteCommandEffect(
+      { kind: 'automation-editor', target: 'watch', action: 'edit' },
+      context,
+    );
+    expect(navigate).toHaveBeenCalledWith('tools');
+    expect(useAutomationUiCommands.getState().editor).toEqual({ target: 'watch', action: 'edit' });
+    useAutomationUiCommands.getState().editorDone();
   });
 
   it('ranks label prefixes before keyword and substring matches', () => {
@@ -58,9 +109,7 @@ describe('command palette inventory and filtering', () => {
         .map(({ id }) => id)
         .slice(0, 3),
     ).toEqual(['navigate:traps', 'traps:receive', 'traps:send']);
-    expect(filterPaletteCommands(commands, 'color theme')[0]?.id).toBe(
-      'preferences:color-theme',
-    );
+    expect(filterPaletteCommands(commands, 'color theme')[0]?.id).toBe('preferences:color-theme');
   });
 
   it('uses @ as the explicit OID mode', () => {

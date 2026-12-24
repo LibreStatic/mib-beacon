@@ -2,25 +2,21 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
   Button,
-  Chip,
   Dialog,
   Field,
   Label,
-  Pill,
   Row,
   SectionTitle,
+  Select,
+  StatusPill,
   Text,
   useTheme,
 } from '@mibbeacon/ui';
-import type {
-  AuthProtocol,
-  EngineInfo,
-  PrivProtocol,
-  SecurityLevel,
-  SnmpVersion,
-} from '@mibbeacon/core/client';
-import { validateVarbindInput } from '@mibbeacon/core/client';
+import type { EngineInfo, SnmpVersion } from '@mibbeacon/core/client';
+import { varbindInputError } from '../mib-set-editor';
 import { useEngine, useEngineOwnership } from '../engine-context';
+import { useTranslate } from '../i18n/context';
+import { ChoiceField, protocolOptions } from './query/ChoiceField';
 import { useAppStore, type AgentForm } from '../store';
 import { refreshAgentProfiles, saveAgentProfile, sendNotification } from '../actions';
 import {
@@ -30,16 +26,18 @@ import {
 } from '../agent-profile-form';
 import { AgentProfileDialog } from './AgentProfileDialog';
 import { VarbindEditor } from './VarbindEditor';
+import { AUTH_PROTOCOLS, PRIV_PROTOCOLS, SECURITY_LEVELS } from '../snmp-protocols';
+import { translateNow } from '../i18n/runtime';
 
 const VERSIONS: SnmpVersion[] = ['v1', 'v2c', 'v3'];
-const LEVELS: SecurityLevel[] = ['noAuthNoPriv', 'authNoPriv', 'authPriv'];
-const AUTHS: AuthProtocol[] = ['md5', 'sha', 'sha256', 'sha512'];
-const PRIVS: PrivProtocol[] = ['des', 'aes', 'aes256b', 'aes256r'];
+const LEVELS = SECURITY_LEVELS;
+const AUTHS = AUTH_PROTOCOLS;
+const PRIVS = PRIV_PROTOCOLS;
 
 function editorFromNotificationTarget(target: AgentForm): AgentEditorState {
   return {
     ...EMPTY_AGENT_EDITOR,
-    name: target.host ? `${target.host} notifications` : 'Notification target',
+    name: target.host ? `${target.host} notifications` : translateNow('trapsUi.notificationTarget'),
     host: target.host,
     port: target.port,
     transport: target.transport,
@@ -70,6 +68,8 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
   const open = useAppStore((s) => s.trapComposerOpen);
+  const notificationAgentPort = useAppStore((s) => s.notificationAgentPort);
+  const translate = useTranslate();
   const form = useAppStore((s) => s.notification);
   const busy = useAppStore((s) => s.sendBusy);
   const error = useAppStore((s) => s.sendError);
@@ -109,7 +109,11 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
       await refreshAgentProfiles(engine, ownsEngine);
       if (!ownsEngine()) return;
       useAppStore.getState().setNotificationAgentId(created.id);
-      useAppStore.getState().pushToast({ tone: 'success', message: 'Notification target saved' });
+      // The saved target keeps the port it was composed with, not the default trap port.
+      useAppStore.getState().setNotificationAgentPort(targetEditor.port);
+      useAppStore
+        .getState()
+        .pushToast({ tone: 'success', message: translate('trapsUi.targetSaved') });
       setTargetEditor(null);
     } catch (caught) {
       if (ownsEngine()) setTargetError(caught instanceof Error ? caught.message : String(caught));
@@ -120,11 +124,11 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
 
   const trapOidError = /^\d+(?:\.\d+)+$/.test(form.trapOid.trim())
     ? null
-    : 'Trap OID must be a complete numeric OID.';
+    : translate('trapsUi.oidNumeric');
   const uptimeError =
     form.upTime.trim() &&
     (!/^\d+$/.test(form.upTime.trim()) || BigInt(form.upTime.trim()) > 4_294_967_295n)
-      ? 'sysUpTime must be an unsigned 32-bit integer.'
+      ? translate('trapsUi.uptimeInteger')
       : null;
   const agentAddressError =
     form.target.version === 'v1' && form.agentAddress.trim()
@@ -132,7 +136,7 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
           const parts = form.agentAddress.trim().split('.');
           return parts.length !== 4 ||
             parts.some((part) => !/^\d+$/.test(part) || Number(part) > 255)
-            ? 'v1 agent address must be a valid IPv4 address.'
+            ? translate('trapsUi.v1Address')
             : null;
         })()
       : null;
@@ -142,9 +146,9 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
       !/^\d$/.test(form.v1Generic) ||
       Number(form.v1Generic) > 6 ||
       !/^\d+$/.test(form.v1Specific))
-      ? 'v1 enterprise must be an OID; generic must be 0–6; specific must be non-negative.'
+      ? translate('trapsUi.v1Fields')
       : null;
-  const payloadError = form.varbinds.map(validateVarbindInput).find(Boolean) ?? null;
+  const payloadError = form.varbinds.map(varbindInputError).find(Boolean) ?? null;
   const formValidationError =
     trapOidError ?? uptimeError ?? agentAddressError ?? v1EnvelopeError ?? payloadError;
   const desOff = info != null && !info.ciphers.des;
@@ -180,8 +184,8 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
       <Dialog
         visible={open}
         onRequestClose={close}
-        title="Compose notification"
-        subtitle="Destination, envelope, and payload for a trap or inform."
+        title={translate('trapsUi.composeTitle')}
+        subtitle={translate('trapsUi.composeSubtitle')}
         dismissable={!busy}
         footer={
           <>
@@ -191,11 +195,17 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
                 {formValidationError ? <Label tone="error">{formValidationError}</Label> : null}
               </View>
             ) : null}
-            <Button title="Cancel" variant="ghost" disabled={busy} onPress={close} />
             <Button
-              title={`Send ${form.kind}`}
+              title={translate('trapsUi.cancel')}
+              variant="ghost"
+              disabled={busy}
+              onPress={close}
+            />
+            <Button
+              title={translate('trapsUi.sendKind', { kind: form.kind })}
+              icon="send"
               loading={busy}
-              loadingTitle="Transmitting…"
+              loadingTitle={translate('trapsUi.transmitting')}
               disabled={!!formValidationError}
               onPress={() => void send()}
             />
@@ -204,52 +214,57 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
       >
         <View style={styles.group}>
           <View style={styles.groupTitle}>
-            <SectionTitle>Destination</SectionTitle>
-            <Pill text="UDP" color={t.accent} />
+            <SectionTitle>{translate('trapsUi.destination')}</SectionTitle>
+            <StatusPill tone="neutral" label="UDP" />
           </View>
-          <Row style={styles.wrap}>
-            <Chip
-              label="Ad hoc"
-              active={!notificationAgentId}
-              onPress={() => useAppStore.getState().setNotificationAgentId(null)}
-            />
-            {agentProfiles.map((profile) => (
-              <Chip
-                key={profile.id}
-                label={profile.name}
-                active={notificationAgentId === profile.id}
-                onPress={() => useAppStore.getState().setNotificationAgentId(profile.id)}
-              />
-            ))}
-          </Row>
+          <Select
+            label={translate('trapsUi.destination')}
+            hideLabel
+            searchable={agentProfiles.length > 8}
+            value={notificationAgentId ?? ''}
+            options={[
+              { value: '', label: translate('trapsUi.adHoc') },
+              ...agentProfiles.map((profile) => ({ value: profile.id, label: profile.name })),
+            ]}
+            onChange={(id) => useAppStore.getState().setNotificationAgentId(id || null)}
+          />
           <Row style={styles.wrap}>
             <Button
-              title="Save and use notification target"
+              title={translate('trapsUi.saveUseTarget')}
+              icon="save"
               small
               variant="ghost"
               onPress={openTargetEditor}
             />
           </Row>
           {!agentProfiles.length ? (
-            <Label tone="dim">
-              No saved notification targets yet. Create one here to keep composing.
-            </Label>
+            <Label tone="dim">{translate('trapsUi.noTargets')}</Label>
           ) : null}
           {notificationAgentId ? (
-            <Label tone="ok">
-              Credentials are resolved inside the engine from the saved agent profile.
-            </Label>
+            <Row>
+              <View style={{ flex: 1 }}>
+                <Label tone="ok">{translate('trapsUi.credentialsResolved')}</Label>
+              </View>
+              <View style={{ width: 120 }}>
+                <Field
+                  label={translate('snmp.trapPort')}
+                  value={notificationAgentPort}
+                  keyboardType="number-pad"
+                  onChangeText={(port) => useAppStore.getState().setNotificationAgentPort(port)}
+                />
+              </View>
+            </Row>
           ) : (
             <Row>
               <Field
-                label="Host"
+                label={translate('trapsUi.host')}
                 value={form.target.host}
                 placeholder="192.0.2.10"
                 onChangeText={(host) => setTarget({ host })}
               />
               <View style={{ width: 88 }}>
                 <Field
-                  label="Port"
+                  label={translate('trapsUi.port')}
                   value={form.target.port}
                   keyboardType="number-pad"
                   onChangeText={(port) => setTarget({ port })}
@@ -259,56 +274,44 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
           )}
           {!notificationAgentId ? (
             <>
-              <Row>
-                {VERSIONS.map((version) => (
-                  <Chip
-                    key={version}
-                    label={version}
-                    active={form.target.version === version}
-                    onPress={() => {
-                      setTarget({ version });
-                      if (version === 'v1' && form.kind === 'inform') update({ kind: 'trap' });
-                    }}
-                  />
-                ))}
-              </Row>
+              <ChoiceField
+                label={translate('trapsUi.versionFilter')}
+                value={form.target.version}
+                options={VERSIONS.map((version) => ({ value: version, label: version }))}
+                onChange={(version) => {
+                  setTarget({ version });
+                  if (version === 'v1' && form.kind === 'inform') update({ kind: 'trap' });
+                }}
+              />
               {form.target.version !== 'v3' ? (
                 <Field
-                  label="Community"
+                  label={translate('trapsUi.community')}
                   value={form.target.community}
                   onChangeText={(community) => setTarget({ community })}
                 />
               ) : (
                 <>
                   <Field
-                    label="User"
+                    label={translate('trapsUi.user')}
                     value={form.target.v3.user}
                     onChangeText={(user) => setV3({ user })}
                   />
-                  <Row style={styles.wrap}>
-                    {LEVELS.map((level) => (
-                      <Chip
-                        key={level}
-                        label={level}
-                        active={form.target.v3.level === level}
-                        onPress={() => setV3({ level })}
-                      />
-                    ))}
-                  </Row>
+                  <ChoiceField
+                    label={translate('trapsUi.securityLevel')}
+                    value={form.target.v3.level}
+                    options={LEVELS.map((level) => ({ value: level, label: level }))}
+                    onChange={(level) => setV3({ level })}
+                  />
                   {form.target.v3.level !== 'noAuthNoPriv' ? (
                     <>
-                      <Row style={styles.wrap}>
-                        {AUTHS.map((authProtocol) => (
-                          <Chip
-                            key={authProtocol}
-                            label={authProtocol}
-                            active={form.target.v3.authProtocol === authProtocol}
-                            onPress={() => setV3({ authProtocol })}
-                          />
-                        ))}
-                      </Row>
+                      <ChoiceField
+                        label={translate('trapsUi.authProtocol')}
+                        value={form.target.v3.authProtocol}
+                        options={protocolOptions(AUTHS)}
+                        onChange={(authProtocol) => setV3({ authProtocol })}
+                      />
                       <Field
-                        label="Auth key"
+                        label={translate('trapsUi.authKey')}
                         secureTextEntry
                         value={form.target.v3.authKey}
                         onChangeText={(authKey) => setV3({ authKey })}
@@ -317,21 +320,22 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
                   ) : null}
                   {form.target.v3.level === 'authPriv' ? (
                     <>
-                      <Row style={styles.wrap}>
-                        {PRIVS.map((privProtocol) => {
-                          const disabled = privProtocol === 'des' && desOff;
-                          return (
-                            <Chip
-                              key={privProtocol}
-                              label={disabled ? 'des (n/a)' : privProtocol}
-                              active={form.target.v3.privProtocol === privProtocol}
-                              onPress={disabled ? undefined : () => setV3({ privProtocol })}
-                            />
-                          );
-                        })}
-                      </Row>
+                      <ChoiceField
+                        label={translate('trapsUi.privProtocol')}
+                        value={form.target.v3.privProtocol}
+                        options={protocolOptions(PRIVS).map((option) =>
+                          option.value === 'des' && desOff
+                            ? {
+                                ...option,
+                                label: translate('trapsUi.desUnavailable'),
+                                disabled: true,
+                              }
+                            : option,
+                        )}
+                        onChange={(privProtocol) => setV3({ privProtocol })}
+                      />
                       <Field
-                        label="Privacy key"
+                        label={translate('trapsUi.privKey')}
                         secureTextEntry
                         value={form.target.v3.privKey}
                         onChangeText={(privKey) => setV3({ privKey })}
@@ -345,19 +349,20 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
         </View>
 
         <View style={styles.group}>
-          <SectionTitle>Notification envelope</SectionTitle>
-          <Row>
-            <Chip
-              label="Trap"
-              active={form.kind === 'trap'}
-              onPress={() => update({ kind: 'trap' })}
-            />
-            <Chip
-              label={form.target.version === 'v1' ? 'Inform · v2+' : 'Inform'}
-              active={form.kind === 'inform'}
-              onPress={form.target.version === 'v1' ? undefined : () => update({ kind: 'inform' })}
-            />
-          </Row>
+          <SectionTitle>{translate('trapsUi.envelope')}</SectionTitle>
+          <ChoiceField
+            label={translate('trapsUi.notificationKind')}
+            value={form.kind}
+            options={[
+              { value: 'trap', label: 'Trap' },
+              {
+                value: 'inform',
+                label: form.target.version === 'v1' ? translate('trapsUi.informV2') : 'Inform',
+                disabled: form.target.version === 'v1',
+              },
+            ]}
+            onChange={(kind) => update({ kind })}
+          />
           <Field
             label="Trap OID"
             value={form.trapOid}
@@ -366,13 +371,13 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
           />
           {trapName ? (
             <Label tone="ok" size={11}>
-              Resolved as {trapName}
+              {translate('trapsUi.resolvedAs')} {trapName}
             </Label>
           ) : null}
           <Row style={styles.v1EnvelopeRow}>
             <View style={styles.v1EnvelopeField}>
               <Field
-                label="sysUpTime ticks (optional)"
+                label={translate('trapsUi.uptimeTicks')}
                 value={form.upTime}
                 keyboardType="number-pad"
                 onChangeText={(upTime) => update({ upTime })}
@@ -382,21 +387,21 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
               <>
                 <View style={styles.v1EnvelopeField}>
                   <Field
-                    label="v1 agent address"
+                    label={translate('trapsUi.v1AgentAddress')}
                     value={form.agentAddress}
                     onChangeText={(agentAddress) => update({ agentAddress })}
                   />
                 </View>
                 <View style={styles.v1EnvelopeField}>
                   <Field
-                    label="v1 enterprise OID"
+                    label={translate('trapsUi.v1Enterprise')}
                     value={form.v1Enterprise}
                     onChangeText={(v1Enterprise) => update({ v1Enterprise })}
                   />
                 </View>
                 <View style={styles.v1EnvelopeFieldSmall}>
                   <Field
-                    label="v1 generic (0–6)"
+                    label={translate('trapsUi.v1Generic')}
                     value={form.v1Generic}
                     keyboardType="number-pad"
                     onChangeText={(v1Generic) => update({ v1Generic })}
@@ -404,7 +409,7 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
                 </View>
                 <View style={styles.v1EnvelopeFieldSmall}>
                   <Field
-                    label="v1 specific"
+                    label={translate('trapsUi.v1Specific')}
                     value={form.v1Specific}
                     keyboardType="number-pad"
                     onChangeText={(v1Specific) => update({ v1Specific })}
@@ -414,21 +419,21 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
             ) : null}
           </Row>
           <Label tone="dim" size={11}>
-            Tip: open a NOTIFICATION-TYPE node in Browse and choose “Send this trap” to prefill its
-            OID and OBJECTS payload.
+            {translate('trapsUi.composeTip')}
           </Label>
         </View>
 
         <View style={styles.group}>
           <View style={styles.payloadHead}>
             <View>
-              <SectionTitle>Payload varbinds</SectionTitle>
+              <SectionTitle>{translate('trapsUi.payloadVarbinds')}</SectionTitle>
               <Text style={{ color: t.textDim, fontSize: 11 }}>
-                {form.varbinds.length} custom fields
+                {translate('trapsUi.customFields', { count: form.varbinds.length })}
               </Text>
             </View>
             <Button
-              title="Add varbind"
+              title={translate('trapsUi.addVarbind')}
+              icon="add"
               small
               variant="ghost"
               onPress={() =>
@@ -459,9 +464,9 @@ export function TrapComposerDialog({ info }: { info: EngineInfo | null }) {
         error={targetError}
         info={info}
         busy={targetBusy}
-        title="Create notification target"
-        subtitle="Save this SNMP destination and return to the trap composer."
-        submitTitle="Save and use notification target"
+        title={translate('trapsUi.createTarget')}
+        subtitle={translate('trapsUi.createTargetSubtitle')}
+        submitTitle={translate('trapsUi.saveUseTarget')}
         onEditorChange={setTargetEditor}
         onSubmit={() => void createNotificationTarget()}
         onClose={closeTargetEditor}

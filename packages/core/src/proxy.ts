@@ -40,7 +40,52 @@ export function createEngineProxy(adapter: ProxyAdapter): EngineAPI {
   }
 
   return {
-    system: { info: () => call('system.info') },
+    system: {
+      info: () => call('system.info'),
+      shutdown: () => call('system.shutdown'),
+      setDestinationPolicy: (policy) => call('system.setDestinationPolicy', policy),
+    },
+    automation: {
+      profiles: {
+        list: () => call('automation.profiles.list'),
+        save: (input) => call('automation.profiles.save', input),
+        remove: (id) => call('automation.profiles.remove', id),
+        test: (id) => call('automation.profiles.test', id),
+      },
+      runs: {
+        list: (limit) => call('automation.runs.list', limit),
+        get: (id) => call('automation.runs.get', id),
+        events: (id) => call('automation.runs.events', id),
+        retry: (id) => call('automation.runs.retry', id),
+        cancel: (id) => call('automation.runs.cancel', id),
+        export: (id) => call('automation.runs.export', id),
+      },
+      preview: (request) => call('automation.preview', request),
+      settings: {
+        get: () => call('automation.settings.get'),
+        update: (patch) => call('automation.settings.update', patch),
+      },
+      test: (action, trigger) => call('automation.test', action, trigger),
+    },
+    diagnostics: {
+      preview: (request) => call('diagnostics.preview', request),
+      create: (request) => call('diagnostics.create', request),
+      readChunk: (id, offset, limit) => call('diagnostics.readChunk', id, offset, limit),
+      dispose: (id) => call('diagnostics.dispose', id),
+    },
+    exports: {
+      monitoring: {
+        list: () => call('exports.monitoring.list'),
+        get: (id) => call('exports.monitoring.get', id),
+        save: (input) => call('exports.monitoring.save', input),
+        remove: (id) => call('exports.monitoring.remove', id),
+        validate: (draft) => call('exports.monitoring.validate', draft),
+        preview: (draft) => call('exports.monitoring.preview', draft),
+        render: (request) => call('exports.monitoring.render', request),
+        readChunk: (id, offset, limit) => call('exports.monitoring.readChunk', id, offset, limit),
+        dispose: (id) => call('exports.monitoring.dispose', id),
+      },
+    },
     packets: {
       history: () => call('packets.history'),
       status: () => call('packets.status'),
@@ -61,8 +106,10 @@ export function createEngineProxy(adapter: ProxyAdapter): EngineAPI {
       startImport: (request) => call('mibs.startImport', request),
       list: () => call('mibs.list'),
       module: (name) => call('mibs.module', name),
+      source: (name) => call('mibs.source', name),
       moduleTree: (name, oid) => call('mibs.moduleTree', name, oid),
-      unload: (name) => call('mibs.unload', name),
+      dependents: (name) => call('mibs.dependents', name),
+      unload: (name, options) => call('mibs.unload', name, options),
       tree: (oid) => call('mibs.tree', oid),
       node: (oidOrName, moduleName) => call('mibs.node', oidOrName, moduleName),
       search: (query, limit) => call('mibs.search', query, limit),
@@ -70,6 +117,21 @@ export function createEngineProxy(adapter: ProxyAdapter): EngineAPI {
         call('mibs.moduleSearch', moduleName, query, limit),
       resolve: (oid) => call('mibs.resolve', oid),
       translate: (oidOrName) => call('mibs.translate', oidOrName),
+      workspace: {
+        list: () => call('mibs.workspace.list'),
+        create: (input) => call('mibs.workspace.create', input),
+        clone: (input) => call('mibs.workspace.clone', input),
+        get: (id) => call('mibs.workspace.get', id),
+        saveDraft: (id, input) => call('mibs.workspace.saveDraft', id, input),
+        preview: (id, beforeText) => call('mibs.workspace.preview', id, beforeText),
+        diff: (id, beforeText) => call('mibs.workspace.diff', id, beforeText),
+        activate: (id, revision, token) => call('mibs.workspace.activate', id, revision, token),
+        history: (id) => call('mibs.workspace.history', id),
+        restore: (id, revision, expectedRevision) =>
+          call('mibs.workspace.restore', id, revision, expectedRevision),
+        export: (id, revision) => call('mibs.workspace.export', id, revision),
+        remove: (id) => call('mibs.workspace.remove', id),
+      },
     },
     liveMibs: {
       settings: {
@@ -188,9 +250,20 @@ export function createEngineProxy(adapter: ProxyAdapter): EngineAPI {
         remove: (sourceId) => call('resolver.sources.remove', sourceId),
         reorder: (sourceIds) => call('resolver.sources.reorder', sourceIds),
         test: (sourceId, module) => call('resolver.sources.test', sourceId, module),
+        probeHostKey: (draft) => call('resolver.sources.probeHostKey', draft),
+        readFile: (sourceId, path) => call('resolver.sources.readFile', sourceId, path),
+        browse: (sourceIdOrDraft, path) => call('resolver.sources.browse', sourceIdOrDraft, path),
         preview: (draft) => call('resolver.sources.preview', draft),
         exportCustom: () => call('resolver.sources.exportCustom'),
         importCustom: (serialized) => call('resolver.sources.importCustom', serialized),
+      },
+      health: {
+        schedule: () => call('resolver.health.schedule'),
+        summary: () => call('resolver.health.summary'),
+        history: (sourceId, limit) => call('resolver.health.history', sourceId, limit),
+        check: (sourceId) => call('resolver.health.check', sourceId),
+        cancel: (handleId) => call('resolver.health.cancel', handleId),
+        updateSchedule: (patch) => call('resolver.health.updateSchedule', patch),
       },
       cache: {
         stats: () => call('resolver.cache.stats'),
@@ -201,6 +274,23 @@ export function createEngineProxy(adapter: ProxyAdapter): EngineAPI {
       loadCachedModules: (modules) => call('resolver.loadCachedModules', modules),
       lookupOid: (request) => call('resolver.lookupOid', request),
       browseVendorMibs: (request) => call('resolver.browseVendorMibs', request),
+      packs: {
+        publishers: () => call('resolver.packs.publishers'),
+        fingerprint: (key) => call('resolver.packs.fingerprint', key),
+        addPublisher: (draft) => call('resolver.packs.addPublisher', draft),
+        revokePublisher: (publisher, keyId) => call('resolver.packs.revokePublisher', publisher, keyId),
+        removePublisher: (publisher, keyId) => call('resolver.packs.removePublisher', publisher, keyId),
+        list: () => call('resolver.packs.list'),
+        refresh: (options) => call('resolver.packs.refresh', options),
+        previewConsent: (id) => call('resolver.packs.previewConsent', id),
+        install: (id, consent) => call('resolver.packs.install', id, consent),
+        update: (id, consent) => call('resolver.packs.update', id, consent),
+        remove: (id) => call('resolver.packs.remove', id),
+        status: (handleId, generation) => call('resolver.packs.status', handleId, generation),
+        cancel: (handleId, generation) => call('resolver.packs.cancel', handleId, generation),
+        settings: () => call('resolver.packs.settings'),
+        updateSettings: (patch) => call('resolver.packs.updateSettings', patch),
+      },
     },
     tools: {
       polls: {
@@ -240,6 +330,7 @@ export function createEngineProxy(adapter: ProxyAdapter): EngineAPI {
         start: (input) => call('tools.compare.start', input),
         cancel: (handleId) => call('tools.compare.cancel', handleId),
         text: (a, b) => call('tools.compare.text', a, b),
+        textReport: (a, b, options) => call('tools.compare.textReport', a, b, options),
         snapshots: (aId, bId) => call('tools.compare.snapshots', aId, bId),
       },
       ports: {
@@ -252,6 +343,30 @@ export function createEngineProxy(adapter: ProxyAdapter): EngineAPI {
       reachability: {
         start: (input) => call('tools.reachability.start', input),
         cancel: (handleId) => call('tools.reachability.cancel', handleId),
+      },
+      switchMap: {
+        probe: (input) => call('tools.switchMap.probe', input),
+        start: (input) => call('tools.switchMap.start', input),
+        status: (handleId) => call('tools.switchMap.status', handleId),
+        cancel: (handleId) => call('tools.switchMap.cancel', handleId),
+        snapshots: {
+          list: (agentId) => call('tools.switchMap.snapshots.list', agentId),
+          get: (id) => call('tools.switchMap.snapshots.get', id),
+        },
+        diff: (beforeId, afterId) => call('tools.switchMap.diff', beforeId, afterId),
+        export: (id, format) => call('tools.switchMap.export', id, format),
+      },
+      cisco: {
+        probe: (input) => call('tools.cisco.probe', input),
+        start: (input) => call('tools.cisco.start', input),
+        status: (handleId) => call('tools.cisco.status', handleId),
+        cancel: (handleId) => call('tools.cisco.cancel', handleId),
+        snapshots: {
+          list: (agentId) => call('tools.cisco.snapshots.list', agentId),
+          get: (id) => call('tools.cisco.snapshots.get', id),
+        },
+        diff: (beforeId, afterId) => call('tools.cisco.diff', beforeId, afterId),
+        export: (id, format) => call('tools.cisco.export', id, format),
       },
     },
     logs: {

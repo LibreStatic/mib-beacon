@@ -21,9 +21,9 @@ describe('dispatchRegisteredAction', () => {
     const registry = new ActionRegistry();
     const onError = vi.fn();
     const unregister = registry.register(action(vi.fn()));
-    await expect(
-      dispatchRegisteredAction(registry, 'query:get', 'web', onError),
-    ).resolves.toBe(false);
+    await expect(dispatchRegisteredAction(registry, 'query:get', 'web', onError)).resolves.toBe(
+      false,
+    );
     expect(onError).toHaveBeenCalledWith('Choose an agent first.');
     unregister();
     registry.register({
@@ -32,9 +32,9 @@ describe('dispatchRegisteredAction', () => {
       }),
       enabled: { value: true },
     });
-    await expect(
-      dispatchRegisteredAction(registry, 'query:get', 'web', onError),
-    ).resolves.toBe(false);
+    await expect(dispatchRegisteredAction(registry, 'query:get', 'web', onError)).resolves.toBe(
+      false,
+    );
     expect(onError).toHaveBeenLastCalledWith('Engine unavailable.');
   });
 });

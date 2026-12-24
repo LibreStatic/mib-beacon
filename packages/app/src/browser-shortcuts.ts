@@ -62,18 +62,18 @@ export function subscribeCommandPaletteShortcut(
 export type QueryShortcut = 'get' | 'getNext' | 'getBulk' | 'set' | 'walk' | 'stop' | 'repeat';
 
 export const SHORTCUTS = [
-  ['?', 'Open this shortcut overlay'],
-  ['Ctrl/Cmd + Shift + P', 'Open the command palette (desktop and supported browsers)'],
-  ['Ctrl/Cmd + Shift + Space', 'Open the command palette in Web LAN'],
-  ['Ctrl/Cmd + F', 'Focus MIB search'],
-  ['Ctrl/Cmd + G', 'Get'],
-  ['Ctrl/Cmd + N', 'Get Next'],
-  ['Ctrl/Cmd + B', 'Get Bulk'],
-  ['Ctrl/Cmd + W', 'Walk'],
-  ['Ctrl/Cmd + S', 'Stage Set'],
-  ['Ctrl/Cmd + P', 'Stop the active operation'],
-  ['Enter', 'Repeat the selected query operation outside text fields'],
-  ['← / →', 'Resize a focused split-pane divider'],
+  ['?', 'shellUi.shortcuts.overlay'],
+  ['Ctrl/Cmd + Shift + P', 'shellUi.shortcuts.palette'],
+  ['Ctrl/Cmd + Shift + Space', 'shellUi.shortcuts.paletteLan'],
+  ['Ctrl/Cmd + F', 'shellUi.shortcuts.focusSearch'],
+  ['Ctrl/Cmd + G', 'shellUi.shortcuts.get'],
+  ['Ctrl/Cmd + N', 'shellUi.shortcuts.getNext'],
+  ['Ctrl/Cmd + B', 'shellUi.shortcuts.getBulk'],
+  ['Ctrl/Cmd + W', 'shellUi.shortcuts.walk'],
+  ['Ctrl/Cmd + S', 'shellUi.shortcuts.stageSet'],
+  ['Ctrl/Cmd + P', 'shellUi.shortcuts.stop'],
+  ['Enter', 'shellUi.shortcuts.repeat'],
+  ['← / →', 'shellUi.shortcuts.resize'],
 ] as const;
 
 export function queryShortcut(event: {

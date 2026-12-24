@@ -43,6 +43,11 @@ export class OidIndex {
   private textualConventions = new Map<string, MibModuleEntry>();
   private displayHints = new Map<string, string>();
 
+  /** Take over an index that was already built elsewhere. */
+  replaceWith(other: OidIndex): void {
+    Object.assign(this, other);
+  }
+
   rebuild(
     modules: Record<string, Record<string, MibModuleEntry>>,
     displayHints: Record<string, string> = {},
@@ -255,7 +260,7 @@ export class OidIndex {
       augments: e?.AUGMENTS?.map(String),
       textualConventionChain: syntaxMetadata.chain,
       displayHint: syntaxMetadata.displayHint,
-      enumValues: enumValues(e?.SYNTAX),
+      enumValues: enumValues(e?.SYNTAX) ?? syntaxMetadata.enumValues,
       ...syntaxConstraints,
       definitions: definitions.length > 1 ? definitions : undefined,
       warnings:
@@ -268,8 +273,13 @@ export class OidIndex {
     };
   }
 
-  private resolveSyntaxMetadata(syntax?: string): { chain?: string[]; displayHint?: string } {
+  private resolveSyntaxMetadata(syntax?: string): {
+    chain?: string[];
+    displayHint?: string;
+    enumValues?: Record<string, number>;
+  } {
     if (!syntax) return {};
+    let labels: Record<string, number> | undefined;
     const chain: string[] = [];
     let current = syntax;
     let displayHint: string | undefined;
@@ -282,6 +292,7 @@ export class OidIndex {
       visited.add(name);
       chain.push(name);
       displayHint ??= convention['DISPLAY-HINT'] ?? this.displayHints.get(name);
+      labels ??= enumValues(convention.SYNTAX);
       current = formatSyntax(convention.SYNTAX) ?? '';
     }
     if (chain.length === 0) return {};
@@ -289,7 +300,11 @@ export class OidIndex {
       /^(?:OCTET STRING|OBJECT IDENTIFIER|INTEGER|BITS|IpAddress|Counter\d*|Gauge\d*|Unsigned\d*|TimeTicks)/i,
     )?.[0];
     if (primitive) chain.push(primitive);
-    return { chain, ...(displayHint ? { displayHint } : {}) };
+    return {
+      chain,
+      ...(displayHint ? { displayHint } : {}),
+      ...(labels ? { enumValues: labels } : {}),
+    };
   }
 
   /** Longest-prefix resolution of (instance) OIDs to definition names. */

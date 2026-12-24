@@ -27,8 +27,10 @@ describe('trap receiver responsive layout', () => {
   it('labels clear and record pending states in the stable responsive capture branch', () => {
     const source = readFileSync(new URL('./screens/TrapsScreen.tsx', import.meta.url), 'utf8');
 
-    expect(source.match(/clearPending\s*\?\s*'Clearing…'/g)).toHaveLength(1);
-    expect(source.match(/Record action pending/g)?.length).toBeGreaterThanOrEqual(1);
+    expect(source.match(/clearPending\s*\?\s*translate\('trapsUi\.clearing'\)/g)).toHaveLength(1);
+    expect(source.match(/trapsUi\.(recordPending|clearBlocked)/g)?.length).toBeGreaterThanOrEqual(
+      1,
+    );
     expect(source.match(/<TrapCaptureTools/g)).toHaveLength(1);
   });
 });

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { settingsSource } from './settings-source.testkit';
 import { describe, expect, it, vi } from 'vitest';
 import type { PacketTraceServiceStatus } from '@mibbeacon/core/client';
 import { PacketRetentionController } from './packet-retention-transaction';
@@ -556,10 +556,10 @@ describe('PacketRetentionController', () => {
   });
 
   it('wires Settings to a per-engine controller with staged and recovery actions', () => {
-    const source = readFileSync(new URL('./screens/SettingsScreen.tsx', import.meta.url), 'utf8');
+    const source = settingsSource();
     const section = source
-      .split('<SectionTitle>Packet capture storage</SectionTitle>')[1]
-      ?.split('<SectionTitle>Recent resolver activity</SectionTitle>')[0];
+      .split('title="Packet capture storage"')[1]
+      ?.split('title="Recent resolver activity"')[0];
     expect(source).toContain('new PacketRetentionController(');
     expect(source).toContain('packetRetentionController.dispose()');
     expect(source).not.toContain('const [packetRetention, setPacketRetention]');

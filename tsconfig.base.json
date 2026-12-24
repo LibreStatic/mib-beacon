@@ -24,6 +24,7 @@
       "@mibbeacon/transport/node": ["packages/transport/src/node/index.ts"],
       "@mibbeacon/transport/react-native": ["packages/transport/src/react-native/index.ts"],
       "@mibbeacon/smi": ["packages/smi/src/index.ts"],
+      "@mibbeacon/smi/node": ["packages/smi/src/node.ts"],
       "@mibbeacon/resolver": ["packages/resolver/src/index.ts"],
       "@mibbeacon/core": ["packages/core/src/index.ts"],
       "@mibbeacon/core/client": ["packages/core/src/client.ts"],

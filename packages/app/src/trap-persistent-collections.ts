@@ -9,6 +9,7 @@ import type {
   TrapV3UserProfile,
 } from '@mibbeacon/core/client';
 import { isAmbiguousRemoteError } from './live-mib-settings-transaction';
+import { translateNow } from './i18n/runtime';
 
 export type TrapCollectionPhase =
   'confirmed' | 'queued' | 'updating' | 'success' | 'error-reverted' | 'uncertain' | 'conflict';
@@ -66,19 +67,19 @@ const message = (cause: unknown) => (cause instanceof Error ? cause.message : St
 
 export function trapCollectionStatusText(snapshot: TrapPersistentCollectionsSnapshot): string {
   if (snapshot.readiness.phase === 'loading')
-    return `Loading confirmed trap configuration…${snapshot.queued ? ` · ${snapshot.queued} queued` : ''}`;
+    return `${translateNow('trapsUi.loadingConfig')}${snapshot.queued ? ` · ${translateNow('trapsUi.queuedSuffix', { queued: snapshot.queued })}` : ''}`;
   if (snapshot.readiness.phase === 'error')
-    return `${snapshot.readiness.error}${snapshot.queued ? ` · ${snapshot.queued} queued` : ''}`;
-  if (snapshot.phase === 'queued') return `${snapshot.queued} trap change(s) queued`;
+    return `${snapshot.readiness.error}${snapshot.queued ? ` · ${translateNow('trapsUi.queuedSuffix', { queued: snapshot.queued })}` : ''}`;
+  if (snapshot.phase === 'queued') return translateNow('trapsUi.changesQueued', { queued: snapshot.queued });
   if (snapshot.phase === 'updating')
-    return `Updating ${snapshot.active ?? 'trap configuration'}… · ${snapshot.queued} queued`;
-  if (snapshot.phase === 'success') return 'Trap configuration saved and confirmed';
+    return `${translateNow('trapsUi.updatingNamed', { active: snapshot.active ?? translateNow('trapsUi.trapConfiguration') })} · ${translateNow('trapsUi.queuedSuffix', { queued: snapshot.queued })}`;
+  if (snapshot.phase === 'success') return translateNow('trapsUi.configSaved');
   if (snapshot.phase === 'error-reverted')
-    return `Change rejected; last-confirmed trap configuration restored (reverted)${snapshot.error ? ` · ${snapshot.error}` : ''}`;
+    return `${translateNow('trapsUi.changeRejected')}${snapshot.error ? ` · ${snapshot.error}` : ''}`;
   if (snapshot.phase === 'uncertain')
-    return `Trap change outcome uncertain; reconcile with the engine${snapshot.error ? ` · ${snapshot.error}` : ''}`;
+    return `${translateNow('trapsUi.changeUncertain')}${snapshot.error ? ` · ${snapshot.error}` : ''}`;
   if (snapshot.phase === 'conflict')
-    return `Remote trap configuration conflict; reconcile or acknowledge${snapshot.error ? ` · ${snapshot.error}` : ''}`;
+    return `${translateNow('trapsUi.remoteConflict')}${snapshot.error ? ` · ${snapshot.error}` : ''}`;
   return snapshot.error ?? snapshot.phase;
 }
 
@@ -422,7 +423,7 @@ export class TrapPersistentCollectionsController {
     if (!this.failed || this.state.phase !== 'error-reverted') return Promise.resolve();
     const failed = this.failed.command;
     if (failed.sensitive)
-      return Promise.reject(new Error('Re-enter the SNMPv3 keys before retrying.'));
+      return Promise.reject(new Error(translateNow('trapsUi.reenterKeys')));
     this.failed = undefined;
     this.set({
       ...this.state,
@@ -464,14 +465,14 @@ export class TrapPersistentCollectionsController {
             ...this.state,
             phase: 'uncertain',
             failedCommand: failed.command.label,
-            error: 'The write-only key outcome cannot be proven from remote metadata.',
+            error: translateNow('trapsUi.keyUnprovable'),
             retryable: false,
             canAcknowledgeUncertainty: true,
           });
-          throw new Error('The write-only key outcome cannot be proven from remote metadata.');
+          throw new Error(translateNow('trapsUi.keyUnprovable'));
         }
         this.commit(remote, token);
-        const conflict = new Error(`Remote authority does not contain ${failed.command.label}`);
+        const conflict = new Error(translateNow('trapsUi.remoteMissing', { change: failed.command.label }));
         this.set({
           ...this.state,
           phase: 'conflict',
@@ -799,12 +800,12 @@ export class TrapPersistentCollectionsController {
           phase: 'conflict',
           active: undefined,
           failedCommand: command.label,
-          error: `Authoritative result conflicts with ${command.label}`,
+          error: translateNow('trapsUi.resultConflict', { change: command.label }),
           remote,
           retryable: !command.sensitive,
           canAcknowledgeUncertainty: undefined,
         });
-        command.reject(new Error(`Authoritative result conflicts with ${command.label}`));
+        command.reject(new Error(translateNow('trapsUi.resultConflict', { change: command.label })));
         return;
       }
       this.failed = undefined;
@@ -905,7 +906,18 @@ function normalizeRuleDraft(draft: TrapRuleDraft) {
         ? { varbindSubstrings: draft.condition.varbindSubstrings }
         : {}),
     },
-    actions: draft.actions,
+    actions: normalizeRuleActions(draft.actions),
+  };
+}
+// The engine derives `notify` from the action list, so a draft never has to carry it.
+function normalizeRuleActions(actions: TrapRuleDraft['actions']): TrapRuleDraft['actions'] {
+  if (!actions.actions) return actions;
+  return {
+    ...actions,
+    version: 2,
+    notify: actions.actions.some(
+      (action) => action.enabled !== false && action.kind === 'notify',
+    ),
   };
 }
 function rulePatchMatches(item: TrapRule, patch: Partial<TrapRuleDraft>): boolean {
@@ -977,19 +989,19 @@ function canonicalize(value: unknown): unknown {
 function safeMessage(cause: unknown): string {
   const raw = message(cause);
   return /authkey|privkey|password|secret|community/i.test(raw)
-    ? 'The engine rejected the secret-bearing trap configuration.'
+    ? translateNow('trapsUi.secretRejected')
     : raw;
 }
 
 function sensitiveCommandError(): Error {
   return new Error(
-    'The engine rejected the secret-bearing trap configuration. Re-enter the keys to retry.',
+    translateNow('trapsUi.secretRejectedReenter'),
   );
 }
 
 function discardSensitive(command: Command): void {
   if (!command.sensitive) return;
-  command.run = () => Promise.reject(new Error('Re-enter the SNMPv3 keys before retrying.'));
+  command.run = () => Promise.reject(new Error(translateNow('trapsUi.reenterKeys')));
 }
 
 interface ControllerEntry {

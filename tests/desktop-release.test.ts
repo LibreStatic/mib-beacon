@@ -1,3 +1,4 @@
+import { settingsSource } from '../packages/app/src/settings-source.testkit';
 import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +17,7 @@ import {
 } from '../apps/desktop/src/main/update-controller';
 import { PackagedUpdateSmoke, deriveRc2Version } from '../apps/desktop/src/main/update-smoke';
 
-function updateFixture(packaged = true) {
+function updateFixture(packaged = true, selfUpdate?: boolean) {
   const updater = Object.assign(new EventEmitter(), {
     autoDownload: true,
     autoInstallOnAppQuit: false,
@@ -35,6 +36,7 @@ function updateFixture(packaged = true) {
       preferences = next;
     },
     emit: (status) => statuses.push(status.phase),
+    selfUpdate,
   });
   return { controller, updater, statuses, getPreferences: () => preferences };
 }
@@ -176,18 +178,41 @@ describe('desktop Linux packaging', () => {
   });
 
   it('gives every Settings switch a stable accessible name', () => {
-    const settings = readFileSync(
-      new URL('../packages/app/src/screens/SettingsScreen.tsx', import.meta.url),
-      'utf8',
-    );
+    const settings = settingsSource();
     expect(settings).toContain('accessibilityLabel={label}');
-    expect(settings).toContain('accessibilityLabel={`Enable ${source.name}`}');
-    expect(settings.match(/<ThemedSwitch/g)).toHaveLength(2);
+    expect(settings).toContain('accessibilityLabel="Enable {{name}}"');
+    const switches = settings.match(/<ThemedSwitch\b[\s\S]*?\/>/g) ?? [];
+    expect(switches.length).toBeGreaterThanOrEqual(2);
+    for (const control of switches) expect(control).toContain('accessibilityLabel=');
     expect(settings.match(/accessibilityLabel=/g)?.length).toBeGreaterThanOrEqual(2);
   });
 });
 
 describe('desktop update controller', () => {
+  it('sends an unsigned macOS build to the release page instead of failing to download', async () => {
+    const { controller, updater } = updateFixture(true, false);
+    updater.emit('update-available', { version: '9.9.9' } as never);
+
+    const status = await controller.download();
+
+    expect(updater.downloadUpdate).not.toHaveBeenCalled();
+    expect(status.message).toContain('https://github.com/LibreStatic/mib-beacon/releases');
+  });
+
+  it('publishes the zip that the macOS updater downloads', () => {
+    const manifest = JSON.parse(
+      readFileSync(new URL('../apps/desktop/package.json', import.meta.url), 'utf8'),
+    ) as { build: { mac: { target: string[] } } };
+    expect(manifest.build.mac.target).toEqual(['dmg', 'zip']);
+    const workflow = readFileSync(
+      new URL('../.github/workflows/release.yml', import.meta.url),
+      'utf8',
+    );
+    expect(workflow).toContain('--mac dmg zip --x64 --arm64');
+    expect(workflow).toContain('--config.extraMetadata.mibbeaconSelfUpdate=true');
+    expect(workflow).toContain('apps/desktop/release/*.zip');
+  });
+
   it('defaults to privacy-preserving disabled automatic checks and permits a manual check', async () => {
     const { controller, updater } = updateFixture();
     expect(controller.snapshot().status.phase).toBe('disabled');

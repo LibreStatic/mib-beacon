@@ -2,11 +2,17 @@ import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
 
 // Builds the browser bundle (react-native-web) served by the LAN server.
+const extensions = ['.web.tsx', '.web.ts', '.web.js', '.tsx', '.ts', '.jsx', '.js', '.json'];
+
 export default defineConfig({
+  // The dev server pre-bundles with esbuild, which needs the platform extensions too;
+  // without them react-native-svg resolves its native Fabric files.
+  optimizeDeps: { esbuildOptions: { resolveExtensions: extensions } },
+  worker: { format: 'es' },
   root: resolve(import.meta.dirname, 'src/web'),
   resolve: {
     alias: { 'react-native': 'react-native-web' },
-    extensions: ['.web.tsx', '.web.ts', '.web.js', '.tsx', '.ts', '.jsx', '.js', '.json'],
+    extensions,
   },
   define: {
     global: 'globalThis',

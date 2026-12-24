@@ -1,9 +1,9 @@
 # Custom MIB source examples
 
-External resolution is disabled on a fresh install. Enable the resolver and
-approve the disclosure prompt before testing a source. Imported definitions are
-untrusted input: review diagnostics and source attribution before using them for
-Set operations.
+External resolution is enabled on a fresh install, but nothing is contacted until
+you approve the prompt that names the hosts; automatic resolution of missing
+imports is off by default. Imported definitions are untrusted input: review
+diagnostics and source attribution before using them for Set operations.
 
 ## HTTP template
 
@@ -39,6 +39,31 @@ URL JSONPath:  $.modules[*].download
 
 Preview fetches the live catalog and shows at most the first 4 KiB of raw JSON.
 A name path is optional when module names can be derived safely from URLs.
+
+Downloads are limited to the catalog's own host. If the catalog points at other
+hosts, the preview lists them; add the ones you accept to **Additional download
+hosts**, which also adds them to the consent prompt. Engine servers refuse
+private and link-local addresses on those hosts unless you allow private
+addresses for the source.
+
+## SFTP and SCP
+
+Use **Read host key** to fetch the server's SHA-256 fingerprint. No credential is
+sent while reading it. Compare the value with the one your server administrator
+published, confirm it, and save. SSH sources need an engine host with encrypted
+secret storage.
+
+## Browsing and importing remote files
+
+**Settings → Resolver sources** can browse WebDAV, SSH, and FTP sources. Select a
+file to import it or copy its path; the same actions are in the Command Palette.
+
+## Vendor MIB packs
+
+Packs are signed bundles from a publisher you trust. Add a publisher with its
+HTTPS manifest URL and Ed25519 public key, and confirm the fingerprint. Before
+anything is downloaded you review the version, license, size, modules, and hosts.
+Daily update checks are off by default and the storage quota is configurable.
 
 ## FTP / explicit FTPS
 

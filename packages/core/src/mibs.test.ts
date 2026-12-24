@@ -26,11 +26,11 @@ const OTHER_MIB = TOY_MIB.replaceAll('TOY-MIB', 'OTHER-MIB')
   .replaceAll('99999', '99998');
 
 function makeEngine(dbPath: string) {
-  return createEngine(createNodeTransport({ dataDir: tmpdir() }), { dbPath });
+  return createEngine(createNodeTransport({ host: 'cli-local', dataDir: tmpdir() }), { dbPath });
 }
 
 function persistenceFailingEngine(http?: HttpClient) {
-  const base = createNodeTransport({ dataDir: tmpdir() });
+  const base = createNodeTransport({ host: 'cli-local', dataDir: tmpdir() });
   let rejectCatalogWrite = false;
   const transport = {
     ...base,
@@ -142,6 +142,8 @@ describe('engine mibs domain', () => {
     const engine = makeEngine(':memory:');
     const result = await engine.mibs.importTexts([{ name: 'TOY-MIB', content: TOY_MIB }]);
     expect(result.loaded).toContain('TOY-MIB');
+    expect(await engine.mibs.source('TOY-MIB')).toBe(TOY_MIB);
+    expect(await engine.mibs.source('SNMPv2-SMI')).toBeNull();
 
     const modules = await engine.mibs.list();
     expect(modules.some((m) => m.name === 'TOY-MIB' && !m.isBase)).toBe(true);
@@ -199,7 +201,9 @@ describe('engine mibs domain', () => {
   it('stores a content-addressed private copy for every persisted source document', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'mibbeacon-content-addressed-'));
     const dbPath = join(dir, 'mibbeacon.db');
-    const engine = createEngine(createNodeTransport({ dataDir: dir }), { dbPath });
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: dir }), {
+      dbPath,
+    });
     await engine.mibs.importTexts([{ name: 'TOY-MIB', content: TOY_MIB }]);
 
     const db = nodeStorageFactory.open(dbPath);
@@ -232,7 +236,8 @@ describe('engine mibs domain', () => {
       files: [{ name: 'replacement.mib', content: replacement }],
       replaceModules: ['TOY-MIB'],
     });
-    for (let index = 0; index < 100; index += 1) {
+    // The replacement runs in the parser worker, whose cold start takes seconds.
+    for (let index = 0; index < 4_000; index += 1) {
       const status = await engine2.resolver.status(operation.handleId);
       if (status && ['done', 'error'].includes(status.state)) break;
       await new Promise((resolve) => setTimeout(resolve, 5));

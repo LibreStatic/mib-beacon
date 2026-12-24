@@ -11,7 +11,7 @@ async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), 'mib-cache-clear-'));
   const db = nodeStorageFactory.open(':memory:');
   runMigrations(db);
-  const files = createNodeTransport({ dataDir: directory }).files;
+  const files = createNodeTransport({ host: 'cli-local', dataDir: directory }).files;
   const cache = new PersistentMibCache(db, files);
   await cache.put({
     module: 'IF-MIB',

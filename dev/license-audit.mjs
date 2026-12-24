@@ -7,7 +7,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const inventoryPath = resolve(root, 'packages/app/src/generated/third-party-licenses.json');
 const releaseInfoPath = resolve(root, 'packages/app/src/generated/release-info.ts');
 const engineVersionPath = resolve(root, 'packages/core/src/generated/version.ts');
-const targets = ['@mibbeacon/desktop', '@mibbeacon/mobile'];
+const targets = ['@mibbeacon/desktop', '@mibbeacon/mobile', '@mibbeacon/server'];
 const compatibleLicenses = new Set([
   '0BSD',
   'Apache 2.0',

@@ -119,12 +119,14 @@ describe('keyboard action catalog', () => {
     const ids = KEYBOARD_ACTION_CATALOG.map(({ id }) => id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(Object.keys(KEYBOARD_ACTION_IDS)).toEqual([
+      'query',
       'browse',
       'tools',
       'traps',
       'packets',
       'agents',
       'liveMibs',
+      'mibWorkspace',
       'settings',
     ]);
     expect(KEYBOARD_ACTION_CATALOG.every(({ keyboardSuitable }) => keyboardSuitable)).toBe(true);
@@ -180,6 +182,14 @@ describe('keyboard action catalog', () => {
     expect(navigate).toHaveBeenCalledWith('tools');
     expect(fallbacks.find(({ id }) => id === 'packets:clear')?.execute()).toBe(false);
     expect(navigate).toHaveBeenLastCalledWith('browse');
+
+    const openWorkspace = vi.fn();
+    const workspaceFallback = catalogFallbackActions(navigate, openWorkspace).find(
+      ({ id }) => id === 'mib-workspace:open',
+    );
+    expect(workspaceFallback?.execute()).toBe(false);
+    expect(openWorkspace).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenLastCalledWith('mibs');
   });
 
   it('keeps an action searchable by its stable ID after a fallback hands ownership to a route', () => {

@@ -167,19 +167,47 @@ export const THEME_PALETTES = { light, dark } as const;
 const SPACE = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
 const TYPE = { caption: 11, label: 12, body: 13, base: 14, title: 16 } as const;
 
+/** Blends an opaque `#rrggbb` color toward black or white. */
+function mixToward(color: string, target: '#000000' | '#ffffff', amount: number): string {
+  const end = target === '#ffffff' ? 255 : 0;
+  const channels = [1, 3, 5].map((start) => {
+    const value = Number.parseInt(color.slice(start, start + 2), 16);
+    return Math.round(value + (end - value) * amount)
+      .toString(16)
+      .padStart(2, '0');
+  });
+  return `#${channels.join('')}`;
+}
+
+const worstContrast = (color: string, backgrounds: readonly string[]): number =>
+  Math.min(...backgrounds.map((background) => colorContrast(color, background)));
+
+/**
+ * Keeps the theme's color when it is readable, otherwise the closest lighter or darker shade
+ * that is, so repair preserves the theme's intent. Never throws: when no color satisfies every
+ * background, the more readable of black and white wins.
+ */
 function readableOn(
   candidate: string,
   backgrounds: readonly string[],
   fallback: string,
   minimum: number,
 ): string {
-  const candidates = [candidate, fallback, '#ffffff', '#000000'];
-  for (const color of candidates) {
-    if (backgrounds.every((background) => colorContrast(color, background) >= minimum)) {
-      return color;
+  const passes = (color: string) => worstContrast(color, backgrounds) >= minimum;
+  if (passes(candidate)) return candidate;
+  const opaque = opaqueColor(candidate, backgrounds[0] ?? '#000000');
+  if (/^#[0-9a-f]{6}$/i.test(opaque)) {
+    for (let step = 1; step < 20; step += 1) {
+      for (const target of ['#ffffff', '#000000'] as const) {
+        const shade = mixToward(opaque, target, step / 20);
+        if (passes(shade)) return shade;
+      }
     }
   }
-  throw new Error(`Theme contrast normalization could not satisfy ${minimum}:1`);
+  if (passes(fallback)) return fallback;
+  return worstContrast('#ffffff', backgrounds) >= worstContrast('#000000', backgrounds)
+    ? '#ffffff'
+    : '#000000';
 }
 
 function backgroundBehind(
@@ -191,15 +219,18 @@ function backgroundBehind(
   for (const color of [candidate, fallback, '#000000', '#ffffff']) {
     if (colorContrast(foreground, color) >= minimum) return color;
   }
-  throw new Error(`Theme background normalization could not satisfy ${minimum}:1`);
+  return colorContrast(foreground, '#ffffff') >= colorContrast(foreground, '#000000')
+    ? '#ffffff'
+    : '#000000';
 }
 
+/** A pressed fill that differs from `avoid`, or `null` when the foreground allows none. */
 function distinctBackgroundBehind(
   candidates: readonly string[],
   foreground: string,
   avoid: string,
   minimum: number,
-): string {
+): string | null {
   for (const color of [...candidates, '#f2f2f2', '#121212', '#000000', '#ffffff']) {
     const opaque = opaqueColor(color, avoid);
     if (
@@ -209,9 +240,7 @@ function distinctBackgroundBehind(
       return opaque;
     }
   }
-  throw new Error(
-    `Theme pressed-state normalization could not satisfy ${minimum}:1 for ${foreground} away from ${avoid}`,
-  );
+  return null;
 }
 
 export function normalizeThemePaletteContrast(palette: ThemePalette): ThemePalette {
@@ -272,8 +301,6 @@ export function normalizeThemePaletteContrast(palette: ThemePalette): ThemePalet
     ) >= 4.5
       ? input.errorSoft
       : fallback.errorSoft;
-  palette = { ...palette, accentSoft, errorSoft };
-  const accentSoftBackground = opaqueColor(accentSoft, palette.surfaceAlt);
   const errorSoftBackground = opaqueColor(errorSoft, palette.surfaceAlt);
   const contentBackgrounds = [
     palette.bg,
@@ -281,9 +308,25 @@ export function normalizeThemePaletteContrast(palette: ThemePalette): ThemePalet
     palette.surfaceAlt,
     palette.workbench.inputBackground,
   ];
-  const text = readableOn(palette.text, contentBackgrounds, fallback.text, 4.5);
-  const textDim = readableOn(palette.textDim, contentBackgrounds, fallback.textDim, 4.5);
-  const mono = readableOn(palette.mono, contentBackgrounds, fallback.mono, 4.5);
+  // Selected rows put body and dim copy on the accent tint over any of these surfaces.
+  const textInputs = [
+    [palette.text, fallback.text],
+    [palette.textDim, fallback.textDim],
+    [palette.mono, fallback.mono],
+  ] as const;
+  const tinted = contentBackgrounds.map((background) => opaqueColor(accentSoft, background));
+  const tintReadable = textInputs.every(([candidate, spare]) => {
+    const all = [...contentBackgrounds, ...tinted];
+    return worstContrast(readableOn(candidate, all, spare, 4.5), all) >= 4.5;
+  });
+  // A tint no text color can sit on is dropped rather than left unreadable.
+  const selectionTint = tintReadable ? accentSoft : palette.surfaceAlt;
+  const textBackgrounds = tintReadable ? [...contentBackgrounds, ...tinted] : contentBackgrounds;
+  palette = { ...palette, accentSoft: selectionTint, errorSoft };
+  const accentSoftBackground = opaqueColor(selectionTint, palette.surfaceAlt);
+  const [text, textDim, mono] = textInputs.map(([candidate, spare]) =>
+    readableOn(candidate, textBackgrounds, spare, 4.5),
+  ) as [string, string, string];
   const accent = readableOn(
     palette.accent,
     [...contentBackgrounds, accentSoftBackground],
@@ -409,22 +452,64 @@ export function normalizeThemePaletteContrast(palette: ThemePalette): ThemePalet
   };
 }
 
-function createComponentStates(palette: ThemePalette): ThemeComponentStates {
-  const selectedBackground = opaqueColor(palette.workbench.selectionBackground, palette.surfaceAlt);
+/** `amount` of `color` painted over the opaque `under`. */
+function blend(color: string, under: string, amount: number): string {
+  const top = opaqueColor(color, under);
+  const channels = [1, 3, 5].map((start) => {
+    const a = Number.parseInt(top.slice(start, start + 2), 16);
+    const b = Number.parseInt(under.slice(start, start + 2), 16);
+    return Math.round(b + (a - b) * amount)
+      .toString(16)
+      .padStart(2, '0');
+  });
+  return `#${channels.join('')}`;
+}
+
+function createComponentStates(
+  palette: ThemePalette,
+  themeAccent: string,
+  highContrast: boolean,
+): ThemeComponentStates {
+  const dark = palette.scheme === 'dark';
+  const surface = opaqueColor(palette.surface, THEME_PALETTES[palette.scheme].surface);
+  const selectedBackground = blend(palette.accent, surface, dark ? 0.26 : 0.16);
   const selectedForeground = readableOn(palette.text, [selectedBackground], palette.text, 4.5);
-  const primaryBackground = opaqueColor(palette.accent, palette.surfaceAlt);
+  const headerBackground = blend(
+    palette.accent,
+    opaqueColor(palette.surfaceAlt, surface),
+    dark ? 0.08 : 0.05,
+  );
+  // High-contrast themes keep their strong rules; elsewhere the rule is only a hint.
+  let divider = highContrast ? palette.border : blend(palette.border, surface, 0.34);
+  if (colorContrast(divider, surface) < 1.15) divider = blend(palette.text, surface, 0.18);
+  const status = (color: string) => {
+    const background = blend(color, surface, dark ? 0.22 : 0.15);
+    return { background, foreground: readableOn(color, [background], palette.text, 4.5) };
+  };
+  // Buttons keep the theme's own accent fill; `palette.accent` is the shade readable as text.
+  const primaryBackground = opaqueColor(themeAccent, palette.surfaceAlt);
   const primaryForeground = readableOn(
     palette.accentText,
     [primaryBackground],
     palette.accentText,
     4.5,
   );
-  const pressedBackground = distinctBackgroundBehind(
+  const distinct = distinctBackgroundBehind(
     [palette.workbench.selectionBackground, palette.surfaceAlt, palette.bg],
     primaryForeground,
     primaryBackground,
     4.5,
   );
+  // Some mid-tone labels only read on the fill itself: swap the whole pair when pressed.
+  const inverted =
+    colorContrast('#ffffff', primaryBackground) >= colorContrast('#000000', primaryBackground);
+  const pressedBackground = distinct ?? (inverted ? '#ffffff' : '#000000');
+  const pressedForeground = distinct ? primaryForeground : inverted ? '#000000' : '#ffffff';
+  const primaryBorder = [palette.bg, palette.surface].every(
+    (surface) => colorContrast(primaryBackground, surface) >= 3,
+  )
+    ? 'transparent'
+    : readableOn(palette.accent, [palette.bg, palette.surface], palette.text, 3);
   const disabledBackground = palette.surfaceAlt;
   const hoverBackground = opaqueColor(palette.workbench.hoverBackground, palette.surfaceAlt);
   const dangerBackground = opaqueColor(palette.errorSoft, palette.surfaceAlt);
@@ -437,17 +522,33 @@ function createComponentStates(palette: ThemePalette): ThemeComponentStates {
     4.5,
   );
   return {
+    table: {
+      headerBackground,
+      headerForeground: readableOn(palette.text, [headerBackground], palette.text, 4.5),
+      headerAccent: readableOn(palette.accent, [headerBackground], palette.text, 4.5),
+    },
+    divider,
+    status: {
+      info: status(palette.semantic.severity.info),
+      success: status(palette.ok),
+      warning: status(palette.warn),
+      danger: status(palette.error),
+      critical: status(palette.semantic.severity.critical),
+      neutral: status(palette.textDim),
+    },
     selected: {
       background: selectedBackground,
       foreground: selectedForeground,
       mutedForeground: readableOn(palette.textDim, [selectedBackground], selectedForeground, 4.5),
       icon: readableOn(palette.accent, [selectedBackground], selectedForeground, 4.5),
-      border: readableOn(palette.accent, [selectedBackground], selectedForeground, 3),
+      border: readableOn(palette.accent, [selectedBackground, surface], selectedForeground, 3),
     },
     primaryButton: {
       background: primaryBackground,
       foreground: primaryForeground,
       pressedBackground,
+      pressedForeground,
+      border: primaryBorder,
       focusInner: readableOn(palette.focus, [primaryBackground], palette.focus, 3),
       focusOuter: palette.focus,
     },
@@ -520,7 +621,11 @@ export function createTheme(
         : { mode: density, controlMinHeight: 44, rowMinHeight: 44, gap: 8, fontScale: 1 },
     space: { ...SPACE },
     type: { ...TYPE },
-    components: createComponentStates(palette),
+    components: createComponentStates(
+      palette,
+      selected?.palette.accent ?? THEME_PALETTES[scheme].accent,
+      selected?.highContrast ?? false,
+    ),
   };
 }
 export function contrastRatio(foreground: string, background: string): number {

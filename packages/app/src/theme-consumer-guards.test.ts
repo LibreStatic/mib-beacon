@@ -55,6 +55,7 @@ describe('theme component-state consumers', () => {
       source.indexOf('export function normalizeThemePaletteContrast'),
     );
     expect(repair).not.toContain('return fallback;');
-    expect(repair).toContain('throw new Error');
+    // Throwing here blanked the whole app (theme-hostile.test.ts covers the behavior).
+    expect(repair).not.toContain('throw new Error');
   });
 });

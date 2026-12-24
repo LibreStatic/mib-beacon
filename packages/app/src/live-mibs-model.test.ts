@@ -7,6 +7,7 @@ import {
   inferLiveMibEditor,
   markLiveCellUncertain,
   mergeLiveCellRemote,
+  rebaseLiveCellDraft,
   normalizeLiveMibSettings,
   resolveLiveMibSettings,
   succeedLiveCellWrite,
@@ -40,7 +41,9 @@ describe('live MIB settings', () => {
       writeDebounceMs: 2_000,
       documentAutoCollapseThreshold: 1,
     });
-    expect(resolveLiveMibSettings(global, { scanConcurrency: 2, showReadOnly: true })).toMatchObject({
+    expect(
+      resolveLiveMibSettings(global, { scanConcurrency: 2, showReadOnly: true }),
+    ).toMatchObject({
       scanConcurrency: 2,
       showReadOnly: true,
       refreshIntervalMs: 500,
@@ -74,9 +77,9 @@ describe('live MIB editor selection', () => {
     expect(inferLiveMibEditor({ syntax: 'Integer32', numericRanges: [{ min: 0, max: 10 }] })).toBe(
       'number',
     );
-    expect(inferLiveMibEditor({ syntax: 'OCTET STRING', sizeRanges: [{ min: 0, max: 65_535 }] })).toBe(
-      'binary',
-    );
+    expect(
+      inferLiveMibEditor({ syntax: 'OCTET STRING', sizeRanges: [{ min: 0, max: 65_535 }] }),
+    ).toBe('binary');
   });
 });
 
@@ -121,6 +124,14 @@ describe('live cell transaction state', () => {
       requestId: 6,
       error: 'Request timed out',
     });
+  });
+
+  it('confirms the device value, not the old one, when a conflicted draft is reapplied', () => {
+    const rebased = rebaseLiveCellDraft(mergeLiveCellRemote(cell(), 'remote'));
+    expect(rebased).toMatchObject({ confirmedValue: 'remote', draftValue: 'new', phase: 'dirty' });
+    expect(rebased.remoteValue).toBeUndefined();
+    // The same device value arriving again is no longer a conflict.
+    expect(mergeLiveCellRemote(rebased, 'remote').phase).toBe('dirty');
   });
 
   it('preserves a draft and exposes a conflict when the device changes remotely', () => {

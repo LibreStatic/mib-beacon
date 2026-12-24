@@ -50,6 +50,8 @@ declare module 'net-snmp' {
     version?: number;
     idBitsSize?: number;
     dgramModule?: unknown;
+    /** SNMPv3 contextName. */
+    context?: string;
   }
 
   export interface V3User {
@@ -160,6 +162,7 @@ declare module 'net-snmp' {
       disableAuthorization?: boolean;
       includeAuthentication?: boolean;
       engineID?: string;
+      dgramModule?: unknown;
     },
     callback: (error: Error | null, notification: Notification) => void,
   ): Receiver;

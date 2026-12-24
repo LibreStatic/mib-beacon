@@ -52,7 +52,7 @@ describe('AgentStore secret compensation', () => {
     };
     const store = new AgentStore(
       wrapped,
-      createNodeTransport({ dataDir: '.', secrets }),
+      createNodeTransport({ host: 'cli-local', dataDir: '.', secrets }),
       () => 123,
     );
     const created = await store.api.create({
@@ -130,7 +130,7 @@ describe('AgentStore secret compensation', () => {
           return db.run(sql, params);
         },
       };
-      const store = new AgentStore(wrapped, createNodeTransport({ dataDir: '.', secrets }));
+      const store = new AgentStore(wrapped, createNodeTransport({ host: 'cli-local', dataDir: '.', secrets }));
       await expect(
         store.api.create({
           profile: { name: 'A', host: '127.0.0.1', version: 'v3' },
@@ -171,7 +171,7 @@ describe('AgentStore secret compensation', () => {
           return db.transaction(fn);
         },
       };
-      const store = new AgentStore(wrapped, createNodeTransport({ dataDir: '.', secrets }));
+      const store = new AgentStore(wrapped, createNodeTransport({ host: 'cli-local', dataDir: '.', secrets }));
       const saved = await store.api.create({
         profile: { name: 'A', host: '127.0.0.1', version: 'v2c' },
         secrets: { community: 'old-value' },
@@ -221,7 +221,7 @@ describe('AgentStore secret compensation', () => {
         return db.run(sql, params);
       },
     };
-    const store = new AgentStore(wrapped, createNodeTransport({ dataDir: '.', secrets }));
+    const store = new AgentStore(wrapped, createNodeTransport({ host: 'cli-local', dataDir: '.', secrets }));
     const failure = await store.api
       .create({
         profile: { name: 'A', host: '127.0.0.1', version: 'v2c' },
@@ -261,7 +261,7 @@ describe('AgentStore secret compensation', () => {
           return fn();
         }),
     };
-    const store = new AgentStore(wrapped, createNodeTransport({ dataDir: '.', secrets }));
+    const store = new AgentStore(wrapped, createNodeTransport({ host: 'cli-local', dataDir: '.', secrets }));
     const saved = await store.api.create({
       profile: { name: 'A', host: '127.0.0.1', version: 'v2c' },
       secrets: { community: 'old-value' },
@@ -297,7 +297,7 @@ describe('AgentStore secret compensation', () => {
         return db.run(sql, params);
       },
     };
-    const store = new AgentStore(wrapped, createNodeTransport({ dataDir: '.', secrets }));
+    const store = new AgentStore(wrapped, createNodeTransport({ host: 'cli-local', dataDir: '.', secrets }));
     const saved = await store.api.create({
       profile: { name: 'A', host: '127.0.0.1', version: 'v2c' },
       secrets: { community: 'old-value' },
@@ -337,7 +337,7 @@ describe('AgentStore secret compensation', () => {
         return db.run(sql, params);
       },
     };
-    const store = new AgentStore(wrapped, createNodeTransport({ dataDir: '.', secrets }));
+    const store = new AgentStore(wrapped, createNodeTransport({ host: 'cli-local', dataDir: '.', secrets }));
     const saved = await store.api.create({
       profile: { name: 'A', host: '127.0.0.1', version: 'v2c' },
       secrets: { community: 'old-value' },

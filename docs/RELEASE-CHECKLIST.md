@@ -6,6 +6,9 @@ clean-platform, real-credential, publication, or update-path observations.
 
 ## Automated readiness (2026-07-13 local evidence)
 
+The checked items below were observed with version `0.0.1-beta.1` unless an item says
+otherwise. They are not evidence for later versions; repeat them for each candidate.
+
 - [x] Canonical version/tag metadata and generated engine/About identity are consistent.
 - [x] Production dependency licenses are generated and rejected if unknown or incompatible.
 - [x] Desktop updater, opt-in automatic checks, and `.mib`/`.my`/`.smi` review routing have tests.
@@ -14,13 +17,14 @@ clean-platform, real-credential, publication, or update-path observations.
 - [x] Release payload scanning rejects vendor MIBs, sensitive filenames, private keys, and common tokens.
 - [x] Immutable x86_64/aarch64 Flatpak sources and checksums are generated and tested.
 - [x] Release CI defines Linux/Windows/macOS/Android/iOS builds, Electron xvfb smoke, Android
-      emulator smoke, one-day artifact retention, checksums, prerelease publication, and storage
-      housekeeping.
+      emulator smoke, one-day package artifact retention (seven days for Android audit evidence),
+      checksums, publication, and release retention (last 5 stable releases and the previous
+      prerelease, applied only after the publication is verified).
 - [x] Manual tagged runs expose independent AppImage, deb, rpm, Flatpak, NSIS, dmg, APK, AAB,
       and IPA toggles; tag pushes still select the complete production inventory.
-- [x] Tagged desktop jobs refuse missing Windows/macOS signing credentials and verify Authenticode,
-      Developer ID, Gatekeeper assessment, and the stapled notarization ticket; Android CI verifies
-      the APK and AAB signatures before upload.
+- [x] Tag pushes build clearly named unsigned Windows/macOS packages. Runs that select the signed
+      variants refuse missing credentials and verify Authenticode, Developer ID, Gatekeeper, and
+      the stapled notarization ticket; Android CI verifies the APK and AAB signatures before upload.
 - [x] A tagged `-rc.2` publication automatically downloads and installs the matching `-rc.1`
       AppImage and NSIS builds, invokes the explicit updater smoke, and retains restart/version
       evidence; a live rc2 run is still required before checking the update-path item below.
@@ -76,10 +80,9 @@ clean-platform, real-credential, publication, or update-path observations.
       appear, and the application exits zero. The retained report also records the default Ubuntu
       user-namespace denial and AppImage `--no-sandbox` fallback; README recommends Flatpak or a
       native package where process isolation matters.
-- [x] README installation guidance requires signing/notarization for tagged public Windows/macOS
-      releases while labeling unsigned local builds separately, and its Linux `setcap` example uses
-      the packaged `/opt/MIB Beacon/mib-beacon` executable. Release-metadata tests enforce these
-      documentation contracts.
+- [x] README installation guidance states that tagged Windows/macOS packages are unsigned by
+      default and documents trap port 162 without file capabilities. Release-metadata tests enforce
+      these documentation contracts.
 - [x] The Plan 09 browser audit archived 42 light/dark screenshots across phone/tablet/desktop and
       passed 92 route, shortcut, named-control, overflow, console-error, and in-page-error checks.
 - [x] The packaged Wayland Flatpak accepted real native portal selections and completed import,
@@ -102,7 +105,7 @@ clean-platform, real-credential, publication, or update-path observations.
 - [x] `pnpm verify:release-metadata`, typecheck, lint, and the full test suite pass.
 - [x] GPL license and third-party notices are present; no vendor MIBs or secrets are bundled.
 - [ ] SHA-256 checksums match every uploaded artifact.
-- [ ] The tag matches the canonical package version (initial beta: `v0.0.1-beta.1`).
+- [ ] The tag is `v<version>` of the root `package.json`, and `docs/releases/v<version>.md` exists.
 
 ## Desktop packages
 
@@ -135,7 +138,8 @@ clean-platform, real-credential, publication, or update-path observations.
 - [ ] The hosted macOS workflow produces an unsigned device IPA and archive inspection confirms the
       expected application payload; physical iOS installation is explicitly waived on this Linux host.
 - [ ] Signing/notarization status and any unsigned-build warnings are documented.
-- [ ] The GitHub prerelease is published automatically and contains every documented distributable plus `SHA256SUMS`.
-- [ ] Temporary Actions artifacts use one-day retention.
-- [ ] The workflow summary records the 500 MB soft-cap calculation and any deleted releases; Git tags remain intact.
+- [ ] The GitHub release is published automatically (as a prerelease only when the version has a
+      suffix) and contains every documented distributable plus `SHA256SUMS`.
+- [ ] Temporary package artifacts use one-day retention.
+- [ ] The workflow summary lists any releases deleted by retention; Git tags remain intact.
 - [x] The Flathub manifest uses immutable release sources and checksums before submission.

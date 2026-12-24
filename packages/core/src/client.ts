@@ -12,12 +12,47 @@ export {
   type Unsubscribe,
 } from './events';
 export { MibBeaconError, type MibBeaconErrorCode } from './errors';
-export { inferWireType, validateVarbindInput } from './snmp/wire-types';
+export {
+  editableVarbindValue,
+  inferWireType,
+  isBitsSyntax,
+  parseHexOctets,
+  validateVarbindInput,
+} from './snmp/wire-types';
+export type { WireTypeHints } from './snmp/wire-types';
 export type { RowStatusCreateResult } from './ops/row-status';
 export { decodeTableIndex, normalizeNumericOid } from '@mibbeacon/smi/client';
 export type {
   EngineAPI,
   EngineInfo,
+  EngineCapabilities,
+  CapabilityAvailability,
+  EngineCapabilitiesConfiguration,
+  RuntimeHost,
+  AutomationAPI,
+  AutomationAction,
+  AutomationEvent,
+  AutomationProfile,
+  AutomationProfileDraft,
+  AutomationProfileTestResult,
+  AutomationRun,
+  AutomationRunState,
+  AutomationSettings,
+  AutomationTrigger,
+  AutomationPreviewRequest,
+  AutomationPreviewResult,
+  DiagnosticsAPI,
+  DiagnosticsArtifact,
+  DiagnosticsCreateRequest,
+  DiagnosticsManifest,
+  DiagnosticsPreview,
+  DiagnosticsPreviewRequest,
+  MonitoringExportArtifact,
+  MonitoringExportPreview,
+  MonitoringExportRecord,
+  MonitoringExportRenderRequest,
+  MonitoringExportSaveInput,
+  MonitoringExportsAPI,
   GetRequest,
   SetRequest,
   WalkRequest,
@@ -54,6 +89,19 @@ export type {
   TrapRuleDraft,
   NotificationAgentSendRequest,
   MibsAPI,
+  MibWorkspaceAPI,
+  MibWorkspaceCloneInput,
+  MibWorkspaceCreateInput,
+  MibWorkspaceDocument,
+  MibWorkspaceDraftInput,
+  MibWorkspaceExport,
+  MibWorkspaceGetResult,
+  MibWorkspaceMetadata,
+  MibWorkspacePreviewResult,
+  MibWorkspaceRecovery,
+  MibWorkspaceRevision,
+  MibWorkspaceRevisionOperation,
+  MibWorkspaceSource,
   LiveMibsAPI,
   LiveMibSettings,
   LiveMibRefreshMode,
@@ -74,10 +122,20 @@ export type {
   ResolverOperationStatus,
   ResolverConsentResponse,
   ResolverSettings,
+  ResolverHealthSchedule,
+  ResolverHealthSchedulePatch,
+  ResolverSourceHealthSummary,
+  ResolverSourceHealthRecord,
   ResolverSourceDraft,
   ResolverSourceSecrets,
   ResolverSourceTestResult,
   ResolverSourcePreviewResult,
+  ResolverSourceBrowseResult,
+  ResolverSourceHostKeyResult,
+  ResolverSourceFileResult,
+  ResolverPackPublisherDraft,
+  ResolverPackConsent,
+  ResolverPackSettings,
   ResolverOperationResult,
   ResolverCacheStats,
   OidLookupRequest,
@@ -87,6 +145,14 @@ export type {
   VendorMibBrowseResult,
   ResolverResolveOptions,
   ResolverHistoryEntry,
+  ResolverPackState,
+  ResolverPackPublisher,
+  ResolverPackSummary,
+  ResolverPackConsentPreview,
+  ResolverPackOperationHandle,
+  ResolverPackOperationStatus,
+  ResolverPackEventPayload,
+  ResolverPacksAPI,
   PollMode,
   PollSeries,
   PollSeriesDraft,
@@ -104,7 +170,56 @@ export type {
   WalkDiffRow,
   PortViewRow,
   ToolsAPI,
+  SwitchMapAPI,
+  SwitchMapStartInput,
+  SwitchMapOperationStatus,
+  CiscoSnapshotAPI,
+  CiscoSnapshotStartInput,
+  CiscoSnapshotOperationStatus,
 } from './api/engine-api';
+export type {
+  SwitchMapCollectionResult,
+  SwitchMapProbeResult,
+  SwitchMapProbeResponse,
+  SwitchMapRoot,
+} from './tools/switch-map/service';
+export type { SwitchMapDiffRow, SwitchMapDiffKind } from './tools/switch-map/diff';
+export type {
+  SwitchMapSnapshot,
+  SwitchMapSnapshotSummary,
+} from './db/switch-map-store';
+export type {
+  CiscoSnapshot,
+  CiscoSnapshotSummary,
+} from './db/cisco-snapshot-store';
+export type {
+  CiscoSnapshotCollected,
+  CiscoSnapshotCollectedSection,
+  CiscoSnapshotCollectedValue,
+  CiscoSnapshotCollectorSection,
+} from './tools/cisco-snapshot/collectors';
+export type {
+  CiscoSnapshotProbeResult,
+  CiscoSnapshotSectionCapability,
+  CiscoSnapshotDetection,
+} from './tools/cisco-snapshot/types';
+export type {
+  CiscoSnapshotDiff,
+  CiscoSnapshotDiffRow,
+  CiscoSnapshotDiffKind,
+} from './tools/cisco-snapshot/diff';
+export type {
+  MonitoringExportDraft,
+  MonitoringExportFormat,
+  MonitoringExportModel,
+  MonitoringExportNode,
+  MonitoringExportValidation,
+  MonitoringNodeSelection,
+} from './exports/monitoring-model';
+export { expandMonitoringNode, resolveMonitoringNode } from './exports/resolve-node';
+export type { MonitoringMibLookup } from './exports/resolve-node';
+export type { DiagnosticSectionId } from './diagnostics/collectors';
+export type { RedactionOptions } from './diagnostics/redaction';
 export type { SourceConfig, SourceKind } from '@mibbeacon/resolver';
 export type {
   MibNodeKind,
@@ -141,5 +256,9 @@ export type {
   NotificationSendResult,
 } from './snmp/types';
 export type { TrapRecord, TrapReceiverConfig, TrapV3User } from './snmp/receiver';
-export type { PacketTraceEvent, PacketTraceServiceStatus, PacketTraceSettings } from './packet-trace';
+export type {
+  PacketTraceEvent,
+  PacketTraceServiceStatus,
+  PacketTraceSettings,
+} from './packet-trace';
 export { createEngineProxy, type ProxyAdapter, type BridgeResult } from './proxy';

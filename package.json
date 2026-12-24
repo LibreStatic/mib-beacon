@@ -12,7 +12,7 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   },
   "packageManager": "pnpm@10.33.2",
   "pnpm": {
@@ -23,6 +23,7 @@
     ]
   },
   "scripts": {
+    "generate:appliance-client": "node --import tsx dev/generate-appliance-client.mjs",
     "dev:desktop": "pnpm --filter @mibbeacon/desktop dev",
     "dev:mobile": "pnpm --filter @mibbeacon/mobile android",
     "dev:server": "pnpm --filter @mibbeacon/server dev",
@@ -33,11 +34,14 @@
     "dist:desktop": "pnpm --filter @mibbeacon/desktop dist",
     "release:prepare": "node dev/license-audit.mjs",
     "verify:licenses": "node dev/license-audit.mjs --check",
+    "verify:docs": "node dev/verify-docs.mjs",
     "verify:artifacts": "node dev/scan-release-artifacts.mjs apps/desktop/out apps/mobile/android/app/build/outputs/apk/release apps/mobile/android/app/build/outputs/bundle/release",
     "audit:linux-packages": "dev/audit/linux-package-smoke.sh",
     "audit:flatpak-interactive": "python3 dev/audit/flatpak-interactive-smoke.py",
     "audit:live-resolver": "tsx dev/audit/live-resolver-sources.ts --output docs/audits/live-resolver-sources.json",
+    "audit:parser-responsiveness": "tsx dev/audit/parser-responsiveness.ts",
     "audit:ui-browser": "python3 dev/audit/ui-browser-audit.py",
+    "audit:appliance-isolation": "python3 dev/audit/appliance-isolation-e2e.py",
     "verify:release-metadata": "vitest run tests/release-identity.test.ts",
     "spike:engine": "pnpm --filter @mibbeacon/core spike",
     "corpus:fetch": "tsx dev/corpus/fetch-corpus.ts",
@@ -45,10 +49,15 @@
     "audit:artifact-identity": "dev/audit/artifact-identity-smoke.sh",
     "audit:split-workspace": "python3 dev/audit/split-workspace-smoke.py",
     "audit:validation-matrix": "python3 dev/audit/validation-matrix.py",
-    "audit:ubuntu-vm-appimage": "dev/audit/ubuntu-vm-appimage-smoke/run.sh"
+    "audit:ubuntu-vm-appimage": "dev/audit/ubuntu-vm-appimage-smoke/run.sh",
+    "visual:test": "node dev/visual/run.mjs test",
+    "visual:update": "node dev/visual/run.mjs update",
+    "visual:record": "node dev/visual/record.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
+    "@playwright/test": "1.66.1",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^22.10.5",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
@@ -56,6 +65,7 @@
     "eslint-import-resolver-typescript": "^3.7.0",
     "eslint-plugin-import": "^2.31.0",
     "eslint-plugin-react-hooks": "^5.1.0",
+    "jsdom": "^31.3.0",
     "prettier": "^3.4.2",
     "react": "19.1.0",
     "react-dom": "19.1.0",

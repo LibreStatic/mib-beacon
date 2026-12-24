@@ -36,12 +36,20 @@ class BrowserAuditContractTests(unittest.TestCase):
             with self.assertRaisesRegex(audit.AuditFailure, "dirty worktree"):
                 audit.assert_commit_freshness(snapshot)
 
-    def test_remaining_scenarios_respects_an_only_filtered_plan(self) -> None:
-        chosen = audit.Scenario("chosen", "Chosen", "browse", "phone", "light", "", lambda _page: None)
-        skipped = audit.Scenario("skipped", "Skipped", "tools", "desktop", "dark", "", lambda _page: None)
-        remaining = audit.remaining_scenarios([chosen], {"chosen"})
-        self.assertEqual(remaining, [])
-        self.assertEqual(audit.remaining_scenarios([chosen, skipped], {"chosen"})[0]["id"], "skipped")
+    def test_complete_inventory_plans_every_required_feature_path(self) -> None:
+        planned = audit.scenarios("http://example.test", audit.FixtureConfig())
+        planned_paths = {
+            (feature, scenario.path)
+            for scenario in planned
+            for feature in scenario.features
+        }
+        required_paths = {
+            (feature, path)
+            for feature, paths in audit.FEATURE_REQUIREMENTS.items()
+            for path in paths
+        }
+        self.assertEqual(planned_paths, required_paths)
+        self.assertEqual(len({scenario.id for scenario in planned}), len(planned))
 
     def test_existing_output_requires_explicit_overwrite(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -49,7 +57,7 @@ class BrowserAuditContractTests(unittest.TestCase):
             output.mkdir()
             (output / "coverage.json").write_text("stale\n")
             with self.assertRaisesRegex(RuntimeError, "already exists"):
-                audit.Audit("http://127.0.0.1:8899", output)
+                audit.Audit("http://127.0.0.1:8899", output, audit.FixtureConfig())
 
     def test_expected_commit_rejection_preserves_existing_output(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -60,27 +68,39 @@ class BrowserAuditContractTests(unittest.TestCase):
             with patch.object(audit, "git_snapshot", return_value={"commit": "abc", "state": "dirty"}):
                 with patch.dict(os.environ, {"MIB_BEACON_AUDIT_COMMIT": "abc"}, clear=True):
                     with self.assertRaisesRegex(audit.AuditFailure, "dirty worktree"):
-                        audit.Audit("http://127.0.0.1:8899", output, overwrite=True)
+                        audit.Audit(
+                            "http://127.0.0.1:8899",
+                            output,
+                            audit.FixtureConfig(),
+                            overwrite=True,
+                        )
             self.assertEqual(marker.read_text(), "preserve me\n")
 
-    def test_route_and_legacy_coverage_include_all_required_modes(self) -> None:
+    def test_route_matrix_includes_all_required_routes_and_modes(self) -> None:
         routes = audit.route_scenarios("http://example.test")
         self.assertEqual(len(routes), len(audit.ROUTES) * len(audit.VIEWPORTS) * len(audit.THEMES))
-        interactions = audit.interaction_scenarios("http://example.test")
-        legacy = [item for item in interactions if item.id.startswith("legacy-mibs-")]
         self.assertEqual(
-            {item.id for item in legacy},
-            {f"legacy-mibs-{viewport}-{theme}" for viewport in audit.VIEWPORTS for theme in audit.THEMES},
+            {item.route for item in routes},
+            {route for route, _identity in audit.ROUTES},
         )
+        self.assertIn("mibs", {item.route for item in routes})
 
     def test_command_palette_scenario_exercises_off_route_handoff(self) -> None:
         scenario = next(
             item
-            for item in audit.interaction_scenarios("http://example.test")
-            if item.id == "command-palette-navigation"
+            for item in audit.interaction_scenarios(
+                "http://example.test", audit.FixtureConfig()
+            )
+            if item.id == "palette-fallback"
         )
-        self.assertIn("off-route catalog fallback", scenario.expected)
-        self.assertIn("hands ownership", scenario.expected)
+        self.assertIn("route", scenario.expected.lower())
+        self.assertIn("command-palette", scenario.features)
+
+    def test_reports_are_stored_per_commit_and_dirty_runs_are_kept_apart(self) -> None:
+        clean = audit.default_output({"commit": "a" * 40, "state": "clean"})
+        dirty = audit.default_output({"commit": "a" * 40, "state": "dirty"})
+        self.assertEqual(clean, audit.OUTPUT_ROOT / ("a" * 12))
+        self.assertEqual(dirty.name, "a" * 12 + "-dirty")
 
 
 if __name__ == "__main__":

@@ -6,18 +6,51 @@ import { resolve } from 'node:path';
  * react-native-web, resolve the platform `.web.*` extensions RN packages use,
  * and inject the __DEV__ global RN code expects.
  */
+const extensions = [
+  '.web.tsx',
+  '.web.ts',
+  '.web.jsx',
+  '.web.js',
+  '.tsx',
+  '.ts',
+  '.jsx',
+  '.js',
+  '.json',
+];
+
 export default defineConfig({
   main: {
     build: {
-      rollupOptions: { external: ['net-snmp', 'electron'] },
+      // cpu-features is an optional native addon of ssh2 that install does not
+      // compile; ssh2 catches the failed require at runtime.
+      rollupOptions: {
+        external: ['net-snmp', 'electron', 'cpu-features'],
+        input: {
+          index: resolve(import.meta.dirname, 'src/main/index.ts'),
+          // node-client loads this file from the directory of the main bundle.
+          'node-worker': resolve(
+            import.meta.dirname,
+            '../../packages/smi/src/worker/node-worker.ts',
+          ),
+        },
+        output: {
+          entryFileNames: (chunk) =>
+            chunk.name === 'node-worker' ? 'node-worker.cjs' : '[name].js',
+          // Lazy chunks must stay beside the worker: node-client resolves it from __dirname.
+          chunkFileNames: '[name]-[hash].js',
+        },
+      },
     },
   },
   preload: {},
   renderer: {
     resolve: {
       alias: { 'react-native': 'react-native-web' },
-      extensions: ['.web.tsx', '.web.ts', '.web.jsx', '.web.js', '.tsx', '.ts', '.jsx', '.js', '.json'],
+      extensions,
     },
+    // The dev server pre-bundles with esbuild, which needs the platform extensions too;
+    // without them react-native-svg resolves its native Fabric files.
+    optimizeDeps: { esbuildOptions: { resolveExtensions: extensions } },
     define: {
       global: 'globalThis',
       __DEV__: JSON.stringify(process.env.NODE_ENV !== 'production'),

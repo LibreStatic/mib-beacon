@@ -1,4 +1,8 @@
 /// <reference path="../../../smi/src/net-snmp.d.ts" />
+// Typed only where Node types are loaded; renderer bundles see it through type imports.
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore
+import dgram from 'dgram';
 import snmp from 'net-snmp';
 import type { Pdu, Receiver, Notification } from 'net-snmp';
 import { mapSnmpError } from '../errors';
@@ -68,6 +72,15 @@ export function trapOidFromPdu(pdu: Pdu): string | undefined {
 }
 
 /**
+ * In dual mode both sockets share a port. Without ipv6Only the "::" socket also
+ * claims IPv4 and fails with EADDRINUSE next to the 0.0.0.0 one.
+ */
+const receiverDgram = {
+  createSocket: (type: 'udp4' | 'udp6') =>
+    type === 'udp6' ? dgram.createSocket({ type, ipv6Only: true }) : dgram.createSocket(type),
+};
+
+/**
  * Thin wrapper over node-net-snmp's Receiver. Decodes each notification into a
  * structured-clone-safe TrapRecord and never crashes on a malformed packet.
  */
@@ -85,6 +98,9 @@ export class TrapReceiver {
 
   async start(cfg: TrapReceiverConfig): Promise<{ port: number; transports: ('udp4' | 'udp6')[] }> {
     const port = cfg.port ?? 1162;
+    // The socket layer would silently wrap an out-of-range number onto another port.
+    if (!Number.isInteger(port) || port < 0 || port > 65535)
+      throw new Error(`Listen port must be a whole number from 0 to 65535, not ${port}.`);
     try {
       const requested = cfg.transport ?? 'dual';
       let transports: ('udp4' | 'udp6')[] =
@@ -104,13 +120,26 @@ export class TrapReceiver {
       this.receiver = receiver;
       const authorizer = receiver.getAuthorizer();
       for (const c of cfg.communities ?? ['public']) authorizer.addCommunity(c);
-      for (const u of cfg.v3Users ?? []) authorizer.addUser(u);
+      this.setV3Users(cfg.v3Users ?? []);
       this.attachRawCapture(receiver);
       return { port, transports };
     } catch (e) {
       await this.closeCurrentReceiver();
       throw mapSnmpError(e);
     }
+  }
+
+  /** Replace the accepted USM users on a running receiver (add, change, revoke). */
+  setV3Users(users: TrapV3User[]): void {
+    const authorizer = this.receiver?.getAuthorizer() as
+      | (ReturnType<Receiver['getAuthorizer']> & {
+          getUsers(): { name: string }[];
+          deleteUser(name: string): void;
+        })
+      | undefined;
+    if (!authorizer) return;
+    for (const { name } of [...authorizer.getUsers()]) authorizer.deleteUser(name);
+    for (const user of users) authorizer.addUser(user);
   }
 
   get dropCount(): number {
@@ -137,9 +166,15 @@ export class TrapReceiver {
           : {}),
         disableAuthorization: cfg.disableAuthorization ?? false,
         includeAuthentication: true,
+        dgramModule: receiverDgram,
       },
       (error, notification) => {
         if (error) {
+          // Socket errors (bind, receive) are not notifications, so not drops.
+          if ((error as Error & { syscall?: string }).syscall) {
+            queueMicrotask(() => this.onError?.(mapSnmpError(error)));
+            return;
+          }
           this.drops += 1;
           queueMicrotask(() => {
             const processing = error as Error & { rinfo?: { address?: string; port?: number } };

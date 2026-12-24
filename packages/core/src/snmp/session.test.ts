@@ -74,7 +74,7 @@ describe('SnmpSession bulk and walk guards', () => {
   it('runs GetBulk with explicit sizing and decodes every returned varbind', async () => {
     fake.getBulk.mockImplementation((_oids, _nonRepeaters, _maxRepetitions, callback) =>
       callback(null, [
-        { oid: '1.3.6.1.2.1.1.1.0', type: snmp.ObjectType.Integer, value: 7 },
+        [{ oid: '1.3.6.1.2.1.1.1.0', type: snmp.ObjectType.Integer, value: 7 }],
       ]),
     );
     const session = new SnmpSession({ host: '127.0.0.1', version: 'v2c' });

@@ -1,6 +1,7 @@
 import type { ActionEnabledState, ActionShortcutBinding, AppAction } from './action-registry';
 import type { QueryShortcut } from './browser-shortcuts';
 import type { QueryOperation, QueryPane } from './store';
+import { translateNow } from './i18n/runtime';
 
 export type QueryActionId =
   | 'query:prepare-get'
@@ -88,7 +89,7 @@ export function createQueryActions(context: QueryActionContext): AppAction[] {
     return context.stageSet();
   };
   const runningState: ActionEnabledState = context.running
-    ? { value: false, reason: 'A query operation is already running.' }
+    ? { value: false, reason: translateNow('queryUi.queryRunningReason') }
     : { value: true };
   const currentState: ActionEnabledState = context.running
     ? runningState
@@ -110,7 +111,7 @@ export function createQueryActions(context: QueryActionContext): AppAction[] {
     label,
     group: 'Query',
     glyph: options.glyph ?? '⇄',
-    keywords: ['query', 'snmp', label.toLowerCase()],
+    keywords: [translateNow('queryUi.query').toLowerCase(), 'snmp', label.toLowerCase()],
     keyboard: {
       suitable: true,
       ...(options.shortcut ? { shortcutIds: [`query:${options.shortcut}`] } : {}),
@@ -158,27 +159,27 @@ export function createQueryActions(context: QueryActionContext): AppAction[] {
     );
 
   return [
-    definition('query:show-setup', 'Show query setup', () => context.selectPane('setup'), {
+    definition('query:show-setup', translateNow('queryUi.showSetup'), () => context.selectPane('setup'), {
       enabled: { value: true },
       glyph: '⚙',
     }),
-    definition('query:show-results', 'Show query results', () => context.selectPane('results'), {
+    definition('query:show-results', translateNow('queryUi.showResults'), () => context.selectPane('results'), {
       enabled: { value: true },
       glyph: '≡',
     }),
-    prepare('query:prepare-get', 'Prepare Get', 'get'),
-    prepare('query:prepare-get-next', 'Prepare Get Next', 'getNext'),
-    prepare('query:prepare-get-bulk', 'Prepare Get Bulk', 'getBulk'),
-    prepare('query:prepare-walk', 'Prepare Walk', 'walk'),
-    prepare('query:prepare-set', 'Prepare Set', 'set'),
+    prepare('query:prepare-get', translateNow('queryUi.prepareOperation', { operation: 'Get' }), 'get'),
+    prepare('query:prepare-get-next', translateNow('queryUi.prepareOperation', { operation: 'Get Next' }), 'getNext'),
+    prepare('query:prepare-get-bulk', translateNow('queryUi.prepareOperation', { operation: 'Get Bulk' }), 'getBulk'),
+    prepare('query:prepare-walk', translateNow('queryUi.prepareOperation', { operation: 'Walk' }), 'walk'),
+    prepare('query:prepare-set', translateNow('queryUi.prepareOperation', { operation: 'Set' }), 'set'),
     direct('query:get', 'Get', 'get', 'get'),
     direct('query:get-next', 'Get Next', 'getNext', 'getNext'),
     direct('query:get-bulk', 'Get Bulk', 'getBulk', 'getBulk'),
     direct('query:walk', 'Walk', 'walk', 'walk'),
-    direct('query:stage-set', 'Stage Set request', 'set', 'set'),
+    direct('query:stage-set', translateNow('queryUi.stageSet'), 'set', 'set'),
     definition(
       'query:run-current',
-      'Run current query',
+      translateNow('queryUi.runCurrent'),
       () => {
         context.navigateToQuery();
         return runFor(context.operation);
@@ -187,17 +188,17 @@ export function createQueryActions(context: QueryActionContext): AppAction[] {
     ),
     definition(
       'query:repeat',
-      'Repeat selected query operation',
+      translateNow('queryUi.repeatOperation'),
       () => {
         context.navigateToQuery();
         return runFor(context.operation);
       },
       { enabled: currentState, shortcut: 'repeat', glyph: '↻' },
     ),
-    definition('query:stop', 'Stop active query operation', context.stop, {
+    definition('query:stop', translateNow('queryUi.stopOperation'), context.stop, {
       enabled: context.running
         ? { value: true }
-        : { value: false, reason: 'No query operation is running.' },
+        : { value: false, reason: translateNow('queryUi.noOperation') },
       shortcut: 'stop',
       glyph: '■',
     }),

@@ -6,13 +6,6 @@ export interface FlatBrowseTreeRow {
   rootIndex: number;
 }
 
-const ROOT_HUES = [210, 265, 165, 35, 330, 190] as const;
-
-export interface TreeDisclosureVisual {
-  glyph: '▶' | '▼' | '·';
-  tone: 'collapsed' | 'expanded' | 'neutral';
-}
-
 export function flattenVisibleTree(
   cache: Record<string, BrowseTreeNode[]>,
   expanded: Record<string, boolean>,
@@ -37,24 +30,16 @@ export function flattenVisibleTree(
   return rows;
 }
 
-export function getTreeRowBackground(
-  scheme: 'light' | 'dark',
-  rootIndex: number,
-  depth: number,
-): string {
-  const hue = ROOT_HUES[rootIndex % ROOT_HUES.length]!;
-  const saturation = scheme === 'dark' ? 22 : 30;
-  const startingLightness = scheme === 'dark' ? 17 : 97;
-  const minimumLightness = scheme === 'dark' ? 9 : 88;
-  const lightness = Math.max(minimumLightness, startingLightness - depth * 2);
-
-  return `hsl(${hue}, ${saturation}%, ${lightness}%)`;
+/** The last arcs of a long OID, so a tree row stays on one line. */
+export function shortOid(oid: string): string {
+  const arcs = oid.split('.');
+  return arcs.length <= 6 ? oid : `…${arcs.slice(-4).join('.')}`;
 }
 
-export function getTreeDisclosureVisual(
+export function getTreeDisclosureIcon(
   hasChildren: boolean,
   expanded: boolean,
-): TreeDisclosureVisual {
-  if (!hasChildren) return { glyph: '·', tone: 'neutral' };
-  return expanded ? { glyph: '▼', tone: 'expanded' } : { glyph: '▶', tone: 'collapsed' };
+): 'chevron-down' | 'chevron-right' | null {
+  if (!hasChildren) return null;
+  return expanded ? 'chevron-down' : 'chevron-right';
 }

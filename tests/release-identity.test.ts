@@ -1,3 +1,4 @@
+import { settingsSource } from '../packages/app/src/settings-source.testkit';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -168,8 +169,12 @@ describe('release identity', () => {
     const workflow = read('.github/workflows/release.yml');
 
     expect(workflow).toContain('dev/release-policy.mjs');
-    expect(workflow).toContain('RELEASE_STORAGE_CAP_BYTES: 524288000');
+    expect(workflow).not.toContain('RELEASE_STORAGE_CAP_BYTES');
     expect(workflow).toContain('gh api --method DELETE');
+    // Older releases are removed only after the new publication is verified.
+    expect(workflow.indexOf('gh api --method DELETE')).toBeGreaterThan(
+      workflow.indexOf('sha256sum --check --strict SHA256SUMS'),
+    );
     expect(workflow).toContain('gh release upload');
     expect(workflow).toContain('--clobber');
     expect(workflow).toContain('--draft=false');
@@ -291,7 +296,7 @@ describe('release identity', () => {
     expect(workflow).toContain('pnpm verify:licenses');
     expect(workflow).toContain('scan-release-artifacts.mjs');
     expect(workflow).toContain('SMOKE_MAIN_WINDOW_READY');
-    expect(workflow).toContain('reactivecircus/android-emulator-runner@v2');
+    expect(workflow).toContain('reactivecircus/android-emulator-runner@');
     expect(read('dev/audit/android-release-smoke/run.sh')).toContain(
       'Android release smoke passed',
     );
@@ -315,7 +320,9 @@ describe('release identity', () => {
 
   it('ships contribution, disclosure, user, release, and generated About metadata', () => {
     const readme = read('README.md');
-    expect(read('CONTRIBUTING.md')).toContain('Developer Certificate of Origin');
+    // No sign-off is required, so no document may ask for one.
+    expect(read('CONTRIBUTING.md')).not.toMatch(/signoff|sign-off|Certificate of Origin/i);
+    expect(read('CONTRIBUTING.md')).toContain('## Definition of done');
     expect(read('SECURITY.md')).toContain('/security/advisories/new');
     expect(read('docs/user/custom-sources.md')).toContain('Name JSONPath');
     expect(read('docs/user/faq.md')).toContain('Expo Go');
@@ -324,14 +331,16 @@ describe('release identity', () => {
       'Reliability, accessibility, and cross-platform workflow release',
     );
     expect(read('packages/app/src/generated/release-info.ts')).toContain('/tree/v0.6.0');
-    expect(read('packages/app/src/screens/SettingsScreen.tsx')).toContain('Dependency licenses');
+    expect(settingsSource()).toContain('Dependency licenses');
     expect(readme).toContain(
       'The tag workflow distributes a clearly named unsigned Windows beta installer by default.',
     );
     expect(readme).toContain(
       'The tag workflow distributes a clearly named unsigned macOS beta DMG by default.',
     );
-    expect(readme).toContain("'/opt/MIB Beacon/mib-beacon'");
+    // File capabilities stop the packaged application from loading its libraries.
+    expect(readme).not.toMatch(/^\s*(sudo )?setcap\b/m);
+    expect(readme).toContain('redirect to :1162');
     expect(readme).toContain('pnpm audit:artifact-identity');
     expect(readme).toContain('pnpm audit:ubuntu-vm-appimage');
     expect(readme).toContain("falls back to Chromium's `--no-sandbox` mode");

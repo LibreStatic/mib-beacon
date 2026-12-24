@@ -1,3 +1,4 @@
+import { translateNow } from './i18n/runtime';
 import type { ThemeDescriptor } from '@mibbeacon/ui/theme-values';
 import { THEME_IMPORT_LIMITS, importVscodeThemeVsix } from './theme-import';
 
@@ -72,8 +73,8 @@ async function openVsxJson(
     signal,
   });
   if (!response.ok) {
-    if (response.status === 429) throw new Error('Open VSX rate limit reached. Try again later.');
-    throw new Error(`Open VSX request failed (${response.status}).`);
+    if (response.status === 429) throw new Error(translateNow('shellUi.misc.vsxRateLimit'));
+    throw new Error(translateNow('shellUi.misc.vsxRequestFailed', { status: response.status }));
   }
   return response.json() as Promise<unknown>;
 }
@@ -83,7 +84,7 @@ export async function searchOpenVsxThemes(
   options: { fetcher?: typeof fetch; signal?: AbortSignal; limit?: number } = {},
 ): Promise<OpenVsxThemeListing[]> {
   const normalized = query.trim().slice(0, 100);
-  if (normalized.length < 2) throw new Error('Enter at least two characters to search themes.');
+  if (normalized.length < 2) throw new Error(translateNow('shellUi.misc.vsxTwoChars'));
   const fetcher = options.fetcher ?? fetch;
   const limit = Math.min(Math.max(options.limit ?? 12, 1), 20);
   const params = new URLSearchParams({
@@ -99,7 +100,7 @@ export async function searchOpenVsxThemes(
     options.signal,
   )) as SearchResponse;
   if (!Array.isArray(search.extensions))
-    throw new Error('Open VSX returned an invalid search response.');
+    throw new Error(translateNow('shellUi.misc.vsxInvalidSearch'));
 
   const metadata = await Promise.all(
     search.extensions.slice(0, limit).map(async (candidate: SearchExtension) => {
@@ -152,18 +153,19 @@ export async function downloadOpenVsxTheme(
   options: { fetcher?: typeof fetch; signal?: AbortSignal } = {},
 ): Promise<{ themes: ThemeDescriptor[]; warnings: string[] }> {
   const downloadUrl = safeOpenVsxUrl(listing.downloadUrl);
-  if (!downloadUrl) throw new Error('Refused an untrusted Open VSX download URL.');
+  if (!downloadUrl) throw new Error(translateNow('shellUi.misc.vsxUntrustedUrl'));
   const response = await (options.fetcher ?? fetch)(downloadUrl, {
     method: 'GET',
     headers: { Accept: 'application/octet-stream' },
     signal: options.signal,
   });
-  if (!response.ok) throw new Error(`Open VSX download failed (${response.status}).`);
+  if (!response.ok)
+    throw new Error(translateNow('shellUi.misc.vsxDownloadFailed', { status: response.status }));
   if (
     response.url &&
     ![OPEN_VSX_ORIGIN, OPEN_VSX_CONTENT_ORIGIN].includes(new URL(response.url).origin)
   ) {
-    throw new Error('Refused an Open VSX download redirected to an untrusted host.');
+    throw new Error(translateNow('shellUi.misc.vsxUntrustedRedirect'));
   }
   const declaredLengthHeader = response.headers.get('content-length');
   const declaredLength =
@@ -175,7 +177,7 @@ export async function downloadOpenVsxTheme(
     Number.isFinite(declaredLength) &&
     declaredLength > THEME_IMPORT_LIMITS.maxArchiveBytes
   ) {
-    throw new Error('Open VSX theme exceeds the download safety limit.');
+    throw new Error(translateNow('shellUi.misc.vsxTooLarge'));
   }
   let bytes: Uint8Array;
   const reader = response.body?.getReader();
@@ -189,7 +191,7 @@ export async function downloadOpenVsxTheme(
         received += value.byteLength;
         if (received > THEME_IMPORT_LIMITS.maxArchiveBytes) {
           await reader.cancel();
-          throw new Error('Open VSX theme exceeds the download safety limit.');
+          throw new Error(translateNow('shellUi.misc.vsxTooLarge'));
         }
         chunks.push(value);
       }
@@ -204,12 +206,12 @@ export async function downloadOpenVsxTheme(
     }
   } else {
     if (declaredLength == null || !Number.isFinite(declaredLength) || declaredLength < 0) {
-      throw new Error('Open VSX download requires Content-Length when streaming is unavailable.');
+      throw new Error(translateNow('shellUi.misc.vsxLengthRequired'));
     }
     bytes = new Uint8Array(await response.arrayBuffer());
   }
   if (bytes.byteLength > THEME_IMPORT_LIMITS.maxArchiveBytes) {
-    throw new Error('Open VSX theme exceeds the download safety limit.');
+    throw new Error(translateNow('shellUi.misc.vsxTooLarge'));
   }
   const imported = importVscodeThemeVsix({
     name: `${listing.id}-${listing.version}.vsix`,

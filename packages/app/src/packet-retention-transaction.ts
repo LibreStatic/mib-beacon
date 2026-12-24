@@ -1,3 +1,4 @@
+import { translateNow } from './i18n/runtime';
 import type { PacketTraceServiceStatus } from '@mibbeacon/core/client';
 import { isAmbiguousRemoteError } from './live-mib-settings-transaction';
 import {
@@ -36,33 +37,18 @@ interface StatusRequestToken {
 
 export function validatePacketRetention(text: string): PacketRetentionValidation {
   if (!/^\d+$/.test(text)) {
-    return { valid: false, reason: 'Enter a whole number from 0 through 256 MiB.' };
+    return { valid: false, reason: translateNow('shellUi.misc.retentionRange') };
   }
   const value = Number(text);
   return Number.isSafeInteger(value) && value >= 0 && value <= 256
     ? { valid: true, value }
-    : { valid: false, reason: 'Enter a whole number from 0 through 256 MiB.' };
+    : { valid: false, reason: translateNow('shellUi.misc.retentionRange') };
 }
 
 export function packetRetentionStatusText(state: RemoteEditState<string>): string {
-  switch (state.phase) {
-    case 'confirmed':
-      return 'Saved and confirmed.';
-    case 'dirty':
-      return 'Unsaved retention change.';
-    case 'queued':
-      return 'Retention save queued.';
-    case 'updating':
-      return 'Saving retention…';
-    case 'success':
-      return 'Retention saved successfully.';
-    case 'error-reverted':
-      return `Retention rejected; restored the last confirmed value. ${state.error}`;
-    case 'uncertain':
-      return `Retention outcome uncertain; check the engine status. ${state.error}`;
-    case 'conflict':
-      return `Engine retention differs from the submitted value. ${state.error}`;
-  }
+  return translateNow(`settingsPages.retentionStatus_${state.phase}`, {
+    reason: 'error' in state ? String(state.error ?? '') : '',
+  }).trim();
 }
 
 export class PacketRetentionController {
@@ -441,7 +427,7 @@ export class PacketRetentionController {
         current,
         PACKET_RETENTION_SCOPE,
         requestId,
-        'The engine returned a different retention value.',
+        translateNow('settingsPages.retentionDiffers'),
       );
       this.set(reconcileRemoteEdit(uncertain, PACKET_RETENTION_SCOPE, requestId, remote));
       return;
@@ -472,7 +458,7 @@ export class PacketRetentionController {
     return status?.persistence === 'degraded'
       ? {
           phase: 'error',
-          error: status.warning ?? 'Packet persistence remains degraded.',
+          error: status.warning ?? translateNow('settingsPages.retentionDegraded'),
         }
       : { phase: 'success' };
   }

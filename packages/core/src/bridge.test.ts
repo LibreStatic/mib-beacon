@@ -1,9 +1,30 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import type { EngineAPI } from './api/engine-api';
+import { buildEngineCapabilities } from './api/engine-api';
 import { dispatchEngineCall, ENGINE_EVENT_CHANNELS, ENGINE_METHODS } from './bridge';
 
 describe('engine bridge', () => {
+  it('derives host-specific capability states without booting the engine', () => {
+    const commands = {} as never;
+    // A host that can run commands still needs the explicit switch.
+    expect(
+      buildEngineCapabilities({ host: 'desktop-embedded', commands }).commandDirect.state,
+    ).toBe('requires-configuration');
+    expect(
+      buildEngineCapabilities(
+        { host: 'desktop-embedded', commands },
+        { commandActionsEnabled: true },
+      ).commandDirect.state,
+    ).toBe('available');
+    expect(buildEngineCapabilities({ host: 'android' }).commandDirect.state).toBe('unavailable');
+    expect(buildEngineCapabilities({ host: 'ios' }).backgroundRuntime.state).toBe('unavailable');
+    const email = {} as never;
+    expect(buildEngineCapabilities({ host: 'appliance', email }).smtp.state).toBe('available');
+    expect(buildEngineCapabilities({ host: 'appliance', commands }).smtp.state).toBe('unavailable');
+    expect(buildEngineCapabilities({ host: 'cli-remote' }).applianceApi.state).toBe('unavailable');
+  });
+
   it('forwards Live MIB scan events to remote clients', () => {
     expect(ENGINE_EVENT_CHANNELS).toContain('live-mibs');
   });
@@ -15,6 +36,17 @@ describe('engine bridge', () => {
     ];
 
     expect(proxyMethods.filter((method) => !(method in ENGINE_METHODS))).toEqual([]);
+  });
+
+  it('dispatches Cisco snapshot operations through the structured bridge', async () => {
+    const start = vi.fn().mockResolvedValue({ handleId: 'cisco-1' });
+    const engine = { tools: { cisco: { start } } } as unknown as EngineAPI;
+    const input = { agentId: 'agent-1', saveSnapshot: true, maxRows: 100 };
+    await expect(dispatchEngineCall(engine, 'tools.cisco.start', [input])).resolves.toEqual({
+      ok: true,
+      value: { handleId: 'cisco-1' },
+    });
+    expect(start).toHaveBeenCalledWith(input);
   });
 
   it('dispatches the in-memory logs query, level, and export methods', async () => {
@@ -41,6 +73,47 @@ describe('engine bridge', () => {
     expect(query).toHaveBeenCalledWith(filter);
     expect(setLevel).toHaveBeenCalledWith('warn');
     expect(exportLogs).toHaveBeenCalledWith('/tmp/logs.jsonl');
+  });
+
+  it('dispatches local diagnostic preview, archive, chunk, and disposal methods', async () => {
+    const preview = vi
+      .fn()
+      .mockResolvedValue({ revision: 'preview-1', sections: [], warnings: [] });
+    const create = vi.fn().mockResolvedValue({ id: 'diagnostics-1' });
+    const readChunk = vi.fn().mockResolvedValue({ base64: 'UEs=', nextOffset: 3, done: true });
+    const dispose = vi.fn().mockResolvedValue(undefined);
+    const engine = { diagnostics: { preview, create, readChunk, dispose } } as unknown as EngineAPI;
+    const previewRequest = { timeoutMs: 500 };
+    const createRequest = { previewRevision: 'preview-1', include: ['system'] as const };
+
+    await expect(
+      dispatchEngineCall(engine, 'diagnostics.preview', [previewRequest]),
+    ).resolves.toEqual({
+      ok: true,
+      value: { revision: 'preview-1', sections: [], warnings: [] },
+    });
+    await expect(
+      dispatchEngineCall(engine, 'diagnostics.create', [createRequest]),
+    ).resolves.toEqual({
+      ok: true,
+      value: { id: 'diagnostics-1' },
+    });
+    await expect(
+      dispatchEngineCall(engine, 'diagnostics.readChunk', ['diagnostics-1', 0, 3]),
+    ).resolves.toEqual({
+      ok: true,
+      value: { base64: 'UEs=', nextOffset: 3, done: true },
+    });
+    await expect(
+      dispatchEngineCall(engine, 'diagnostics.dispose', ['diagnostics-1']),
+    ).resolves.toEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect(preview).toHaveBeenCalledWith(previewRequest);
+    expect(create).toHaveBeenCalledWith(createRequest);
+    expect(readChunk).toHaveBeenCalledWith('diagnostics-1', 0, 3);
+    expect(dispose).toHaveBeenCalledWith('diagnostics-1');
   });
 
   it('dispatches typed Set requests', async () => {
@@ -132,6 +205,47 @@ describe('engine bridge', () => {
     expect(translate).toHaveBeenCalledWith('iso');
   });
 
+  it('dispatches the complete MIB workspace API, including the explicit diff call', async () => {
+    const workspace = {
+      list: vi.fn().mockResolvedValue([]),
+      create: vi.fn().mockResolvedValue({ id: 'workspace-1' }),
+      clone: vi.fn().mockResolvedValue({ id: 'workspace-2' }),
+      get: vi.fn().mockResolvedValue(null),
+      saveDraft: vi.fn().mockResolvedValue({ id: 'workspace-1' }),
+      preview: vi.fn().mockResolvedValue({ state: 'success' }),
+      diff: vi.fn().mockResolvedValue({ state: 'success', diff: { symbols: [] } }),
+      activate: vi.fn().mockResolvedValue({ id: 'workspace-1' }),
+      history: vi.fn().mockResolvedValue([]),
+      restore: vi.fn().mockResolvedValue({ id: 'workspace-1' }),
+      export: vi.fn().mockResolvedValue({ fileName: 'x.mib' }),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+    const engine = { mibs: { workspace } } as unknown as EngineAPI;
+    const input = { title: 'Draft', source: 'blank' as const };
+    const draft = { text: 'X', expectedDraftRevision: 1 };
+
+    await expect(dispatchEngineCall(engine, 'mibs.workspace.list', [])).resolves.toMatchObject({
+      ok: true,
+    });
+    await dispatchEngineCall(engine, 'mibs.workspace.create', [input]);
+    await dispatchEngineCall(engine, 'mibs.workspace.clone', [{ documentId: 'workspace-1' }]);
+    await dispatchEngineCall(engine, 'mibs.workspace.get', ['workspace-1']);
+    await dispatchEngineCall(engine, 'mibs.workspace.saveDraft', ['workspace-1', draft]);
+    await dispatchEngineCall(engine, 'mibs.workspace.preview', ['workspace-1', 'before']);
+    await dispatchEngineCall(engine, 'mibs.workspace.diff', ['workspace-1', 'before']);
+    await dispatchEngineCall(engine, 'mibs.workspace.activate', ['workspace-1', 2, 'token']);
+    await dispatchEngineCall(engine, 'mibs.workspace.history', ['workspace-1']);
+    await dispatchEngineCall(engine, 'mibs.workspace.restore', ['workspace-1', 1, 2]);
+    await dispatchEngineCall(engine, 'mibs.workspace.export', ['workspace-1', 2]);
+    await dispatchEngineCall(engine, 'mibs.workspace.remove', ['workspace-1']);
+
+    expect(workspace.diff).toHaveBeenCalledWith('workspace-1', 'before');
+    expect(workspace.activate).toHaveBeenCalledWith('workspace-1', 2, 'token');
+    expect(workspace.restore).toHaveBeenCalledWith('workspace-1', 1, 2);
+    expect(workspace.export).toHaveBeenCalledWith('workspace-1', 2);
+    expect(workspace.remove).toHaveBeenCalledWith('workspace-1');
+  });
+
   it('dispatches unsaved resolver source previews', async () => {
     const preview = vi.fn().mockResolvedValue({ handleId: 'preview-1' });
     const engine = { resolver: { sources: { preview } } } as unknown as EngineAPI;
@@ -141,6 +255,28 @@ describe('engine bridge', () => {
       value: { handleId: 'preview-1' },
     });
     expect(preview).toHaveBeenCalledWith(draft);
+  });
+
+  it('dispatches resolver health schedule and operation methods', async () => {
+    const health = {
+      schedule: vi.fn().mockResolvedValue({ enabled: false, intervalMs: 86_400_000, concurrency: 2 }),
+      summary: vi.fn().mockResolvedValue([]),
+      history: vi.fn().mockResolvedValue([]),
+      check: vi.fn().mockResolvedValue({ handleId: 'health-1' }),
+      cancel: vi.fn().mockResolvedValue(undefined),
+      updateSchedule: vi.fn().mockResolvedValue({ enabled: true, intervalMs: 3_600_000, concurrency: 1 }),
+    };
+    const engine = { resolver: { health } } as unknown as EngineAPI;
+    await expect(dispatchEngineCall(engine, 'resolver.health.schedule', [])).resolves.toMatchObject({ ok: true });
+    await expect(dispatchEngineCall(engine, 'resolver.health.summary', [])).resolves.toMatchObject({ ok: true });
+    await dispatchEngineCall(engine, 'resolver.health.history', ['source-1', 10]);
+    await dispatchEngineCall(engine, 'resolver.health.check', ['source-1']);
+    await dispatchEngineCall(engine, 'resolver.health.cancel', ['health-1']);
+    await dispatchEngineCall(engine, 'resolver.health.updateSchedule', [{ enabled: true }]);
+    expect(health.history).toHaveBeenCalledWith('source-1', 10);
+    expect(health.check).toHaveBeenCalledWith('source-1');
+    expect(health.cancel).toHaveBeenCalledWith('health-1');
+    expect(health.updateSchedule).toHaveBeenCalledWith({ enabled: true });
   });
 
   it('dispatches agent profile and group methods without exposing a credential resolver', async () => {
