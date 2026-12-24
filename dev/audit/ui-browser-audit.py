@@ -1828,7 +1828,7 @@ def interaction_scenarios(base: str, fixture: FixtureConfig) -> list[Scenario]:
 
     def query_saved_cancel(page: Page) -> dict[str, object]:
         open_route(page, base, "results")
-        visible(page.get_by_role("button", name="Save current target as profile", exact=True)).click()
+        visible(page.get_by_role("button", name=re.compile(r"^Save (current target )?as profile$"))).click()
         page.get_by_text("Create a profile here", exact=True).wait_for()
         visible(page.get_by_role("button", name="Cancel", exact=True)).click()
         page.get_by_text("Create a profile here", exact=True).wait_for(state="hidden")

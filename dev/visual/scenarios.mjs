@@ -54,6 +54,18 @@ export const CASES = [
       ? { ...testCase, size: { ...VIEWPORTS.desktop, width: 1365 } }
       : testCase,
   ),
+  // Layers over a phone screen.
+  ...[
+    { open: 'palette', id: 'traps' },
+    { open: 'operation-sheet', id: 'browse' },
+  ].map(({ open, id }) => ({
+    name: `${open}-phone-light`,
+    screen: SCREENS.find((screen) => screen.id === id),
+    viewport: 'phone',
+    theme: 'light',
+    locale: 'en',
+    open,
+  })),
   { name: 'login-phone-light', viewport: 'phone', theme: 'light', locale: 'en', signedOut: true },
   {
     name: 'login-desktop-light',

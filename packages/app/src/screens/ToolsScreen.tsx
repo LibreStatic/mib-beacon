@@ -59,6 +59,9 @@ const SECTIONS: { key: ToolSection; label: MessageKey }[] = [
 ];
 /** Tabs always on screen; the others are listed under More. */
 const PRIMARY_SECTIONS = 5;
+/** Phones show the tabs that fit whole; the rest wait under More. */
+const primarySectionCount = (width: number) =>
+  width >= 600 ? PRIMARY_SECTIONS : width >= 390 ? 3 : 2;
 export function ToolsScreen({
   info,
   shareChartPng,
@@ -779,12 +782,13 @@ export function ToolsScreen({
         await refresh();
       })
       .catch(report);
-  const extraSections = SECTIONS.slice(PRIMARY_SECTIONS);
-  // A section picked from More gets its own tab while it is open. Narrow strips scroll, so it
-  // leads there instead of landing off screen.
-  const primary = SECTIONS.slice(0, PRIMARY_SECTIONS);
-  const extra = extraSections.filter((item) => item.key === section);
-  const tabs = (width < 600 ? [...extra, ...primary] : [...primary, ...extra]).map((item) => ({
+  const primaryCount = primarySectionCount(width);
+  const extra = SECTIONS.slice(primaryCount).filter((item) => item.key === section);
+  // A section picked from More gets its own tab while it is open. On a phone it takes the place
+  // of the last tab, so the strip never runs off screen.
+  const primary = SECTIONS.slice(0, width < 600 ? primaryCount - extra.length : primaryCount);
+  const extraSections = SECTIONS.filter((item) => !primary.includes(item));
+  const tabs = [...primary, ...extra].map((item) => ({
     key: item.key,
     label: translate(item.label),
   }));
@@ -812,7 +816,8 @@ export function ToolsScreen({
               <Button
                 icon="chevron-down"
                 title={translate('toolsUi.more')}
-                variant="quiet"
+                small={width < 600}
+                variant={width < 600 ? 'text' : 'quiet'}
                 onPress={open}
               />
             )}

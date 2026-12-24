@@ -194,6 +194,7 @@ export interface ShellUiMessages {
     emptyOid: string;
     emptyCommands: string;
     close: string;
+    title: string;
     inputLabel: string;
     placeholder: string;
     clearRecentsLabel: string;
@@ -206,6 +207,7 @@ export interface ShellUiMessages {
     selectPlaceholder: string;
     searchPlaceholder: string;
     catalogDisabled: string;
+    title: string;
     closePicker: string;
     back: string;
     downloads_one: string;
@@ -745,6 +747,7 @@ export const shellUiEn: ShellUiMessages = {
     emptyOid: 'No loaded MIB objects match this search.',
     emptyCommands: 'No commands match this search.',
     close: 'Close command palette',
+    title: 'Command palette',
     inputLabel: 'Command palette input',
     placeholder: 'Type a command or @ to search OIDs…',
     clearRecentsLabel: 'Clear command palette recents',
@@ -757,6 +760,7 @@ export const shellUiEn: ShellUiMessages = {
     selectPlaceholder: 'Select Color Theme (Up/Down Keys to Preview)',
     searchPlaceholder: 'Search licensed Open VSX color themes',
     catalogDisabled: 'Open VSX catalog is disabled',
+    title: 'Color theme',
     closePicker: 'Close theme picker',
     back: 'Back',
     downloads_one: '{{count}} download',
@@ -1301,6 +1305,7 @@ export const shellUiEs: ShellUiMessages = {
     emptyOid: 'Ningún objeto MIB cargado coincide con esta búsqueda.',
     emptyCommands: 'Ningún comando coincide con esta búsqueda.',
     close: 'Cerrar la paleta de comandos',
+    title: 'Paleta de comandos',
     inputLabel: 'Entrada de la paleta de comandos',
     placeholder: 'Escribí un comando o @ para buscar OID…',
     clearRecentsLabel: 'Borrar los recientes de la paleta',
@@ -1313,6 +1318,7 @@ export const shellUiEs: ShellUiMessages = {
     selectPlaceholder: 'Elegí un tema de color (flechas arriba/abajo para previsualizar)',
     searchPlaceholder: 'Buscar temas de color con licencia en Open VSX',
     catalogDisabled: 'El catálogo de Open VSX está desactivado',
+    title: 'Tema de color',
     closePicker: 'Cerrar el selector de temas',
     back: 'Volver',
     downloads_one: '{{count}} descarga',
@@ -1858,6 +1864,7 @@ export const shellUiPt: ShellUiMessages = {
     emptyOid: 'Nenhum objeto MIB carregado corresponde a esta busca.',
     emptyCommands: 'Nenhum comando corresponde a esta busca.',
     close: 'Fechar a paleta de comandos',
+    title: 'Paleta de comandos',
     inputLabel: 'Entrada da paleta de comandos',
     placeholder: 'Digite um comando ou @ para buscar OIDs…',
     clearRecentsLabel: 'Limpar os recentes da paleta',
@@ -1870,6 +1877,7 @@ export const shellUiPt: ShellUiMessages = {
     selectPlaceholder: 'Selecione um tema de cores (setas para cima/baixo para visualizar)',
     searchPlaceholder: 'Buscar temas de cores licenciados no Open VSX',
     catalogDisabled: 'O catálogo do Open VSX está desativado',
+    title: 'Tema de cores',
     closePicker: 'Fechar o seletor de temas',
     back: 'Voltar',
     downloads_one: '{{count}} download',
@@ -2418,6 +2426,7 @@ export const shellUiFr: ShellUiMessages = {
     emptyOid: 'Aucun objet MIB chargé ne correspond à cette recherche.',
     emptyCommands: 'Aucune commande ne correspond à cette recherche.',
     close: 'Fermer la palette de commandes',
+    title: 'Palette de commandes',
     inputLabel: 'Saisie de la palette de commandes',
     placeholder: 'Saisissez une commande ou @ pour chercher des OID…',
     clearRecentsLabel: 'Effacer les éléments récents de la palette',
@@ -2430,6 +2439,7 @@ export const shellUiFr: ShellUiMessages = {
     selectPlaceholder: 'Choisissez un thème de couleurs (flèches haut/bas pour l’aperçu)',
     searchPlaceholder: 'Rechercher des thèmes Open VSX sous licence',
     catalogDisabled: 'Le catalogue Open VSX est désactivé',
+    title: 'Thème de couleurs',
     closePicker: 'Fermer le sélecteur de thèmes',
     back: 'Retour',
     downloads_one: '{{count}} téléchargement',
@@ -2965,6 +2975,7 @@ export const shellUiAr: ShellUiMessages = {
     emptyOid: 'لا توجد كائنات MIB محمّلة تطابق هذا البحث.',
     emptyCommands: 'لا توجد أوامر تطابق هذا البحث.',
     close: 'إغلاق لوحة الأوامر',
+    title: 'لوحة الأوامر',
     inputLabel: 'حقل إدخال لوحة الأوامر',
     placeholder: 'اكتب أمرًا أو @ للبحث في OID…',
     clearRecentsLabel: 'مسح العناصر الأخيرة من لوحة الأوامر',
@@ -2977,6 +2988,7 @@ export const shellUiAr: ShellUiMessages = {
     selectPlaceholder: 'اختر سمة الألوان (سهما الأعلى والأسفل للمعاينة)',
     searchPlaceholder: 'ابحث في سمات الألوان المرخصة على Open VSX',
     catalogDisabled: 'كتالوج Open VSX معطّل',
+    title: 'سمة الألوان',
     closePicker: 'إغلاق منتقي السمات',
     back: 'رجوع',
     downloads_one: 'تنزيل واحد ({{count}})',

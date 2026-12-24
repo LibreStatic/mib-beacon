@@ -206,12 +206,10 @@ export function MibModuleDetailsModal({
   module: ModuleInfo | null;
   onClose: () => void;
 }) {
-  const translate = useTranslate();
   if (!module) return null;
   return (
     <Dialog visible onRequestClose={onClose} title={module.name} maxWidth={560}>
       <MibModuleDiagnostics module={module} />
-      <Button title={translate('mibs.close')} small variant="ghost" onPress={onClose} />
     </Dialog>
   );
 }

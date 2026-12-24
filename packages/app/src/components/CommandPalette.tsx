@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
   type TextInput,
 } from 'react-native';
@@ -14,11 +16,15 @@ import {
   a11yState,
   Card,
   Field,
+  IconButton,
   KindGlyph,
   LtrText,
   Mono,
   Pill,
+  SectionTitle,
   Text,
+  useSafeAreaBottomInset,
+  useSafeAreaTopInset,
   useTheme,
   useModalAnimation,
 } from '@mibbeacon/ui';
@@ -28,6 +34,7 @@ import type { MibNodeKind, MibSearchHit } from '@mibbeacon/core/client';
 import type { AppAction } from '../action-registry';
 import { MibObjectNotFoundError } from '../actions';
 import { useTranslate } from '../i18n/context';
+import { useResponsiveLayout } from '../responsive-context';
 import {
   PaletteHistoryController,
   buildPaletteEntries,
@@ -100,6 +107,96 @@ export function CommandPalette(props: CommandPaletteProps) {
       onInstallCatalogThemes={props.onInstallCatalogThemes}
       onEnableOpenVsx={props.onEnableOpenVsx}
     />
+  );
+}
+
+/** Window of both palettes: below the status bar, above the keyboard, with a title and a close icon. */
+function PaletteWindow({
+  visible,
+  title,
+  backdropLabel,
+  onClose,
+  onBack,
+  hints,
+  children,
+}: {
+  visible: boolean;
+  title: string;
+  backdropLabel: string;
+  onClose: () => void;
+  /** Leading arrow; it also takes over the hardware back button. */
+  onBack?: () => void;
+  hints: readonly string[];
+  children: ReactNode;
+}) {
+  const t = useTheme();
+  const translate = useTranslate();
+  const { mode } = useResponsiveLayout();
+  const { height } = useWindowDimensions();
+  const topInset = useSafeAreaTopInset();
+  const bottomInset = useSafeAreaBottomInset();
+  const fadeAnimation = useModalAnimation('fade');
+  const compact = mode === 'compact';
+  // Touch devices have no keys to press, and the line does not fit on a phone.
+  const showHints = Platform.OS === 'web' && !compact;
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      animationType={fadeAnimation}
+      onRequestClose={onBack ?? onClose}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'web' ? undefined : 'padding'}
+        style={styles.backdrop}
+        accessibilityViewIsModal
+      >
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          accessibilityRole="button"
+          accessibilityLabel={backdropLabel}
+          onPress={onClose}
+        />
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.frame,
+            {
+              paddingTop: topInset + (compact ? 12 : Math.min(96, Math.round(height * 0.08))),
+              paddingBottom: bottomInset + 12,
+            },
+          ]}
+        >
+          <Card style={[styles.card, { maxHeight: compact ? '100%' : '88%' }]}>
+            <View style={styles.titleRow}>
+              {onBack ? (
+                <IconButton
+                  icon="chevron-left"
+                  label={translate('shellUi.theme.back')}
+                  onPress={onBack}
+                />
+              ) : null}
+              <View style={styles.title} accessibilityRole="header">
+                <SectionTitle>{title}</SectionTitle>
+              </View>
+              <IconButton icon="close" label={translate('shellUi.app.close')} onPress={onClose} />
+            </View>
+            {children}
+            {showHints ? (
+              <View style={[styles.footer, { borderTopColor: t.border }]}>
+                {hints.map((hint) => (
+                  <Mono key={hint} dim size={10}>
+                    {hint}
+                  </Mono>
+                ))}
+              </View>
+            ) : null}
+          </Card>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
   );
 }
 
@@ -281,95 +378,82 @@ function CommandPaletteCommands({
         ? translate('shellUi.palette.emptyOid')
         : translate('shellUi.palette.emptyCommands');
 
-  const fadeAnimation = useModalAnimation('fade');
   return (
-    <Modal visible={visible} transparent animationType={fadeAnimation} onRequestClose={close}>
-      <View style={styles.backdrop} accessibilityViewIsModal>
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          accessibilityRole="button"
-          accessibilityLabel={translate('shellUi.palette.close')}
-          onPress={close}
+    <PaletteWindow
+      visible={visible}
+      title={translate('shellUi.palette.title')}
+      backdropLabel={translate('shellUi.palette.close')}
+      onClose={close}
+      hints={[translate('shellUi.palette.footerKeys'), shortcutHint]}
+    >
+      <View style={styles.inputRow}>
+        <Icon name="search" size={20} color={t.accent} />
+        <Field
+          ref={inputRef}
+          {...{ 'aria-activedescendant': rowId(activeIndex) }}
+          accessibilityLabel={translate('shellUi.palette.inputLabel')}
+          placeholder={translate('shellUi.palette.placeholder')}
+          value={input}
+          onChangeText={(value) => {
+            setInput(value);
+            setError(null);
+          }}
+          style={styles.input}
         />
-        <Card style={styles.card}>
-          <View style={styles.inputRow}>
-            <Icon name="search" size={20} color={t.accent} />
-            <Field
-              ref={inputRef}
-              {...{ 'aria-activedescendant': rowId(activeIndex) }}
-              accessibilityLabel={translate('shellUi.palette.inputLabel')}
-              placeholder={translate('shellUi.palette.placeholder')}
-              value={input}
-              onChangeText={(value) => {
-                setInput(value);
-                setError(null);
-              }}
-              style={styles.input}
-            />
-            {searching || busy ? <ActivityIndicator color={t.accent} size="small" /> : null}
-          </View>
-
-          <ScrollView
-            style={styles.results}
-            contentContainerStyle={styles.resultsContent}
-            keyboardShouldPersistTaps="handled"
-          >
-            {entries.map((entry, index) => {
-              const previousSection = entries[index - 1]?.section;
-              return (
-                <View key={entry.key}>
-                  {entry.section !== previousSection ? (
-                    <View style={styles.sectionRow}>
-                      <Text style={[styles.sectionLabel, { color: t.textDim }]}>
-                        {paletteGroupLabel(entry.section)}
-                      </Text>
-                      {entry.section === 'Recents' && recents.length ? (
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={translate('shellUi.palette.clearRecentsLabel')}
-                          onPress={() => controller.clear()}
-                        >
-                          <Text style={[styles.clearText, { color: t.accent }]}>
-                            {translate('shellUi.palette.clearRecents')}
-                          </Text>
-                        </Pressable>
-                      ) : null}
-                    </View>
-                  ) : null}
-                  <PaletteRow
-                    id={rowId(index)}
-                    entry={entry}
-                    active={index === activeIndex}
-                    disabled={busy || (entry.kind === 'command' && !entry.command.enabled.value)}
-                    onHover={() => setActiveIndex(index)}
-                    onPress={() => void activate(entry)}
-                  />
-                </View>
-              );
-            })}
-            {!entries.length && emptyMessage ? (
-              <Text accessibilityLiveRegion="polite" style={[styles.empty, { color: t.textDim }]}>
-                {emptyMessage}
-              </Text>
-            ) : null}
-          </ScrollView>
-
-          {error ? (
-            <Text accessibilityLiveRegion="assertive" style={[styles.error, { color: t.error }]}>
-              {error}
-            </Text>
-          ) : null}
-          <View style={[styles.footer, { borderTopColor: t.border }]}>
-            <Mono dim size={10}>
-              {translate('shellUi.palette.footerKeys')}
-            </Mono>
-            <Mono dim size={10}>
-              {shortcutHint}
-            </Mono>
-          </View>
-        </Card>
+        {searching || busy ? <ActivityIndicator color={t.accent} size="small" /> : null}
       </View>
-    </Modal>
+
+      <ScrollView
+        style={styles.results}
+        contentContainerStyle={styles.resultsContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        {entries.map((entry, index) => {
+          const previousSection = entries[index - 1]?.section;
+          return (
+            <View key={entry.key}>
+              {entry.section !== previousSection ? (
+                <View style={styles.sectionRow}>
+                  <Text style={[styles.sectionLabel, { color: t.textDim }]}>
+                    {paletteGroupLabel(entry.section)}
+                  </Text>
+                  {entry.section === 'Recents' && recents.length ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={translate('shellUi.palette.clearRecentsLabel')}
+                      onPress={() => controller.clear()}
+                    >
+                      <Text style={[styles.clearText, { color: t.accent }]}>
+                        {translate('shellUi.palette.clearRecents')}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
+              <PaletteRow
+                id={rowId(index)}
+                entry={entry}
+                active={index === activeIndex}
+                disabled={busy || (entry.kind === 'command' && !entry.command.enabled.value)}
+                onHover={() => setActiveIndex(index)}
+                onPress={() => void activate(entry)}
+              />
+            </View>
+          );
+        })}
+        {!entries.length && emptyMessage ? (
+          <Text accessibilityLiveRegion="polite" style={[styles.empty, { color: t.textDim }]}>
+            {emptyMessage}
+          </Text>
+        ) : null}
+      </ScrollView>
+
+      {error ? (
+        <Text accessibilityLiveRegion="assertive" style={[styles.error, { color: t.error }]}>
+          {error}
+        </Text>
+      ) : null}
+    </PaletteWindow>
   );
 }
 
@@ -618,187 +702,165 @@ function ThemeCommandPalette({
         ? translate('shellUi.theme.searchPlaceholder')
         : translate('shellUi.theme.catalogDisabled');
 
-  const fadeAnimation = useModalAnimation('fade');
   return (
-    <Modal visible={visible} transparent animationType={fadeAnimation} onRequestClose={back}>
-      <View style={styles.backdrop} accessibilityViewIsModal>
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          accessibilityRole="button"
-          accessibilityLabel={translate('shellUi.theme.closePicker')}
-          onPress={close}
+    <PaletteWindow
+      visible={visible}
+      title={translate('shellUi.theme.title')}
+      backdropLabel={translate('shellUi.theme.closePicker')}
+      onClose={close}
+      onBack={back}
+      hints={[translate('shellUi.theme.footerKeys'), translate('shellUi.theme.footerPointer')]}
+    >
+      <View style={styles.inputRow}>
+        <Icon name="search" size={20} color={t.accent} />
+        <Field
+          ref={inputRef}
+          {...{ 'aria-activedescendant': rowId(activeIndex) }}
+          accessibilityLabel={placeholder}
+          placeholder={placeholder}
+          value={input}
+          editable={view === 'theme-picker' || openVsxEnabled}
+          onChangeText={(value) => {
+            setInput(value);
+            setError(null);
+          }}
+          style={styles.input}
         />
-        <Card style={styles.card}>
-          <View style={styles.inputRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={translate('shellUi.theme.back')}
-              onPress={back}
-            >
-              <Icon name="chevron-left" size={22} color={t.textDim} />
-            </Pressable>
-            <Field
-              ref={inputRef}
-              {...{ 'aria-activedescendant': rowId(activeIndex) }}
-              accessibilityLabel={placeholder}
-              placeholder={placeholder}
-              value={input}
-              editable={view === 'theme-picker' || openVsxEnabled}
-              onChangeText={(value) => {
-                setInput(value);
-                setError(null);
-              }}
-              style={styles.input}
-            />
-            {searching || downloadingId ? (
-              <ActivityIndicator color={t.accent} size="small" />
-            ) : null}
-          </View>
-          <ScrollView
-            style={styles.results}
-            contentContainerStyle={styles.resultsContent}
-            keyboardShouldPersistTaps="handled"
-          >
-            {entries.map((entry, index) => {
-              const previousSection = entries[index - 1]?.section;
-              const label =
-                entry.kind === 'catalog'
-                  ? entry.listing.displayName
-                  : entry.kind === 'theme'
-                    ? entry.label
-                    : entry.label;
-              const metadata =
-                entry.kind === 'catalog'
-                  ? [
-                      entry.listing.id,
-                      entry.listing.license,
-                      translate('shellUi.theme.downloads', {
-                        count: entry.listing.downloadCount,
-                      }),
-                    ].join(' · ')
-                  : entry.kind === 'theme'
-                    ? [
-                        translate(`shellUi.theme.scheme_${entry.theme.scheme}`),
-                        ...(entry.theme.highContrast
-                          ? [translate('shellUi.theme.highContrast')]
-                          : []),
-                      ].join(' · ')
-                    : entry.kind === 'enable'
-                      ? translate('shellUi.theme.enableHint')
-                      : translate('shellUi.theme.browseHint');
-              const active = index === activeIndex;
-              return (
-                <View key={entry.key}>
-                  {entry.section !== previousSection ? (
-                    <View style={styles.sectionRow}>
-                      <Text style={[styles.sectionLabel, { color: t.textDim }]}>
-                        {paletteGroupLabel(entry.section)}
-                      </Text>
-                    </View>
-                  ) : null}
-                  <Pressable
-                    nativeID={rowId(index)}
-                    accessibilityRole="button"
-                    accessibilityLabel={label}
-                    accessibilityHint={
-                      entry.kind === 'theme' || entry.kind === 'catalog'
-                        ? translate('shellUi.theme.previewHint')
-                        : undefined
+        {searching || downloadingId ? <ActivityIndicator color={t.accent} size="small" /> : null}
+      </View>
+      <ScrollView
+        style={styles.results}
+        contentContainerStyle={styles.resultsContent}
+        keyboardShouldPersistTaps="handled"
+      >
+        {entries.map((entry, index) => {
+          const previousSection = entries[index - 1]?.section;
+          const label =
+            entry.kind === 'catalog'
+              ? entry.listing.displayName
+              : entry.kind === 'theme'
+                ? entry.label
+                : entry.label;
+          const metadata =
+            entry.kind === 'catalog'
+              ? [
+                  entry.listing.id,
+                  entry.listing.license,
+                  translate('shellUi.theme.downloads', {
+                    count: entry.listing.downloadCount,
+                  }),
+                ].join(' · ')
+              : entry.kind === 'theme'
+                ? [
+                    translate(`shellUi.theme.scheme_${entry.theme.scheme}`),
+                    ...(entry.theme.highContrast ? [translate('shellUi.theme.highContrast')] : []),
+                  ].join(' · ')
+                : entry.kind === 'enable'
+                  ? translate('shellUi.theme.enableHint')
+                  : translate('shellUi.theme.browseHint');
+          const active = index === activeIndex;
+          return (
+            <View key={entry.key}>
+              {entry.section !== previousSection ? (
+                <View style={styles.sectionRow}>
+                  <Text style={[styles.sectionLabel, { color: t.textDim }]}>
+                    {paletteGroupLabel(entry.section)}
+                  </Text>
+                </View>
+              ) : null}
+              <Pressable
+                nativeID={rowId(index)}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                accessibilityHint={
+                  entry.kind === 'theme' || entry.kind === 'catalog'
+                    ? translate('shellUi.theme.previewHint')
+                    : undefined
+                }
+                {...a11yState({
+                  selected: active || previewedKey === entry.key,
+                })}
+                onHoverIn={() => preview(entry)}
+                onFocus={() => preview(entry)}
+                onPress={(event) => {
+                  const pointerType = (
+                    event.nativeEvent as typeof event.nativeEvent & { pointerType?: string }
+                  ).pointerType;
+                  const previewBeforeApply = shouldPreviewBeforeThemeApply(
+                    Platform.OS,
+                    pointerType,
+                  );
+                  void activate(entry, previewBeforeApply);
+                }}
+                style={[
+                  styles.resultRow,
+                  {
+                    backgroundColor: active ? t.components.selected.background : 'transparent',
+                    borderStartColor: active ? t.components.selected.border : 'transparent',
+                  },
+                ]}
+              >
+                <View style={styles.glyph}>
+                  <Icon
+                    name={
+                      entry.kind === 'browse'
+                        ? 'add'
+                        : entry.kind === 'enable'
+                          ? 'globe'
+                          : entry.kind === 'catalog'
+                            ? downloadingId === entry.listing.id
+                              ? 'download'
+                              : 'theme'
+                            : entry.current
+                              ? 'check'
+                              : 'theme'
                     }
-                    {...a11yState({
-                      selected: active || previewedKey === entry.key,
-                    })}
-                    onHoverIn={() => preview(entry)}
-                    onFocus={() => preview(entry)}
-                    onPress={(event) => {
-                      const pointerType = (
-                        event.nativeEvent as typeof event.nativeEvent & { pointerType?: string }
-                      ).pointerType;
-                      const previewBeforeApply = shouldPreviewBeforeThemeApply(
-                        Platform.OS,
-                        pointerType,
-                      );
-                      void activate(entry, previewBeforeApply);
-                    }}
+                    color={active ? t.components.selected.icon : t.textDim}
+                  />
+                </View>
+                <View style={styles.resultCopy}>
+                  <Text
                     style={[
-                      styles.resultRow,
+                      styles.resultTitle,
+                      { color: active ? t.components.selected.foreground : t.text },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {label}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.themeMetadata,
                       {
-                        backgroundColor: active ? t.components.selected.background : 'transparent',
-                        borderStartColor: active ? t.components.selected.border : 'transparent',
+                        color: active ? t.components.selected.mutedForeground : t.textDim,
                       },
                     ]}
                   >
-                    <View style={styles.glyph}>
-                      <Icon
-                        name={
-                          entry.kind === 'browse'
-                            ? 'add'
-                            : entry.kind === 'enable'
-                              ? 'globe'
-                              : entry.kind === 'catalog'
-                                ? downloadingId === entry.listing.id
-                                  ? 'download'
-                                  : 'theme'
-                                : entry.current
-                                  ? 'check'
-                                  : 'theme'
-                        }
-                        color={active ? t.components.selected.icon : t.textDim}
-                      />
-                    </View>
-                    <View style={styles.resultCopy}>
-                      <Text
-                        style={[
-                          styles.resultTitle,
-                          { color: active ? t.components.selected.foreground : t.text },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {label}
-                      </Text>
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          styles.themeMetadata,
-                          {
-                            color: active ? t.components.selected.mutedForeground : t.textDim,
-                          },
-                        ]}
-                      >
-                        {metadata}
-                      </Text>
-                    </View>
-                    {entry.kind === 'catalog' && entry.listing.verified ? (
-                      <Pill text={translate('shellUi.theme.verified')} color={t.ok} />
-                    ) : null}
-                  </Pressable>
+                    {metadata}
+                  </Text>
                 </View>
-              );
-            })}
-            {!entries.length && !searching ? (
-              <Text style={[styles.empty, { color: t.textDim }]}>
-                {input.trim().length < 2
-                  ? translate('shellUi.theme.typeTwo')
-                  : translate('shellUi.theme.noMatches')}
-              </Text>
-            ) : null}
-          </ScrollView>
-          {error ? (
-            <Text accessibilityLiveRegion="assertive" style={[styles.error, { color: t.error }]}>
-              {error}
-            </Text>
-          ) : null}
-          <View style={[styles.footer, { borderTopColor: t.border }]}>
-            <Mono dim size={10}>
-              {translate('shellUi.theme.footerKeys')}
-            </Mono>
-            <Mono dim size={10}>
-              {translate('shellUi.theme.footerPointer')}
-            </Mono>
-          </View>
-        </Card>
-      </View>
-    </Modal>
+                {entry.kind === 'catalog' && entry.listing.verified ? (
+                  <Pill text={translate('shellUi.theme.verified')} color={t.ok} />
+                ) : null}
+              </Pressable>
+            </View>
+          );
+        })}
+        {!entries.length && !searching ? (
+          <Text style={[styles.empty, { color: t.textDim }]}>
+            {input.trim().length < 2
+              ? translate('shellUi.theme.typeTwo')
+              : translate('shellUi.theme.noMatches')}
+          </Text>
+        ) : null}
+      </ScrollView>
+      {error ? (
+        <Text accessibilityLiveRegion="assertive" style={[styles.error, { color: t.error }]}>
+          {error}
+        </Text>
+      ) : null}
+    </PaletteWindow>
   );
 }
 
@@ -900,15 +962,14 @@ const styles = StyleSheet.create({
     flex: 1,
     zIndex: 10_000,
     backgroundColor: 'rgba(5, 9, 16, 0.72)',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    paddingHorizontal: 14,
-    paddingTop: '8%',
   },
-  card: { width: '100%', maxWidth: 680, maxHeight: '78%', padding: 8, gap: 0 },
+  frame: { flex: 1, alignItems: 'center', justifyContent: 'flex-start', paddingHorizontal: 12 },
+  card: { width: '100%', maxWidth: 680, flexShrink: 1, padding: 8, gap: 0 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingStart: 8 },
+  title: { flex: 1, minWidth: 0 },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 6, paddingStart: 10 },
-  input: { borderWidth: 0, fontSize: 16 },
-  results: { minHeight: 120 },
+  input: { fontSize: 16 },
+  results: { flexShrink: 1, minHeight: 0 },
   resultsContent: { paddingBottom: 6 },
   sectionRow: {
     minHeight: 30,

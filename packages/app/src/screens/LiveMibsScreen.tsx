@@ -40,6 +40,7 @@ import type {
 } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
+import { treeNodeName } from './browse-tree';
 import { useResponsiveLayout } from '../responsive-context';
 import { AgentCollectionRecovery } from '../components/AgentCollectionRecovery';
 import { FileImportFlow } from '../components/FileImportFlow';
@@ -682,6 +683,8 @@ export function LiveMibsScreen({
             ? 'success'
             : 'neutral';
   const targetValue = selectedAgentId ?? (adHocHost ? '' : undefined);
+  const hasTarget = targetValue !== undefined;
+  const ready = hasTarget && Boolean(scope);
   const treePane = (
     <View
       style={[
@@ -692,7 +695,7 @@ export function LiveMibsScreen({
       ]}
     >
       <View style={styles.paneHeader}>
-        <SectionTitle>{translate('liveMibs.scopeTitle')}</SectionTitle>
+        <StepTitle number={2} title={translate('liveMibs.stepScope')} />
         <Label tone="dim" size={10}>
           {treeSearch.trim()
             ? translate('liveMibs.catalogMatches', { count: treeSearchHits.length })
@@ -812,7 +815,7 @@ export function LiveMibsScreen({
                     style={{ color, fontSize: 13, fontWeight: selected ? '700' : '400' }}
                     numberOfLines={1}
                   >
-                    {node.name}
+                    {treeNodeName(node)}
                   </Text>
                   <Mono size={10}>{node.oid}</Mono>
                 </View>
@@ -837,16 +840,17 @@ export function LiveMibsScreen({
     <View
       style={[
         styles.gridPane,
-        mode === 'compact' ? styles.compactGridPane : null,
+        mode === 'compact' ? styles.compactGridPane : styles.fillGridPane,
         { borderColor: t.components.divider, backgroundColor: t.bg },
       ]}
     >
       <View style={[styles.gridToolbar, { borderBottomColor: t.components.divider }]}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <SectionTitle>{scope ? scope.name : translate('liveMibs.liveValues')}</SectionTitle>
+          <StepTitle number={3} title={translate('liveMibs.stepValues')} />
           <Label tone="dim" size={10}>
             {scope
               ? [
+                  scope.name,
                   scope.oid,
                   translate('liveMibs.valueCount', { count: dataRows.length }),
                   translate('liveMibs.scanWorkers', { count: settings.scanConcurrency }),
@@ -879,7 +883,9 @@ export function LiveMibsScreen({
                   : translate('liveMibs.refresh')
             }
             small
-            disabled={!scanActive && !autoRefreshPaused && settingsAgentId !== selectedAgentId}
+            disabled={
+              !scanActive && (!ready || (!autoRefreshPaused && settingsAgentId !== selectedAgentId))
+            }
             onPress={() =>
               void dispatchAction(
                 scanActive
@@ -931,17 +937,16 @@ export function LiveMibsScreen({
         now={now}
         nestedScrollEnabled={mode === 'compact'}
         busy={busy}
-        hasScope={!!scope}
+        ready={ready}
         onViewableItemsChanged={onViewableItemsChanged}
       />
     </View>
   );
 
-  return (
-    <View style={styles.screen}>
-      <PageHeader title={translate('liveMibs.title')} />
-      <AgentCollectionRecovery engine={engine} owns={ownsEngine} />
-      <View style={[styles.agentBar, { borderBottomColor: t.components.divider }]}>
+  const targetStep = (
+    <View style={[styles.agentStep, { borderBottomColor: t.components.divider }]}>
+      <StepTitle number={1} title={translate('liveMibs.stepTarget')} />
+      <View style={styles.agentBar}>
         <Select
           hideLabel
           style={styles.agentSelect}
@@ -962,8 +967,7 @@ export function LiveMibsScreen({
         <Button
           icon="add"
           title={translate('liveMibs.newProfile')}
-          small
-          variant="ghost"
+          variant={hasTarget ? 'quiet' : 'primary'}
           onPress={() => void dispatchAction('live-mibs:create-profile')}
         />
         {profiles.length === 0 && !adHocHost ? (
@@ -972,10 +976,35 @@ export function LiveMibsScreen({
           </Label>
         ) : null}
       </View>
-      <View style={[styles.workspace, mode === 'compact' ? styles.compactWorkspace : null]}>
-        {treePane}
-        {gridPane}
-      </View>
+    </View>
+  );
+
+  return (
+    <View style={styles.screen}>
+      <PageHeader title={translate('liveMibs.title')} />
+      <AgentCollectionRecovery engine={engine} owns={ownsEngine} />
+      {mode === 'compact' ? (
+        // Three stacked steps are taller than a phone, so the page scrolls through them.
+        <ScrollView
+          style={styles.screen}
+          contentContainerStyle={styles.compactContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          {targetStep}
+          <View style={styles.compactWorkspace}>
+            {treePane}
+            {gridPane}
+          </View>
+        </ScrollView>
+      ) : (
+        <>
+          {targetStep}
+          <View style={styles.workspace}>
+            {treePane}
+            {gridPane}
+          </View>
+        </>
+      )}
       <AgentProfileDialog
         visible={profileEditorOpen}
         editor={profileEditor}
@@ -993,6 +1022,30 @@ export function LiveMibsScreen({
   );
 }
 
+/** Heading of one step of the page, with its number in a circle. */
+function StepTitle({ number, title }: { number: number; title: string }) {
+  const t = useTheme();
+  const translate = useTranslate();
+  return (
+    <View
+      style={styles.step}
+      accessible
+      accessibilityRole="header"
+      accessibilityLabel={`${translate('liveMibs.stepNumber', { number })}: ${title}`}
+    >
+      <View style={[styles.stepNumber, { backgroundColor: t.components.badge.background }]}>
+        <Text
+          maxFontSizeMultiplier={1.3}
+          style={{ color: t.components.badge.foreground, fontSize: 12, fontWeight: '700' }}
+        >
+          {number}
+        </Text>
+      </View>
+      <SectionTitle>{title}</SectionTitle>
+    </View>
+  );
+}
+
 function LiveMibDocumentTree({
   rows,
   settings,
@@ -1000,7 +1053,7 @@ function LiveMibDocumentTree({
   now,
   nestedScrollEnabled,
   busy,
-  hasScope,
+  ready,
   onViewableItemsChanged,
 }: {
   rows: LiveMibGridRow[];
@@ -1009,7 +1062,8 @@ function LiveMibDocumentTree({
   now: number;
   nestedScrollEnabled: boolean;
   busy: boolean;
-  hasScope: boolean;
+  /** A target and a scope are chosen. */
+  ready: boolean;
   onViewableItemsChanged: ({
     viewableItems,
   }: {
@@ -1190,12 +1244,10 @@ function LiveMibDocumentTree({
             <EmptyState
               icon="live"
               title={
-                hasScope ? translate('liveMibs.noValues') : translate('liveMibs.chooseMibScope')
+                ready ? translate('liveMibs.noValues') : translate('liveMibs.chooseTargetFirst')
               }
               hint={
-                hasScope
-                  ? translate('liveMibs.refreshOrEnable')
-                  : translate('liveMibs.subtreeBecomes')
+                ready ? translate('liveMibs.refreshOrEnable') : translate('liveMibs.valuesAppear')
               }
             />
           ) : null
@@ -1798,22 +1850,31 @@ function bytesToBase64(bytes: Uint8Array): string {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, minHeight: 0 },
-  agentBar: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  agentStep: { gap: 8, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1 },
+  agentBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  step: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  stepNumber: {
+    minWidth: 24,
+    height: 24,
+    borderRadius: 12,
+    paddingHorizontal: 6,
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
+    justifyContent: 'center',
   },
+  compactContent: { flexGrow: 1 },
   agentSelect: { flexGrow: 1, flexBasis: 200, maxWidth: 360 },
   workspace: { flex: 1, minHeight: 0, flexDirection: 'row', gap: 8, padding: 8 },
-  compactWorkspace: { flexDirection: 'column' },
+  compactWorkspace: { gap: 8, padding: 8 },
   treePane: { width: 300, minHeight: 180, borderWidth: 1, borderRadius: 10, padding: 8, gap: 8 },
   mediumTreePane: { width: 240 },
-  compactTreePane: { width: '100%', height: 180, minHeight: 0, flexShrink: 0 },
-  paneHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  compactTreePane: { width: '100%', height: 260, minHeight: 0, flexShrink: 0 },
+  paneHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 4,
+  },
   liveMibImportEmpty: { gap: 10, padding: 12 },
   treeRow: {
     minHeight: 40,
@@ -1838,14 +1899,13 @@ const styles = StyleSheet.create({
   },
   treeSearchResultText: { flex: 1, minWidth: 0, gap: 2 },
   gridPane: {
-    flex: 1,
     minWidth: 0,
-    minHeight: 240,
     borderWidth: 1,
     borderRadius: 10,
     overflow: 'hidden',
   },
-  compactGridPane: { flex: 1, minHeight: 0 },
+  fillGridPane: { flex: 1, minHeight: 240 },
+  compactGridPane: { height: 420, flexShrink: 0 },
   gridToolbar: {
     minHeight: 58,
     padding: 10,

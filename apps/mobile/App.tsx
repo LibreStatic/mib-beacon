@@ -280,6 +280,7 @@ function MobileHost({ engine }: { engine: ReturnType<typeof createEngine> }) {
             <AppRoot
               host={host}
               paletteHistoryStorage={paletteHistoryStorage}
+              safeAreaTopInset={insets.top}
               safeAreaBottomInset={insets.bottom}
             />
           </FileImportProvider>

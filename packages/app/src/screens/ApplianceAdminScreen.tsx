@@ -1,5 +1,5 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Label, PageHeader, Tabs, useTheme } from '@mibbeacon/ui';
+import { IconButton, Label, PageHeader, Tabs, useTheme } from '@mibbeacon/ui';
 import { AccountMenu } from '../components/AccountMenu';
 import { adminSections, type AdminSection } from '../appliance-admin-state';
 import type { BackupIntent } from '../appliance-context';
@@ -50,8 +50,8 @@ export function ApplianceAdminScreen({
         title={context.t('open')}
         actions={
           <>
-            <Button small variant="quiet" title={context.t('close')} onPress={onClose} />
             <AccountMenu variant="icon" all />
+            <IconButton icon="close" label={context.t('close')} onPress={onClose} />
           </>
         }
       >

@@ -137,6 +137,32 @@ describe('command palette inventory and filtering', () => {
     ]);
   });
 
+  it('lists the steps of a pending change only while one is pending', () => {
+    const [template] = getPaletteCommands(tabs, false);
+    const command = (id: string, value: boolean, placeholder = false) => ({
+      ...template!,
+      id,
+      label: `Retry ${id}`,
+      enabled: value ? { value } : { value, reason: 'Nothing pending.' },
+      palette: { exposed: true, placeholder },
+    });
+    const commands = [
+      command('settings:retry-resolver', false),
+      command('settings:save-live-mibs', true),
+      command('agents:acknowledge', true, true),
+      command('tools:save-chart', false),
+    ];
+    const ids = (input: string) =>
+      buildPaletteEntries(commands, [], input).map(({ key }) => key.replace('command:', ''));
+    expect(ids('')).toEqual(['settings:save-live-mibs', 'tools:save-chart']);
+    // A search still reaches the screen of a step whose state is unknown.
+    expect(ids('retry')).toEqual([
+      'settings:save-live-mibs',
+      'agents:acknowledge',
+      'tools:save-chart',
+    ]);
+  });
+
   it('preserves legacy preparation and navigation effects during registry migration', () => {
     const calls: string[] = [];
     const context = {

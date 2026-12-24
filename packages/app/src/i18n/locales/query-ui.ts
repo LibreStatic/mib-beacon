@@ -109,6 +109,12 @@ export interface QueryUiMessages {
   resizeConsole: string;
   consoleView: string;
   setup: string;
+  viewResults: string;
+  backToControls: string;
+  target: string;
+  editTarget: string;
+  saveProfileShort: string;
+  groupMembers: string;
   setupDetail: string;
   runningShort: string;
   needsAttention: string;
@@ -364,6 +370,12 @@ export const queryUiEn: QueryUiMessages = {
   resizeConsole: 'Resize SNMP operation console panes',
   consoleView: 'Operation console view',
   setup: 'Setup',
+  viewResults: 'Results: {{count}}',
+  backToControls: 'Back to controls',
+  target: 'Target',
+  editTarget: 'Edit target',
+  saveProfileShort: 'Save as profile',
+  groupMembers: 'Agents in the group: {{count}}',
   setupDetail: 'Target & operation',
   runningShort: 'Running…',
   needsAttention: 'Needs attention',
@@ -621,6 +633,12 @@ export const queryUiEs: QueryUiMessages = {
   resizeConsole: 'Redimensionar los paneles de la consola de operaciones SNMP',
   consoleView: 'Vista de la consola de operaciones',
   setup: 'Configuración',
+  viewResults: 'Resultados: {{count}}',
+  backToControls: 'Volver a los controles',
+  target: 'Destino',
+  editTarget: 'Editar destino',
+  saveProfileShort: 'Guardar como perfil',
+  groupMembers: 'Agentes en el grupo: {{count}}',
   setupDetail: 'Destino y operación',
   runningShort: 'Ejecutando…',
   needsAttention: 'Requiere atención',
@@ -881,6 +899,12 @@ export const queryUiPt: QueryUiMessages = {
   resizeConsole: 'Redimensionar os painéis do console de operações SNMP',
   consoleView: 'Visão do console de operações',
   setup: 'Configuração',
+  viewResults: 'Resultados: {{count}}',
+  backToControls: 'Voltar aos controles',
+  target: 'Destino',
+  editTarget: 'Editar destino',
+  saveProfileShort: 'Salvar como perfil',
+  groupMembers: 'Agentes no grupo: {{count}}',
   setupDetail: 'Destino e operação',
   runningShort: 'Executando…',
   needsAttention: 'Requer atenção',
@@ -1143,6 +1167,12 @@ export const queryUiFr: QueryUiMessages = {
   resizeConsole: 'Redimensionner les volets de la console d’opérations SNMP',
   consoleView: 'Vue de la console d’opérations',
   setup: 'Préparation',
+  viewResults: 'Résultats : {{count}}',
+  backToControls: 'Retour aux commandes',
+  target: 'Cible',
+  editTarget: 'Modifier la cible',
+  saveProfileShort: 'Enregistrer en profil',
+  groupMembers: 'Agents du groupe : {{count}}',
   setupDetail: 'Cible et opération',
   runningShort: 'Exécution…',
   needsAttention: 'Intervention requise',
@@ -1403,6 +1433,12 @@ export const queryUiAr: QueryUiMessages = {
   resizeConsole: 'تغيير حجم أجزاء وحدة تحكم عمليات SNMP',
   consoleView: 'عرض وحدة تحكم العمليات',
   setup: 'الإعداد',
+  viewResults: 'النتائج: {{count}}',
+  backToControls: 'العودة إلى عناصر التحكم',
+  target: 'الهدف',
+  editTarget: 'تعديل الهدف',
+  saveProfileShort: 'حفظ كملف تعريف',
+  groupMembers: 'وكلاء المجموعة: {{count}}',
   setupDetail: 'الهدف والعملية',
   runningShort: 'جارٍ التنفيذ…',
   needsAttention: 'يتطلب الانتباه',

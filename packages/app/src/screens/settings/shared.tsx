@@ -26,6 +26,8 @@ import {
   useTheme,
   SegmentedControl,
   useModalAnimation,
+  useSafeAreaBottomInset,
+  useSafeAreaTopInset,
 } from '@mibbeacon/ui';
 import type {
   EngineInfo,
@@ -400,7 +402,13 @@ export function SourceEditor({
 }) {
   const slideAnimation = useModalAnimation('slide');
   return (
-    <Modal visible={visible} animationType={slideAnimation} onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      statusBarTranslucent
+      navigationBarTranslucent
+      animationType={slideAnimation}
+      onRequestClose={onClose}
+    >
       {visible ? (
         <SourceEditorBody
           key={source?.id ?? 'new'}
@@ -429,6 +437,8 @@ export function SourceEditorBody({
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
+  const topInset = useSafeAreaTopInset();
+  const bottomInset = useSafeAreaBottomInset();
   const sourceController = resolverSourceController(engine, ownsEngine, false);
   const sourceState = useSyncExternalStore(
     (listener) => sourceController.subscribe(listener),
@@ -509,7 +519,10 @@ export function SourceEditorBody({
 
   return (
     <KeyboardAvoidingView
-      style={[styles.editorRoot, { backgroundColor: t.bg }]}
+      style={[
+        styles.editorRoot,
+        { backgroundColor: t.bg, paddingTop: topInset, paddingBottom: bottomInset },
+      ]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={[styles.editorHead, { borderBottomColor: t.border }]}>
@@ -521,7 +534,7 @@ export function SourceEditorBody({
             {source?.name ?? tr('settingsPages.connectCatalog')}
           </Text>
         </View>
-        <Button title={tr('settingsUi.close')} small variant="ghost" onPress={onClose} />
+        <IconButton icon="close" label={tr('settingsUi.close')} onPress={onClose} />
       </View>
       <ScrollView contentContainerStyle={styles.editorContent} keyboardShouldPersistTaps="handled">
         {source ? <Label tone="dim">{tr('settingsPages.moveNeedsCredentials')}</Label> : null}

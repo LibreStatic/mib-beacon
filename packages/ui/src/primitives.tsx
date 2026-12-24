@@ -266,7 +266,10 @@ export function Button({
   accessibilityLabel,
   testID,
   icon,
+  expanded,
 }: {
+  /** Set when the button opens a menu or panel. */
+  expanded?: boolean;
   /** Leading line icon. */
   icon?: IconName;
   /** Locale-independent handle for browser and device automation. */
@@ -318,7 +321,11 @@ export function Button({
         disabled={isDisabled}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? label}
-        {...a11yState({ busy: isBusy, disabled: isDisabled })}
+        {...a11yState({
+          busy: isBusy,
+          disabled: isDisabled,
+          ...(expanded === undefined ? {} : { expanded }),
+        })}
         onFocus={onFocus}
         onBlur={onBlur}
         onPressIn={() => setPressed(true)}

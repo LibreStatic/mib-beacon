@@ -71,7 +71,7 @@ describe('accessible state in the web DOM', () => {
       </Dialog>,
     );
     const button = [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
-      (element) => element.textContent === 'Close',
+      (element) => element.getAttribute('aria-label') === 'Close',
     )!;
     expect(button.getAttribute('aria-disabled')).toBe('true');
     await act(async () => button.click());

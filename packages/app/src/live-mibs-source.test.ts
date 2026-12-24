@@ -31,9 +31,11 @@ describe('Live MIB source guards', () => {
     const liveMibs = inlineEnglish(
       readFileSync(join(__dirname, 'screens', 'LiveMibsScreen.tsx'), 'utf-8'),
     );
-    expect(liveMibs).toContain("mode === 'compact' ? styles.compactWorkspace : null");
+    expect(liveMibs).toContain('<View style={styles.compactWorkspace}>');
+    // The page scrolls through the three steps, so the panes keep a usable height.
+    expect(liveMibs).toContain('contentContainerStyle={styles.compactContent}');
     expect(liveMibs).toContain("nestedScrollEnabled={mode === 'compact'}");
-    expect(liveMibs).toContain('compactGridPane: { flex: 1, minHeight: 0 }');
+    expect(liveMibs).toContain('compactGridPane: { height: 420, flexShrink: 0 }');
   });
 
   it('renders live values as an editable grouped table instead of a pivot grid', () => {
@@ -67,7 +69,7 @@ describe('Live MIB source guards', () => {
     );
     expect(liveMibs).toContain('title="New profile"');
     expect(liveMibs).toContain('<AgentProfileDialog');
-    expect(liveMibs).toContain('style={[styles.agentBar');
+    expect(liveMibs).toContain('<View style={styles.agentBar}>');
   });
 
   it('auto-selects newly created profiles without exposing saved credentials', () => {
@@ -104,7 +106,7 @@ describe('Live MIB source guards', () => {
     expect(liveMibs).toContain('setSettingsAgentId(selectedAgentId)');
     expect(liveMibs).toContain("setError('Loading settings for the selected agent.');");
     expect(liveMibs).toContain(
-      'disabled={!scanActive && !autoRefreshPaused && settingsAgentId !== selectedAgentId}',
+      '(!ready || (!autoRefreshPaused && settingsAgentId !== selectedAgentId))',
     );
   });
 
