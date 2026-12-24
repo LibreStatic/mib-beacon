@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { a11yState } from './a11y';
 import { Icon } from './icon';
 import type { IconName } from './icon-paths';
@@ -34,6 +34,7 @@ export function Tabs<T extends string>({
   const t = useTheme();
   const [focused, setFocused] = useState<T | null>(null);
   const [hovered, setHovered] = useState<T | null>(null);
+  const narrow = useWindowDimensions().width < 600;
   return (
     <ScrollView
       horizontal
@@ -61,6 +62,7 @@ export function Tabs<T extends string>({
               style={[
                 styles.tab,
                 styles.filled,
+                narrow ? styles.tabNarrow : null,
                 {
                   minHeight: t.density.controlMinHeight,
                   backgroundColor: active
@@ -77,7 +79,7 @@ export function Tabs<T extends string>({
                   : null,
               ]}
             >
-              {tab.icon ? <Icon name={tab.icon} size={16} color={color} /> : null}
+              {tab.icon && !narrow ? <Icon name={tab.icon} size={16} color={color} /> : null}
               <Text style={[styles.label, { color, fontWeight: active ? '700' : '500' }]}>
                 {tab.label}
               </Text>
@@ -108,6 +110,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     minWidth: 44,
   },
+  tabNarrow: { paddingHorizontal: 8 },
   filled: { borderTopStartRadius: 6, borderTopEndRadius: 6, borderWidth: 2 },
   label: { fontSize: 14 },
   badge: {

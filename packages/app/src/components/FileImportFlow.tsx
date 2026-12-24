@@ -14,11 +14,14 @@ import {
   Button,
   Card,
   Icon,
+  IconButton,
   Label,
   Mono,
   Pill,
   SectionTitle,
   StatusPill,
+  useSafeAreaBottomInset,
+  useSafeAreaTopInset,
   useTheme,
 } from '@mibbeacon/ui';
 import { useEngine, useEngineOwnership } from '../engine-context';
@@ -184,6 +187,8 @@ export function FileImportReviewModal() {
   const resolverSettings = useAppStore((state) => state.resolverSettings);
   const resolverError = useAppStore((state) => state.resolverError);
   const t = useTheme();
+  const topInset = useSafeAreaTopInset();
+  const bottomInset = useSafeAreaBottomInset();
   const [submitting, setSubmitting] = useState(false);
   const [enablingResolver, setEnablingResolver] = useState(false);
   const reviewHeading = useRef<View>(null);
@@ -268,25 +273,27 @@ export function FileImportReviewModal() {
     <Modal
       visible={Boolean(review && draft?.visible)}
       transparent
+      statusBarTranslucent
+      navigationBarTranslucent
       animationType="none"
       onShow={focusReviewHeading}
       onRequestClose={() => !submitting && setDraft(null)}
     >
       <View
-        style={styles.backdrop}
+        style={[styles.backdrop, { paddingTop: 12 + topInset, paddingBottom: 12 + bottomInset }]}
         accessibilityViewIsModal
         accessibilityLabel={translate('mibEditor.reviewImportTitle')}
       >
         <Card style={styles.sheet}>
-          <View
-            ref={reviewHeading}
-            tabIndex={-1}
-            style={styles.heading}
-            accessible
-            accessibilityRole="header"
-            accessibilityLabel={translate('mibEditor.reviewImportTitle')}
-          >
-            <View style={styles.headingText}>
+          <View style={styles.heading}>
+            <View
+              ref={reviewHeading}
+              tabIndex={-1}
+              style={styles.headingText}
+              accessible
+              accessibilityRole="header"
+              accessibilityLabel={translate('mibEditor.reviewImportTitle')}
+            >
               <SectionTitle>{translate('mibEditor.reviewImport')}</SectionTitle>
               <Label tone="dim" size={12}>
                 {translate('mibEditor.destination', {
@@ -294,14 +301,20 @@ export function FileImportReviewModal() {
                 })}
               </Label>
             </View>
-            <Pill
-              text={translate('mibEditor.candidateSummary', {
-                candidates: review?.files.length ?? 0,
-                selected: formatBytes(selectedBytes),
-                total: formatBytes(review?.totalBytes ?? 0),
-              })}
+            <IconButton
+              icon="close"
+              label={translate('mibEditor.closeReview')}
+              disabled={submitting}
+              onPress={() => setDraft(null)}
             />
           </View>
+          <Pill
+            text={translate('mibEditor.candidateSummary', {
+              candidates: review?.files.length ?? 0,
+              selected: formatBytes(selectedBytes),
+              total: formatBytes(review?.totalBytes ?? 0),
+            })}
+          />
           {!draft?.reopenMessage &&
           (adapter.platform === 'web' || adapter.platform === 'desktop') ? (
             <Label tone="warn" size={12}>
@@ -496,12 +509,6 @@ export function FileImportReviewModal() {
           </ScrollView>
           <View style={styles.footer}>
             <Button
-              title={translate('mibEditor.closeReview')}
-              variant="ghost"
-              disabled={submitting}
-              onPress={() => setDraft(null)}
-            />
-            <Button
               title={translate('mibEditor.importFiles', { count: validation?.files.length ?? 0 })}
               loading={submitting}
               loadingTitle={translate('mibEditor.startingDots')}
@@ -525,7 +532,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 12,
   },
-  sheet: { width: '100%', maxWidth: 720, height: '92%', minHeight: 0, paddingBottom: 12 },
+  sheet: { width: '100%', maxWidth: 720, maxHeight: 960, flex: 1, minHeight: 0, paddingBottom: 12 },
   heading: {
     flexDirection: 'row',
     justifyContent: 'space-between',

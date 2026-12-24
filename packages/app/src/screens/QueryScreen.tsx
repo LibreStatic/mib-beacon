@@ -7,14 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import {
-  View,
-  FlatList,
-  Pressable,
-  ScrollView,
-  Share,
-  StyleSheet,
-} from 'react-native';
+import { View, FlatList, Pressable, ScrollView, Share, StyleSheet } from 'react-native';
 import {
   a11yState,
   Button,
@@ -24,6 +17,7 @@ import {
   EmptyState,
   Field,
   Icon,
+  IconButton,
   Label,
   Mono,
   PageHeader,
@@ -361,8 +355,37 @@ export function QueryScreen({
     </Label>
   ) : null;
 
+  const runButton =
+    operation === 'walk' && running ? (
+      <Button
+        icon="stop"
+        title={translate('queryUi.stopWalk')}
+        variant="danger"
+        onPress={() => void dispatchQueryAction('query:stop')}
+      />
+    ) : (
+      <Button
+        testID="query-run"
+        icon="play"
+        title={
+          operation === 'set'
+            ? translate('queryUi.reviewSet')
+            : translate('queryUi.runOperation', {
+                operation: OPERATIONS.find((x) => x.key === operation)?.label ?? '',
+              })
+        }
+        onPress={() =>
+          void (operation === 'set'
+            ? prepareSetReview(engine, ownsEngine)
+            : dispatchQueryAction('query:run-current'))
+        }
+        disabled={!!running || (operation === 'set' && !!setValidationError)}
+      />
+    );
+
   const operationCard = (
     <View style={styles.operationBlock}>
+      {supportsSplitView ? null : <SectionTitle>{translate('snmp.operation')}</SectionTitle>}
       <SegmentedControl
         stretch
         label={translate('snmp.operation')}
@@ -386,37 +409,9 @@ export function QueryScreen({
         {supportsSplitView && resolvedName ? (
           <View style={styles.resolved}>{resolvedName}</View>
         ) : null}
-        {operation === 'walk' && running ? (
-          <Button
-            icon="stop"
-            title={translate('queryUi.stopWalk')}
-            variant="danger"
-            onPress={() => void dispatchQueryAction('query:stop')}
-          />
-        ) : (
-          <Button
-            testID="query-run"
-            icon="play"
-            title={
-              operation === 'set'
-                ? translate('queryUi.reviewSet')
-                : translate('queryUi.runOperation', {
-                    operation: OPERATIONS.find((x) => x.key === operation)?.label ?? '',
-                  })
-            }
-            onPress={() =>
-              void (operation === 'set'
-                ? prepareSetReview(engine, ownsEngine)
-                : dispatchQueryAction('query:run-current'))
-            }
-            disabled={!!running || (operation === 'set' && !!setValidationError)}
-          />
-        )}
+        {supportsSplitView ? runButton : null}
       </View>
-      {/*
-        Phones show the name on its own line below the row. A full-width basis inside the
-        wrapping row makes native Yoga reserve extra height and pushes Run off the scroll area.
-      */}
+      {/* Phones show the name on its own line; Run stays fixed below the scrolling form. */}
       {supportsSplitView ? null : resolvedName}
       {operation === 'set' ? (
         <View style={styles.stack}>
@@ -1106,6 +1101,11 @@ export function QueryScreen({
         ? `${translate('snmp.adHoc')} (${agent.host}:${agent.port})`
         : translate('snmp.noAgent');
   const version = selectedProfile?.version ?? agent.version;
+  const targetHost = selectedProfile
+    ? `${selectedProfile.host}:${selectedProfile.port}`
+    : agent.host
+      ? `${agent.host}:${agent.port}`
+      : '';
   const targetKey = groupMode
     ? `group:${selectedGroupId}`
     : selectedAgentId
@@ -1182,7 +1182,7 @@ export function QueryScreen({
         onPress={() => setAgentOpen((open) => !open)}
       />
       <Button
-        icon="save"
+        icon="history"
         title={translate('snmp.savedWork')}
         small
         variant="text"
@@ -1191,20 +1191,136 @@ export function QueryScreen({
     </View>
   );
 
+  const summaryTransport = selectedProfile?.transport ?? agent.transport;
+  // Phones summarize the target; its form opens in place. The operation sheet shows one or the
+  // other, so a configured community stays out of sight until someone asks to edit it.
+  const phoneTargetSummary = (
+    <View style={styles.phoneTarget}>
+      <View style={[styles.targetHeading, embedded && agentOpen ? styles.targetHeadingOpen : null]}>
+        <SectionTitle>{translate('queryUi.target')}</SectionTitle>
+        {embedded && agentOpen && (groupMode || selectedProfile || agent.host) ? (
+          <Button
+            icon="check"
+            title={translate('snmp.done')}
+            small
+            variant="text"
+            onPress={() => setAgentOpen(false)}
+          />
+        ) : null}
+      </View>
+      {embedded && agentOpen ? null : (
+        <Card style={styles.targetCard}>
+          <View style={styles.targetSummary}>
+            <Icon name="agents" size={20} color={t.accent} />
+            <View style={styles.targetCopy}>
+              <Text style={[styles.targetName, { color: t.text }]} numberOfLines={2}>
+                {groupMode
+                  ? (selectedGroup?.name ?? translate('snmp.noGroup'))
+                  : (selectedProfile?.name ??
+                    (agent.host ? translate('snmp.adHoc') : translate('snmp.noAgent')))}
+              </Text>
+              {groupMode ? (
+                selectedGroup ? (
+                  <Label tone="dim" size={12}>
+                    {translate('queryUi.groupMembers', { count: selectedGroup.agentIds.length })}
+                  </Label>
+                ) : null
+              ) : targetHost ? (
+                <Mono size={13}>{targetHost}</Mono>
+              ) : null}
+            </View>
+            <Button
+              icon={agentOpen ? 'check' : 'edit'}
+              title={agentOpen ? translate('snmp.done') : translate('snmp.edit')}
+              accessibilityLabel={agentOpen ? undefined : translate('queryUi.editTarget')}
+              variant="text"
+              onPress={() => setAgentOpen((open) => !open)}
+            />
+          </View>
+          {groupMode ? null : (
+            <Label tone="dim" size={12}>
+              {[
+                `SNMP ${version}`,
+                summaryTransport.toUpperCase(),
+                translate('queryUi.singleAgent'),
+              ].join(' · ')}
+            </Label>
+          )}
+          {/* A community is a credential, so only the editor shows it. */}
+          {!groupMode && !selectedProfile && agent.host && version === 'v3' ? (
+            <Label tone="dim" size={12}>
+              {`${translate('queryUi.user')}: ${agent.v3.user}`}
+            </Label>
+          ) : null}
+        </Card>
+      )}
+    </View>
+  );
+  const phoneTargetActions = (
+    <View style={styles.targetActions}>
+      <View style={styles.targetAction}>
+        <Button
+          icon="save"
+          title={translate('queryUi.saveProfileShort')}
+          small
+          variant="quiet"
+          onPress={() => setProfileRequestId((current) => current + 1)}
+        />
+      </View>
+      <View style={styles.targetAction}>
+        <Button
+          icon="history"
+          title={translate('snmp.savedWork')}
+          small
+          variant="quiet"
+          onPress={() => setSavedOpen((open) => !open)}
+        />
+      </View>
+    </View>
+  );
+
+  const agentFormStyle = supportsSplitView
+    ? agentOpen
+      ? null
+      : styles.hidden
+    : agentOpen
+      ? styles.phoneTargetForm
+      : styles.hidden;
   const setup = (
     <>
-      {targetBar}
-      {/* Stays mounted while hidden so pending profile dialogs keep working. */}
-      <View style={agentOpen ? null : styles.hidden}>
+      {supportsSplitView ? targetBar : phoneTargetSummary}
+      {/* One instance on every size, mounted while hidden: a rotation must not drop its drafts. */}
+      <View style={agentFormStyle}>
         <AgentCard
           info={info}
+          bare={!supportsSplitView}
           profileRequestId={profileRequestId}
           onProfileCreated={resumePendingProfileAction}
         />
       </View>
-      {operationCard}
+      {supportsSplitView ? operationCard : phoneTargetActions}
       {savedOpen ? artifactsCard : null}
+      {supportsSplitView ? null : operationCard}
     </>
+  );
+  // Always in reach on phones, however long the form gets.
+  const phoneRunBar = (
+    <View
+      style={[
+        styles.runBar,
+        embedded ? styles.runBarEmbedded : null,
+        { borderTopColor: t.components.divider },
+      ]}
+    >
+      <View style={styles.runBarAction}>{runButton}</View>
+      {embedded && (results.length || error || running || tableView) ? (
+        <Button
+          title={translate('queryUi.viewResults', { count: results.length })}
+          variant="quiet"
+          onPress={() => void dispatchQueryAction('query:show-results')}
+        />
+      ) : null}
+    </View>
   );
   const resultsBody = (
     <>
@@ -1243,94 +1359,116 @@ export function QueryScreen({
       stackOnFallback={supportsSplitView}
       inactivePane={supportsSplitView ? undefined : queryPane === 'setup' ? 'primary' : 'secondary'}
       primary={
-        <ScrollView
-          style={styles.consoleConfig}
-          contentContainerStyle={styles.consoleConfigContent}
-        >
-          {setup}
-        </ScrollView>
+        <View style={styles.fill}>
+          <ScrollView
+            style={styles.consoleConfig}
+            contentContainerStyle={
+              supportsSplitView ? styles.consoleConfigContent : styles.sheetContent
+            }
+            keyboardShouldPersistTaps="handled"
+          >
+            {setup}
+          </ScrollView>
+          {supportsSplitView ? null : phoneRunBar}
+        </View>
       }
-      secondary={resultsPane}
+      secondary={
+        supportsSplitView ? (
+          resultsPane
+        ) : (
+          <View style={styles.fill}>
+            <View style={styles.sheetBack}>
+              <Button
+                icon="chevron-left"
+                title={translate('queryUi.backToControls')}
+                variant="text"
+                onPress={() => void dispatchQueryAction('query:show-setup')}
+              />
+            </View>
+            {resultsPane}
+          </View>
+        )
+      }
     />
   ) : null;
-  const compactPaneSwitcher = !supportsSplitView ? (
-    <View
-      accessibilityRole="tablist"
-      accessibilityLabel={translate('queryUi.consoleView')}
-      style={[styles.compactPaneSwitcher, { borderColor: t.border, backgroundColor: t.surface }]}
-    >
-      {(
-        [
-          {
-            pane: 'setup',
-            title: translate('queryUi.setup'),
-            detail: translate('queryUi.setupDetail'),
-          },
-          {
-            pane: 'results',
-            title: translate('queryUi.results'),
-            detail: running
-              ? translate('queryUi.runningShort')
-              : error
-                ? translate('queryUi.needsAttention')
-                : translate('queryUi.resultCount', { count: results.length }),
-          },
-        ] as const
-      ).map((item) => {
-        const selected = queryPane === item.pane;
-        const attention = item.pane === 'results' && Boolean(error);
-        return (
-          <Pressable
-            key={item.pane}
-            accessibilityRole="tab"
-            {...rovingProps(selected)}
-            accessibilityLabel={translate('queryUi.showPane', { pane: item.title.toLowerCase() })}
-            {...a11yState({ selected }, 'tab')}
-            onPress={() => void dispatchQueryAction(`query:show-${item.pane}`)}
-            style={({ pressed }) => [
-              styles.compactPaneTab,
-              {
-                backgroundColor: selected
-                  ? t.components.primaryButton.background
-                  : pressed
-                    ? t.components.hover.background
-                    : 'transparent',
-                borderColor: 'transparent',
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.compactPaneTitle,
-                { color: selected ? t.components.primaryButton.foreground : t.text },
-              ]}
-            >
-              {item.title}
-            </Text>
-            <Text
-              style={[
-                styles.compactPaneDetail,
+  const compactPaneSwitcher =
+    !supportsSplitView && !embedded ? (
+      <View
+        accessibilityRole="tablist"
+        accessibilityLabel={translate('queryUi.consoleView')}
+        style={[styles.compactPaneSwitcher, { borderColor: t.border, backgroundColor: t.surface }]}
+      >
+        {(
+          [
+            {
+              pane: 'setup',
+              title: translate('queryUi.setup'),
+              detail: translate('queryUi.setupDetail'),
+            },
+            {
+              pane: 'results',
+              title: translate('queryUi.results'),
+              detail: running
+                ? translate('queryUi.runningShort')
+                : error
+                  ? translate('queryUi.needsAttention')
+                  : translate('queryUi.resultCount', { count: results.length }),
+            },
+          ] as const
+        ).map((item) => {
+          const selected = queryPane === item.pane;
+          const attention = item.pane === 'results' && Boolean(error);
+          return (
+            <Pressable
+              key={item.pane}
+              accessibilityRole="tab"
+              {...rovingProps(selected)}
+              accessibilityLabel={translate('queryUi.showPane', { pane: item.title.toLowerCase() })}
+              {...a11yState({ selected }, 'tab')}
+              onPress={() => void dispatchQueryAction(`query:show-${item.pane}`)}
+              style={({ pressed }) => [
+                styles.compactPaneTab,
                 {
-                  color: selected
-                    ? t.components.primaryButton.foreground
-                    : attention
-                      ? t.error
-                      : t.textDim,
+                  backgroundColor: selected
+                    ? t.components.primaryButton.background
+                    : pressed
+                      ? t.components.hover.background
+                      : 'transparent',
+                  borderColor: 'transparent',
                 },
               ]}
             >
-              {item.detail}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  ) : null;
+              <Text
+                style={[
+                  styles.compactPaneTitle,
+                  { color: selected ? t.components.primaryButton.foreground : t.text },
+                ]}
+              >
+                {item.title}
+              </Text>
+              <Text
+                style={[
+                  styles.compactPaneDetail,
+                  {
+                    color: selected
+                      ? t.components.primaryButton.foreground
+                      : attention
+                        ? t.error
+                        : t.textDim,
+                  },
+                ]}
+              >
+                {item.detail}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    ) : null;
 
   if (embedded) {
     return (
-      <View style={{ flex: 1, minWidth: 0, minHeight: 0, backgroundColor: t.bg }}>
-        {compactPaneSwitcher}
+      <View style={[styles.fill, { backgroundColor: supportsSplitView ? t.bg : 'transparent' }]}>
         {embeddedWorkspace}
       </View>
     );
@@ -1383,6 +1521,7 @@ export function QueryScreen({
             {resultsPane}
           </View>
         </ScrollView>
+        {!supportsSplitView && queryPane === 'setup' ? phoneRunBar : null}
       </View>
     </View>
   );
@@ -1390,10 +1529,13 @@ export function QueryScreen({
 
 function AgentCard({
   info,
+  bare = false,
   profileRequestId,
   onProfileCreated,
 }: {
   info: EngineInfo | null;
+  /** Fields only: the page already has the heading and the save action. */
+  bare?: boolean;
   profileRequestId: number;
   onProfileCreated: () => void;
 }) {
@@ -1493,19 +1635,23 @@ function AgentCard({
   };
   return (
     <>
-      <Card style={styles.card}>
-        <View style={styles.targetHead}>
-          <SectionTitle>{translate('queryUi.agent')}</SectionTitle>
-          <Button
-            title={translate('queryUi.saveAsProfile')}
-            small
-            variant="ghost"
-            onPress={openProfileEditor}
-          />
-        </View>
-        <Label tone="dim" size={11}>
-          {translate('queryUi.quickPick')}
-        </Label>
+      <Card style={bare ? styles.bareCard : styles.card}>
+        {bare ? null : (
+          <>
+            <View style={styles.targetHead}>
+              <SectionTitle>{translate('queryUi.agent')}</SectionTitle>
+              <Button
+                title={translate('queryUi.saveAsProfile')}
+                small
+                variant="ghost"
+                onPress={openProfileEditor}
+              />
+            </View>
+            <Label tone="dim" size={11}>
+              {translate('queryUi.quickPick')}
+            </Label>
+          </>
+        )}
         <ChoiceField
           label={translate('queryUi.targetMode')}
           value={groupMode ? 'group' : 'single'}
@@ -1899,10 +2045,9 @@ function TableViewResult() {
             onPress={() => useAppStore.getState().setTableViewRotate(!view.rotate)}
           />
           <Button title="CSV" small variant="ghost" onPress={exportTable} />
-          <Button
-            title={translate('queryUi.close')}
-            small
-            variant="ghost"
+          <IconButton
+            icon="close"
+            label={translate('queryUi.close')}
             onPress={() => {
               cancelFetch();
               useAppStore.getState().setTableView(null);
@@ -2259,6 +2404,31 @@ const styles = StyleSheet.create({
   inlineLabel: { fontSize: 13, fontWeight: '700', minWidth: 32 },
   resolved: { flexShrink: 1, alignSelf: 'center' },
   operationBlock: { gap: 8 },
+  phoneTarget: { gap: 8, marginBottom: 8 },
+  phoneTargetForm: { marginBottom: 8 },
+  targetHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  // Room for Done, so that the fields do not move when it appears while typing the host.
+  targetHeadingOpen: { minHeight: 44 },
+  targetCard: { gap: 6 },
+  targetSummary: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  targetCopy: { flex: 1, minWidth: 0, gap: 2 },
+  targetName: { fontSize: 15, fontWeight: '700' },
+  targetActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
+  targetAction: { flexGrow: 1, flexBasis: 150 },
+  bareCard: { borderWidth: 0, padding: 0, backgroundColor: 'transparent' },
+  runBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderTopWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  runBarEmbedded: { paddingHorizontal: 0, paddingBottom: 0 },
+  runBarAction: { flex: 1 },
+  // The joined segments overlap by a pixel, which the scroll view would clip.
+  sheetContent: { paddingBottom: 16, paddingEnd: 1 },
+  sheetBack: { alignItems: 'flex-start' },
   oidRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

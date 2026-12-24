@@ -10,6 +10,10 @@ const dialogSource = readFileSync(
   new URL('../packages/ui/src/dialog.tsx', import.meta.url),
   'utf8',
 );
+const paletteSource = readFileSync(
+  new URL('../packages/app/src/components/CommandPalette.tsx', import.meta.url),
+  'utf8',
+);
 
 describe('native bottom safe-area handling', () => {
   it('passes the device bottom inset into the compact navigation bar', () => {
@@ -20,8 +24,15 @@ describe('native bottom safe-area handling', () => {
     expect(appRootSource).toContain('safeAreaBottomInset?: number');
     expect(appRootSource).toContain('paddingBottom: TABBAR_BASE_PADDING + safeAreaBottomInset');
     expect(appRootSource).toContain(
-      '<SafeAreaBottomInsetProvider bottomInset={safeAreaBottomInset}>',
+      '<SafeAreaInsetsProvider topInset={safeAreaTopInset} bottomInset={safeAreaBottomInset}>',
     );
+  });
+
+  it('keeps full-window layers below the status bar', () => {
+    expect(mobileAppSource).toContain('safeAreaTopInset={insets.top}');
+    expect(dialogSource).toContain('paddingTop: safeAreaTopInset + SHEET_TOP_GAP');
+    expect(paletteSource).toContain('const topInset = useSafeAreaTopInset()');
+    expect(paletteSource).toContain('paddingTop: topInset +');
   });
 
   it('lets native bottom sheets cover the Android system navigation area', () => {

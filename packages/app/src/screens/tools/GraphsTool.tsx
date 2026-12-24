@@ -459,70 +459,91 @@ export function GraphsTool({
     </Surface>
   ) : null;
 
+  const phone = window.width < 600;
+  // The three actions stay on one line on the narrowest phones without their icons.
+  const tiny = window.width < 390;
+  const addSeries = (
+    <Button
+      icon={tool.addOpen ? 'close' : 'add'}
+      title={translate(tool.addOpen ? 'toolsUi.closeAddSeries' : 'toolsUi.addSeries')}
+      variant={tool.addOpen ? 'quiet' : 'primary'}
+      onPress={() => commands('tools:add-series')}
+    />
+  );
+  const timeRange = (
+    <View style={phone ? local.rangePhone : local.range}>
+      <Label size={12}>{translate('toolsUi.timeRange')}</Label>
+      <SegmentedControl
+        stretch={phone}
+        label={translate('toolsUi.timeRange')}
+        options={(Object.keys(GRAPH_RANGES) as GraphRange[]).map((value) => ({
+          value,
+          label: translate(GRAPH_RANGE_LABELS[value]),
+        }))}
+        value={tool.range}
+        onChange={tool.setRange}
+      />
+    </View>
+  );
+
   const toolbar = (
     <View style={local.column}>
-      <Toolbar
-        end={
-          <SegmentedControl
-            label={translate('toolsUi.timeRange')}
-            options={(Object.keys(GRAPH_RANGES) as GraphRange[]).map((value) => ({
-              value,
-              label: translate(GRAPH_RANGE_LABELS[value]),
-            }))}
-            value={tool.range}
-            onChange={tool.setRange}
+      {phone ? addSeries : null}
+      <Toolbar end={phone ? undefined : timeRange}>
+        {phone ? null : addSeries}
+        <View style={phone ? local.grow : null}>
+          <Button
+            icon={tiny ? undefined : tool.allPaused ? 'play' : 'pause'}
+            title={translate(tool.allPaused ? 'toolsUi.resume' : 'toolsUi.pause')}
+            variant="quiet"
+            small={phone}
+            disabled={!tool.plotted.length || persistentBlocked}
+            onPress={() => commands('tools:toggle-pause')}
           />
-        }
-      >
-        <Button
-          icon={tool.addOpen ? 'close' : 'add'}
-          title={translate(tool.addOpen ? 'toolsUi.closeAddSeries' : 'toolsUi.addSeries')}
-          variant={tool.addOpen ? 'quiet' : 'primary'}
-          onPress={() => commands('tools:add-series')}
-        />
-        <Button
-          icon={tool.allPaused ? 'play' : 'pause'}
-          title={translate(tool.allPaused ? 'toolsUi.resume' : 'toolsUi.pause')}
-          variant="quiet"
-          disabled={!tool.plotted.length || persistentBlocked}
-          onPress={() => commands('tools:toggle-pause')}
-        />
-        <Button
-          icon="refresh"
-          title={translate('toolsUi.sampleNow')}
-          variant="quiet"
-          loading={tool.sampling}
-          loadingTitle={translate('toolsUi.sampleNow')}
-          disabled={!tool.plotted.length}
-          onPress={() => commands('tools:sample-now')}
-        />
-        <Menu
-          label={translate('toolsUi.export')}
-          items={[
-            {
-              key: 'png',
-              icon: 'graph',
-              label: translate('toolsUi.exportPng'),
-              onPress: () => commands('tools:export-chart-png'),
-            },
-            ...tool.plotted.map((item) => ({
-              key: item.id,
-              icon: 'export' as const,
-              label: translate('toolsUi.exportCsv', { name: item.name }),
-              onPress: () => void tool.exportCsv([item]),
-            })),
-          ]}
-          renderTrigger={(open) => (
-            <Button
-              icon="export"
-              title={translate('toolsUi.export')}
-              variant="quiet"
-              disabled={!tool.plotted.length}
-              onPress={open}
-            />
-          )}
-        />
+        </View>
+        <View style={phone ? local.grow : null}>
+          <Button
+            icon={tiny ? undefined : 'refresh'}
+            title={translate('toolsUi.sampleNow')}
+            variant="quiet"
+            small={phone}
+            loading={tool.sampling}
+            loadingTitle={translate('toolsUi.sampleNow')}
+            disabled={!tool.plotted.length}
+            onPress={() => commands('tools:sample-now')}
+          />
+        </View>
+        <View style={phone ? local.grow : null}>
+          <Menu
+            label={translate('toolsUi.export')}
+            items={[
+              {
+                key: 'png',
+                icon: 'graph',
+                label: translate('toolsUi.exportPng'),
+                onPress: () => commands('tools:export-chart-png'),
+              },
+              ...tool.plotted.map((item) => ({
+                key: item.id,
+                icon: 'export' as const,
+                label: translate('toolsUi.exportCsv', { name: item.name }),
+                onPress: () => void tool.exportCsv([item]),
+              })),
+            ]}
+            renderTrigger={(open) => (
+              <Button
+                icon={tiny ? undefined : 'export'}
+                title={translate('toolsUi.export')}
+                variant="quiet"
+                small={phone}
+                disabled={!tool.plotted.length}
+                onPress={open}
+              />
+            )}
+          />
+        </View>
       </Toolbar>
+      {phone ? timeRange : null}
       {tool.notice ? (
         <View accessibilityLiveRegion="polite">
           <Label size={12}>{tool.notice}</Label>
@@ -557,11 +578,6 @@ export function GraphsTool({
             icon="graph"
             title={translate('toolsUi.chartTitle')}
             hint={translate('toolsUi.noSeries')}
-            action={{
-              label: translate('toolsUi.addSeries'),
-              icon: 'add',
-              onPress: () => tool.setAddOpen(true),
-            }}
           />
         </View>
       )}
@@ -890,6 +906,9 @@ function RecentSamples({ series }: { series: (ToolChartSeries & { unit: string }
 
 const local = StyleSheet.create({
   column: { gap: 12, minWidth: 0 },
+  range: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  rangePhone: { gap: 6 },
+  grow: { flexGrow: 1 },
   split: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   main: { flex: 1, minWidth: 0 },
   side: { width: 440, flexShrink: 0 },

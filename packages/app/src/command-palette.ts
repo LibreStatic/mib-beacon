@@ -522,12 +522,25 @@ export function parsePaletteQuery(input: string): {
     : { mode: 'commands', query: trimmed };
 }
 
+/** Steps of a pending change. They mean nothing while no draft, failure or job is waiting. */
+const PENDING_ONLY_COMMAND =
+  /^(settings:(save|cancel|retry|reconcile|acknowledge)-|agents:(reconcile|retry|acknowledge)$|mib-workspace:(discard|reconcile)$|tools:cancel-)/;
+
+/** A placeholder cannot tell whether something is pending, so only a search lists it. */
+function isPaletteCommandRelevant(command: AppAction, searching: boolean): boolean {
+  if (!PENDING_ONLY_COMMAND.test(command.id)) return true;
+  return command.enabled.value && (searching || !command.palette.placeholder);
+}
+
 export function buildPaletteEntries(
-  commands: readonly AppAction[],
+  allCommands: readonly AppAction[],
   recents: readonly PaletteRecentItem[],
   input: string,
 ): PaletteEntry[] {
   const parsed = parsePaletteQuery(input);
+  const commands = allCommands.filter((command) =>
+    isPaletteCommandRelevant(command, Boolean(parsed.query)),
+  );
   const byId = new Map(commands.map((command) => [command.id, command]));
   if (parsed.mode === 'oids') {
     if (parsed.query) return [];

@@ -1283,29 +1283,45 @@ function ReceiveWorkspace({
   const varbindCount = listWidth >= VARBIND_COUNT_MIN_WIDTH;
   const counters = (
     <>
-      <Text style={[styles.statusCount, { color: t.textDim }]}>
+      <Text
+        style={[styles.statusCount, phone ? styles.statusCountPhone : null, { color: t.textDim }]}
+      >
         {translate('trapsUi.stored', { count: receiver.count ?? records.length })}
       </Text>
-      <Text style={[styles.statusCount, { color: t.textDim }]}>
+      <Text
+        style={[styles.statusCount, phone ? styles.statusCountPhone : null, { color: t.textDim }]}
+      >
         {translate('trapsUi.dropped', { count: receiver.drops ?? 0 })}
       </Text>
     </>
   );
+  const receiverText = (
+    <Text style={[styles.statusText, { color: t.text }]}>
+      {receiverPending
+        ? receiverPending === 'starting'
+          ? translate('trapsUi.starting')
+          : translate('trapsUi.stopping')
+        : receiver.running
+          ? translate('trapsUi.receivingOn', { port: receiver.port ?? '' })
+          : translate('trapsUi.receiverStopped')}
+    </Text>
+  );
   const receiverStatus = (
-    <View style={styles.receiverStatus}>
-      <Row style={styles.receiverControls}>
+    <View style={phone ? styles.receiverStatusPhone : styles.receiverStatus}>
+      <Row style={phone ? styles.receiverControlsPhone : styles.receiverControls}>
         <View style={[styles.dot, { backgroundColor: receiver.running ? t.ok : t.textDim }]} />
-        <Text style={[styles.statusText, { color: t.text }]}>
-          {receiverPending
-            ? receiverPending === 'starting'
-              ? translate('trapsUi.starting')
-              : translate('trapsUi.stopping')
-            : receiver.running
-              ? translate('trapsUi.receivingOn', { port: receiver.port ?? '' })
-              : translate('trapsUi.receiverStopped')}
-        </Text>
-        {short ? null : counters}
-        <View style={styles.receiverAction}>
+        {phone ? (
+          <View style={styles.receiverCopyPhone}>
+            {receiverText}
+            {short ? null : <View style={styles.receiverCounts}>{counters}</View>}
+          </View>
+        ) : (
+          <>
+            {receiverText}
+            {short ? null : counters}
+          </>
+        )}
+        <View style={phone ? null : styles.receiverAction}>
           <Button
             title={translate(receiver.running ? 'trapsUi.stop' : 'trapsUi.start')}
             icon={receiver.running ? 'stop' : 'play'}
@@ -1325,9 +1341,18 @@ function ReceiveWorkspace({
     </View>
   );
   const listTools = (
-    <View style={[styles.listTools, short ? styles.listToolsShort : styles.listToolsGrow]}>
+    <View
+      style={[
+        styles.listTools,
+        phone && !short
+          ? styles.listToolsPhone
+          : short
+            ? styles.listToolsShort
+            : styles.listToolsGrow,
+      ]}
+    >
       <SearchField
-        style={styles.search}
+        style={phone && !short ? styles.searchPhone : styles.search}
         label={translate('trapsUi.searchPlaceholder')}
         placeholder={translate('trapsUi.searchPlaceholder')}
         value={query.search ?? ''}
@@ -1337,6 +1362,7 @@ function ReceiveWorkspace({
       <Select
         label={translate('trapsUi.severity')}
         hideLabel
+        style={phone && !short ? styles.severityPhone : undefined}
         value={query.severity ?? 'all'}
         options={[
           { value: 'all' as const, label: translate('trapsUi.allSeverities') },
@@ -1353,13 +1379,24 @@ function ReceiveWorkspace({
         }
       />
       <View style={styles.listButtons}>
-        <IconButton
-          icon="filter"
-          variant="quiet"
-          label={translate('trapsUi.filters')}
-          expanded={filtersOpen}
-          onPress={() => setFiltersOpen((open) => !open)}
-        />
+        {phone ? (
+          <Button
+            icon="filter"
+            variant="quiet"
+            title={translate('trapsUi.filters')}
+            small
+            expanded={filtersOpen}
+            onPress={() => setFiltersOpen((open) => !open)}
+          />
+        ) : (
+          <IconButton
+            icon="filter"
+            variant="quiet"
+            label={translate('trapsUi.filters')}
+            expanded={filtersOpen}
+            onPress={() => setFiltersOpen((open) => !open)}
+          />
+        )}
         <Menu
           label={translate('trapsUi.export')}
           icon="export"
@@ -1369,6 +1406,20 @@ function ReceiveWorkspace({
             disabled: !records.length,
             onPress: () => void executeAction(`traps:export-${format}`),
           }))}
+          renderTrigger={
+            phone
+              ? (open, expanded) => (
+                  <Button
+                    icon="export"
+                    variant="quiet"
+                    title={translate('trapsUi.export')}
+                    small
+                    expanded={expanded}
+                    onPress={open}
+                  />
+                )
+              : undefined
+          }
         />
       </View>
     </View>
@@ -1459,7 +1510,9 @@ function ReceiveWorkspace({
     void runRecordMutation(id, () => deleteTrap(engine, id, ownsEngine)).catch(() => undefined);
   const deleteAll = records.length ? (
     <View style={[styles.listFoot, { borderTopColor: t.components.divider }]}>
-      <Text style={[styles.statusCount, { color: t.textDim }]}>
+      <Text
+        style={[styles.statusCount, phone ? styles.statusCountPhone : null, { color: t.textDim }]}
+      >
         {translate('trapsUi.loaded', { count: records.length })}
       </Text>
       <Button
@@ -1553,15 +1606,6 @@ function ReceiveWorkspace({
             icon="flag"
             title={receiver.running ? translate('trapsUi.listening') : translate('trapsUi.noTraps')}
             hint={translate('trapsUi.startHint')}
-            action={
-              receiver.running
-                ? undefined
-                : {
-                    label: translate('trapsUi.startReceiver'),
-                    icon: 'play',
-                    onPress: () => void executeAction('traps:toggle-receiver'),
-                  }
-            }
           />
         }
         renderItem={({ item }) => (
@@ -2286,6 +2330,10 @@ const styles = StyleSheet.create({
   },
   receiverStatus: { flexShrink: 1, maxWidth: '100%' },
   receiverControls: { flexWrap: 'wrap', alignItems: 'center', columnGap: 12 },
+  receiverStatusPhone: { width: '100%' },
+  receiverControlsPhone: { alignItems: 'center', gap: 8 },
+  receiverCopyPhone: { flex: 1, minWidth: 0, gap: 2 },
+  receiverCounts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 },
   receiverAction: {
     justifyContent: 'flex-end',
     alignItems: 'flex-end',
@@ -2296,11 +2344,16 @@ const styles = StyleSheet.create({
   },
   listTools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, minWidth: 0 },
   listButtons: { flexDirection: 'row', gap: 8 },
-  listToolsGrow: { flexGrow: 1, flexBasis: 320 },
+  // Wide enough for all the tools on one line; otherwise the whole group moves below the status.
+  listToolsGrow: { flexGrow: 1, flexShrink: 1, flexBasis: 460 },
+  listToolsPhone: { width: '100%' },
+  searchPhone: { width: '100%' },
+  severityPhone: { flexGrow: 1, flexShrink: 1, flexBasis: 110, minWidth: 0 },
   listToolsShort: { flexGrow: 1, flexBasis: 300 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   statusText: { fontSize: 14, fontWeight: '600' },
   statusCount: { fontSize: 13 },
+  statusCountPhone: { fontSize: 12 },
   options: { maxHeight: 220, borderWidth: 1, borderRadius: 8 },
   optionsContent: { gap: 8, padding: 8 },
   search: { flexGrow: 1, flexBasis: 150, minWidth: 0 },

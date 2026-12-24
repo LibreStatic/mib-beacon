@@ -231,8 +231,8 @@ export function catalogFallbackActions(
   /** Runs the screen's real action once it registers, so one selection is enough. */
   followThrough?: (id: string) => void,
 ): AppAction[] {
-  return KEYBOARD_ACTION_CATALOG.map(({ id, owner }) =>
-    keyboardAction(
+  return KEYBOARD_ACTION_CATALOG.map(({ id, owner }) => ({
+    ...keyboardAction(
       id,
       translateNow('shellUi.ownerName.action', {
         owner: translateNow(`shellUi.ownerName.${owner as KeyboardActionOwner}`),
@@ -253,7 +253,8 @@ export function catalogFallbackActions(
         ],
       },
     ),
-  );
+    palette: { exposed: true, placeholder: true },
+  }));
 }
 
 /** `tools:show-graphs` is named by `shellUi.actionName.toolsShowGraphs`. */

@@ -12,7 +12,8 @@ export interface AppAction {
     suitable: boolean;
     shortcutIds?: readonly string[];
   };
-  palette: { exposed: boolean };
+  /** `placeholder` marks a stand-in that opens the owning screen; it knows nothing of its state. */
+  palette: { exposed: boolean; placeholder?: boolean };
   enabled: ActionEnabledState;
   confirmation:
     | { kind: 'none' }

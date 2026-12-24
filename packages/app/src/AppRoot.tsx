@@ -1,34 +1,22 @@
 import { useEngineInfo } from './use-engine-info';
 import { useCallback, useContext, useEffect, useMemo, useState, useRef } from 'react';
-import {
-  Alert,
-  Linking,
-  Platform,
-  View,
-  Pressable,
-  StyleSheet,
-  Modal,
-  ScrollView,
-} from 'react-native';
+import { Alert, Linking, Platform, View, Pressable, StyleSheet } from 'react-native';
 import { ThemeRecoveryBoundary } from './components/ThemeRecoveryBoundary';
 import {
   a11yState,
   Button,
   CODE_OSS_DEFAULT_THEMES,
-  Card,
   Dialog,
   Icon,
   Label,
   ListRow,
-  SafeAreaBottomInsetProvider,
-  SectionTitle,
+  SafeAreaInsetsProvider,
   Text,
   ThemeProvider,
   getCodeOssDefaultTheme,
   LtrText,
   UiStringsProvider,
   useTheme,
-  useModalAnimation,
   MotionProvider,
   type IconName,
   rovingProps,
@@ -232,10 +220,12 @@ export interface PacketCaptureExportReader {
 export function AppRoot({
   host,
   paletteHistoryStorage,
+  safeAreaTopInset = 0,
   safeAreaBottomInset = 0,
 }: {
   host?: AppHostAdapter;
   paletteHistoryStorage?: PaletteHistoryStorage;
+  safeAreaTopInset?: number;
   safeAreaBottomInset?: number;
 }) {
   return (
@@ -243,6 +233,7 @@ export function AppRoot({
       <ThemedAppRoot
         host={host}
         paletteHistoryStorage={paletteHistoryStorage}
+        safeAreaTopInset={safeAreaTopInset}
         safeAreaBottomInset={safeAreaBottomInset}
       />
     </ResponsiveLayoutProvider>
@@ -252,10 +243,12 @@ export function AppRoot({
 function ThemedAppRoot({
   host,
   paletteHistoryStorage,
+  safeAreaTopInset,
   safeAreaBottomInset,
 }: {
   host?: AppHostAdapter;
   paletteHistoryStorage?: PaletteHistoryStorage;
+  safeAreaTopInset: number;
   safeAreaBottomInset: number;
 }) {
   const { mode } = useResponsiveLayout();
@@ -322,7 +315,7 @@ function ThemedAppRoot({
     getCodeOssDefaultTheme(darkThemeId) ??
     installedThemes.find(({ id, scheme }) => id === darkThemeId && scheme === 'dark');
   return (
-    <SafeAreaBottomInsetProvider bottomInset={safeAreaBottomInset}>
+    <SafeAreaInsetsProvider topInset={safeAreaTopInset} bottomInset={safeAreaBottomInset}>
       <ThemeRecoveryBoundary>
         <ThemeProvider
           mode={previewTheme?.scheme ?? themeMode}
@@ -352,7 +345,7 @@ function ThemedAppRoot({
           </MotionProvider>
         </ThemeProvider>
       </ThemeRecoveryBoundary>
-    </SafeAreaBottomInsetProvider>
+    </SafeAreaInsetsProvider>
   );
 }
 
@@ -1151,33 +1144,22 @@ function MobileHeaderAction({
 function ShortcutOverlay({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const t = useTheme();
   const translate = useTranslate();
-  const fadeAnimation = useModalAnimation('fade');
   return (
-    <Modal visible={visible} transparent animationType={fadeAnimation} onRequestClose={onClose}>
-      <View style={styles.modalBackdrop}>
-        <Card style={styles.shortcutCard}>
-          <View style={styles.shortcutHead}>
-            <SectionTitle>{translate('shellUi.nav.shortcuts')}</SectionTitle>
-            <Button
-              title={translate('shellUi.app.close')}
-              small
-              variant="ghost"
-              onPress={onClose}
-            />
-          </View>
-          <ScrollView>
-            {SHORTCUTS.map(([key, description]) => (
-              <View key={key} style={[styles.shortcutRow, { borderBottomColor: t.border }]}>
-                <Text style={[styles.shortcutKey, { color: t.mono }]}>{key}</Text>
-                <Text style={[styles.shortcutDescription, { color: t.text }]}>
-                  {translate(description)}
-                </Text>
-              </View>
-            ))}
-          </ScrollView>
-        </Card>
-      </View>
-    </Modal>
+    <Dialog
+      visible={visible}
+      onRequestClose={onClose}
+      title={translate('shellUi.nav.shortcuts')}
+      maxWidth={560}
+    >
+      {SHORTCUTS.map(([key, description]) => (
+        <View key={key} style={[styles.shortcutRow, { borderBottomColor: t.border }]}>
+          <Text style={[styles.shortcutKey, { color: t.mono }]}>{key}</Text>
+          <Text style={[styles.shortcutDescription, { color: t.text }]}>
+            {translate(description)}
+          </Text>
+        </View>
+      ))}
+    </Dialog>
   );
 }
 
@@ -1472,13 +1454,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: { fontSize: 9, fontWeight: '800' },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(5, 9, 16, 0.72)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 18,
-  },
   modalTitle: { fontSize: 19, fontWeight: '800' },
   modalList: { gap: 2 },
   modalCode: { fontFamily: 'monospace', fontSize: 12, paddingVertical: 2 },
@@ -1492,8 +1467,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
-  shortcutCard: { width: '92%', maxWidth: 620, maxHeight: '82%' },
-  shortcutHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   shortcutRow: {
     minHeight: 46,
     borderBottomWidth: StyleSheet.hairlineWidth,

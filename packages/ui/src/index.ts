@@ -61,7 +61,7 @@ export {
   type ResponsiveMode,
 } from './breakpoints';
 export { Dialog, type DialogProps } from './dialog';
-export { SafeAreaBottomInsetProvider, useSafeAreaBottomInset } from './safe-area';
+export { SafeAreaInsetsProvider, useSafeAreaBottomInset, useSafeAreaTopInset } from './safe-area';
 export {
   MOTION_DURATIONS,
   MOTION_EASINGS,

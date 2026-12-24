@@ -30,6 +30,14 @@ export function flattenVisibleTree(
   return rows;
 }
 
+/** The three root arcs of X.660, for modules that never name them. */
+const ROOT_ARC_NAMES: Record<string, string> = { '0': 'itu-t', '1': 'iso', '2': 'joint-iso-itu-t' };
+
+/** A root arc without a name would read as a bare digit, so it gets its registered one. */
+export function treeNodeName(node: { oid: string; name: string }): string {
+  return node.name === node.oid ? (ROOT_ARC_NAMES[node.oid] ?? node.name) : node.name;
+}
+
 /** The last arcs of a long OID, so a tree row stays on one line. */
 export function shortOid(oid: string): string {
   const arcs = oid.split('.');

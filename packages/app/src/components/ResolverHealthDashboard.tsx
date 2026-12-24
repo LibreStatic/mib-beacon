@@ -7,7 +7,17 @@ import type {
   ResolverSourceHealthSummary,
   SourceConfig,
 } from '@mibbeacon/core/client';
-import { Button, Chip, Label, Pill, Row, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
+import {
+  Button,
+  Chip,
+  IconButton,
+  Label,
+  Pill,
+  Row,
+  SectionTitle,
+  Text,
+  useTheme,
+} from '@mibbeacon/ui';
 import { useResolverUiCommands, type ResolverHealthCommands } from '../resolver-ui-commands';
 import { usePublishedCommands } from '../use-published-commands';
 import { useTranslate, type Translate } from '../i18n/context';
@@ -418,10 +428,9 @@ export function ResolverHealthDashboard({
         <View style={[styles.history, { borderColor: t.components.divider }]}>
           <View style={styles.nameRow}>
             <SectionTitle>{tr('sourcesUi.healthHistory')}</SectionTitle>
-            <Button
-              title={tr('sourcesUi.close')}
-              small
-              variant="ghost"
+            <IconButton
+              icon="close"
+              label={tr('sourcesUi.close')}
               onPress={() => setHistorySourceId(null)}
             />
           </View>

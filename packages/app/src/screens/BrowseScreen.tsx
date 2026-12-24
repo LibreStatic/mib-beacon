@@ -4,7 +4,6 @@ import {
   View,
   Pressable,
   FlatList,
-  Modal,
   Platform,
   Share,
   ScrollView,
@@ -15,7 +14,7 @@ import {
 import {
   a11yState,
   Button,
-  Card,
+  Dialog,
   EmptyState,
   Icon,
   IconButton,
@@ -25,11 +24,9 @@ import {
   PageHeader,
   Pill,
   SearchField,
-  SectionTitle,
   StatusPill,
   Text,
   useTheme,
-  useModalAnimation,
 } from '@mibbeacon/ui';
 import { normalizeNumericOid } from '@mibbeacon/core/client';
 import type { EngineInfo, MibNodeSummary, MibSearchHit } from '@mibbeacon/core/client';
@@ -68,7 +65,7 @@ import { highlightSegments } from '../search-highlights';
 import { canUseBrowserEventTarget, isSearchFocusShortcut } from '../browser-shortcuts';
 import { translateNow } from '../i18n/runtime';
 import { replaceRouteForTab } from '../routes';
-import { flattenVisibleTree, getTreeDisclosureIcon, shortOid } from './browse-tree';
+import { flattenVisibleTree, getTreeDisclosureIcon, shortOid, treeNodeName } from './browse-tree';
 import {
   useRegisteredActionDispatcher,
   useRegisteredCatalogActions,
@@ -88,8 +85,6 @@ export function BrowseScreen({
   const translate = useTranslate();
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
-  const fadeAnimation = useModalAnimation('fade');
-  const slideAnimation = useModalAnimation('slide');
   const t = useTheme();
   const { mode, supportsSplitView, height } = useResponsiveLayout();
   const cache = useAppStore((s) => s.childrenCache);
@@ -447,8 +442,8 @@ export function BrowseScreen({
                   accessibilityRole="button"
                   accessibilityLabel={
                     node.hasChildren
-                      ? `${isExpanded ? translate('queryUi.collapse') : translate('queryUi.expand')} ${node.name}`
-                      : translate('queryUi.selectNode', { name: node.name })
+                      ? `${isExpanded ? translate('queryUi.collapse') : translate('queryUi.expand')} ${treeNodeName(node)}`
+                      : translate('queryUi.selectNode', { name: treeNodeName(node) })
                   }
                   {...a11yState(node.hasChildren ? { expanded: isExpanded } : undefined)}
                   style={styles.branchTrigger}
@@ -465,7 +460,9 @@ export function BrowseScreen({
                   {...contextProps(node)}
                   {...treeKeyboardProps(node, isExpanded)}
                   accessibilityRole="button"
-                  accessibilityLabel={translate('queryUi.viewDetailsFor', { name: node.name })}
+                  accessibilityLabel={translate('queryUi.viewDetailsFor', {
+                    name: treeNodeName(node),
+                  })}
                   {...a11yState({ selected: isSel })}
                   style={styles.nodeTrigger}
                 >
@@ -473,7 +470,7 @@ export function BrowseScreen({
                     style={[styles.treeName, { color: textColor }, isSel ? styles.strong : null]}
                     numberOfLines={1}
                   >
-                    {node.name}
+                    {treeNodeName(node)}
                   </Text>
                   <Text style={[styles.treeOid, { color: mutedColor }]} numberOfLines={1}>
                     {shortOid(node.oid)}
@@ -493,50 +490,40 @@ export function BrowseScreen({
           }}
         />
       )}
-      <Modal
+      <Dialog
         visible={Boolean(contextNode)}
-        transparent
-        animationType={fadeAnimation}
         onRequestClose={() => setContextNode(null)}
+        title={contextNode?.name ?? translate('queryUi.mibObject')}
+        subtitle={contextNode?.oid}
+        maxWidth={520}
       >
-        <View style={styles.contextBackdrop}>
-          <Card style={styles.contextCard}>
-            <SectionTitle>{contextNode?.name ?? translate('queryUi.mibObject')}</SectionTitle>
-            <Mono numberOfLines={1}>{contextNode?.oid}</Mono>
-            <Button
-              title={translate('queryUi.viewDetails')}
-              onPress={() => {
-                if (contextNode)
-                  void selectNode(engine, contextNode.oid, ownsEngine).catch(() => undefined);
-                setContextNode(null);
-              }}
-            />
-            <Button
-              title={translate('queryUi.walkSubtree')}
-              variant="ghost"
-              icon="play"
-              onPress={() => {
-                if (contextNode) void walkFromNode(engine, contextNode.oid, ownsEngine);
-                setContextNode(null);
-              }}
-            />
-            <Button
-              title={translate('queryUi.copyOid')}
-              variant="ghost"
-              icon="copy"
-              onPress={() => {
-                if (contextNode) void copyOid(contextNode.oid);
-                setContextNode(null);
-              }}
-            />
-            <Button
-              title={translate('queryUi.cancel')}
-              variant="text"
-              onPress={() => setContextNode(null)}
-            />
-          </Card>
-        </View>
-      </Modal>
+        <Button
+          title={translate('queryUi.viewDetails')}
+          onPress={() => {
+            if (contextNode)
+              void selectNode(engine, contextNode.oid, ownsEngine).catch(() => undefined);
+            setContextNode(null);
+          }}
+        />
+        <Button
+          title={translate('queryUi.walkSubtree')}
+          variant="ghost"
+          icon="play"
+          onPress={() => {
+            if (contextNode) void walkFromNode(engine, contextNode.oid, ownsEngine);
+            setContextNode(null);
+          }}
+        />
+        <Button
+          title={translate('queryUi.copyOid')}
+          variant="ghost"
+          icon="copy"
+          onPress={() => {
+            if (contextNode) void copyOid(contextNode.oid);
+            setContextNode(null);
+          }}
+        />
+      </Dialog>
     </View>
   );
 
@@ -597,6 +584,7 @@ export function BrowseScreen({
               const state = useAppStore.getState();
               state.setOid(selected.oid);
               state.setOidName(selected.name);
+              state.setQueryPane('setup');
               state.setBrowserConsoleOpen(true);
             }}
             style={[
@@ -612,29 +600,16 @@ export function BrowseScreen({
             </Text>
           </Pressable>
         ) : null}
-        <Modal
+        <Dialog
           visible={Boolean(selected && consoleOpen)}
-          transparent
-          animationType={slideAnimation}
+          presentation="sheet"
+          fillHeight
+          scrollable={false}
+          title={translate('queryUi.operationControls')}
           onRequestClose={() => useAppStore.getState().setBrowserConsoleOpen(false)}
         >
-          <View style={styles.phoneSheetBackdrop}>
-            <View style={[styles.phoneSheet, { backgroundColor: t.bg, borderColor: t.border }]}>
-              <View style={[styles.consoleHead, { borderBottomColor: t.components.divider }]}>
-                <Text style={[styles.consoleTitle, { color: t.text }]}>
-                  {translate('queryUi.operationControls')}
-                </Text>
-                <Button
-                  title={translate('queryUi.close')}
-                  small
-                  variant="ghost"
-                  onPress={() => void dispatchAction('browse:hide-console')}
-                />
-              </View>
-              <QueryScreen info={info} embedded />
-            </View>
-          </View>
-        </Modal>
+          <QueryScreen info={info} embedded />
+        </Dialog>
         {unified ? <MibImportModal /> : null}
       </View>
     );
@@ -1018,27 +993,12 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   operationFabText: { fontSize: 14, fontWeight: '700' },
-  phoneSheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.46)' },
-  phoneSheet: {
-    height: '88%',
-    borderTopWidth: 1,
-    borderTopLeftRadius: 8,
-    borderTopRightRadius: 8,
-    overflow: 'hidden',
-  },
   tabletDrawerBar: {
     minHeight: 48,
     borderBottomWidth: 1,
     paddingHorizontal: 12,
     justifyContent: 'center',
   },
-  contextBackdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.42)',
-    padding: 12,
-  },
-  contextCard: { width: '100%', maxWidth: 520, alignSelf: 'center' },
   inspector: { flex: 1, minWidth: 0, minHeight: 0 },
   inspectorContent: { padding: 16, paddingBottom: 32 },
   // Keeps the last line clear of the floating run button.

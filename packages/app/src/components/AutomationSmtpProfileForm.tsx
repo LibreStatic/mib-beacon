@@ -16,11 +16,14 @@ export function AutomationSmtpProfileForm({
   existing,
   onSaved,
   onCancel,
+  onBusyChange,
 }: {
   engine: EngineAPI;
   existing?: AutomationProfile | null;
   onSaved: (profile: AutomationProfile) => void;
   onCancel?: () => void;
+  /** Lets a surrounding dialog refuse to close while the save is pending. */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const translate = useTranslate();
   const [form, setForm] = useState<SmtpForm>(() =>
@@ -31,6 +34,7 @@ export function AutomationSmtpProfileForm({
   const patch = (next: Partial<SmtpForm>) => setForm((current) => ({ ...current, ...next }));
   const save = async () => {
     setBusy(true);
+    onBusyChange?.(true);
     setError(null);
     try {
       const saved = await engine.automation.profiles.save(buildSmtpProfileDraft(form, existing));
@@ -40,6 +44,7 @@ export function AutomationSmtpProfileForm({
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setBusy(false);
+      onBusyChange?.(false);
     }
   };
   return (

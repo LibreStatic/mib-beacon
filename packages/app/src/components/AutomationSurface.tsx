@@ -1,8 +1,8 @@
 import { openSettings } from '../settings-target';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Modal, ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import type { AutomationAction, EngineAPI, EngineCapabilities } from '@mibbeacon/core/client';
-import { Button, Card, Label, Row, SectionTitle, useTheme, useModalAnimation } from '@mibbeacon/ui';
+import { Button, Dialog, Label, Row } from '@mibbeacon/ui';
 import { useEngine } from '../engine-context';
 import { useAppStore } from '../store';
 import { useTranslate } from '../i18n/context';
@@ -42,13 +42,12 @@ export function useAutomationSurface(trigger: 'trap' | 'watch'): {
   dialogs: ReactNode;
 } {
   const engine = useEngine();
-  const fadeAnimation = useModalAnimation('fade');
-  const t = useTheme();
   const translate = useTranslate();
   const agents = useAppStore((state) => state.agentProfiles);
   const [profiles, setProfiles] = useState<AutomationProfileOption[]>([]);
   const [capabilities, setCapabilities] = useState<Partial<EngineCapabilities>>({});
   const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const creation = useRef<((profile: AutomationProfileOption | null) => void) | null>(null);
   const confirmation = useRef<((confirmed: boolean) => void) | null>(null);
@@ -83,17 +82,10 @@ export function useAutomationSurface(trigger: 'trap' | 'watch'): {
     setConfirming(false);
   };
 
-  const dialog = (title: string, onClose: () => void, children: ReactNode) => (
-    <Modal transparent visible animationType={fadeAnimation} onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <Card style={[styles.dialog, { backgroundColor: t.surface }]}>
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-            <SectionTitle>{title}</SectionTitle>
-            {children}
-          </ScrollView>
-        </Card>
-      </View>
-    </Modal>
+  const dialog = (title: string, onClose: () => void, children: ReactNode, dismissable = true) => (
+    <Dialog visible title={title} maxWidth={480} dismissable={dismissable} onRequestClose={onClose}>
+      {children}
+    </Dialog>
   );
 
   return {
@@ -129,12 +121,14 @@ export function useAutomationSurface(trigger: 'trap' | 'watch'): {
               () => finishCreation(null),
               <AutomationSmtpProfileForm
                 engine={engine}
+                onBusyChange={setSaving}
                 onCancel={() => finishCreation(null)}
                 onSaved={(saved) => {
                   setProfiles((current) => [...current, option(saved)]);
                   finishCreation(option(saved));
                 }}
               />,
+              !saving,
             )
           : null}
         {confirming
@@ -165,14 +159,5 @@ export function useAutomationSurface(trigger: 'trap' | 'watch'): {
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 16,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-  },
-  dialog: { width: '100%', maxWidth: 480, maxHeight: '90%' },
-  content: { gap: 10 },
   wrap: { flexWrap: 'wrap' },
 });

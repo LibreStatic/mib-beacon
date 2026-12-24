@@ -12,16 +12,20 @@ import {
   View,
 } from 'react-native';
 import { getResponsiveMode } from './breakpoints';
-import { Button, Card, Label, MotionView, SectionTitle, useMotionResolution } from './primitives';
+import { IconButton } from './icon-button';
+import { Card, Label, MotionView, SectionTitle, useMotionResolution } from './primitives';
 import type { MotionResolution } from './motion';
-import { useSafeAreaBottomInset } from './safe-area';
+import { useSafeAreaBottomInset, useSafeAreaTopInset } from './safe-area';
 import { useUiStrings } from './strings';
+import { useTheme } from './theme';
 
 const DIALOG_CARD_PADDING = 12;
+/** Backdrop that stays visible between the status bar and the tallest sheet. */
+const SHEET_TOP_GAP = 12;
 
 export interface DialogProps {
   visible: boolean;
-  /** Invoked by hardware back, Escape (web), backdrop tap, and the header Close button. */
+  /** Invoked by hardware back, Escape (web), backdrop tap, and the header close icon. */
   onRequestClose: () => void;
   title: string;
   subtitle?: string;
@@ -45,6 +49,9 @@ export interface DialogProps {
 
 type FocusTarget = { focus?: () => void; isConnected?: boolean } | null;
 
+/** Visible dialogs, oldest first, so that Escape closes only the one on top. */
+const openDialogs: symbol[] = [];
+
 export function Dialog({
   visible,
   onRequestClose,
@@ -63,7 +70,9 @@ export function Dialog({
   motionResolution,
 }: DialogProps) {
   const { width, height } = useWindowDimensions();
+  const t = useTheme();
   const safeAreaBottomInset = useSafeAreaBottomInset();
+  const safeAreaTopInset = useSafeAreaTopInset();
   const sheet =
     presentation === 'sheet' || (presentation === 'auto' && getResponsiveMode(width) === 'compact');
   const heading = useRef<View>(null);
@@ -83,16 +92,27 @@ export function Dialog({
     };
   }, [visible]);
 
+  const dialogId = useRef(Symbol('dialog')).current;
+  useEffect(() => {
+    if (!visible) return;
+    openDialogs.push(dialogId);
+    return () => {
+      openDialogs.splice(openDialogs.indexOf(dialogId), 1);
+    };
+  }, [dialogId, visible]);
+
   useEffect(() => {
     if (!visible || Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      // The dialog on top can close before the listener of the one below runs.
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (openDialogs.at(-1) !== dialogId) return;
       event.preventDefault();
       if (dismissable) onRequestClose();
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [dismissable, onRequestClose, visible]);
+  }, [dialogId, dismissable, onRequestClose, visible]);
 
   const focusHeading = () => {
     if (Platform.OS === 'web') {
@@ -106,7 +126,10 @@ export function Dialog({
     if (dismissable) onRequestClose();
   };
 
-  const sheetMaxHeight = Math.round(height * 0.92);
+  const sheetMaxHeight = Math.min(
+    Math.round(height * 0.92),
+    height - safeAreaTopInset - SHEET_TOP_GAP,
+  );
   return (
     <Modal
       visible={visible}
@@ -118,7 +141,15 @@ export function Dialog({
       onRequestClose={requestClose}
     >
       <View
-        style={[styles.backdrop, sheet ? styles.backdropSheet : styles.backdropCenter]}
+        style={[
+          styles.backdrop,
+          sheet
+            ? [styles.backdropSheet, { paddingTop: safeAreaTopInset + SHEET_TOP_GAP }]
+            : [
+                styles.backdropCenter,
+                { paddingTop: 16 + safeAreaTopInset, paddingBottom: 16 + safeAreaBottomInset },
+              ],
+        ]}
         accessibilityViewIsModal
         accessibilityLabel={title}
       >
@@ -146,15 +177,17 @@ export function Dialog({
                 fillHeight ? { height: sheetMaxHeight } : null,
               ]}
             >
-              <View
-                ref={heading}
-                tabIndex={-1}
-                style={styles.heading}
-                accessible
-                accessibilityRole="header"
-                accessibilityLabel={title}
-              >
-                <View style={styles.headingText}>
+              {sheet ? <View style={[styles.handle, { backgroundColor: t.border }]} /> : null}
+              <View style={styles.heading}>
+                {/* Only the text is one node: grouping the row would hide its buttons from TalkBack. */}
+                <View
+                  ref={heading}
+                  tabIndex={-1}
+                  style={styles.headingText}
+                  accessible
+                  accessibilityRole="header"
+                  accessibilityLabel={title}
+                >
                   <SectionTitle>{title}</SectionTitle>
                   {subtitle ? (
                     <Label tone="dim" size={11}>
@@ -163,10 +196,9 @@ export function Dialog({
                   ) : null}
                 </View>
                 {headerAccessory}
-                <Button
-                  title={strings.close}
-                  variant="ghost"
-                  small
+                <IconButton
+                  icon="close"
+                  label={strings.close}
                   disabled={!dismissable}
                   onPress={requestClose}
                 />
@@ -180,7 +212,9 @@ export function Dialog({
                   {children}
                 </ScrollView>
               ) : (
-                <View style={styles.bodyStatic}>{children}</View>
+                <View style={[styles.bodyStatic, fillHeight ? styles.bodyFill : null]}>
+                  {children}
+                </View>
               )}
               {footer ? <View style={styles.footer}>{footer}</View> : null}
             </Card>
@@ -219,6 +253,7 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 0,
     borderBottomWidth: 0,
   },
+  handle: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 4 },
   heading: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -240,6 +275,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     gap: 8,
   },
+  bodyFill: { flex: 1, minHeight: 0 },
   footer: {
     flexDirection: 'row',
     flexWrap: 'wrap',

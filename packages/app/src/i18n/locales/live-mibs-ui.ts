@@ -17,6 +17,12 @@ export interface LiveMibsUiMessages {
   noScan: string;
   resumeRefresh: string;
   notPaused: string;
+  stepTarget: string;
+  stepScope: string;
+  stepValues: string;
+  stepNumber: string;
+  chooseTargetFirst: string;
+  valuesAppear: string;
   scopeTitle: string;
   searchCatalog: string;
   searchPlaceholder: string;
@@ -164,6 +170,12 @@ export const liveMibsUiEn: LiveMibsUiMessages = {
   noScan: 'No Live MIB scan is running.',
   resumeRefresh: 'Resume Live MIB automatic refresh',
   notPaused: 'Automatic refresh is not paused.',
+  stepTarget: 'Choose a target',
+  stepScope: 'Choose the MIB scope',
+  stepValues: 'See the live values',
+  stepNumber: 'Step {{number}}',
+  chooseTargetFirst: 'Choose a target and a scope',
+  valuesAppear: 'The values appear here.',
   scopeTitle: 'MIB scope',
   searchCatalog: 'Search MIB catalog',
   searchPlaceholder: 'Name, OID, or description…',
@@ -181,7 +193,7 @@ export const liveMibsUiEn: LiveMibsUiMessages = {
   stop: 'Stop',
   refresh: 'Refresh',
   adHocUpper: 'AD HOC',
-  noTarget: 'NO TARGET',
+  noTarget: 'No target',
   adHoc: 'Ad hoc',
   noTargetHint: 'No target configured. Create a saved agent here to start scanning.',
   newProfile: 'New profile',
@@ -319,6 +331,12 @@ export const liveMibsUiEs: LiveMibsUiMessages = {
   noScan: 'No hay ningún escaneo MIB en vivo en curso.',
   resumeRefresh: 'Reanudar la actualización automática de MIB en vivo',
   notPaused: 'La actualización automática no está en pausa.',
+  stepTarget: 'Elegí un destino',
+  stepScope: 'Elegí el alcance MIB',
+  stepValues: 'Consultá los valores en vivo',
+  stepNumber: 'Paso {{number}}',
+  chooseTargetFirst: 'Elegí un destino y un alcance',
+  valuesAppear: 'Los valores aparecen acá.',
   scopeTitle: 'Alcance MIB',
   searchCatalog: 'Buscar en el catálogo MIB',
   searchPlaceholder: 'Nombre, OID o descripción…',
@@ -336,7 +354,7 @@ export const liveMibsUiEs: LiveMibsUiMessages = {
   stop: 'Detener',
   refresh: 'Actualizar',
   adHocUpper: 'TEMPORAL',
-  noTarget: 'SIN DESTINO',
+  noTarget: 'Sin destino',
   adHoc: 'Temporal',
   noTargetHint:
     'No hay ningún destino configurado. Creá acá un agente guardado para empezar a escanear.',
@@ -480,6 +498,12 @@ export const liveMibsUiPt: LiveMibsUiMessages = {
   noScan: 'Não há varredura MIB ao vivo em execução.',
   resumeRefresh: 'Retomar a atualização automática do MIB ao vivo',
   notPaused: 'A atualização automática não está pausada.',
+  stepTarget: 'Escolha um destino',
+  stepScope: 'Escolha o escopo MIB',
+  stepValues: 'Veja os valores ao vivo',
+  stepNumber: 'Etapa {{number}}',
+  chooseTargetFirst: 'Escolha um destino e um escopo',
+  valuesAppear: 'Os valores aparecem aqui.',
   scopeTitle: 'Escopo MIB',
   searchCatalog: 'Buscar no catálogo MIB',
   searchPlaceholder: 'Nome, OID ou descrição…',
@@ -497,7 +521,7 @@ export const liveMibsUiPt: LiveMibsUiMessages = {
   stop: 'Parar',
   refresh: 'Atualizar',
   adHocUpper: 'TEMPORÁRIO',
-  noTarget: 'SEM DESTINO',
+  noTarget: 'Sem destino',
   adHoc: 'Temporário',
   noTargetHint: 'Nenhum destino configurado. Crie aqui um agente salvo para começar a varrer.',
   newProfile: 'Novo perfil',
@@ -643,6 +667,12 @@ export const liveMibsUiFr: LiveMibsUiMessages = {
   noScan: 'Aucune analyse MIB en direct en cours.',
   resumeRefresh: 'Reprendre l’actualisation automatique MIB en direct',
   notPaused: 'L’actualisation automatique n’est pas suspendue.',
+  stepTarget: 'Choisissez une cible',
+  stepScope: 'Choisissez la portée MIB',
+  stepValues: 'Consultez les valeurs en direct',
+  stepNumber: 'Étape {{number}}',
+  chooseTargetFirst: 'Choisissez une cible et une portée',
+  valuesAppear: 'Les valeurs apparaissent ici.',
   scopeTitle: 'Portée MIB',
   searchCatalog: 'Rechercher dans le catalogue MIB',
   searchPlaceholder: 'Nom, OID ou description…',
@@ -660,7 +690,7 @@ export const liveMibsUiFr: LiveMibsUiMessages = {
   stop: 'Arrêter',
   refresh: 'Actualiser',
   adHocUpper: 'PONCTUEL',
-  noTarget: 'SANS CIBLE',
+  noTarget: 'Sans cible',
   adHoc: 'Ponctuel',
   noTargetHint: 'Aucune cible configurée. Créez ici un agent enregistré pour lancer l’analyse.',
   newProfile: 'Nouveau profil',
@@ -806,6 +836,12 @@ export const liveMibsUiAr: LiveMibsUiMessages = {
   noScan: 'لا يوجد فحص MIB مباشر قيد التشغيل.',
   resumeRefresh: 'استئناف التحديث التلقائي لـ MIB المباشرة',
   notPaused: 'التحديث التلقائي غير متوقف مؤقتًا.',
+  stepTarget: 'اختر هدفًا',
+  stepScope: 'اختر نطاق MIB',
+  stepValues: 'اعرض القيم المباشرة',
+  stepNumber: 'الخطوة {{number}}',
+  chooseTargetFirst: 'اختر هدفًا ونطاقًا',
+  valuesAppear: 'تظهر القيم هنا.',
   scopeTitle: 'نطاق MIB',
   searchCatalog: 'البحث في فهرس MIB',
   searchPlaceholder: 'الاسم أو OID أو الوصف…',

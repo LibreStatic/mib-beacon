@@ -70,6 +70,8 @@ export async function arrange(page, testCase, idle, agentPort) {
     await idle();
     if (testCase.screen.admin) await openAdministration(page);
     if (testCase.screen.id === 'query') await runWalk(page, agentPort, idle);
+    if (testCase.open === 'palette') await openPalette(page);
+    if (testCase.open === 'operation-sheet') await openOperationSheet(page, idle);
   }
   await idle();
   await page.evaluate(() => document.fonts.ready);
@@ -84,6 +86,18 @@ async function openAdministration(page) {
   await open.or(menu).first().waitFor();
   if (!(await open.isVisible())) await menu.click();
   await open.click();
+}
+
+async function openPalette(page) {
+  await page.getByRole('button', { name: 'Open command palette' }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).waitFor();
+}
+
+async function openOperationSheet(page, idle) {
+  await page.getByText('iso', { exact: true }).first().click();
+  await idle();
+  await page.getByRole('button', { name: 'Open operation controls' }).click();
+  await page.getByRole('button', { name: 'Close', exact: true }).waitFor();
 }
 
 /** Walks the system group of the throwaway agent so the capture shows real results. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BrowseTreeNode } from '../store';
-import { flattenVisibleTree, getTreeDisclosureIcon, shortOid } from './browse-tree';
+import { flattenVisibleTree, getTreeDisclosureIcon, shortOid, treeNodeName } from './browse-tree';
 
 function node(oid: string, name: string, hasChildren = false): BrowseTreeNode {
   return {
@@ -11,6 +11,14 @@ function node(oid: string, name: string, hasChildren = false): BrowseTreeNode {
     childCount: hasChildren ? 1 : 0,
   };
 }
+
+describe('treeNodeName', () => {
+  it('names a root arc that no module names', () => {
+    expect(treeNodeName(node('0', '0'))).toBe('itu-t');
+    expect(treeNodeName(node('1', 'iso'))).toBe('iso');
+    expect(treeNodeName(node('1.3', '1.3'))).toBe('1.3');
+  });
+});
 
 describe('flattenVisibleTree', () => {
   const firstRoot = node('1', 'iso', true);
