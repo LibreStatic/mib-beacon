@@ -21,6 +21,8 @@ export function omitTrailingUndefined(args: readonly unknown[]): unknown[] {
   return args.slice(0, end);
 }
 
+const SESSION_ROTATION_GRACE_MS = 1_000;
+
 export type EngineSocketState = 'connecting' | 'ready' | 'lost' | 'unauthenticated';
 
 export interface EngineSocketOptions {
@@ -79,9 +81,16 @@ export function makeEngineSocket(options: EngineSocketOptions): {
     for (const resolve of pending.values()) resolve(unavailable);
     pending.clear();
     if (closedByOwner) return;
-    if (event.code === 4401) return options.onState('unauthenticated');
-    void (options.isSignedIn?.() ?? Promise.resolve(true))
-      .catch(() => true)
+    const unauthenticated = event.code === 4401;
+    const check = () => (options.isSignedIn?.() ?? Promise.resolve(!unauthenticated)).catch(() => true);
+    void check()
+      .then(async (signedIn) => {
+        if (signedIn || !unauthenticated) return signedIn;
+        // Turning on the second factor replaces the session. The socket of the old one can
+        // close before the browser holds the new cookie, so ask once more.
+        await new Promise((resolve) => setTimeout(resolve, SESSION_ROTATION_GRACE_MS));
+        return check();
+      })
       .then((signedIn) => {
         if (!closedByOwner) options.onState(signedIn ? 'lost' : 'unauthenticated');
       });
