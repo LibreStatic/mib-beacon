@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { arrange, FIXTURES, isApiPath, prepare, serveBundle, SOCKET_URL } from './harness.mjs';
-import { CASES, VIEWPORTS } from './scenarios.mjs';
+import { CASES } from './scenarios.mjs';
 
 interface Entry {
   result: unknown;
@@ -71,12 +71,9 @@ for (const testCase of CASES) {
     const idle = () =>
       expect.poll(() => pending === 0 && Date.now() - lastActivity > 600).toBe(true);
 
-    await prepare(page, { ...testCase, size: VIEWPORTS[testCase.viewport] }, fixtures);
+    await prepare(page, testCase, fixtures);
     await arrange(page, testCase, idle, fixtures.agentPort);
-    await expect(page).toHaveScreenshot(
-      `${testCase.name}.png`,
-      testCase.threshold ? { threshold: testCase.threshold } : {},
-    );
+    await expect(page).toHaveScreenshot(`${testCase.name}.png`);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
