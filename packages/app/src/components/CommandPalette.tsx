@@ -361,7 +361,7 @@ function CommandPaletteCommands({
       } else if (event.key === 'ArrowUp' && entries.length) {
         event.preventDefault();
         setActiveIndex((index) => (index - 1 + entries.length) % entries.length);
-      } else if (event.key === 'Enter' && entries[activeIndex]) {
+      } else if (event.key === 'Enter' && entries[activeIndex] && !onButton(event)) {
         event.preventDefault();
         void activate(entries[activeIndex]);
       }
@@ -686,7 +686,7 @@ function ThemeCommandPalette({
       } else if (event.key === 'ArrowUp' && entries.length) {
         event.preventDefault();
         setActiveIndex((index) => (index - 1 + entries.length) % entries.length);
-      } else if (event.key === 'Enter' && entries[activeIndex]) {
+      } else if (event.key === 'Enter' && entries[activeIndex] && !onButton(event)) {
         event.preventDefault();
         void activate(entries[activeIndex]);
       }
@@ -1008,3 +1008,10 @@ const styles = StyleSheet.create({
     gap: 10,
   },
 });
+
+/** Enter on a focused button, such as Close, belongs to that button and not to the selected row. */
+function onButton(event: KeyboardEvent): boolean {
+  return (
+    event.target instanceof Element && event.target.closest('button, [role="button"]') !== null
+  );
+}

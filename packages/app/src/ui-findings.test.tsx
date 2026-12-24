@@ -63,6 +63,43 @@ describe('accessible state in the web DOM', () => {
     );
   });
 
+  it('closes only the dialog on top with Escape', async () => {
+    const closeOuter = vi.fn();
+    const closeInner = vi.fn();
+    const dialogs = (inner: boolean) => (
+      <>
+        <Dialog visible title="Operation" onRequestClose={closeOuter}>
+          {null}
+        </Dialog>
+        <Dialog visible={inner} title="Confirm Set" onRequestClose={closeInner}>
+          {null}
+        </Dialog>
+      </>
+    );
+    const escape = () =>
+      act(async () => {
+        document.body.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+        );
+      });
+    const render = (inner: boolean) =>
+      act(async () =>
+        root!.render(
+          <ThemeProvider mode="dark" density="comfortable">
+            {dialogs(inner)}
+          </ThemeProvider>,
+        ),
+      );
+    await mount(dialogs(false));
+    await render(true);
+    await escape();
+    expect(closeInner).toHaveBeenCalledTimes(1);
+    expect(closeOuter).not.toHaveBeenCalled();
+    await render(false);
+    await escape();
+    expect(closeOuter).toHaveBeenCalledTimes(1);
+  });
+
   it('does not let Close dismiss a busy dialog', async () => {
     const close = vi.fn();
     await mount(

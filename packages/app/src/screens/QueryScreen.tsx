@@ -1194,7 +1194,7 @@ export function QueryScreen({
   const summaryTransport = selectedProfile?.transport ?? agent.transport;
   // Phones summarize the target; its form opens in place. The operation sheet always shows it.
   const targetFormOpen = agentOpen || embedded;
-  const phoneTarget = (
+  const phoneTargetSummary = (
     <View style={styles.phoneTarget}>
       <SectionTitle>{translate('queryUi.target')}</SectionTitle>
       {embedded ? null : (
@@ -1244,14 +1244,9 @@ export function QueryScreen({
           ) : null}
         </Card>
       )}
-      <View style={targetFormOpen ? null : styles.hidden}>
-        <AgentCard
-          info={info}
-          bare
-          profileRequestId={profileRequestId}
-          onProfileCreated={resumePendingProfileAction}
-        />
-      </View>
+    </View>
+  );
+  const phoneTargetActions = (
       <View style={styles.targetActions}>
         <View style={styles.targetAction}>
           <Button
@@ -1272,28 +1267,30 @@ export function QueryScreen({
           />
         </View>
       </View>
-    </View>
   );
 
-  const setup = supportsSplitView ? (
+  const agentFormStyle = supportsSplitView
+    ? agentOpen
+      ? null
+      : styles.hidden
+    : targetFormOpen
+      ? styles.phoneTargetForm
+      : styles.hidden;
+  const setup = (
     <>
-      {targetBar}
-      {/* Stays mounted while hidden so pending profile dialogs keep working. */}
-      <View style={agentOpen ? null : styles.hidden}>
+      {supportsSplitView ? targetBar : phoneTargetSummary}
+      {/* One instance on every size, mounted while hidden: a rotation must not drop its drafts. */}
+      <View style={agentFormStyle}>
         <AgentCard
           info={info}
+          bare={!supportsSplitView}
           profileRequestId={profileRequestId}
           onProfileCreated={resumePendingProfileAction}
         />
       </View>
-      {operationCard}
+      {supportsSplitView ? operationCard : phoneTargetActions}
       {savedOpen ? artifactsCard : null}
-    </>
-  ) : (
-    <>
-      {phoneTarget}
-      {savedOpen ? artifactsCard : null}
-      {operationCard}
+      {supportsSplitView ? null : operationCard}
     </>
   );
   // Always in reach on phones, however long the form gets.
@@ -2397,12 +2394,13 @@ const styles = StyleSheet.create({
   inlineLabel: { fontSize: 13, fontWeight: '700', minWidth: 32 },
   resolved: { flexShrink: 1, alignSelf: 'center' },
   operationBlock: { gap: 8 },
-  phoneTarget: { gap: 8, marginBottom: 16 },
+  phoneTarget: { gap: 8, marginBottom: 8 },
+  phoneTargetForm: { marginBottom: 8 },
   targetCard: { gap: 6 },
   targetSummary: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   targetCopy: { flex: 1, minWidth: 0, gap: 2 },
   targetName: { fontSize: 15, fontWeight: '700' },
-  targetActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  targetActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
   targetAction: { flexGrow: 1, flexBasis: 150 },
   bareCard: { borderWidth: 0, padding: 0, backgroundColor: 'transparent' },
   runBar: {

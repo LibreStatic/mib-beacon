@@ -983,28 +983,20 @@ export function LiveMibsScreen({
     <View style={styles.screen}>
       <PageHeader title={translate('liveMibs.title')} />
       <AgentCollectionRecovery engine={engine} owns={ownsEngine} />
-      {mode === 'compact' ? (
-        // Three stacked steps are taller than a phone, so the page scrolls through them.
-        <ScrollView
-          style={styles.screen}
-          contentContainerStyle={styles.compactContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          {targetStep}
-          <View style={styles.compactWorkspace}>
-            {treePane}
-            {gridPane}
-          </View>
-        </ScrollView>
-      ) : (
-        <>
-          {targetStep}
-          <View style={styles.workspace}>
-            {treePane}
-            {gridPane}
-          </View>
-        </>
-      )}
+      {/* Three stacked steps are taller than a phone, so the page scrolls through them. The tree
+          stays the same on every size: a rotation must not remount the panes and drop drafts. */}
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={mode === 'compact' ? styles.compactContent : styles.fillContent}
+        scrollEnabled={mode === 'compact'}
+        keyboardShouldPersistTaps="handled"
+      >
+        {targetStep}
+        <View style={mode === 'compact' ? styles.compactWorkspace : styles.workspace}>
+          {treePane}
+          {gridPane}
+        </View>
+      </ScrollView>
       <AgentProfileDialog
         visible={profileEditorOpen}
         editor={profileEditor}
@@ -1862,6 +1854,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   compactContent: { flexGrow: 1 },
+  fillContent: { flex: 1, minHeight: 0 },
   agentSelect: { flexGrow: 1, flexBasis: 200, maxWidth: 360 },
   workspace: { flex: 1, minHeight: 0, flexDirection: 'row', gap: 8, padding: 8 },
   compactWorkspace: { gap: 8, padding: 8 },

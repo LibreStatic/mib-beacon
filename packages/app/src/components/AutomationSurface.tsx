@@ -47,6 +47,7 @@ export function useAutomationSurface(trigger: 'trap' | 'watch'): {
   const [profiles, setProfiles] = useState<AutomationProfileOption[]>([]);
   const [capabilities, setCapabilities] = useState<Partial<EngineCapabilities>>({});
   const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const creation = useRef<((profile: AutomationProfileOption | null) => void) | null>(null);
   const confirmation = useRef<((confirmed: boolean) => void) | null>(null);
@@ -81,8 +82,14 @@ export function useAutomationSurface(trigger: 'trap' | 'watch'): {
     setConfirming(false);
   };
 
-  const dialog = (title: string, onClose: () => void, children: ReactNode) => (
-    <Dialog visible title={title} maxWidth={480} onRequestClose={onClose}>
+  const dialog = (title: string, onClose: () => void, children: ReactNode, dismissable = true) => (
+    <Dialog
+      visible
+      title={title}
+      maxWidth={480}
+      dismissable={dismissable}
+      onRequestClose={onClose}
+    >
       {children}
     </Dialog>
   );
@@ -120,12 +127,14 @@ export function useAutomationSurface(trigger: 'trap' | 'watch'): {
               () => finishCreation(null),
               <AutomationSmtpProfileForm
                 engine={engine}
+                onBusyChange={setSaving}
                 onCancel={() => finishCreation(null)}
                 onSaved={(saved) => {
                   setProfiles((current) => [...current, option(saved)]);
                   finishCreation(option(saved));
                 }}
               />,
+              !saving,
             )
           : null}
         {confirming

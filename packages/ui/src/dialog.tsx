@@ -49,6 +49,9 @@ export interface DialogProps {
 
 type FocusTarget = { focus?: () => void; isConnected?: boolean } | null;
 
+/** Visible dialogs, oldest first, so that Escape closes only the one on top. */
+const openDialogs: symbol[] = [];
+
 export function Dialog({
   visible,
   onRequestClose,
@@ -89,16 +92,27 @@ export function Dialog({
     };
   }, [visible]);
 
+  const dialogId = useRef(Symbol('dialog')).current;
+  useEffect(() => {
+    if (!visible) return;
+    openDialogs.push(dialogId);
+    return () => {
+      openDialogs.splice(openDialogs.indexOf(dialogId), 1);
+    };
+  }, [dialogId, visible]);
+
   useEffect(() => {
     if (!visible || Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      // The dialog on top can close before the listener of the one below runs.
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (openDialogs.at(-1) !== dialogId) return;
       event.preventDefault();
       if (dismissable) onRequestClose();
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [dismissable, onRequestClose, visible]);
+  }, [dialogId, dismissable, onRequestClose, visible]);
 
   const focusHeading = () => {
     if (Platform.OS === 'web') {
