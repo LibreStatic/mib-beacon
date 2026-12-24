@@ -1196,7 +1196,18 @@ export function QueryScreen({
   // other, so a configured community stays out of sight until someone asks to edit it.
   const phoneTargetSummary = (
     <View style={styles.phoneTarget}>
-      <SectionTitle>{translate('queryUi.target')}</SectionTitle>
+      <View style={[styles.targetHeading, embedded && agentOpen ? styles.targetHeadingOpen : null]}>
+        <SectionTitle>{translate('queryUi.target')}</SectionTitle>
+        {embedded && agentOpen && (groupMode || selectedProfile || agent.host) ? (
+          <Button
+            icon="check"
+            title={translate('snmp.done')}
+            small
+            variant="text"
+            onPress={() => setAgentOpen(false)}
+          />
+        ) : null}
+      </View>
       {embedded && agentOpen ? null : (
         <Card style={styles.targetCard}>
           <View style={styles.targetSummary}>
@@ -2395,6 +2406,9 @@ const styles = StyleSheet.create({
   operationBlock: { gap: 8 },
   phoneTarget: { gap: 8, marginBottom: 8 },
   phoneTargetForm: { marginBottom: 8 },
+  targetHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  // Room for Done, so that the fields do not move when it appears while typing the host.
+  targetHeadingOpen: { minHeight: 44 },
   targetCard: { gap: 6 },
   targetSummary: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   targetCopy: { flex: 1, minWidth: 0, gap: 2 },
