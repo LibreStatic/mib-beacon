@@ -20,7 +20,7 @@
 /* global fetch, setTimeout, clearTimeout */
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -238,12 +238,17 @@ const cli = (...args) =>
 let identityFile = '';
 let recipient = '';
 
+function writeIdentity(name, identity) {
+  const file = path.join(work, 'config', name);
+  writeFileSync(file, `${identity}\n`, { mode: 0o600 });
+  // From here on this script may be unable to read or replace the file.
+  if (mode === 'rootful') sh('sudo', ['chown', '1000:1000', file]);
+  return file;
+}
 async function createIdentity() {
   const identity = await generateX25519Identity();
   recipient = await identityToRecipient(identity);
-  identityFile = path.join(work, 'config', 'backup-identity.txt');
-  writeFileSync(identityFile, `${identity}\n`, { mode: 0o600 });
-  if (mode === 'rootful') sh('sudo', ['chown', '1000:1000', identityFile]);
+  identityFile = writeIdentity('backup-identity.txt', identity);
 }
 
 /** A one-off maintenance container with the server's configuration and volumes. */
@@ -516,10 +521,10 @@ async function drill(admin) {
     ['tampered.mbbak', 'an altered archive is refused'],
   ])
     refused(restore(name, ...masterKey), /CORRUPT/, label);
-  const goodIdentity = readFileSync(identityFile);
-  writeFileSync(identityFile, `${await generateX25519Identity()}\n`);
+  const goodIdentityFile = identityFile;
+  identityFile = writeIdentity('other-identity.txt', await generateX25519Identity());
   refused(restore(archive, ...masterKey), /WRONG_KEY/, 'another identity cannot open the archive');
-  writeFileSync(identityFile, goodIdentity);
+  identityFile = goodIdentityFile;
   const tiny = `${project}-tiny`;
   docker(
     'volume',
@@ -597,6 +602,7 @@ async function drill(admin) {
     (await agentNames(tenantId)).includes('after-backup'),
     'rollback returns the replaced data',
   );
+  await resumesWithoutSignIn(admin);
 
   stopServer();
   const single = succeed(restore(tenantArchive));
@@ -642,6 +648,41 @@ async function drill(admin) {
   compose('up', '-d', '--no-build', '--force-recreate', '--wait');
   await signIn(admin);
   await readsDevice(tenantId, 'SNMP GET works after rotating the master key');
+}
+
+/** A restart must continue polling before anybody opens the tenant. */
+async function resumesWithoutSignIn(admin) {
+  await readsDevice(tenantId, 'SNMP GET works before the restart');
+  const engine = await connectWhenAvailable(tenantId);
+  const agent = (await engine.call('agents.list')).find((item) => item.name === 'Lab agent');
+  const series = await engine.call('tools.polls.create', {
+    name: 'uptime',
+    agentId: agent.id,
+    oid: '1.3.6.1.2.1.1.3.0',
+    intervalMs: 2_000,
+    mode: 'raw',
+  });
+  engine.socket.close();
+
+  stopServer();
+  const restartedAt = Date.now();
+  startServer();
+  await until(
+    () => [...tenantIds].every((id) => workerOf(id) !== ''),
+    'every tenant worker starts with the server',
+  );
+  attachSnmpAgent(tenantId);
+  await sleep(15_000);
+  const signedInAt = Date.now();
+  await signIn(admin);
+  const reopened = await connectWhenAvailable(tenantId);
+  const samples = await reopened.call('tools.polls.samples', series.id);
+  await reopened.call('tools.polls.remove', series.id);
+  reopened.socket.close();
+  check(
+    samples.some((item) => item.sampledAt > restartedAt && item.sampledAt < signedInAt),
+    'polling continues after a restart without a sign-in',
+  );
 }
 
 /** Puts a copied archive into the backup volume of an appliance that has never run. */
