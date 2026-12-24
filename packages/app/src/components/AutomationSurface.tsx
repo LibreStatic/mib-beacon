@@ -83,13 +83,7 @@ export function useAutomationSurface(trigger: 'trap' | 'watch'): {
   };
 
   const dialog = (title: string, onClose: () => void, children: ReactNode, dismissable = true) => (
-    <Dialog
-      visible
-      title={title}
-      maxWidth={480}
-      dismissable={dismissable}
-      onRequestClose={onClose}
-    >
+    <Dialog visible title={title} maxWidth={480} dismissable={dismissable} onRequestClose={onClose}>
       {children}
     </Dialog>
   );
