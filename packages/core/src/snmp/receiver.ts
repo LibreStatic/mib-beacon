@@ -8,7 +8,7 @@ import type { Pdu, Receiver, Notification } from 'net-snmp';
 import { mapSnmpError } from '../errors';
 import { decodeVarbind } from './session';
 import type { DecodedVarbind } from './types';
-import { bytesToPacketHex, type PacketTraceEvent } from '../packet-trace';
+import { bytesToPacketHex, nextPacketId, type PacketTraceEvent } from '../packet-trace';
 
 export interface TrapRecord {
   id: string;
@@ -266,7 +266,7 @@ export class TrapReceiver {
         const capture: RawCapture = {
           data: new Uint8Array(data),
           event: {
-            id: `packet-${Date.now()}-${this.seq++}`,
+            id: nextPacketId(),
             timestamp: Date.now(),
             direction: 'rx',
             status: 'pending',
@@ -322,7 +322,7 @@ export class TrapReceiver {
       const raw = new Uint8Array(source).slice(offset, offset + length);
       const local = receiverSocketAddress(socket);
       const event: PacketTraceEvent = {
-        id: `packet-${Date.now()}-${this.seq++}`,
+        id: nextPacketId(),
         timestamp: Date.now(),
         direction: 'tx',
         status: 'pending',

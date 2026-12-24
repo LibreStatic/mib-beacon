@@ -1,6 +1,6 @@
 import { createSocket } from 'node:dgram';
 import { tmpdir } from 'node:os';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createNodeTransport } from '@mibbeacon/transport/node';
 import { createEngine } from './engine';
 import type { PacketTraceEvent } from './packet-trace';
@@ -65,6 +65,39 @@ describe('live packet tracing', () => {
       expect(packets.filter(({ direction, operation }) => direction === 'tx' && operation === 'trap')).toHaveLength(1);
       expect(packets.some(({ status }) => status === 'pending')).toBe(false);
     } finally {
+      off();
+      await engine.traps.stopReceiver();
+    }
+  });
+
+  it('gives each datagram its own ID when senders and the receiver act in the same millisecond', async () => {
+    const port = await freeUdpPort();
+    const engine = createEngine(createNodeTransport({ host: 'cli-local', dataDir: tmpdir() }), { dbPath: ':memory:' });
+    const datagrams = new Map<string, Set<string>>();
+    const off = engine.events.subscribe('packets', (event) => {
+      if (event.kind !== 'packet') return;
+      const { id, direction, rawHex } = event.payload as PacketTraceEvent;
+      const seen = datagrams.get(id) ?? new Set();
+      datagrams.set(id, seen.add(`${direction} ${rawHex}`));
+    });
+    await engine.traps.startReceiver({ port, transport: 'udp4', disableAuthorization: true });
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+
+    try {
+      // Enough of them for two separate counters to reach the same number.
+      const informs = 5;
+      for (let sent = 0; sent < informs; sent++)
+        await engine.traps.send({
+          target: { host: '127.0.0.1', port, version: 'v2c', community: 'public' },
+          kind: 'inform',
+          trapOid: '1.3.6.1.6.3.1.1.5.2',
+          varbinds: [],
+        });
+      // Each inform and its response, both seen by the sender and by the receiver.
+      await vi.waitFor(() => expect(datagrams.size).toBe(informs * 4));
+      expect([...datagrams.values()].every((seen) => seen.size === 1)).toBe(true);
+    } finally {
+      clock.mockRestore();
       off();
       await engine.traps.stopReceiver();
     }

@@ -29,6 +29,16 @@ export interface PacketTraceEvent {
 
 import type { FileStore } from '@mibbeacon/transport';
 
+let packetSequence = 0;
+
+/**
+ * The only source of packet IDs. Sessions and receivers must share it: consumers merge
+ * events by ID, so two counters would let one datagram replace another.
+ */
+export function nextPacketId(): string {
+  return `packet-${Date.now()}-${packetSequence++}`;
+}
+
 export interface PacketTraceSettings {
   retentionMiB: number;
 }
