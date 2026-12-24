@@ -896,6 +896,9 @@ jobs:
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 35
+          # The audit links only work on images the app recognizes as an emulator, which
+          # does not include the plain AOSP image.
+          target: google_apis
           arch: x86_64
           profile: pixel_6
           disable-animations: true

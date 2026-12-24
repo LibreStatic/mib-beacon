@@ -56,6 +56,9 @@ describe('release workflow steps', () => {
     const kvm = workflow.indexOf('Enable KVM for the Android emulator');
     expect(kvm).toBeGreaterThan(-1);
     expect(kvm).toBeLessThan(workflow.indexOf('android-emulator-runner@'));
+    expect(step('Validate signed release APK native effects in Android emulator')).toContain(
+      'target: google_apis',
+    );
   });
 
   it('publishes curated notes and warns about unsigned packages', () => {
