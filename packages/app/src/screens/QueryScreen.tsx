@@ -1192,12 +1192,12 @@ export function QueryScreen({
   );
 
   const summaryTransport = selectedProfile?.transport ?? agent.transport;
-  // Phones summarize the target; its form opens in place. The operation sheet always shows it.
-  const targetFormOpen = agentOpen || embedded;
+  // Phones summarize the target; its form opens in place. The operation sheet shows one or the
+  // other, so a configured community stays out of sight until someone asks to edit it.
   const phoneTargetSummary = (
     <View style={styles.phoneTarget}>
       <SectionTitle>{translate('queryUi.target')}</SectionTitle>
-      {embedded ? null : (
+      {embedded && agentOpen ? null : (
         <Card style={styles.targetCard}>
           <View style={styles.targetSummary}>
             <Icon name="agents" size={20} color={t.accent} />
@@ -1272,7 +1272,7 @@ export function QueryScreen({
     ? agentOpen
       ? null
       : styles.hidden
-    : targetFormOpen
+    : agentOpen
       ? styles.phoneTargetForm
       : styles.hidden;
   const setup = (
