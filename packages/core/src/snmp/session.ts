@@ -14,11 +14,10 @@ import { encodeVarbindInput } from './varbind-input';
 import {
   bytesToPacketHex,
   isPlausibleSnmpDatagram,
+  nextPacketId,
   type PacketTraceEvent,
   type PacketTraceOperation,
 } from '../packet-trace';
-
-let packetSequence = 0;
 
 function versionConst(v: AgentSpec['version']): number {
   return v === 'v1' ? snmp.Version1 : v === 'v2c' ? snmp.Version2c : snmp.Version3;
@@ -480,7 +479,7 @@ export class SnmpSession {
   ): PacketTraceEvent {
     const local = socketAddress(this.session.dgram);
     return {
-      id: `packet-${Date.now()}-${packetSequence++}`,
+      id: nextPacketId(),
       timestamp: Date.now(),
       direction,
       status,
