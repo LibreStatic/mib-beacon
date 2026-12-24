@@ -13,6 +13,7 @@ APP_ID=com.librestatic.mibbeacon
 PRODUCT_NAME='MIB Beacon'
 PUBLISHER=LibreStatic
 VERSION=$(node -p "require('$ROOT/package.json').version")
+VERSION_CODE=$(node -p "require('$ROOT/apps/mobile/app.json').expo.android.versionCode")
 DEB_VERSION=$(sed 's/-/~/' <<<"$VERSION")
 
 cleanup() {
@@ -186,7 +187,7 @@ AAPT2=$(find "$SDK/build-tools" -mindepth 2 -maxdepth 2 -type f -name aapt2 | so
 APK_ID=$("$APKANALYZER" manifest application-id "$APK")
 APK_VERSION=$("$APKANALYZER" manifest version-name "$APK")
 APK_CODE=$("$APKANALYZER" manifest version-code "$APK")
-[[ "$APK_ID" == "$APP_ID" && "$APK_VERSION" == "$VERSION" && "$APK_CODE" == 1 ]]
+[[ "$APK_ID" == "$APP_ID" && "$APK_VERSION" == "$VERSION" && "$APK_CODE" == "$VERSION_CODE" ]]
 "$AAPT2" dump badging "$APK" >"$WORK/apk-badging.txt"
 grep -Fq "application-label:'$PRODUCT_NAME'" "$WORK/apk-badging.txt"
 record "$APK" APK multi "$APK_ID" "$PRODUCT_NAME" "$APK_VERSION" \
@@ -206,7 +207,7 @@ java -cp "$PROTO_JAR:$PROTOBUF_JAR:$WORK/classes" AabManifestIdentity \
   "$WORK/AabAndroidManifest.xml" "$WORK/resources.pb" >"$WORK/aab-identity.txt"
 grep -Fxq "package=$APP_ID" "$WORK/aab-identity.txt"
 grep -Fxq "versionName=$VERSION" "$WORK/aab-identity.txt"
-grep -Fxq 'versionCode=1' "$WORK/aab-identity.txt"
+grep -Fxq "versionCode=$VERSION_CODE" "$WORK/aab-identity.txt"
 grep -Fxq "applicationLabel=$PRODUCT_NAME" "$WORK/aab-identity.txt"
 record "$AAB" AAB multi "$APP_ID" "$PRODUCT_NAME" "$VERSION" \
   'verification-only key; release publisher credential absent' \

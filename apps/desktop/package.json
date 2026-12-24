@@ -1,6 +1,6 @@
 {
   "name": "@mibbeacon/desktop",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "license": "GPL-3.0-or-later",
   "description": "MIB Beacon \u2014 SNMP toolkit for desktop (Electron + react-native-web)",
