@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { homedir, hostname, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { chromium } from '@playwright/test';
-import { CASES, VIEWPORTS } from './scenarios.mjs';
+import { CASES } from './scenarios.mjs';
 import { buildBundle } from './run.mjs';
 import {
   arrange,
@@ -263,7 +263,7 @@ try {
       };
     });
     page.on('pageerror', (error) => problems.push(`${testCase.name}: ${error.message}`));
-    await prepare(page, { ...testCase, size: VIEWPORTS[testCase.viewport] }, fixtures);
+    await prepare(page, testCase, fixtures);
     const idle = async () => {
       let quiet = 0;
       for (let waited = 0; quiet < 6; waited += 1) {

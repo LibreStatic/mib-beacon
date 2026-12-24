@@ -2,6 +2,7 @@
 /* global URL, document, window */
 import { readFile } from 'node:fs/promises';
 import { extname, join, resolve, sep } from 'node:path';
+import { VIEWPORTS } from './scenarios.mjs';
 
 export const ORIGIN = 'http://localhost:4173';
 export const WEB_DIR = resolve(import.meta.dirname, '.web');
@@ -40,7 +41,7 @@ export const isApiPath = (path) => path.startsWith('/api/') || path.startsWith('
 
 /** Sets preferences and the motion mode before the bundle runs. */
 export async function prepare(page, testCase, fixtures) {
-  await page.setViewportSize(testCase.size);
+  await page.setViewportSize(testCase.size ?? VIEWPORTS[testCase.viewport]);
   await page.emulateMedia({ colorScheme: testCase.theme, reducedMotion: 'reduce' });
   await page.clock.setFixedTime(fixtures.recordedAt);
   await page.addInitScript(
