@@ -48,6 +48,16 @@ describe('release workflow steps', () => {
     );
   });
 
+  it('pins the Linux runner image and enables KVM before the emulator starts', () => {
+    expect(workflow).not.toContain('ubuntu-latest');
+    expect(
+      readFileSync(new URL('../dev/release-selection.mjs', import.meta.url), 'utf8'),
+    ).not.toContain('ubuntu-latest');
+    const kvm = workflow.indexOf('Enable KVM for the Android emulator');
+    expect(kvm).toBeGreaterThan(-1);
+    expect(kvm).toBeLessThan(workflow.indexOf('android-emulator-runner@'));
+  });
+
   it('publishes curated notes and warns about unsigned packages', () => {
     const { version } = JSON.parse(
       readFileSync(new URL('../package.json', import.meta.url), 'utf8'),

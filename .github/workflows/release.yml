@@ -54,6 +54,8 @@ on:
         type: boolean
         default: true
 
+# Linux jobs name their runner image: the "latest" label moves to a new distribution without a
+# commit here, and packages built on a newer glibc may not start on older distributions.
 # Only the publish job may write releases.
 permissions:
   contents: read
@@ -64,7 +66,7 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.release.outputs.version }}
       tag: ${{ steps.release.outputs.tag }}
@@ -715,7 +717,7 @@ jobs:
   flatpak:
     needs: [verify, desktop]
     if: needs.verify.outputs.flatpak == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -793,7 +795,7 @@ jobs:
   android:
     needs: verify
     if: needs.verify.outputs.apk == 'true' || needs.verify.outputs.aab == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
@@ -881,6 +883,14 @@ jobs:
         run: >-
           node dev/verify-android-permissions.mjs
           apps/mobile/android/app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
+      # The emulator refuses to start without hardware acceleration, and the runner user
+      # cannot open /dev/kvm by default.
+      - name: Enable KVM for the Android emulator
+        if: needs.verify.outputs.apk == 'true'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
       - name: Validate signed release APK native effects in Android emulator
         if: needs.verify.outputs.apk == 'true'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
@@ -1009,7 +1019,7 @@ jobs:
   server-images:
     needs: verify
     if: ${{ github.event_name == 'push' || inputs.server_images }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write
@@ -1094,7 +1104,7 @@ jobs:
         (needs.ios.result == 'success' || needs.ios.result == 'skipped') &&
         (needs.server-images.result == 'success' || needs.server-images.result == 'skipped')
       }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     env:
@@ -1277,7 +1287,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             platform: linux
             pattern: '*linux-x86_64.AppImage'
           - os: windows-latest
