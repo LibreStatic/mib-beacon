@@ -18,6 +18,10 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.8.0" date="2026-12-24" type="stable">
+      <url>https://github.com/LibreStatic/mib-beacon/releases/tag/v0.8.0</url>
+      <description><p>Clearer phone screens and dialogs: close buttons on every dialog, a grouped command palette, target summaries in Query, and guided Live MIBs steps.</p></description>
+    </release>
     <release version="0.7.1" date="2026-12-24" type="stable">
       <url>https://github.com/LibreStatic/mib-beacon/releases/tag/v0.7.1</url>
       <description><p>Redesigned interface in five languages, automation actions, monitoring exports, local diagnostics, MIB workspace drafts, and a self-hosted multi-user server.</p></description>

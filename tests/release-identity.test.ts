@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 const APP_ID = 'com.librestatic.mibbeacon';
 const PRODUCT_NAME = 'MIB Beacon';
-const RELEASE_VERSION = '0.7.1';
+const RELEASE_VERSION = '0.8.0';
 
 function read(path: string): string {
   return readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
