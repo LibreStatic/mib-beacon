@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { a11yState } from './a11y';
+import { focusBorder, useFocusRing } from './focus-ring';
 import { Icon } from './icon';
 import type { IconName } from './icon-paths';
 import { ListRow } from './list-row';
@@ -48,7 +49,7 @@ export function Select<T extends string | number>({
 }) {
   const t = useTheme();
   const [open, setOpen] = useState(false);
-  const [focused, setFocused] = useState(false);
+  const { focused, onFocus, onBlur } = useFocusRing(disabled);
   const [query, setQuery] = useState('');
   const current = options.find((option) => option.value === value);
   const text = current?.label ?? placeholder ?? '';
@@ -75,20 +76,20 @@ export function Select<T extends string | number>({
             {...a11yState({ expanded: open, disabled })}
             disabled={disabled}
             onPress={() => setOpen(true)}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
+            onFocus={onFocus}
+            onBlur={onBlur}
             style={({ pressed }) => [
               styles.control,
               {
                 minHeight: t.density.controlMinHeight,
                 borderColor: focused ? t.focus : t.border,
-                borderWidth: focused ? 2 : 1,
                 backgroundColor: disabled
                   ? t.components.disabled.background
                   : pressed
                     ? t.components.hover.background
                     : t.workbench.inputBackground,
               },
+              focusBorder(focused, 10),
             ]}
           >
             {current?.icon ? (
@@ -139,8 +140,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     borderRadius: 6,
-    paddingHorizontal: 10,
   },
-  value: { flex: 1, minWidth: 0, fontSize: 13 },
+  // Not `flex: 1`: its zero basis adds no width to a content-sized trigger on native.
+  value: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0, fontSize: 13 },
   search: { paddingHorizontal: 8, paddingBottom: 4 },
 });

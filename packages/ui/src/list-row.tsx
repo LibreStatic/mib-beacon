@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { useFocusRing } from './focus-ring';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { a11yState } from './a11y';
 import { LtrText } from './direction';
@@ -53,7 +54,7 @@ export function ListRow({
   divider = true,
 }: ListRowProps) {
   const t = useTheme();
-  const [focused, setFocused] = useState(false);
+  const { focused, onFocus, onBlur } = useFocusRing(disabled);
   const [hovered, setHovered] = useState(false);
   const foreground = selected ? t.components.selected.foreground : danger ? t.error : t.text;
   const dim = selected ? t.components.selected.mutedForeground : t.textDim;
@@ -116,8 +117,8 @@ export function ListRow({
       {...a11yState({ disabled, ...(selected === undefined ? {} : { selected }) })}
       disabled={disabled}
       onPress={onPress}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
+      onFocus={onFocus}
+      onBlur={onBlur}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       style={({ pressed }) => [

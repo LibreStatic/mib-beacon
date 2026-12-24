@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { a11yState } from './a11y';
+import { focusBorder } from './focus-ring';
 import { Icon } from './icon';
 import type { IconName } from './icon-paths';
 import { rovingProps } from './roving';
@@ -37,6 +38,10 @@ export function SegmentedControl<T extends string | number>({
 }) {
   const t = useTheme();
   const [focused, setFocused] = useState<T | null>(null);
+  // A segment that becomes disabled loses focus without a blur event.
+  if (focused !== null && (disabled || options.find((item) => item.value === focused)?.disabled)) {
+    setFocused(null);
+  }
   return (
     <View
       accessibilityRole="radiogroup"
@@ -75,8 +80,8 @@ export function SegmentedControl<T extends string | number>({
                     : fill?.border === 'transparent'
                       ? fill.background
                       : t.border,
-                borderWidth: focused === option.value ? 2 : 1,
               },
+              focusBorder(focused === option.value, 14),
             ]}
           >
             {option.icon ? <Icon name={option.icon} size={15} color={foreground} /> : null}
@@ -102,7 +107,6 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 14,
     marginEnd: -1,
     marginBottom: -1,
     minWidth: 44,

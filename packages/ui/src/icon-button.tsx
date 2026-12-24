@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useFocusRing } from './focus-ring';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { a11yState } from './a11y';
 import { resolveButtonVisualState, type ButtonVisualVariant } from './component-states';
@@ -39,7 +40,7 @@ export function IconButton({
   iconSize = 18,
 }: IconButtonProps) {
   const t = useTheme();
-  const [focused, setFocused] = useState(false);
+  const { focused, onFocus, onBlur } = useFocusRing(disabled);
   const [hovered, setHovered] = useState(false);
   const host = useRef<View>(null);
   useEffect(() => {
@@ -67,8 +68,8 @@ export function IconButton({
         })}
         disabled={disabled}
         onPress={onPress}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onFocus={onFocus}
+        onBlur={onBlur}
         onHoverIn={() => setHovered(true)}
         onHoverOut={() => setHovered(false)}
         style={({ pressed }) => [

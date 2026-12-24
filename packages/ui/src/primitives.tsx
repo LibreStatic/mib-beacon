@@ -28,6 +28,7 @@ import { a11yState } from './a11y';
 import { useTheme } from './theme';
 import { isRtlLayout, LtrText } from './direction';
 import { resolveButtonState } from './button-state';
+import { focusBorder, useFocusRing } from './focus-ring';
 import {
   resolveButtonVisualState,
   resolveChipVisualState,
@@ -286,7 +287,6 @@ export function Button({
   small?: boolean;
 }) {
   const t = useTheme();
-  const [focused, setFocused] = useState(false);
   const [pressed, setPressed] = useState(false);
   const { isBusy, isDisabled, label } = resolveButtonState({
     title,
@@ -294,6 +294,7 @@ export function Button({
     loadingTitle,
     disabled,
   });
+  const { focused, onFocus, onBlur } = useFocusRing(isDisabled);
   const visual = resolveButtonVisualState(t, variant, {
     pressed,
     focused,
@@ -318,8 +319,8 @@ export function Button({
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? label}
         {...a11yState({ busy: isBusy, disabled: isDisabled })}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onFocus={onFocus}
+        onBlur={onBlur}
         onPressIn={() => setPressed(true)}
         onPressOut={() => setPressed(false)}
         style={[
@@ -328,9 +329,9 @@ export function Button({
           {
             backgroundColor: visual.background,
             borderColor: focused ? visual.focusInner : visual.border,
-            borderWidth: focused ? 2 : 1,
             minHeight: t.density.controlMinHeight,
           },
+          focusBorder(focused, small ? 12 : 16, small ? 6 : 10),
         ]}
       >
         <View style={styles.buttonContent}>
@@ -365,7 +366,7 @@ export function Chip({
   disabled?: boolean;
 }) {
   const t = useTheme();
-  const [focused, setFocused] = useState(false);
+  const { focused, onFocus, onBlur } = useFocusRing(disabled);
   const visual = resolveChipVisualState(t, { active: Boolean(active), focused });
   return (
     <View style={[styles.chipFocusOuter, { borderColor: visual.focusOuter }]}>
@@ -375,8 +376,8 @@ export function Chip({
         accessibilityRole="button"
         accessibilityLabel={label}
         {...a11yState({ selected: Boolean(active), disabled })}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onFocus={onFocus}
+        onBlur={onBlur}
         style={[
           styles.chip,
           {

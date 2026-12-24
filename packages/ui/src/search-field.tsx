@@ -1,5 +1,6 @@
 import { forwardRef, useState } from 'react';
 import {
+  Platform,
   StyleSheet,
   TextInput,
   View,
@@ -64,7 +65,7 @@ export const SearchField = forwardRef<TextInput, SearchFieldProps>(function Sear
           setFocused(false);
           onBlur?.(event);
         }}
-        style={[styles.input, { color: t.workbench.inputForeground }]}
+        style={[styles.input, styles.noOutline, { color: t.workbench.inputForeground }]}
       />
       {value ? (
         <IconButton
@@ -97,4 +98,6 @@ const styles = StyleSheet.create({
     // The box draws the focus ring.
     outlineWidth: 0,
   },
+  // A browser's `auto` outline ignores the width. React Native's type has no `none`.
+  noOutline: Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {},
 });
