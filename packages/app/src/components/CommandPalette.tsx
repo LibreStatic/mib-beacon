@@ -357,9 +357,13 @@ function CommandPaletteCommands({
         close();
       } else if (event.key === 'ArrowDown' && entries.length) {
         event.preventDefault();
+        // Enter must run the highlighted row, not a row that kept the focus.
+        inputRef.current?.focus();
         setActiveIndex((index) => (index + 1) % entries.length);
       } else if (event.key === 'ArrowUp' && entries.length) {
         event.preventDefault();
+        // Enter must run the highlighted row, not a row that kept the focus.
+        inputRef.current?.focus();
         setActiveIndex((index) => (index - 1 + entries.length) % entries.length);
       } else if (event.key === 'Enter' && entries[activeIndex] && !onButton(event)) {
         event.preventDefault();
@@ -682,9 +686,13 @@ function ThemeCommandPalette({
         back();
       } else if (event.key === 'ArrowDown' && entries.length) {
         event.preventDefault();
+        // Enter must run the highlighted row, not a row that kept the focus.
+        inputRef.current?.focus();
         setActiveIndex((index) => (index + 1) % entries.length);
       } else if (event.key === 'ArrowUp' && entries.length) {
         event.preventDefault();
+        // Enter must run the highlighted row, not a row that kept the focus.
+        inputRef.current?.focus();
         setActiveIndex((index) => (index - 1 + entries.length) % entries.length);
       } else if (event.key === 'Enter' && entries[activeIndex] && !onButton(event)) {
         event.preventDefault();

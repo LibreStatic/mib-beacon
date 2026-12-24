@@ -1235,11 +1235,10 @@ export function QueryScreen({
               ].join(' · ')}
             </Label>
           )}
-          {!groupMode && !selectedProfile && agent.host ? (
+          {/* A community is a credential, so only the editor shows it. */}
+          {!groupMode && !selectedProfile && agent.host && version === 'v3' ? (
             <Label tone="dim" size={12}>
-              {version === 'v3'
-                ? `${translate('queryUi.user')}: ${agent.v3.user}`
-                : `${translate('queryUi.community')}: ${agent.community}`}
+              {`${translate('queryUi.user')}: ${agent.v3.user}`}
             </Label>
           ) : null}
         </Card>
@@ -1247,26 +1246,26 @@ export function QueryScreen({
     </View>
   );
   const phoneTargetActions = (
-      <View style={styles.targetActions}>
-        <View style={styles.targetAction}>
-          <Button
-            icon="save"
-            title={translate('queryUi.saveProfileShort')}
-            small
-            variant="quiet"
-            onPress={() => setProfileRequestId((current) => current + 1)}
-          />
-        </View>
-        <View style={styles.targetAction}>
-          <Button
-            icon="history"
-            title={translate('snmp.savedWork')}
-            small
-            variant="quiet"
-            onPress={() => setSavedOpen((open) => !open)}
-          />
-        </View>
+    <View style={styles.targetActions}>
+      <View style={styles.targetAction}>
+        <Button
+          icon="save"
+          title={translate('queryUi.saveProfileShort')}
+          small
+          variant="quiet"
+          onPress={() => setProfileRequestId((current) => current + 1)}
+        />
       </View>
+      <View style={styles.targetAction}>
+        <Button
+          icon="history"
+          title={translate('snmp.savedWork')}
+          small
+          variant="quiet"
+          onPress={() => setSavedOpen((open) => !open)}
+        />
+      </View>
+    </View>
   );
 
   const agentFormStyle = supportsSplitView
