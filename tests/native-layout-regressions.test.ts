@@ -19,6 +19,18 @@ describe('native and browser layout regressions', () => {
     expect(read('packages/app/src/screens/QueryScreen.tsx')).not.toMatch(/flexBasis:\s*'\d+%'/);
   });
 
+  it('never hides the parent of a Query dialog', () => {
+    const query = read('packages/app/src/screens/QueryScreen.tsx');
+    // Android gives a modal inside a `display: none` parent no size: it opens unseen and blocks
+    // the screen. The card hides itself, and a request shows the pane that holds its dialog.
+    expect(query).toContain('hidden={!agentOpen}');
+    expect(query).toContain(
+      '<Card style={[bare ? styles.bareCard : styles.card, hidden ? styles.hidden : null]}>',
+    );
+    expect(query).toMatch(/requestProfileThen = [\s\S]{0,250}setQueryPane\('setup'\)/);
+    expect(query).toContain("if (review) useAppStore.getState().setQueryPane('setup');");
+  });
+
   it('lets the select value size its trigger on native', () => {
     expect(read('packages/ui/src/select.tsx')).toMatch(
       /value:\s*\{[^}]*flexGrow:\s*1[^}]*flexShrink:\s*1[^}]*flexBasis:\s*'auto'/,

@@ -252,6 +252,11 @@ export function QueryScreen({
       ),
     [actionPlatform, actionRegistry],
   );
+  // The review dialog lives in the setup pane, and Android cannot show it from a hidden pane.
+  useEffect(() => {
+    if (review) useAppStore.getState().setQueryPane('setup');
+  }, [review]);
+
   const submitSet = async () => {
     setSending(true);
     try {
@@ -263,6 +268,8 @@ export function QueryScreen({
   };
 
   const requestProfileThen = (action: PendingProfileAction) => {
+    // Its dialog lives in the setup pane, and Android cannot show it from a hidden pane.
+    useAppStore.getState().setQueryPane('setup');
     setPendingProfileAction(action);
     setProfileRequestId((current) => current + 1);
   };
@@ -1279,20 +1286,14 @@ export function QueryScreen({
     </View>
   );
 
-  const agentFormStyle = supportsSplitView
-    ? agentOpen
-      ? null
-      : styles.hidden
-    : agentOpen
-      ? styles.phoneTargetForm
-      : styles.hidden;
   const setup = (
     <>
       {supportsSplitView ? targetBar : phoneTargetSummary}
       {/* One instance on every size, mounted while hidden: a rotation must not drop its drafts. */}
-      <View style={agentFormStyle}>
+      <View style={agentOpen && !supportsSplitView ? styles.phoneTargetForm : null}>
         <AgentCard
           info={info}
+          hidden={!agentOpen}
           bare={!supportsSplitView}
           profileRequestId={profileRequestId}
           onProfileCreated={resumePendingProfileAction}
@@ -1530,12 +1531,15 @@ export function QueryScreen({
 function AgentCard({
   info,
   bare = false,
+  hidden = false,
   profileRequestId,
   onProfileCreated,
 }: {
   info: EngineInfo | null;
   /** Fields only: the page already has the heading and the save action. */
   bare?: boolean;
+  /** Hides the fields only: Android gives a modal inside a hidden parent no size. */
+  hidden?: boolean;
   profileRequestId: number;
   onProfileCreated: () => void;
 }) {
@@ -1635,7 +1639,7 @@ function AgentCard({
   };
   return (
     <>
-      <Card style={bare ? styles.bareCard : styles.card}>
+      <Card style={[bare ? styles.bareCard : styles.card, hidden ? styles.hidden : null]}>
         {bare ? null : (
           <>
             <View style={styles.targetHead}>
