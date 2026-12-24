@@ -47,10 +47,12 @@ export const CASES = [
       })),
     ),
   ).map((testCase) =>
-    // Chromium rasterises the fractionally positioned columns of this right-to-left table
-    // with one of two glyph offsets. Only anti-aliased edges differ, so this case alone
-    // uses Playwright's default per-pixel tolerance instead of the stricter global one.
-    testCase.name === 'traps-desktop-arabic' ? { ...testCase, threshold: 0.2 } : testCase,
+    // At 1366 pixels the columns of this right-to-left table start at fractional positions,
+    // which Chromium rounds either way from run to run. One pixel less puts them on whole
+    // pixels. Recheck the width when the table's columns or the shell's fixed widths change.
+    testCase.name === 'traps-desktop-arabic'
+      ? { ...testCase, size: { ...VIEWPORTS.desktop, width: 1365 } }
+      : testCase,
   ),
   { name: 'login-phone-light', viewport: 'phone', theme: 'light', locale: 'en', signedOut: true },
   {

@@ -57,10 +57,12 @@ Android or desktop shells.
 - **Frozen inputs.** Fixed clock, UTC, fixed locale, device scale factor 1, and the
   `visual-regression` motion mode, which forces instant motion.
 
-The comparison allows no differing pixel. The per-pixel tolerance is 0.1, except for
-`traps-desktop-arabic`, which uses 0.2: Chromium rasterizes the fractionally positioned
-columns of that right-to-left table with one of two glyph offsets, and only anti-aliased
-edges differ.
+The comparison allows no differing pixel, with a per-pixel tolerance of 0.1.
+
+`traps-desktop-arabic` renders at 1365 pixels instead of 1366. At 1366 the columns of that
+right-to-left table start at fractional positions, which Chromium rounds either way from run
+to run, so text shifts by a pixel. A case can set its own `size` for this reason; prefer that
+to a wider tolerance, which would also hide real changes.
 
 Upgrading `@playwright/test` changes the image, so run `pnpm visual:update` in the same
 change.
