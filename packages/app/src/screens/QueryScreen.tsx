@@ -1313,7 +1313,7 @@ export function QueryScreen({
       ]}
     >
       <View style={styles.runBarAction}>{runButton}</View>
-      {embedded && (results.length || error || running) ? (
+      {embedded && (results.length || error || running || tableView) ? (
         <Button
           title={translate('queryUi.viewResults', { count: results.length })}
           variant="quiet"
