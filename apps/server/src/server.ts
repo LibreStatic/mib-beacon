@@ -40,6 +40,8 @@ import {
 } from './operations/installation';
 import { startAdminSocket } from './operations/routes';
 import { createApplianceRuntime, positiveSetting } from './operations/runtime';
+import { parseResumeSetting, resumeTenants } from './workers/resume-tenants';
+import { DEFAULT_MAX_ACTIVE_WORKERS } from './workers/supervisor';
 import { recoverSwitch } from './operations/switch';
 import { createMaintenanceService } from './operations/service';
 import { createEngineSocketServer } from './events/socket';
@@ -231,13 +233,18 @@ async function main() {
     );
     return async () => undefined;
   });
-  // Opening these now surfaces failures early; other tenants start on first use.
-  for (const tenantId of (process.env.MIB_BEACON_PREWARM_TENANTS ?? '').split(',')) {
-    if (tenantId.trim() && controlPlane.getTenant(tenantId.trim())?.enabled)
-      void tenantEngine
-        .start(tenantId.trim())
-        .catch(() => console.warn(`Tenant ${tenantId.trim()} could not be prewarmed.`));
-  }
+  void resumeTenants({
+    setting: parseResumeSetting(process.env.MIB_BEACON_PREWARM_TENANTS),
+    tenantIds: controlPlane
+      .listTenants()
+      .filter((tenant) => tenant.enabled)
+      .map((tenant) => tenant.id),
+    maxActiveWorkers:
+      positiveSetting(process.env, 'MIB_BEACON_MAX_ACTIVE_WORKERS') ?? DEFAULT_MAX_ACTIVE_WORKERS,
+    start: tenantEngine.start,
+    open: (tenantId) => tenantEngine.call({ applianceAdmin: true }, tenantId, 'health.get'),
+    warn: (message) => console.warn(message),
+  });
 
   const handleRequest = async (req: http.IncomingMessage, res: http.ServerResponse) => {
     if (gate.blocks(req.method, req.url)) {
