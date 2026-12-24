@@ -241,6 +241,8 @@ export class PassiveFtpClient implements FtpClient {
         dataSocket.onError(reject);
         dataSocket.onClose(resolve);
       });
+      // A refused RETR leaves this promise unawaited when the server resets the connection.
+      closed.catch(() => undefined);
       expectCode(await command(control, replies, `RETR ${request.path}`, timeoutMs, request.signal), [125, 150], 'retrieve');
       await withTimeout(closed, timeoutMs, 'FTP data transfer timed out', request.signal);
       expectCode(await replies.next(timeoutMs, request.signal), [226, 250], 'transfer completion');
@@ -308,6 +310,8 @@ export class PassiveFtpClient implements FtpClient {
         data.onError(reject);
         data.onClose(resolve);
       });
+      // A refused MLSD leaves this promise unawaited when the server resets the connection.
+      closed.catch(() => undefined);
       const reply = await command(control, replies, `${operation} ${request.path}`, timeoutMs, request.signal);
       if (![125, 150].includes(reply.code)) return null;
       await withTimeout(closed, timeoutMs, 'FTP directory listing timed out', request.signal);
