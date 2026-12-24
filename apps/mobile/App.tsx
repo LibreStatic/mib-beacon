@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   DevSettings,
   I18nManager,
+  Keyboard,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -147,6 +149,15 @@ function StartupFailure({ detail, onRetry }: { detail: string; onRetry: () => vo
 
 function MobileHost({ engine }: { engine: ReturnType<typeof createEngine> }) {
   const insets = useSafeAreaInsets();
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
   useEffect(() => installNativeEffectsAudit(nativeNotifications, shareNativeChartPng), []);
 
   // Spike S3 self-test: exercise the RN transport (react-native-udp +
@@ -257,15 +268,23 @@ function MobileHost({ engine }: { engine: ReturnType<typeof createEngine> }) {
       }}
     >
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      <EngineProvider engine={engine}>
-        <FileImportProvider adapter={fileImportAdapter}>
-          <AppRoot
-            host={host}
-            paletteHistoryStorage={paletteHistoryStorage}
-            safeAreaBottomInset={insets.bottom}
-          />
-        </FileImportProvider>
-      </EngineProvider>
+      {/*
+        Edge-to-edge Android never resizes the window for the keyboard, so every screen shrinks
+        here. It sits at the top of the window: further down, the avoiding view measures from
+        its parent and falls short by the height of whatever is above it.
+      */}
+      {/* Off while hidden: edge-to-edge Android reports a hide frame that leaves a gap behind. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={keyboardOpen}>
+        <EngineProvider engine={engine}>
+          <FileImportProvider adapter={fileImportAdapter}>
+            <AppRoot
+              host={host}
+              paletteHistoryStorage={paletteHistoryStorage}
+              safeAreaBottomInset={insets.bottom}
+            />
+          </FileImportProvider>
+        </EngineProvider>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

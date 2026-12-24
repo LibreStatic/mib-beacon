@@ -72,7 +72,7 @@ describe('mounted container-aware split transitions', () => {
     expect(divider.props['aria-valuenow']).toBe(50);
   });
 
-  it('keeps a split pane at its basis so that native layouts cannot collapse it', () => {
+  it('sizes a split pane by width, because native Yoga ignores a changed flex basis', () => {
     const renderer = createRoot();
     act(() =>
       renderer.render(
@@ -94,7 +94,12 @@ describe('mounted container-aware split transitions', () => {
     );
     expect(sized).toHaveLength(1);
     expect([sized[0]!.props.style].flat()).toContainEqual(
-      expect.objectContaining({ flexGrow: 0, flexShrink: 0 }),
+      expect.objectContaining({
+        flexGrow: 0,
+        flexShrink: 0,
+        flexBasis: 'auto',
+        width: expect.any(Number),
+      }),
     );
   });
 

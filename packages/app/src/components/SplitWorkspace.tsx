@@ -374,8 +374,10 @@ export function SplitWorkspace({
   const inactiveMode = inactivePane ?? (stackWhenInactive ? 'stack' : 'primary');
   const drawerOpen = !active && inactiveMode === 'secondary' && Boolean(primaryDrawer?.open);
   const primaryStyle = active
-    ? // Explicit grow and shrink: native collapses a pane that only states its basis.
-      { flexGrow: 0, flexShrink: 0, flexBasis: primaryBasis }
+    ? // A width, not a flex basis: native Yoga caches the computed basis of a pane that was
+      // already laid out and ignores later values (react/yoga#2019), which collapsed panes
+      // that became split after their first measure. A width is read on every layout.
+      { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' as const, width: primaryBasis }
     : inactiveMode === 'primary' || inactiveMode === 'stack'
       ? styles.unsplitPane
       : drawerOpen

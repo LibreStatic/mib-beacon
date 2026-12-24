@@ -10,8 +10,6 @@ import {
 import {
   View,
   FlatList,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -357,6 +355,12 @@ export function QueryScreen({
     return () => clearInterval(timer);
   }, [engine, ownsEngine, tableView?.pollMs]);
 
+  const resolvedName = oidName ? (
+    <Label tone="dim" size={12}>
+      {translate('queryUi.resolvedAs')} <Text style={{ color: t.accent }}>{oidName}</Text>
+    </Label>
+  ) : null;
+
   const operationCard = (
     <View style={styles.operationBlock}>
       <SegmentedControl
@@ -379,12 +383,8 @@ export function QueryScreen({
             placeholder="1.3.6.1.2.1.1.1.0"
           />
         </View>
-        {oidName ? (
-          <View style={supportsSplitView ? styles.resolved : styles.resolvedBelow}>
-            <Label tone="dim" size={12}>
-              {translate('queryUi.resolvedAs')} <Text style={{ color: t.accent }}>{oidName}</Text>
-            </Label>
-          </View>
+        {supportsSplitView && resolvedName ? (
+          <View style={styles.resolved}>{resolvedName}</View>
         ) : null}
         {operation === 'walk' && running ? (
           <Button
@@ -413,6 +413,11 @@ export function QueryScreen({
           />
         )}
       </View>
+      {/*
+        Phones show the name on its own line below the row. A full-width basis inside the
+        wrapping row makes native Yoga reserve extra height and pushes Run off the scroll area.
+      */}
+      {supportsSplitView ? null : resolvedName}
       {operation === 'set' ? (
         <View style={styles.stack}>
           <VarbindEditor
@@ -1334,11 +1339,7 @@ export function QueryScreen({
   // One column on every size: setup on top, results below. Phones show one at a time.
   const short = supportsSplitView && areaHeight > 0 && areaHeight < SHORT_WORKSPACE;
   return (
-    <KeyboardAvoidingView
-      style={styles.workspace}
-      behavior="padding"
-      enabled={Platform.OS !== 'web'}
-    >
+    <View style={styles.workspace}>
       <PageHeader
         title={translate('queryUi.query')}
         actions={
@@ -1383,7 +1384,7 @@ export function QueryScreen({
           </View>
         </ScrollView>
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -2257,7 +2258,6 @@ const styles = StyleSheet.create({
   versionSelect: { width: 100 },
   inlineLabel: { fontSize: 13, fontWeight: '700', minWidth: 32 },
   resolved: { flexShrink: 1, alignSelf: 'center' },
-  resolvedBelow: { flexBasis: '100%' },
   operationBlock: { gap: 8 },
   oidRow: {
     flexDirection: 'row',
