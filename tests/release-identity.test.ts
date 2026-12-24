@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 const APP_ID = 'com.librestatic.mibbeacon';
 const PRODUCT_NAME = 'MIB Beacon';
-const RELEASE_VERSION = '0.6.0';
+const RELEASE_VERSION = '0.7.0';
 
 function read(path: string): string {
   return readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -327,10 +327,12 @@ describe('release identity', () => {
     expect(read('docs/user/custom-sources.md')).toContain('Name JSONPath');
     expect(read('docs/user/faq.md')).toContain('Expo Go');
     expect(read('docs/user/updates-signing-and-stores.md')).toContain('Automatic checks are off');
-    expect(read('docs/releases/v0.6.0.md')).toContain(
-      'Reliability, accessibility, and cross-platform workflow release',
+    expect(read(`docs/releases/v${RELEASE_VERSION}.md`)).toContain(
+      `# MIB Beacon ${RELEASE_VERSION}`,
     );
-    expect(read('packages/app/src/generated/release-info.ts')).toContain('/tree/v0.6.0');
+    expect(read('packages/app/src/generated/release-info.ts')).toContain(
+      `/tree/v${RELEASE_VERSION}`,
+    );
     expect(settingsSource()).toContain('Dependency licenses');
     expect(readme).toContain(
       'The tag workflow distributes a clearly named unsigned Windows beta installer by default.',
