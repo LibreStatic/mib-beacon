@@ -56,7 +56,7 @@ export function selectReleaseOutputs({ eventName, inputs = {} }) {
 
   const desktopMatrix = [];
   if (outputs.appimage || outputs.deb || outputs.rpm || outputs.flatpak) {
-    desktopMatrix.push({ os: 'ubuntu-latest', platform: 'linux' });
+    desktopMatrix.push({ os: 'ubuntu-24.04', platform: 'linux' });
   }
   if (outputs.nsis || outputs.nsis_unsigned) {
     desktopMatrix.push({ os: 'windows-latest', platform: 'windows' });

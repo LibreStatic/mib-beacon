@@ -1,6 +1,6 @@
 {
   "name": "mibbeacon",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "description": "Open-source cross-platform SNMP toolkit",
   "homepage": "https://librestatic.com",

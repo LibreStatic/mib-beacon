@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 const APP_ID = 'com.librestatic.mibbeacon';
 const PRODUCT_NAME = 'MIB Beacon';
-const RELEASE_VERSION = '0.7.0';
+const RELEASE_VERSION = '0.7.1';
 
 function read(path: string): string {
   return readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -303,6 +303,7 @@ describe('release identity', () => {
     expect(workflow).toContain('verify-android-permissions.mjs');
     expect(workflow).toContain('ANDROID_KEYSTORE_BASE64');
     expect(workflow).toContain('prepare-flatpak-release.mjs');
+    expect(workflow).toContain('echo \'%_rpmformat 4\' >> "$HOME/.rpmmacros"');
     expect(workflow).toContain('Require Windows signing credentials');
     expect(workflow).toContain('Verify Windows Authenticode signature');
     expect(workflow).toContain('Get-AuthenticodeSignature');
