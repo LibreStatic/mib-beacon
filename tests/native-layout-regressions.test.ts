@@ -31,6 +31,22 @@ describe('native and browser layout regressions', () => {
     expect(query).toContain("if (review) useAppStore.getState().setQueryPane('setup');");
   });
 
+  it('returns a page to its top when it no longer needs to scroll', () => {
+    // Android keeps the scroll position after the keyboard closes, with the top out of reach.
+    expect(read('packages/app/src/components/FitScrollView.tsx')).toMatch(
+      /if \(!scrolls\) view\.current\?\.scrollTo\(\{ x: 0, y: 0, animated: false \}\)/,
+    );
+    for (const screen of ['QueryScreen', 'LiveMibsScreen']) {
+      expect(read(`packages/app/src/screens/${screen}.tsx`)).not.toContain('scrollEnabled={');
+    }
+  });
+
+  it('keeps the trap table header and new rows attached on Android', () => {
+    expect(read('packages/app/src/screens/TrapsScreen.tsx')).toMatch(
+      /removeClippedSubviews=\{false\}\s+stickyHeaderIndices=/,
+    );
+  });
+
   it('lets the select value size its trigger on native', () => {
     expect(read('packages/ui/src/select.tsx')).toMatch(
       /value:\s*\{[^}]*flexGrow:\s*1[^}]*flexShrink:\s*1[^}]*flexBasis:\s*'auto'/,

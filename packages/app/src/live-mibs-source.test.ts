@@ -36,7 +36,7 @@ describe('Live MIB source guards', () => {
     expect(liveMibs).toContain("mode === 'compact' ? styles.compactWorkspace : styles.workspace");
     // The page scrolls through the three steps, so the panes keep a usable height.
     expect(liveMibs).toContain("mode === 'compact' ? styles.compactContent : styles.fillContent");
-    expect(liveMibs).toContain("scrollEnabled={mode === 'compact'}");
+    expect(liveMibs).toContain("scrolls={mode === 'compact'}");
     expect(liveMibs).toContain("nestedScrollEnabled={mode === 'compact'}");
     expect(liveMibs).toContain('compactGridPane: { height: 420, flexShrink: 0 }');
   });

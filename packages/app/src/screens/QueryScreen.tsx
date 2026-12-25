@@ -82,6 +82,7 @@ import {
   saveAgentProfile,
 } from '../actions';
 import { AgentProfileDialog } from '../components/AgentProfileDialog';
+import { FitScrollView } from '../components/FitScrollView';
 import { VarbindEditor } from '../components/VarbindEditor';
 import { OidLookupPanel } from '../components/OidLookupPanel';
 import { ContainerAwareSplitWorkspace } from '../components/SplitWorkspace';
@@ -1340,14 +1341,14 @@ export function QueryScreen({
       style={embedded ? styles.consoleResults : styles.resultsPane}
       onLayout={(event) => setResultsHeight(event.nativeEvent.layout.height)}
     >
-      <ScrollView
+      <FitScrollView
         contentContainerStyle={shortPane ? styles.shortResults : styles.fillContent}
-        scrollEnabled={shortPane}
+        scrolls={shortPane}
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
       >
         {resultsBody}
-      </ScrollView>
+      </FitScrollView>
     </View>
   );
 
@@ -1490,9 +1491,9 @@ export function QueryScreen({
         style={styles.area}
         onLayout={(event) => setAreaHeight(event.nativeEvent.layout.height)}
       >
-        <ScrollView
+        <FitScrollView
           contentContainerStyle={short ? null : styles.fillContent}
-          scrollEnabled={short}
+          scrolls={short}
           keyboardShouldPersistTaps="handled"
         >
           <ScrollView
@@ -1521,7 +1522,7 @@ export function QueryScreen({
           >
             {resultsPane}
           </View>
-        </ScrollView>
+        </FitScrollView>
         {!supportsSplitView && queryPane === 'setup' ? phoneRunBar : null}
       </View>
     </View>
