@@ -81,6 +81,7 @@ import { useTranslate } from '../i18n/context';
 import { activeLocale } from '../i18n/runtime';
 import { refreshAgentProfiles, saveAgentProfile } from '../actions';
 import { AgentProfileDialog } from '../components/AgentProfileDialog';
+import { FitScrollView } from '../components/FitScrollView';
 import {
   useRegisteredActionDispatcher,
   useRegisteredCatalogActions,
@@ -985,10 +986,10 @@ export function LiveMibsScreen({
       <AgentCollectionRecovery engine={engine} owns={ownsEngine} />
       {/* Three stacked steps are taller than a phone, so the page scrolls through them. The tree
           stays the same on every size: a rotation must not remount the panes and drop drafts. */}
-      <ScrollView
+      <FitScrollView
         style={styles.screen}
         contentContainerStyle={mode === 'compact' ? styles.compactContent : styles.fillContent}
-        scrollEnabled={mode === 'compact'}
+        scrolls={mode === 'compact'}
         keyboardShouldPersistTaps="handled"
       >
         {targetStep}
@@ -996,7 +997,7 @@ export function LiveMibsScreen({
           {treePane}
           {gridPane}
         </View>
-      </ScrollView>
+      </FitScrollView>
       <AgentProfileDialog
         visible={profileEditorOpen}
         editor={profileEditor}
