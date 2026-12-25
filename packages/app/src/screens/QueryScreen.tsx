@@ -1517,7 +1517,7 @@ export function QueryScreen({
                 ? styles.hidden
                 : short
                   ? styles.shortWorkspaceResults
-                  : styles.fill
+                  : styles.fillContent
             }
           >
             {resultsPane}
@@ -2444,7 +2444,9 @@ const styles = StyleSheet.create({
   oidField: { flexGrow: 1, flexBasis: 220, minWidth: 0 },
   area: { flex: 1, minHeight: 0 },
   fill: { flex: 1, minHeight: 0 },
-  fillContent: { flex: 1, minHeight: 0 },
+  // The explicit shrink matters on native: Yoga keeps the size a view had before it became
+  // `flex: 1`, and that alone does not shrink there. The bottom would be cut off, out of reach.
+  fillContent: { flex: 1, flexShrink: 1, minHeight: 0 },
   stackedSetup: { flexGrow: 0, flexShrink: 1, maxHeight: '60%' },
   shortSetup: { flexGrow: 0 },
   shortWorkspaceResults: { height: SHORT_RESULTS_PANE + 80 },
@@ -2478,7 +2480,7 @@ const styles = StyleSheet.create({
   configuration: { flex: 1 },
   configurationContent: { paddingHorizontal: 16, paddingVertical: 8 },
   resultsPane: { flex: 1, minWidth: 0, minHeight: 0 },
-  shortResults: { height: SHORT_RESULTS_PANE + 200 },
+  shortResults: { flex: 1, minHeight: SHORT_RESULTS_PANE + 200 },
   resultsToolbar: { flexShrink: 0, paddingHorizontal: 12, paddingTop: 6, borderTopWidth: 1 },
   resultSkeleton: { paddingHorizontal: 16, paddingVertical: 12, gap: 12 },
   resultSkeletonRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
