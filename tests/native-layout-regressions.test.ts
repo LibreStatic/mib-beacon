@@ -41,6 +41,19 @@ describe('native and browser layout regressions', () => {
     }
   });
 
+  it('lets a page shrink to its space after a rotation or a closed keyboard', () => {
+    // Yoga keeps the size a view had before it became flex: 1, which does not shrink on native.
+    const query = read('packages/app/src/screens/QueryScreen.tsx');
+    expect(query).toContain('shortResults: { flex: 1, minHeight: SHORT_RESULTS_PANE + 200 }');
+    expect(query).toMatch(/styles\.shortWorkspaceResults\s+: styles\.fillContent/);
+    const liveMibs = read('packages/app/src/screens/LiveMibsScreen.tsx');
+    for (const source of [query, liveMibs]) {
+      expect(source).toContain('fillContent: { flex: 1, flexShrink: 1, minHeight: 0 }');
+    }
+    expect(liveMibs).toContain('workspace: { flex: 1, flexShrink: 1, minHeight: 0');
+    expect(liveMibs).toContain('fillGridPane: { flex: 1, flexShrink: 1, minHeight: 160 }');
+  });
+
   it('keeps the trap table header and new rows attached on Android', () => {
     expect(read('packages/app/src/screens/TrapsScreen.tsx')).toMatch(
       /removeClippedSubviews=\{false\}\s+stickyHeaderIndices=/,

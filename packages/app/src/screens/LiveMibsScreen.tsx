@@ -1855,11 +1855,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   compactContent: { flexGrow: 1 },
-  fillContent: { flex: 1, minHeight: 0 },
+  // The explicit shrink matters on native: Yoga keeps the size a view had before it became
+  // `flex: 1`, and that alone does not shrink there. The bottom would be cut off, out of reach.
+  fillContent: { flex: 1, flexShrink: 1, minHeight: 0 },
   agentSelect: { flexGrow: 1, flexBasis: 200, maxWidth: 360 },
-  workspace: { flex: 1, minHeight: 0, flexDirection: 'row', gap: 8, padding: 8 },
+  workspace: { flex: 1, flexShrink: 1, minHeight: 0, flexDirection: 'row', gap: 8, padding: 8 },
   compactWorkspace: { gap: 8, padding: 8 },
-  treePane: { width: 300, minHeight: 180, borderWidth: 1, borderRadius: 10, padding: 8, gap: 8 },
+  treePane: { width: 300, minHeight: 160, borderWidth: 1, borderRadius: 10, padding: 8, gap: 8 },
   mediumTreePane: { width: 240 },
   compactTreePane: { width: '100%', height: 260, minHeight: 0, flexShrink: 0 },
   paneHeader: {
@@ -1898,7 +1900,8 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     overflow: 'hidden',
   },
-  fillGridPane: { flex: 1, minHeight: 240 },
+  // Fits a phone in landscape, where the page does not scroll.
+  fillGridPane: { flex: 1, flexShrink: 1, minHeight: 160 },
   compactGridPane: { height: 420, flexShrink: 0 },
   gridToolbar: {
     minHeight: 58,
