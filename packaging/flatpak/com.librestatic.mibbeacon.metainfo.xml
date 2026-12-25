@@ -18,6 +18,10 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.8.1" date="2026-12-25" type="stable">
+      <url>https://github.com/LibreStatic/mib-beacon/releases/tag/v0.8.1</url>
+      <description><p>Fixes for Android tablets: Query stays in reach after the keyboard closes, and Traps shows its column headings and every row.</p></description>
+    </release>
     <release version="0.8.0" date="2026-12-24" type="stable">
       <url>https://github.com/LibreStatic/mib-beacon/releases/tag/v0.8.0</url>
       <description><p>Clearer phone screens and dialogs: close buttons on every dialog, a grouped command palette, target summaries in Query, and guided Live MIBs steps.</p></description>
