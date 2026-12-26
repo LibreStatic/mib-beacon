@@ -89,9 +89,9 @@ describe('native and browser layout regressions', () => {
     );
     // The inspector of a selected trap has no toolbar, so a panel left open must not hide it.
     // The keyboard shortens the page without a change of the window height.
-    expect(traps).toMatch(
-      /!inspecting && \(\(short && optionsOpen\) \|\| \(cramped && filtersShown\)\)/,
-    );
+    // A low page includes a rotated phone, and a tablet whose console or keyboard is open.
+    expect(traps).toMatch(/const cramped =\s+short \|\|/);
+    expect(traps).toContain('!inspecting && cramped && (optionsOpen || filtersShown)');
     expect(traps).toMatch(/!inbox \|\| panelReplacesList\s+\? styles\.hidden/);
   });
 
