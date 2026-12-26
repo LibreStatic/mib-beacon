@@ -44,6 +44,20 @@ cleanup() {
   "$ADB" uninstall "$RECEIVER" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
+# Without this, a failed grep or adb call ends the script with no message in the CI log.
+trap 'echo "Native effects audit stopped at line $LINENO (exit $?)." >&2' ERR
+
+png_failed() {
+  echo "PNG share audit failed: $1" >&2
+  echo '--- receiver log' >&2
+  cat "$OUT/png-receiver-log.txt" >&2 || true
+  echo '--- app errors' >&2
+  "$ADB" logcat -d -s ReactNativeJS:W AndroidRuntime:E ActivityTaskManager:I '*:S' | tail -40 >&2 || true
+  echo '--- focused window' >&2
+  "$ADB" shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' >&2 || true
+  "$ADB" exec-out screencap -p >"$OUT/share-failure.png" || true
+  exit 1
+}
 
 # A clean install makes permission, initial-link, and chooser state deterministic.
 "$ADB" uninstall "$APP" >/dev/null 2>&1 || true
@@ -130,8 +144,10 @@ JS
   fi
   sleep 1
   "$ADB" logcat -d -s MIBBeaconNativeAudit:I '*:S' >"$OUT/png-receiver-log.txt"
+  grep -Fq 'PNG_RECEIVER_FAIL' "$OUT/png-receiver-log.txt" && png_failed 'the receiver could not read the file'
   grep -Fq 'PNG_RECEIVER_PASS' "$OUT/png-receiver-log.txt" && break
 done
+grep -Fq 'PNG_RECEIVER_PASS' "$OUT/png-receiver-log.txt" || png_failed 'the receiver never opened'
 line=$(grep -F 'PNG_RECEIVER_PASS' "$OUT/png-receiver-log.txt" | tail -1)
 grep -Fq 'action=ACTION_SEND' <<<"$line"
 grep -Fq 'mime=image/png' <<<"$line"

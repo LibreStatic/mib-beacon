@@ -26,6 +26,8 @@ describe('native chart PNG sharing adapter', () => {
     expect(nativeHostSource).toContain("Buffer.from(capture.base64, 'base64')");
     expect(nativeHostSource).toContain("capture.mimeType ?? 'image/png'");
     expect(nativeHostSource).toContain('capture.fileName');
-    expect(nativeHostSource).toContain('file.delete()');
+    // The chosen app can open the file after the share sheet closes.
+    expect(nativeHostSource).toContain('createSharedFile(capture.fileName)');
+    expect(nativeHostSource).not.toContain('.delete()');
   });
 });

@@ -1,9 +1,9 @@
 import { Platform } from 'react-native';
-import { File, Paths } from 'expo-file-system';
 import * as Notifications from 'expo-notifications';
 import * as Sharing from 'expo-sharing';
 import { Buffer } from 'buffer';
 import type { HostNotificationAdapter, NotificationPermissionState } from '@mibbeacon/app';
+import { createSharedFile } from './shared-file';
 
 type NativeChartPngCapture = {
   fileName: string;
@@ -71,21 +71,15 @@ export const nativeAlerts = {
 
 export async function shareNativeChartPng(capture: NativeChartPngCapture): Promise<void> {
   if (!(await Sharing.isAvailableAsync())) throw new Error('File sharing is unavailable.');
-  const file = new File(Paths.cache, capture.fileName);
-  if (file.exists) file.delete();
-  file.create({ intermediates: true });
+  const file = createSharedFile(capture.fileName);
   const handle = file.open();
   try {
     handle.writeBytes(new Uint8Array(Buffer.from(capture.base64, 'base64')));
   } finally {
     handle.close();
   }
-  try {
-    await Sharing.shareAsync(file.uri, {
-      mimeType: capture.mimeType ?? 'image/png',
-      dialogTitle: `Export ${capture.fileName}`,
-    });
-  } finally {
-    if (file.exists) file.delete();
-  }
+  await Sharing.shareAsync(file.uri, {
+    mimeType: capture.mimeType ?? 'image/png',
+    dialogTitle: `Export ${capture.fileName}`,
+  });
 }
