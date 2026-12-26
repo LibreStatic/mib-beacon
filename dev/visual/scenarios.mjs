@@ -76,6 +76,26 @@ export const CASES = [
     locale,
     open: 'packet-console',
   })),
+  // The full sidebar and the console leave this page the width of a phone.
+  {
+    name: 'packet-console-wide-light',
+    screen: SCREENS.find((screen) => screen.id === 'settings'),
+    viewport: 'desktop',
+    size: { width: 1024, height: 411 },
+    theme: 'light',
+    locale: 'en',
+    open: 'packet-console',
+  },
+  // Too low for two panes: the inspector scrolls with the packets.
+  {
+    name: 'packet-console-low-light',
+    screen: SCREENS.find((screen) => screen.id === 'mibs'),
+    viewport: 'phone',
+    size: { width: 891, height: 180 },
+    theme: 'light',
+    locale: 'en',
+    open: 'packet-console',
+  },
   { name: 'login-phone-light', viewport: 'phone', theme: 'light', locale: 'en', signedOut: true },
   {
     name: 'login-desktop-light',

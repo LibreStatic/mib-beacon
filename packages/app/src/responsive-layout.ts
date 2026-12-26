@@ -1,9 +1,27 @@
+import { getResponsiveMode } from '@mibbeacon/ui/breakpoints';
+
 export {
   COMPACT_MAX_WIDTH,
   EXPANDED_MIN_WIDTH,
   getResponsiveMode,
   type ResponsiveMode,
 } from '@mibbeacon/ui/breakpoints';
+
+export const NAVIGATION_SIDEBAR_WIDTH = 220;
+export const NAVIGATION_RAIL_WIDTH = 64;
+
+/**
+ * The width of the window that would give a page the same space as it has beside a side panel.
+ * The breakpoints of a medium window allow for the navigation rail, so a wide window that shows
+ * the full sidebar counts the difference as taken too.
+ */
+export function getPageLayoutWidth(windowWidth: number, reservedWidth: number): number {
+  const width = windowWidth - reservedWidth;
+  const wideNavigation = getResponsiveMode(windowWidth) === 'expanded';
+  return wideNavigation && getResponsiveMode(width) !== 'expanded'
+    ? width - (NAVIGATION_SIDEBAR_WIDTH - NAVIGATION_RAIL_WIDTH)
+    : width;
+}
 
 export type WorkspaceKey =
   'browse' | 'mibModules' | 'operationConsole' | 'query' | 'traps' | 'mibs' | 'settings';

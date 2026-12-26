@@ -75,6 +75,7 @@ import { LiveMibsScreen } from './screens/LiveMibsScreen';
 import {
   ResponsiveLayoutProvider,
   ResponsivePage,
+  useKeyboardFreeHeight,
   useResponsiveLayout,
 } from './responsive-context';
 import {
@@ -408,9 +409,10 @@ function ResponsiveAppRoot({
   );
   const t = useTheme();
   const translate = useTranslate();
-  const { mode, width, height } = useResponsiveLayout();
+  const { mode, width } = useResponsiveLayout();
+  const windowHeight = useKeyboardFreeHeight();
   const consoleOpen = useAppStore((state) => state.packetConsoleOpen);
-  const consoleBeside = isPacketConsoleBeside(mode, height, consoleOpen);
+  const consoleBeside = isPacketConsoleBeside(mode, windowHeight, consoleOpen);
   const tab = useAppStore((s) => s.tab);
   const setTab = useAppStore((s) => s.setTab);
   const setMibWorkspaceOpen = useAppStore((s) => s.setMibWorkspaceOpen);

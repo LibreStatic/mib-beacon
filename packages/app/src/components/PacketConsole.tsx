@@ -24,7 +24,7 @@ import {
 import type { PacketTraceEvent } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { clearPacketHistory, resumePacketHistory } from '../engine-manual-actions';
-import { useResponsiveLayout } from '../responsive-context';
+import { useKeyboardFreeHeight, useResponsiveLayout } from '../responsive-context';
 import { useTranslate } from '../i18n/context';
 import { useAppStore } from '../store';
 import {
@@ -32,6 +32,7 @@ import {
   getPacketActivityLights,
   getPacketConsoleLayout,
   isPacketConsoleBeside,
+  LOW_PACKET_CONSOLE_HEIGHT,
   packetConsoleSideWidth,
   packetDockHeight,
 } from '../packet-console';
@@ -157,7 +158,8 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
   const paused = useAppStore((state) => state.packetFeedPaused);
   const packets = useAppStore((state) => state.packetEvents);
   const status = useAppStore((state) => state.packetStatus);
-  const beside = isPacketConsoleBeside(mode, height, open);
+  const windowHeight = useKeyboardFreeHeight();
+  const beside = isPacketConsoleBeside(mode, windowHeight, open);
   // A side console is as narrow as a phone, so it takes the phone arrangement.
   const narrow = mode === 'compact' || beside;
   // Wide layouts have no tab bar below, so the console itself clears the system gesture area.
@@ -166,6 +168,9 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
   // The size from the last drag. A rotation limits it, and gives it back with the space.
   const [preferredSize, setPreferredSize] = useState<number | null>(null);
   const size = Math.max(layout.minSize, Math.min(layout.maxSize, preferredSize ?? layout.size));
+  // Too low for two panes: the controls and the inspector scroll with the packets instead.
+  const low = narrow && (beside ? windowHeight : size) < LOW_PACKET_CONSOLE_HEIGHT;
+  const packetList = useRef<FlatList<PacketTraceEvent>>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [direction, setDirection] = useState<'all' | 'tx' | 'rx'>('all');
   const [validity, setValidity] = useState<'all' | 'valid' | 'invalid'>('all');
@@ -365,6 +370,115 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
       </Text>
     </View>
   );
+  const controls = (
+    <>
+      <View
+        style={[
+          styles.toolbar,
+          narrow ? styles.toolbarMobile : null,
+          beside ? styles.toolbarSide : null,
+        ]}
+      >
+        {beside ? null : (
+          <View style={styles.consoleTitleWrap}>
+            <Text numberOfLines={1} style={styles.consolePrompt}>
+              mibbeacon://wire
+            </Text>
+            {!narrow ? (
+              <Text style={styles.consoleMeta}>{translate('shellUi.packet.inspector')}</Text>
+            ) : null}
+          </View>
+        )}
+        <View style={[styles.toolbarActions, narrow ? styles.toolbarActionsMobile : null]}>
+          <Button
+            title={translate(paused ? 'shellUi.packet.resume' : 'shellUi.packet.pause')}
+            small
+            variant="ghost"
+            onPress={() => void dispatchAction('packets:toggle-pause')}
+          />
+          <Button
+            title={translate('shellUi.packet.clear')}
+            small
+            variant="ghost"
+            onPress={() => void dispatchAction('packets:clear')}
+          />
+          <Button
+            title={exporting ? translate('shellUi.packet.exporting') : 'PCAPNG'}
+            small
+            disabled={exporting || packets.length === 0}
+            onPress={() => void dispatchAction('packets:export-pcapng')}
+          />
+        </View>
+      </View>
+      {beside ? (
+        // One row that scrolls, so the packets keep the height.
+        <ScrollView
+          horizontal
+          style={styles.filtersSide}
+          contentContainerStyle={styles.filtersSideContent}
+        >
+          {filters}
+        </ScrollView>
+      ) : (
+        <View style={[styles.filters, narrow ? styles.filtersMobile : null]}>{filters}</View>
+      )}
+      {status?.warning ? <Text style={styles.warning}>{status.warning}</Text> : null}
+      {message ? (
+        <Text
+          style={{
+            color: message.ok ? CONSOLE_OK : CONSOLE_ERROR,
+            fontSize: 10,
+            paddingHorizontal: 10,
+          }}
+        >
+          {message.text}
+        </Text>
+      ) : null}
+    </>
+  );
+  const inspector = (
+    <View
+      style={[styles.hexPane, narrow ? styles.hexPaneMobile : null, low ? styles.hexPaneLow : null]}
+    >
+      {selected ? (
+        <>
+          <View style={styles.hexHead}>
+            <Text style={styles.hexTitle}>
+              {selected.direction.toUpperCase()} · {selected.operation.toUpperCase()} ·{' '}
+              {translate('shellUi.packet.bytes', { count: selected.byteLength })}
+            </Text>
+            <Text
+              style={[
+                styles.hexStatus,
+                {
+                  color:
+                    selected.status === 'invalid'
+                      ? CONSOLE_ERROR
+                      : selected.status === 'valid'
+                        ? CONSOLE_OK
+                        : consolePalette.pending,
+                },
+              ]}
+            >
+              {translate(`shellUi.packet.status_${selected.status}`)}
+            </Text>
+          </View>
+          <ScrollView
+            style={styles.hexViewport}
+            contentContainerStyle={styles.hexViewportContent}
+            nestedScrollEnabled
+          >
+            <ScrollView horizontal contentContainerStyle={styles.hexScroll} nestedScrollEnabled>
+              <LtrText style={styles.hexDump}>{formatPacketHexDump(selected.rawHex)}</LtrText>
+            </ScrollView>
+          </ScrollView>
+          {selected.error ? <Text style={styles.packetError}>{selected.error}</Text> : null}
+        </>
+      ) : (
+        <Text style={styles.empty}>{translate('shellUi.packet.select')}</Text>
+      )}
+    </View>
+  );
   return (
     <View nativeID="packet-console" style={shellStyle} pointerEvents="box-none">
       <View {...pan.panHandlers} style={[styles.dragZone, { height: dockHeight }]}>
@@ -386,74 +500,24 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
         // The console is dark in every theme, so its controls take dark tokens too.
         <ThemeProvider mode="dark" density={density}>
           <View style={[styles.consoleBody, { paddingTop: dockHeight }]}>
-            <View
-              style={[
-                styles.toolbar,
-                narrow ? styles.toolbarMobile : null,
-                beside ? styles.toolbarSide : null,
-              ]}
-            >
-              {beside ? null : (
-                <View style={styles.consoleTitleWrap}>
-                  <Text numberOfLines={1} style={styles.consolePrompt}>
-                    mibbeacon://wire
-                  </Text>
-                  {!narrow ? (
-                    <Text style={styles.consoleMeta}>{translate('shellUi.packet.inspector')}</Text>
-                  ) : null}
-                </View>
-              )}
-              <View style={[styles.toolbarActions, narrow ? styles.toolbarActionsMobile : null]}>
-                <Button
-                  title={translate(paused ? 'shellUi.packet.resume' : 'shellUi.packet.pause')}
-                  small
-                  variant="ghost"
-                  onPress={() => void dispatchAction('packets:toggle-pause')}
-                />
-                <Button
-                  title={translate('shellUi.packet.clear')}
-                  small
-                  variant="ghost"
-                  onPress={() => void dispatchAction('packets:clear')}
-                />
-                <Button
-                  title={exporting ? translate('shellUi.packet.exporting') : 'PCAPNG'}
-                  small
-                  disabled={exporting || packets.length === 0}
-                  onPress={() => void dispatchAction('packets:export-pcapng')}
-                />
-              </View>
-            </View>
-            {beside ? (
-              // One row that scrolls, so the packets keep the height.
-              <ScrollView
-                horizontal
-                style={styles.filtersSide}
-                contentContainerStyle={styles.filtersSideContent}
-              >
-                {filters}
-              </ScrollView>
-            ) : (
-              <View style={[styles.filters, narrow ? styles.filtersMobile : null]}>{filters}</View>
-            )}
-            {status?.warning ? <Text style={styles.warning}>{status.warning}</Text> : null}
-            {message ? (
-              <Text
-                style={{
-                  color: message.ok ? CONSOLE_OK : CONSOLE_ERROR,
-                  fontSize: 10,
-                  paddingHorizontal: 10,
-                }}
-              >
-                {message.text}
-              </Text>
-            ) : null}
+            {low ? null : controls}
             <View style={[styles.workspace, narrow ? styles.workspaceMobile : null]}>
               <FlatList
+                ref={packetList}
                 style={[styles.packetList, narrow ? styles.packetListMobile : null]}
                 data={[...filtered].reverse()}
                 keyExtractor={({ id }) => id}
-                ListHeaderComponent={beside ? footer : null}
+                ListHeaderComponent={
+                  low ? (
+                    <>
+                      {controls}
+                      {inspector}
+                      {footer}
+                    </>
+                  ) : beside ? (
+                    footer
+                  ) : null
+                }
                 ListEmptyComponent={
                   <Text style={styles.empty}>{translate('shellUi.packet.waiting')}</Text>
                 }
@@ -461,59 +525,16 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
                   <PacketRow
                     packet={item}
                     selected={item.id === selected?.id}
-                    onPress={() => setSelectedId(item.id)}
+                    onPress={() => {
+                      setSelectedId(item.id);
+                      if (low) packetList.current?.scrollToOffset({ offset: 0, animated: false });
+                    }}
                   />
                 )}
               />
-              <View style={[styles.hexPane, narrow ? styles.hexPaneMobile : null]}>
-                {selected ? (
-                  <>
-                    <View style={styles.hexHead}>
-                      <Text style={styles.hexTitle}>
-                        {selected.direction.toUpperCase()} · {selected.operation.toUpperCase()} ·{' '}
-                        {translate('shellUi.packet.bytes', { count: selected.byteLength })}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.hexStatus,
-                          {
-                            color:
-                              selected.status === 'invalid'
-                                ? CONSOLE_ERROR
-                                : selected.status === 'valid'
-                                  ? CONSOLE_OK
-                                  : consolePalette.pending,
-                          },
-                        ]}
-                      >
-                        {translate(`shellUi.packet.status_${selected.status}`)}
-                      </Text>
-                    </View>
-                    <ScrollView
-                      style={styles.hexViewport}
-                      contentContainerStyle={styles.hexViewportContent}
-                      nestedScrollEnabled
-                    >
-                      <ScrollView
-                        horizontal
-                        contentContainerStyle={styles.hexScroll}
-                        nestedScrollEnabled
-                      >
-                        <LtrText style={styles.hexDump}>
-                          {formatPacketHexDump(selected.rawHex)}
-                        </LtrText>
-                      </ScrollView>
-                    </ScrollView>
-                    {selected.error ? (
-                      <Text style={styles.packetError}>{selected.error}</Text>
-                    ) : null}
-                  </>
-                ) : (
-                  <Text style={styles.empty}>{translate('shellUi.packet.select')}</Text>
-                )}
-              </View>
+              {low ? null : inspector}
             </View>
-            {beside ? null : footer}
+            {beside || low ? null : footer}
           </View>
         </ThemeProvider>
       ) : null}
@@ -736,6 +757,7 @@ const styles = StyleSheet.create({
     borderTopColor: CONSOLE_LINE,
     overflow: 'hidden',
   },
+  hexPaneLow: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   hexHead: {
     minHeight: 32,
     paddingHorizontal: 9,

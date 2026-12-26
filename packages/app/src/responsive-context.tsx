@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
-import { getResponsiveMode, type ResponsiveMode } from './responsive-layout';
+import { getPageLayoutWidth, getResponsiveMode, type ResponsiveMode } from './responsive-layout';
 
 export interface ResponsiveLayoutValue {
   width: number;
@@ -50,7 +50,7 @@ export function ResponsivePage({
   children: ReactNode;
 }) {
   const window = useResponsiveLayout();
-  const width = window.width - reservedWidth;
+  const width = getPageLayoutWidth(window.width, reservedWidth);
   const mode = getResponsiveMode(width);
   return (
     <ResponsiveLayoutContext.Provider

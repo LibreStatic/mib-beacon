@@ -62,6 +62,9 @@ export function isPacketConsoleBeside(
   return open && mode !== 'compact' && viewportHeight < SHORT_WINDOW_HEIGHT;
 }
 
+/** An open console lower than this has no room for the packet list and the inspector together. */
+export const LOW_PACKET_CONSOLE_HEIGHT = 300;
+
 export function packetConsoleSideWidth(viewportWidth: number): number {
   return Math.max(260, Math.min(420, Math.round(viewportWidth * 0.36)));
 }

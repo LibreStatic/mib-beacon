@@ -9,6 +9,7 @@ import {
   packetDockHeight,
   upsertPacketTrace,
 } from './packet-console';
+import { getPageLayoutWidth, getResponsiveMode } from './responsive-layout';
 
 function packet(id: string, patch: Partial<PacketTraceEvent> = {}): PacketTraceEvent {
   return {
@@ -80,6 +81,15 @@ describe('packet console layout', () => {
       expect(packetConsoleSideWidth(width)).toBeLessThan(width / 2);
     expect(packetConsoleSideWidth(640)).toBe(260);
     expect(packetConsoleSideWidth(2000)).toBe(420);
+  });
+
+  it('counts the full sidebar of a wide window as taken from the page', () => {
+    expect(getResponsiveMode(getPageLayoutWidth(1024, packetConsoleSideWidth(1024)))).toBe(
+      'compact',
+    );
+    expect(getPageLayoutWidth(891, 321)).toBe(570);
+    expect(getPageLayoutWidth(1600, 420)).toBe(1180);
+    expect(getPageLayoutWidth(1024, 0)).toBe(1024);
   });
 
   it('never takes more than its share of a very low window', () => {

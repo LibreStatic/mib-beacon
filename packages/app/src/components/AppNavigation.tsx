@@ -19,6 +19,7 @@ import {
 import type { EngineInfo } from '@mibbeacon/core/client';
 import { useTranslate } from '../i18n/context';
 import type { NavigationTab } from '../navigation';
+import { NAVIGATION_RAIL_WIDTH, NAVIGATION_SIDEBAR_WIDTH } from '../responsive-layout';
 import type { Tab } from '../store';
 import { AccountMenu, TenantSwitcher } from './AccountMenu';
 import { MibBeaconMark } from './MibBeaconMark';
@@ -383,8 +384,8 @@ const styles = StyleSheet.create({
     minHeight: 0,
     zIndex: 1,
   },
-  sidebarExpanded: { width: 220, paddingHorizontal: 10 },
-  sidebarRail: { width: 64, paddingHorizontal: 7 },
+  sidebarExpanded: { width: NAVIGATION_SIDEBAR_WIDTH, paddingHorizontal: 10 },
+  sidebarRail: { width: NAVIGATION_RAIL_WIDTH, paddingHorizontal: 7 },
   brandLockup: {
     alignSelf: 'stretch',
     flexDirection: 'row',
