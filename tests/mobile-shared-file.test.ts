@@ -1,36 +1,32 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const disk = vi.hoisted(() => new Map<string, number | null>());
+const disk = vi.hoisted(() => ({ folders: new Set<string>(), listFails: false }));
 
 vi.mock('expo-file-system', () => {
-  class File {
+  class Entry {
     readonly path: string;
-    constructor(parent: { path: string }, name: string) {
-      this.path = `${parent.path}/${name}`;
+    constructor(parent: string | { path: string }, name: string) {
+      this.path = `${typeof parent === 'string' ? parent : parent.path}/${name}`;
     }
-    get exists() {
-      return disk.has(this.path);
-    }
-    get modificationTime() {
-      return disk.get(this.path) ?? null;
-    }
-    create() {
-      if (this.exists) throw new Error('File already exists');
-      disk.set(this.path, Date.now());
-    }
-    delete() {
-      if (this.path.endsWith('locked.png')) throw new Error('busy');
-      disk.delete(this.path);
-    }
-  }
-  class Directory {
-    readonly path: string;
-    constructor(parent: string, name: string) {
-      this.path = `${parent}/${name}`;
+    get name() {
+      return this.path.slice(this.path.lastIndexOf('/') + 1);
     }
     create() {}
+  }
+  class File extends Entry {}
+  class Directory extends Entry {
+    override create() {
+      disk.folders.add(this.name);
+    }
+    delete() {
+      if (this.name.endsWith('locked')) throw new Error('busy');
+      disk.folders.delete(this.name);
+    }
     list() {
-      return [...disk.keys()].map((path) => new File(this, path.slice(this.path.length + 1)));
+      if (disk.listFails) throw new Error('unreadable');
+      return [...disk.folders]
+        .filter((name) => name !== 'shared-files')
+        .map((name) => new Directory(this, name));
     }
   }
   return { Directory, File, Paths: { cache: '/cache' } };
@@ -39,34 +35,38 @@ vi.mock('expo-file-system', () => {
 import { createSharedFile } from '../apps/mobile/src/shared-file';
 
 const NOW = 1_800_000_000_000;
-const minutes = (count: number) => NOW - count * 60_000;
+const folder = (minutesAgo: number, suffix: string) => `${NOW - minutesAgo * 60_000}-${suffix}`;
+const path = (file: unknown) => (file as { path: string }).path;
 
 describe('files for the share sheet', () => {
-  beforeEach(() => disk.clear());
+  beforeEach(() => {
+    disk.folders.clear();
+    disk.listFails = false;
+  });
 
   it('keeps a file that another app can still be reading', () => {
-    disk.set('/cache/shared-files/recent.png', minutes(5));
+    disk.folders.add(folder(5, 'recent'));
     createSharedFile('chart.png', NOW);
-    expect([...disk.keys()]).toEqual([
-      '/cache/shared-files/recent.png',
-      '/cache/shared-files/chart.png',
-    ]);
+    expect(disk.folders).toContain(folder(5, 'recent'));
   });
 
-  it('removes files from old shares and continues when one cannot be removed', () => {
-    disk.set('/cache/shared-files/locked.png', minutes(90));
-    disk.set('/cache/shared-files/old.pcapng', minutes(90));
-    disk.set('/cache/shared-files/unknown.png', null);
-    createSharedFile('chart.png', NOW);
-    expect([...disk.keys()]).toEqual([
-      '/cache/shared-files/locked.png',
-      '/cache/shared-files/unknown.png',
-      '/cache/shared-files/chart.png',
-    ]);
+  it('gives two shares with the same name different files', () => {
+    const first = path(createSharedFile('chart.png', NOW));
+    const second = path(createSharedFile('chart.png', NOW));
+    expect(first).not.toBe(second);
+    expect(first.endsWith('/chart.png') && second.endsWith('/chart.png')).toBe(true);
   });
 
-  it('replaces a file with the same name', () => {
-    disk.set('/cache/shared-files/chart.png', minutes(5));
-    expect(createSharedFile('chart.png', NOW).exists).toBe(true);
+  it('removes old shares and continues when one cannot be removed', () => {
+    disk.folders.add(folder(90, 'locked')).add(folder(90, 'old')).add('unknown');
+    createSharedFile('chart.png', NOW);
+    expect(disk.folders).toContain(folder(90, 'locked'));
+    expect(disk.folders).not.toContain(folder(90, 'old'));
+    expect(disk.folders).not.toContain('unknown');
+  });
+
+  it('still shares when the earlier files cannot be listed', () => {
+    disk.listFails = true;
+    expect(path(createSharedFile('chart.png', NOW))).toMatch(/\/chart\.png$/);
   });
 });
