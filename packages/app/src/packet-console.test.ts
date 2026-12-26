@@ -58,6 +58,11 @@ describe('packet console layout', () => {
       maxSize: 230,
       size: 230,
     });
+    expect(getPacketConsoleLayout('medium', 300, 0.5)).toMatchObject({
+      minSize: 165,
+      maxSize: 165,
+      size: 165,
+    });
   });
 
   it('uses a bottom resizing dock on desktop without clipping the 24px trigger', () => {

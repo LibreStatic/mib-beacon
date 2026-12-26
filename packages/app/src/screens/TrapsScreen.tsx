@@ -102,7 +102,9 @@ const CONTENT_MAX_WIDTH = 980;
 /** Below this window height (a phone held sideways) the bars shrink so the list stays usable. */
 const SHORT_HEIGHT = 500;
 /** The least height for the toolbar, a usable filter form and the list, one above the other. */
-const FILTERS_AND_LIST_HEIGHT = 430;
+const FILTERS_AND_LIST_HEIGHT = 330;
+/** A phone wraps the toolbar onto more lines. */
+const PHONE_FILTERS_AND_LIST_HEIGHT = 430;
 /** Windows taller than this ratio put the inspector under the list instead of beside it. */
 const PORTRAIT_RATIO = 1.3;
 
@@ -1279,8 +1281,11 @@ function ReceiveWorkspace({
   // A phone has room for one panel at a time; a rotated one shows it in the place of the list.
   const onePanel = phone || short;
   const filtersShown = filtersOpen && !inspecting && !(onePanel && optionsOpen);
-  // The open keyboard takes height from the page, but not from the window.
-  const cramped = short || (phone && receiveHeight > 0 && receiveHeight < FILTERS_AND_LIST_HEIGHT);
+  // The open keyboard and the packet console take height from the page, but not from the window.
+  const cramped =
+    short ||
+    (receiveHeight > 0 &&
+      receiveHeight < (phone ? PHONE_FILTERS_AND_LIST_HEIGHT : FILTERS_AND_LIST_HEIGHT));
   const panelReplacesList = !inspecting && ((short && optionsOpen) || (cramped && filtersShown));
   const togglePanel = (panel: 'options' | 'filters') => {
     const open = panel === 'options' ? !optionsOpen : !filtersShown;

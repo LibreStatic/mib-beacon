@@ -333,7 +333,10 @@ export function RemoteSourceBrowser({
     if (!onCopyPath || !selectedFilePath) return;
     try {
       const outcome = await onCopyPath(selectedFilePath);
-      if (outcome === 'copied') setNotice({ tone: 'ok', text: translate('resolverUi.pathCopied') });
+      // The share sheet shows its own result; only an earlier error has to go.
+      setNotice(
+        outcome === 'copied' ? { tone: 'ok', text: translate('resolverUi.pathCopied') } : null,
+      );
     } catch {
       setNotice({ tone: 'error', text: translate('resolverUi.copyUnavailable') });
     }

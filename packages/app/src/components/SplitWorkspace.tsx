@@ -276,8 +276,8 @@ export function SplitWorkspace({
   const storageKey = `${windowNamespace}:${workspace}`;
   const defaultRatio = getWorkspaceDefaultRatio(workspace);
   const [containerSize, setContainerSize] = useState(0);
-  const [ratio, setRatio] = useState(() => readRatio(storageKey, defaultRatio));
-  const dragStart = useRef({ ratio, pageX: 0 });
+  const [preferredRatio, setPreferredRatio] = useState(() => readRatio(storageKey, defaultRatio));
+  const dragStart = useRef({ ratio: preferredRatio, pageX: 0 });
   const activePointer = useRef<number | null>(null);
   const primaryPaneRef = useRef<View>(null);
   const secondaryPaneRef = useRef<View>(null);
@@ -290,18 +290,15 @@ export function SplitWorkspace({
   const updateRatio = (next: number) => {
     const sizes = getSplitPaneSizes(containerSize, next, { minPrimary, minSecondary });
     if (!sizes) return;
-    setRatio(sizes.ratio);
+    setPreferredRatio(sizes.ratio);
     writeRatio(storageKey, sizes.ratio);
   };
 
-  useEffect(() => {
-    if (active && containerSize > 0) updateRatio(ratio);
-    // Re-clamp persisted sizes only when the available width changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, containerSize]);
-
   const onLayout = (event: LayoutChangeEvent) => setContainerSize(event.nativeEvent.layout.width);
-  const paneSizes = getSplitPaneSizes(containerSize, ratio, { minPrimary, minSecondary });
+  // The width at hand limits what is shown, not the ratio the user chose: a rotation and back
+  // returns to it.
+  const paneSizes = getSplitPaneSizes(containerSize, preferredRatio, { minPrimary, minSecondary });
+  const ratio = paneSizes?.ratio ?? preferredRatio;
   const splitContentSize = paneSizes ? paneSizes.primary + paneSizes.secondary : 0;
   const primaryBasis = paneSizes?.primary ?? minPrimary;
   const dividerValue = Math.round(ratio * 100);

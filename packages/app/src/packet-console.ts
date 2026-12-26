@@ -35,7 +35,7 @@ export function getPacketConsoleLayout(
   // Phones wrap the toolbar onto two lines; the packet list needs room below it and the filters.
   // A short window gives less, or the tab that closes the console goes above the top edge.
   const cap = Math.floor(viewportHeight * (compact ? 0.72 : 0.55));
-  const minSize = compact ? Math.max(180, Math.min(280, cap)) : 200;
+  const minSize = compact ? Math.max(180, Math.min(280, cap)) : Math.max(120, Math.min(200, cap));
   const maxSize = Math.max(minSize, cap);
   return {
     edge: 'bottom',
