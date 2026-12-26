@@ -8,6 +8,8 @@ export interface UiStrings {
   clearSearch: string;
   /** Reveals the next rows of a bounded list. */
   showMore: string;
+  /** Shown in a list that has nothing to choose. */
+  noOptions: string;
 }
 
 const ENGLISH: UiStrings = {
@@ -15,6 +17,7 @@ const ENGLISH: UiStrings = {
   closeNamed: (name) => `Close ${name}`,
   clearSearch: 'Clear search',
   showMore: 'Show more',
+  noOptions: 'Nothing to choose here.',
 };
 
 const UiStringsContext = createContext<UiStrings>(ENGLISH);

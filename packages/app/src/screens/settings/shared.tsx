@@ -27,6 +27,7 @@ import {
   SegmentedControl,
   useModalAnimation,
   useSafeAreaBottomInset,
+  useSafeAreaSidePadding,
   useSafeAreaTopInset,
 } from '@mibbeacon/ui';
 import type {
@@ -438,6 +439,7 @@ export function SourceEditorBody({
   const ownsEngine = useEngineOwnership();
   const t = useTheme();
   const topInset = useSafeAreaTopInset();
+  const sidePadding = useSafeAreaSidePadding();
   const bottomInset = useSafeAreaBottomInset();
   const sourceController = resolverSourceController(engine, ownsEngine, false);
   const sourceState = useSyncExternalStore(
@@ -522,6 +524,7 @@ export function SourceEditorBody({
       style={[
         styles.editorRoot,
         { backgroundColor: t.bg, paddingTop: topInset, paddingBottom: bottomInset },
+        sidePadding,
       ]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
@@ -1428,8 +1431,8 @@ export function sourceLocation(source: SourceConfig): string {
 
 export const styles = StyleSheet.create({
   editorChoices: { gap: 8 },
-  workspace: { flex: 1, minWidth: 0, minHeight: 0 },
-  settingsBody: { flex: 1, minWidth: 0, minHeight: 0 },
+  workspace: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
+  settingsBody: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
   desktopSettingsBody: { flexDirection: 'row' },
   settingsStrip: { flexGrow: 0, borderBottomWidth: 1 },
   settingsStripContent: { paddingHorizontal: 10, paddingVertical: 7, gap: 6 },

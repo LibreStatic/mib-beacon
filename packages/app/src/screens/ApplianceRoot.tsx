@@ -86,6 +86,7 @@ export function ApplianceRoot(props: ApplianceRootProps) {
     () => ({
       close: formatMessage(i18n, 'shellUi.app.close'),
       closeNamed: (name: string) => formatMessage(i18n, 'shellUi.app.closeNamed', { name }),
+      noOptions: formatMessage(i18n, 'shellUi.app.noOptions'),
       clearSearch: formatMessage(i18n, 'shellUi.app.clearSearch'),
       showMore: formatMessage(i18n, 'shellUi.app.showMore'),
     }),
@@ -465,7 +466,7 @@ function TenantWorkbench({
 
 const styles = StyleSheet.create({
   notice: { padding: 8, borderBottomWidth: 1 },
-  workbench: { flex: 1, minHeight: 0 },
+  workbench: { flex: 1, flexShrink: 1, minHeight: 0 },
   hidden: { display: 'none' },
   pending: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 16 },
   pendingAccount: { position: 'absolute', top: 8, end: 8 },

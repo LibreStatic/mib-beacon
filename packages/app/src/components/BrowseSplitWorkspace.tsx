@@ -108,8 +108,8 @@ export function BrowseSplitWorkspace({
 }
 
 const styles = StyleSheet.create({
-  navigatorPane: { flex: 1, minWidth: 0, minHeight: 0 },
-  paneContent: { flex: 1, minWidth: 0, minHeight: 0 },
+  navigatorPane: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
+  paneContent: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
   hidden: { display: 'none' },
   drawerBar: {
     minHeight: 48,

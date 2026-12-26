@@ -52,6 +52,55 @@ describe('native and browser layout regressions', () => {
     }
     expect(liveMibs).toContain('workspace: { flex: 1, flexShrink: 1, minHeight: 0');
     expect(liveMibs).toContain('fillGridPane: { flex: 1, flexShrink: 1, minHeight: 160 }');
+    // An open packet console takes most of a rotated phone; the page then scrolls to the panes.
+    expect(liveMibs).toContain('pageHeight < SHORT_PAGE_HEIGHT');
+    expect(liveMibs).toContain('shortWorkspace: { height: 260, flexShrink: 0,');
+  });
+
+  it('keeps a field in a wrapping row as tall as its input', () => {
+    // As a column it grew to the height of the wrapped row and pushed Run out of the form.
+    expect(read('packages/app/src/screens/QueryScreen.tsx')).toMatch(
+      /oidField: \{ flexDirection: 'row', flexGrow: 1/,
+    );
+    const composer = read('packages/app/src/components/TrapComposerDialog.tsx');
+    expect(composer).toMatch(/v1EnvelopeField: \{ flexDirection: 'row', flexGrow: 1/);
+    expect(composer).toMatch(/v1EnvelopeFieldSmall: \{ flexDirection: 'row', flexGrow: 1/);
+  });
+
+  it('sizes panes that rotate between a stack and a row by width', () => {
+    // Yoga keeps the old flex basis, here a height, when only the style changes.
+    const workspace = read('packages/app/src/screens/MibWorkspaceScreen.tsx');
+    expect(workspace).toContain("documentPane: { width: '25%', minWidth: 250, gap: 8 }");
+    expect(workspace).toContain('editorPane: { flex: 1, flexShrink: 1, minWidth: 0, gap: 12 }');
+    const traps = read('packages/app/src/screens/TrapsScreen.tsx');
+    expect(traps).toMatch(/listToolsShort: \{ flexGrow: 1, flexBasis: 'auto', width: 300 \}/);
+  });
+
+  it('keeps one packet console responder for a whole drag', () => {
+    expect(read('packages/app/src/components/PacketConsole.tsx')).toMatch(
+      /onPanResponderRelease[\s\S]{0,250}\}\),\s+\[\],/,
+    );
+  });
+
+  it('gives a rotated phone one trap panel at a time, in the place of the list', () => {
+    const traps = read('packages/app/src/screens/TrapsScreen.tsx');
+    expect(traps).toContain(
+      'const filtersShown = filtersOpen && !inspecting && !(onePanel && optionsOpen);',
+    );
+    // The inspector of a selected trap has no toolbar, so a panel left open must not hide it.
+    // The keyboard shortens the page without a change of the window height.
+    expect(traps).toMatch(
+      /!inspecting && \(\(short && optionsOpen\) \|\| \(cramped && filtersShown\)\)/,
+    );
+    expect(traps).toMatch(/!inbox \|\| panelReplacesList\s+\? styles\.hidden/);
+  });
+
+  it('opens a menu below its trigger, not under the status bar', () => {
+    const popover = read('packages/ui/src/popover.tsx');
+    expect(popover).toContain('.measure?.((_x, _y, width, height, x, y)');
+    expect(popover).not.toMatch(/\.measureInWindow/);
+    // Upward, from the bottom of its own window: the window height can leave out the system bar.
+    expect(popover).toContain('bottom: layer - area.y + 4');
   });
 
   it('keeps the trap table header and new rows attached on Android', () => {

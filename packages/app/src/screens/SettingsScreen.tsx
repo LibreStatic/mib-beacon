@@ -183,10 +183,10 @@ export function SettingsScreen(props: {
 }
 
 const styles = StyleSheet.create({
-  workspace: { flex: 1, minHeight: 0 },
+  workspace: { flex: 1, flexShrink: 1, minHeight: 0 },
   search: { paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1 },
   searchField: { width: '100%' },
-  body: { flex: 1, flexDirection: 'row', minHeight: 0 },
+  body: { flex: 1, flexShrink: 1, flexDirection: 'row', minHeight: 0 },
   phoneList: { flex: 1 },
   index: { width: 220, flexGrow: 0, flexShrink: 0, borderEndWidth: 1 },
   indexWide: { width: 260 },

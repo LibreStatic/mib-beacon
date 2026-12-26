@@ -1468,10 +1468,11 @@ const styles = StyleSheet.create({
   headerCopy: { flex: 1, minWidth: 0, gap: 4 },
   columns: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
   compactColumns: { flexDirection: 'column', alignItems: 'stretch' },
-  documentPane: { flex: 0.34, minWidth: 250, gap: 8 },
+  // A width, because Yoga keeps the stacked height as the flex basis after a rotation to a row.
+  documentPane: { width: '25%', minWidth: 250, gap: 8 },
   documentStack: { gap: 8 },
   paste: { gap: 8 },
-  editorPane: { flex: 1, minWidth: 0, gap: 12 },
+  editorPane: { flex: 1, flexShrink: 1, minWidth: 0, gap: 12 },
   rowBetween: {
     flexDirection: 'row',
     alignItems: 'center',

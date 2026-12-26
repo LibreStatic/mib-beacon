@@ -101,6 +101,10 @@ const VARBIND_TABLE_MIN_WIDTH = 440;
 const CONTENT_MAX_WIDTH = 980;
 /** Below this window height (a phone held sideways) the bars shrink so the list stays usable. */
 const SHORT_HEIGHT = 500;
+/** The least height for the toolbar, a usable filter form and the list, one above the other. */
+const FILTERS_AND_LIST_HEIGHT = 330;
+/** A phone wraps the toolbar onto more lines. */
+const PHONE_FILTERS_AND_LIST_HEIGHT = 430;
 /** Windows taller than this ratio put the inspector under the list instead of beside it. */
 const PORTRAIT_RATIO = 1.3;
 
@@ -1137,6 +1141,7 @@ function ReceiveWorkspace({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState<TrapQuery>(() => useAppStore.getState().trapQuery);
   const hasMore = useAppStore((s) => s.trapHasMore);
+  const [receiveHeight, setReceiveHeight] = useState(0);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const viewport = useWindowDimensions();
@@ -1270,10 +1275,26 @@ function ReceiveWorkspace({
   }, [actionRequest]);
   const phone = !supportsSplitView;
   const short = viewport.height < SHORT_HEIGHT;
+  const selected = records.find((record) => record.id === selectedId) ?? null;
+  // A phone inspecting one trap needs the whole height for it.
+  const inspecting = phone && selected !== null;
+  // A phone has room for one panel at a time; a rotated one shows it in the place of the list.
+  const onePanel = phone || short;
+  const filtersShown = filtersOpen && !inspecting && !(onePanel && optionsOpen);
+  // The open keyboard and the packet console take height from the page, but not from the window.
+  const cramped =
+    short ||
+    (receiveHeight > 0 &&
+      receiveHeight < (phone ? PHONE_FILTERS_AND_LIST_HEIGHT : FILTERS_AND_LIST_HEIGHT));
+  const panelReplacesList = !inspecting && ((short && optionsOpen) || (cramped && filtersShown));
+  const togglePanel = (panel: 'options' | 'filters') => {
+    const open = panel === 'options' ? !optionsOpen : !filtersShown;
+    if (panel === 'options' || (onePanel && open)) setOptionsOpen(panel === 'options' && open);
+    if (panel === 'filters' || (onePanel && open)) setFiltersOpen(panel === 'filters' && open);
+  };
   // Tall windows (tablet portrait) read better with the inspector under the list.
   const portrait = viewport.height > viewport.width * PORTRAIT_RATIO && viewport.width < 900;
   const inbox = section === 'inbox';
-  const selected = records.find((record) => record.id === selectedId) ?? null;
   // Beside the list an empty inspector is wasted space: show the newest trap, without marking it read.
   const firstId = records[0]?.id ?? null;
   useEffect(() => {
@@ -1335,7 +1356,7 @@ function ReceiveWorkspace({
           icon="settings"
           label={translate('trapsUi.options')}
           expanded={optionsOpen}
-          onPress={() => setOptionsOpen((open) => !open)}
+          onPress={() => togglePanel('options')}
         />
       </Row>
     </View>
@@ -1385,16 +1406,16 @@ function ReceiveWorkspace({
             variant="quiet"
             title={translate('trapsUi.filters')}
             small
-            expanded={filtersOpen}
-            onPress={() => setFiltersOpen((open) => !open)}
+            expanded={filtersShown}
+            onPress={() => togglePanel('filters')}
           />
         ) : (
           <IconButton
             icon="filter"
             variant="quiet"
             label={translate('trapsUi.filters')}
-            expanded={filtersOpen}
-            onPress={() => setFiltersOpen((open) => !open)}
+            expanded={filtersShown}
+            onPress={() => togglePanel('filters')}
           />
         )}
         <Menu
@@ -1425,7 +1446,7 @@ function ReceiveWorkspace({
     </View>
   );
   const bars = (
-    <View style={styles.bars}>
+    <View style={[styles.bars, short && optionsOpen ? styles.shortBars : null]}>
       <View style={[styles.toolbar, { borderColor: t.components.divider, backgroundColor: t.bg }]}>
         {receiverStatus}
         {listTools}
@@ -1442,7 +1463,11 @@ function ReceiveWorkspace({
       ) : null}
       {optionsOpen ? (
         <ScrollView
-          style={[styles.options, { borderColor: t.components.divider }]}
+          style={[
+            styles.options,
+            short ? styles.shortOptions : null,
+            { borderColor: t.components.divider },
+          ]}
           contentContainerStyle={styles.optionsContent}
           keyboardShouldPersistTaps="handled"
         >
@@ -1505,7 +1530,10 @@ function ReceiveWorkspace({
       executeAction={executeAction}
     />
   );
-  const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
+  const onLayout = (event: LayoutChangeEvent) => {
+    setWidth(event.nativeEvent.layout.width);
+    setReceiveHeight(event.nativeEvent.layout.height);
+  };
   const removeRecord = (id: string) =>
     void runRecordMutation(id, () => deleteTrap(engine, id, ownsEngine)).catch(() => undefined);
   const deleteAll = records.length ? (
@@ -1653,11 +1681,16 @@ function ReceiveWorkspace({
   );
   return (
     <View style={styles.receive} onLayout={onLayout}>
-      {/* A phone inspecting one trap needs the whole height for it. */}
-      {inbox && !(phone && selected) ? bars : null}
+      {inbox && !inspecting ? bars : null}
       {/* Mounted once for every section, so drafts survive switching tabs. */}
       <ScrollView
-        style={!inbox ? styles.fill : filtersOpen ? styles.filtersPanel : styles.hidden}
+        style={
+          !inbox || (filtersShown && cramped)
+            ? styles.fill
+            : filtersShown
+              ? styles.filtersPanel
+              : styles.hidden
+        }
         contentContainerStyle={[
           styles.captureControls,
           width > CONTENT_MAX_WIDTH ? styles.readable : null,
@@ -1666,7 +1699,13 @@ function ReceiveWorkspace({
       >
         {toolsCard}
       </ScrollView>
-      <View style={inbox ? styles.panes : styles.hidden}>
+      <View
+        style={
+          !inbox || panelReplacesList
+            ? styles.hidden
+            : [styles.panes, cramped || optionsOpen ? null : styles.tallPanes]
+        }
+      >
         {short && !phone ? (
           // Fixed halves: there is no room to resize, and both panes must keep a width.
           <View style={styles.shortPanes}>
@@ -2316,9 +2355,10 @@ function HistoryRow({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, minHeight: 0 },
-  receive: { flex: 1, minHeight: 0, minWidth: 0 },
+  root: { flex: 1, flexShrink: 1, minHeight: 0 },
+  receive: { flex: 1, flexShrink: 1, minHeight: 0, minWidth: 0 },
   bars: { padding: 8, gap: 8 },
+  shortBars: { flexShrink: 1, minHeight: 0 },
   toolbar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -2341,28 +2381,33 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     flexGrow: 0,
     flexShrink: 1,
-    flexBasis: 120,
-    minWidth: 120,
+    // Not a basis: the row would measure its content without it, and wrap Options onto a new line.
+    flexBasis: 'auto',
+    width: 120,
   },
   listTools: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, minWidth: 0 },
   listButtons: { flexDirection: 'row', gap: 8 },
   // Wide enough for all the tools on one line; otherwise the whole group moves below the status.
-  listToolsGrow: { flexGrow: 1, flexShrink: 1, flexBasis: 460 },
+  // Widths instead of a basis: Yoga keeps the old basis when a rotation changes the style.
+  listToolsGrow: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', width: 460 },
   listToolsPhone: { width: '100%' },
   searchPhone: { width: '100%' },
   severityPhone: { flexGrow: 1, flexShrink: 1, flexBasis: 110, minWidth: 0 },
-  listToolsShort: { flexGrow: 1, flexBasis: 300 },
+  listToolsShort: { flexGrow: 1, flexBasis: 'auto', width: 300 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   statusText: { fontSize: 14, fontWeight: '600' },
   statusCount: { fontSize: 13 },
   statusCountPhone: { fontSize: 12 },
   options: { maxHeight: 220, borderWidth: 1, borderRadius: 8 },
+  shortOptions: { flexShrink: 1, minHeight: 0 },
   optionsContent: { gap: 8, padding: 8 },
-  search: { flexGrow: 1, flexBasis: 150, minWidth: 0 },
-  fill: { flex: 1, minHeight: 0 },
-  panes: { flex: 1, minHeight: 0, paddingHorizontal: 8, paddingBottom: 8 },
-  shortPanes: { flex: 1, minHeight: 0, flexDirection: 'row', gap: 8 },
-  pane: { flex: 1, minWidth: 0, minHeight: 0 },
+  search: { flexGrow: 1, flexBasis: 'auto', width: 150, minWidth: 0 },
+  fill: { flex: 1, flexShrink: 1, minHeight: 0 },
+  panes: { flex: 1, flexShrink: 1, minHeight: 0, paddingHorizontal: 8, paddingBottom: 8 },
+  // The filters give way first, so that the list stays in view above them.
+  tallPanes: { minHeight: 160 },
+  shortPanes: { flex: 1, flexShrink: 1, minHeight: 0, flexDirection: 'row', gap: 8 },
+  pane: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
   hidden: { display: 'none' },
   filtersPanel: { flexGrow: 0, flexShrink: 1, maxHeight: '45%' },
   readable: { width: '100%', maxWidth: CONTENT_MAX_WIDTH, alignSelf: 'center' },
@@ -2433,6 +2478,7 @@ const styles = StyleSheet.create({
   },
   capturePane: {
     flex: 1,
+    flexShrink: 1,
     minWidth: 0,
     minHeight: 0,
     borderWidth: 1,
@@ -2445,7 +2491,7 @@ const styles = StyleSheet.create({
   ruleEditor: { gap: 8, marginTop: 8, paddingTop: 12, borderTopWidth: 1 },
   captureList: { flex: 1 },
   surface: { borderWidth: 1, borderRadius: 8 },
-  trapDetail: { flex: 1, minWidth: 0, minHeight: 0 },
+  trapDetail: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8 },
   titleCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0 },
   trapDetailTitle: { fontSize: 20, fontWeight: '700' },

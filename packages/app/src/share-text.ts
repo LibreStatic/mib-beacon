@@ -1,4 +1,15 @@
 import { Platform, Share } from 'react-native';
+import { copyResultText } from './query-result-actions';
+
+/** Copies text on the web. Native hosts have no clipboard API here, so they open the share sheet. */
+export async function copyOrShareText(text: string): Promise<'copied' | 'shared'> {
+  if (Platform.OS === 'web') {
+    await copyResultText(text);
+    return 'copied';
+  }
+  await Share.share({ message: text });
+  return 'shared';
+}
 
 /** Downloads text on the web and opens the share sheet on native hosts. */
 export async function shareText(content: string, fileName: string): Promise<void> {

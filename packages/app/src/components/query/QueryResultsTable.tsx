@@ -95,8 +95,8 @@ export function DetailField({ label, value }: { label: string; value: string }) 
 
 const styles = StyleSheet.create({
   // Clipped so that a short pane can never draw the table over the toolbar above it.
-  host: { flex: 1, minHeight: 0, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
-  body: { flex: 1, minHeight: 0, gap: 8 },
+  host: { flex: 1, flexShrink: 1, minHeight: 0, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
+  body: { flex: 1, flexShrink: 1, minHeight: 0, gap: 8 },
   bodySide: { flexDirection: 'row' },
   table: { flex: 1, minWidth: 0, minHeight: 120 },
   empty: { padding: 16, alignItems: 'center' },

@@ -321,7 +321,7 @@ export function MibImportModal() {
 }
 
 const styles = StyleSheet.create({
-  pane: { flex: 1, minWidth: 0, minHeight: 0 },
+  pane: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
   header: {
     minHeight: 48,
     paddingHorizontal: 12,

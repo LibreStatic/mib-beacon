@@ -2399,9 +2399,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     flexGrow: 1,
-    flexBasis: 160,
+    flexBasis: 200,
     maxWidth: 520,
-    minWidth: 0,
+    // Narrow panes move the buttons to the next line before they hide the agent name.
+    minWidth: 200,
   },
   targetSelect: { flex: 1 },
   targetVersion: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -2441,9 +2442,11 @@ const styles = StyleSheet.create({
     columnGap: 8,
     rowGap: 4,
   },
-  oidField: { flexGrow: 1, flexBasis: 220, minWidth: 0 },
-  area: { flex: 1, minHeight: 0 },
-  fill: { flex: 1, minHeight: 0 },
+  // A row, because Yoga stretches a growing column with a growing child to all the height offered
+  // when it is measured. The line took the height of the whole row and pushed Run off the form.
+  oidField: { flexDirection: 'row', flexGrow: 1, flexBasis: 220, minWidth: 0 },
+  area: { flex: 1, flexShrink: 1, minHeight: 0 },
+  fill: { flex: 1, flexShrink: 1, minHeight: 0 },
   // The explicit shrink matters on native: Yoga keeps the size a view had before it became
   // `flex: 1`, and that alone does not shrink there. The bottom would be cut off, out of reach.
   fillContent: { flex: 1, flexShrink: 1, minHeight: 0 },
@@ -2453,9 +2456,9 @@ const styles = StyleSheet.create({
   resultsTitle: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   resultsSearch: { flexGrow: 1, flexBasis: 160, maxWidth: 420, minWidth: 0 },
   gap: { borderRadius: 8, padding: 8 },
-  consoleConfig: { flex: 1 },
+  consoleConfig: { flex: 1, flexShrink: 1 },
   consoleConfigContent: { padding: 10, paddingBottom: 18 },
-  consoleResults: { flex: 1, minWidth: 0, minHeight: 0 },
+  consoleResults: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
   compactPaneSwitcher: {
     flexDirection: 'row',
     borderWidth: 1,
@@ -2476,10 +2479,10 @@ const styles = StyleSheet.create({
   },
   compactPaneTitle: { fontSize: 13, fontWeight: '800' },
   compactPaneDetail: { fontSize: 10, fontWeight: '600', marginTop: 2 },
-  workspace: { flex: 1, minWidth: 0, minHeight: 0 },
-  configuration: { flex: 1 },
+  workspace: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
+  configuration: { flex: 1, flexShrink: 1 },
   configurationContent: { paddingHorizontal: 16, paddingVertical: 8 },
-  resultsPane: { flex: 1, minWidth: 0, minHeight: 0 },
+  resultsPane: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
   shortResults: { flex: 1, minHeight: SHORT_RESULTS_PANE + 200 },
   resultsToolbar: { flexShrink: 0, paddingHorizontal: 12, paddingTop: 6, borderTopWidth: 1 },
   resultSkeleton: { paddingHorizontal: 16, paddingVertical: 12, gap: 12 },

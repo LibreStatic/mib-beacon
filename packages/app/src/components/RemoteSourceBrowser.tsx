@@ -58,7 +58,8 @@ export interface RemoteSourceBrowserProps {
   onConfigureSources: () => void;
   /** Retrieve one listed file and hand it to the MIB import pipeline. */
   onImportFile?: (sourceId: string, path: string, signal: AbortSignal) => Promise<void>;
-  onCopyPath?: (path: string) => Promise<void>;
+  /** Resolves to `shared` when the host opened its share sheet instead of copying. */
+  onCopyPath?: (path: string) => Promise<'copied' | 'shared'>;
   /** Publishes the current selection and its commands, for the Command Palette. */
   onCommandsChange?: (commands: RemoteSourceBrowserCommands | null) => void;
   initialSourceId?: string;
@@ -331,8 +332,11 @@ export function RemoteSourceBrowser({
   const copyPath = useCallback(async () => {
     if (!onCopyPath || !selectedFilePath) return;
     try {
-      await onCopyPath(selectedFilePath);
-      setNotice({ tone: 'ok', text: translate('resolverUi.pathCopied') });
+      const outcome = await onCopyPath(selectedFilePath);
+      // The share sheet shows its own result; only an earlier error has to go.
+      setNotice(
+        outcome === 'copied' ? { tone: 'ok', text: translate('resolverUi.pathCopied') } : null,
+      );
     } catch {
       setNotice({ tone: 'error', text: translate('resolverUi.copyUnavailable') });
     }
@@ -630,7 +634,7 @@ export function RemoteSourceBrowser({
 }
 
 const styles = StyleSheet.create({
-  container: { minWidth: 0, minHeight: 0, flex: 1, gap: 10 },
+  container: { minWidth: 0, minHeight: 0, flex: 1, flexShrink: 1, gap: 10 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' },
   headerCopy: { flex: 1, minWidth: 180, gap: 3 },
   sourceSelector: { gap: 8, paddingVertical: 2, paddingHorizontal: 2 },
@@ -646,7 +650,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 9,
   },
-  browser: { minWidth: 0, minHeight: 0, flex: 1, gap: 8 },
+  browser: { minWidth: 0, minHeight: 0, flex: 1, flexShrink: 1, gap: 8 },
   pathBar: {
     minWidth: 0,
     flexDirection: 'row',

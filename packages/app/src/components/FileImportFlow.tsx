@@ -21,6 +21,7 @@ import {
   SectionTitle,
   StatusPill,
   useSafeAreaBottomInset,
+  useSafeAreaSidePadding,
   useSafeAreaTopInset,
   useTheme,
 } from '@mibbeacon/ui';
@@ -188,6 +189,7 @@ export function FileImportReviewModal() {
   const resolverError = useAppStore((state) => state.resolverError);
   const t = useTheme();
   const topInset = useSafeAreaTopInset();
+  const sidePadding = useSafeAreaSidePadding(12);
   const bottomInset = useSafeAreaBottomInset();
   const [submitting, setSubmitting] = useState(false);
   const [enablingResolver, setEnablingResolver] = useState(false);
@@ -280,7 +282,11 @@ export function FileImportReviewModal() {
       onRequestClose={() => !submitting && setDraft(null)}
     >
       <View
-        style={[styles.backdrop, { paddingTop: 12 + topInset, paddingBottom: 12 + bottomInset }]}
+        style={[
+          styles.backdrop,
+          { paddingTop: 12 + topInset, paddingBottom: 12 + bottomInset },
+          sidePadding,
+        ]}
         accessibilityViewIsModal
         accessibilityLabel={translate('mibEditor.reviewImportTitle')}
       >
@@ -532,7 +538,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 12,
   },
-  sheet: { width: '100%', maxWidth: 720, maxHeight: 960, flex: 1, minHeight: 0, paddingBottom: 12 },
+  sheet: {
+    width: '100%',
+    maxWidth: 720,
+    maxHeight: 960,
+    flex: 1,
+    flexShrink: 1,
+    minHeight: 0,
+    paddingBottom: 12,
+  },
   heading: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -540,7 +554,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   headingText: { flex: 1, gap: 3 },
-  reviewScroll: { flex: 1, minHeight: 0 },
+  reviewScroll: { flex: 1, flexShrink: 1, minHeight: 0 },
   reviewContent: { gap: 8, paddingVertical: 4 },
   fileCard: { borderWidth: 1, borderRadius: 8, padding: 8, gap: 4 },
   fileHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },

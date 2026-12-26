@@ -222,11 +222,15 @@ export function AppRoot({
   paletteHistoryStorage,
   safeAreaTopInset = 0,
   safeAreaBottomInset = 0,
+  safeAreaLeftInset = 0,
+  safeAreaRightInset = 0,
 }: {
   host?: AppHostAdapter;
   paletteHistoryStorage?: PaletteHistoryStorage;
   safeAreaTopInset?: number;
   safeAreaBottomInset?: number;
+  safeAreaLeftInset?: number;
+  safeAreaRightInset?: number;
 }) {
   return (
     <ResponsiveLayoutProvider>
@@ -235,6 +239,8 @@ export function AppRoot({
         paletteHistoryStorage={paletteHistoryStorage}
         safeAreaTopInset={safeAreaTopInset}
         safeAreaBottomInset={safeAreaBottomInset}
+        safeAreaLeftInset={safeAreaLeftInset}
+        safeAreaRightInset={safeAreaRightInset}
       />
     </ResponsiveLayoutProvider>
   );
@@ -245,11 +251,15 @@ function ThemedAppRoot({
   paletteHistoryStorage,
   safeAreaTopInset,
   safeAreaBottomInset,
+  safeAreaLeftInset,
+  safeAreaRightInset,
 }: {
   host?: AppHostAdapter;
   paletteHistoryStorage?: PaletteHistoryStorage;
   safeAreaTopInset: number;
   safeAreaBottomInset: number;
+  safeAreaLeftInset: number;
+  safeAreaRightInset: number;
 }) {
   const { mode } = useResponsiveLayout();
   const themeMode = useAppStore((state) => state.themeMode);
@@ -299,6 +309,7 @@ function ThemedAppRoot({
     () => ({
       close: formatMessage(i18nInstance, 'shellUi.app.close'),
       closeNamed: (name: string) => formatMessage(i18nInstance, 'shellUi.app.closeNamed', { name }),
+      noOptions: formatMessage(i18nInstance, 'shellUi.app.noOptions'),
       clearSearch: formatMessage(i18nInstance, 'shellUi.app.clearSearch'),
       showMore: formatMessage(i18nInstance, 'shellUi.app.showMore'),
     }),
@@ -315,7 +326,12 @@ function ThemedAppRoot({
     getCodeOssDefaultTheme(darkThemeId) ??
     installedThemes.find(({ id, scheme }) => id === darkThemeId && scheme === 'dark');
   return (
-    <SafeAreaInsetsProvider topInset={safeAreaTopInset} bottomInset={safeAreaBottomInset}>
+    <SafeAreaInsetsProvider
+      topInset={safeAreaTopInset}
+      bottomInset={safeAreaBottomInset}
+      leftInset={safeAreaLeftInset}
+      rightInset={safeAreaRightInset}
+    >
       <ThemeRecoveryBoundary>
         <ThemeProvider
           mode={previewTheme?.scheme ?? themeMode}
@@ -1396,7 +1412,7 @@ function ResolverConsentModal({
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  workbench: { flex: 1, minHeight: 0, flexDirection: 'row' },
+  workbench: { flex: 1, flexShrink: 1, minHeight: 0, flexDirection: 'row' },
   header: {
     paddingStart: 14,
     paddingEnd: 6,
@@ -1415,7 +1431,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  body: { flex: 1, minHeight: 0 },
+  body: { flex: 1, flexShrink: 1, minHeight: 0 },
   mobileBody: { paddingBottom: packetDockHeight(Platform.OS) },
   tabbar: { flexDirection: 'row', borderTopWidth: 1 },
   tab: {

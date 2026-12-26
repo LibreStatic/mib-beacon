@@ -9,11 +9,17 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useTheme } from '@mibbeacon/ui';
+import { NativeDividerDrag } from './NativeDividerDrag';
 import { clampSplitRatio, getWindowScopedStorageKey } from '../responsive-layout';
 
 const DEFAULT_MAIN_RATIO = 0.65;
+const MIN_MAIN = 260;
+const MIN_DOCK = 190;
+/** Keeps the size while the app runs, because the page unmounts when another one opens. */
+const memoryRatios = new Map<string, number>();
 
 export function resetVerticalDockLayouts(): void {
+  memoryRatios.clear();
   if (Platform.OS !== 'web' || typeof window === 'undefined') return;
   for (let index = window.localStorage.length - 1; index >= 0; index -= 1) {
     const key = window.localStorage.key(index);
@@ -31,6 +37,8 @@ interface PointerCaptureTarget {
 }
 
 function readRatio(storageKey: string): number {
+  const memory = memoryRatios.get(storageKey);
+  if (memory !== undefined) return memory;
   if (Platform.OS !== 'web' || typeof window === 'undefined') return DEFAULT_MAIN_RATIO;
   const stored = window.localStorage?.getItem(storageKey);
   const parsed = stored == null ? Number.NaN : Number(stored);
@@ -53,19 +61,29 @@ export function VerticalDockWorkspace({
       : 'native';
   const storageKey = getWindowScopedStorageKey(windowNamespace, `dock:${storageId}`);
   const [height, setHeight] = useState(0);
-  const [ratio, setRatio] = useState(() => readRatio(storageKey));
+  const [preferredRatio, setRatio] = useState(() => readRatio(storageKey));
+  const clampRatio = (next: number) => {
+    if (height <= 0) return next;
+    // Both minimums do not fit a short space, such as one above the keyboard. Smaller ones there
+    // let the divider still follow the finger.
+    const scale = height < MIN_MAIN + MIN_DOCK ? height / (2 * (MIN_MAIN + MIN_DOCK)) : 1;
+    return clampSplitRatio({
+      containerSize: height,
+      ratio: next,
+      minPrimary: MIN_MAIN * scale,
+      minSecondary: MIN_DOCK * scale,
+    });
+  };
+  // A rotation can leave less height than the drag had. The preference itself stays as it was.
+  const ratio = clampRatio(preferredRatio);
   const dragStart = useRef({ ratio, pageY: 0 });
   const activePointer = useRef<number | null>(null);
   const windowDragCleanup = useRef<(() => void) | null>(null);
 
   const updateRatio = (next: number) => {
-    const clamped = clampSplitRatio({
-      containerSize: height,
-      ratio: next,
-      minPrimary: 260,
-      minSecondary: 190,
-    });
+    const clamped = clampRatio(next);
     setRatio(clamped);
+    memoryRatios.set(storageKey, clamped);
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       window.localStorage?.setItem(storageKey, String(clamped));
     }
@@ -79,7 +97,7 @@ export function VerticalDockWorkspace({
   );
 
   if (!dock) return <View style={styles.root}>{main}</View>;
-  const mainBasis = `${Math.round(ratio * 10_000) / 100}%` as const;
+  const mainHeight = `${Math.round(ratio * 10_000) / 100}%` as const;
   const dragHandlers = {
     onPointerDown: (event: NativePointerEvent) => {
       if (activePointer.current !== null || event.nativeEvent.button !== 0) return;
@@ -138,36 +156,50 @@ export function VerticalDockWorkspace({
   };
   return (
     <View style={styles.root} onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
-      <View style={[styles.pane, { flexBasis: mainBasis }]}>{main}</View>
-      <Pressable
-        accessibilityRole="adjustable"
-        accessibilityLabel={translateNow('shellUi.misc.resizeConsole')}
-        accessibilityValue={{ min: 0, max: 100, now: Math.round((1 - ratio) * 100) }}
-        onAccessibilityAction={(event) => {
-          const delta = event.nativeEvent.actionName === 'increment' ? -24 : 24;
-          updateRatio(height > 0 ? ratio + delta / height : ratio);
+      {/* A height, not a flex basis: native Yoga keeps the first basis it computes (react/yoga#2019),
+          so a rotation left the console below the screen. */}
+      <View style={[styles.pane, { flexBasis: 'auto', height: mainHeight }]}>{main}</View>
+      <NativeDividerDrag
+        axis="y"
+        style={styles.dividerDrag}
+        onStart={() => {
+          dragStart.current = { ratio, pageY: 0 };
         }}
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-        onLongPress={() => updateRatio(DEFAULT_MAIN_RATIO)}
-        {...dragHandlers}
-        style={({ pressed }) => [
-          styles.dividerHit,
-          verticalResizeCursor,
-          { backgroundColor: pressed ? t.accentSoft : 'transparent' },
-        ]}
+        onDrag={(distance) => {
+          if (height > 0) updateRatio(dragStart.current.ratio + distance / height);
+        }}
       >
-        <View style={[styles.divider, { backgroundColor: t.components.divider }]} />
-        <View style={[styles.grip, { backgroundColor: t.border }]} />
-      </Pressable>
+        <Pressable
+          accessibilityRole="adjustable"
+          accessibilityLabel={translateNow('shellUi.misc.resizeConsole')}
+          accessibilityValue={{ min: 0, max: 100, now: Math.round((1 - ratio) * 100) }}
+          onAccessibilityAction={(event) => {
+            const delta = event.nativeEvent.actionName === 'increment' ? -24 : 24;
+            updateRatio(height > 0 ? ratio + delta / height : ratio);
+          }}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onLongPress={() => updateRatio(DEFAULT_MAIN_RATIO)}
+          {...dragHandlers}
+          style={({ pressed }) => [
+            styles.dividerHit,
+            verticalResizeCursor,
+            { backgroundColor: pressed ? t.accentSoft : 'transparent' },
+          ]}
+        >
+          <View style={[styles.divider, { backgroundColor: t.components.divider }]} />
+          <View style={[styles.grip, { backgroundColor: t.border }]} />
+        </Pressable>
+      </NativeDividerDrag>
       <View style={[styles.pane, styles.dock]}>{dock}</View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, minWidth: 0, minHeight: 0 },
+  root: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
   pane: { minWidth: 0, minHeight: 0 },
-  dock: { flex: 1 },
+  dock: { flex: 1, flexShrink: 1 },
+  dividerDrag: { flexShrink: 0 },
   dividerHit: { height: 18, alignItems: 'center', justifyContent: 'center' },
   divider: { position: 'absolute', height: 1, width: '100%' },
   grip: { width: 48, height: 4, borderRadius: 2 },

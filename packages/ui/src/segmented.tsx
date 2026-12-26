@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { a11yState } from './a11y';
 import { focusBorder } from './focus-ring';
 import { Icon } from './icon';
@@ -37,6 +37,9 @@ export function SegmentedControl<T extends string | number>({
   disabled?: boolean;
 }) {
   const t = useTheme();
+  // Native rounds the text widths, and a group that fits exactly can still wrap its last segment.
+  // Few segments stay on one line there, and their text gives way when the space is short.
+  const oneLine = Platform.OS !== 'web' && options.length <= 4;
   const [focused, setFocused] = useState<T | null>(null);
   // A segment that becomes disabled loses focus without a blur event.
   if (focused !== null && (disabled || options.find((item) => item.value === focused)?.disabled)) {
@@ -46,7 +49,7 @@ export function SegmentedControl<T extends string | number>({
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
-      style={[styles.group, stretch ? styles.stretch : null]}
+      style={[styles.group, stretch ? styles.stretch : null, oneLine ? styles.oneLineGroup : null]}
     >
       {options.map((option, index) => {
         const active = option.value === value;
@@ -70,6 +73,9 @@ export function SegmentedControl<T extends string | number>({
             onBlur={() => setFocused(null)}
             style={[
               styles.segment,
+              // The last border stays inside the group, or a scroll view cuts it off.
+              index < options.length - 1 ? styles.joined : null,
+              oneLine ? styles.oneLineSegment : null,
               {
                 minHeight: t.density.controlMinHeight,
                 backgroundColor:
@@ -87,7 +93,10 @@ export function SegmentedControl<T extends string | number>({
             {option.icon ? <Icon name={option.icon} size={15} color={foreground} /> : null}
             <Text
               maxFontSizeMultiplier={1.3}
-              style={{ color: foreground, fontSize: 13, fontWeight: active ? '700' : '500' }}
+              style={[
+                { color: foreground, fontSize: 13, fontWeight: active ? '700' : '500' },
+                oneLine ? styles.oneLineText : null,
+              ]}
             >
               {option.label}
             </Text>
@@ -99,16 +108,24 @@ export function SegmentedControl<T extends string | number>({
 }
 
 const styles = StyleSheet.create({
-  group: { flexDirection: 'row', flexWrap: 'wrap', alignSelf: 'flex-start', maxWidth: '100%' },
+  group: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+  },
   stretch: { alignSelf: 'stretch' },
+  oneLineGroup: { flexWrap: 'nowrap' },
+  oneLineSegment: { flexShrink: 1 },
+  oneLineText: { flexShrink: 1, textAlign: 'center' },
   segment: {
     flexDirection: 'row',
     gap: 6,
     flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginEnd: -1,
     marginBottom: -1,
     minWidth: 44,
   },
+  joined: { marginEnd: -1 },
 });
