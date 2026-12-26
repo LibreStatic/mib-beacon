@@ -15,7 +15,7 @@ import { getResponsiveMode } from './breakpoints';
 import { IconButton } from './icon-button';
 import { Card, Label, MotionView, SectionTitle, useMotionResolution } from './primitives';
 import type { MotionResolution } from './motion';
-import { useSafeAreaBottomInset, useSafeAreaTopInset } from './safe-area';
+import { useSafeAreaBottomInset, useSafeAreaSidePadding, useSafeAreaTopInset } from './safe-area';
 import { useUiStrings } from './strings';
 import { useTheme } from './theme';
 
@@ -75,6 +75,7 @@ export function Dialog({
   const safeAreaTopInset = useSafeAreaTopInset();
   const sheet =
     presentation === 'sheet' || (presentation === 'auto' && getResponsiveMode(width) === 'compact');
+  const sidePadding = useSafeAreaSidePadding(sheet ? 0 : 16);
   const heading = useRef<View>(null);
   const previousFocus = useRef<FocusTarget>(null);
   const systemMotion = useMotionResolution();
@@ -149,6 +150,7 @@ export function Dialog({
                 styles.backdropCenter,
                 { paddingTop: 16 + safeAreaTopInset, paddingBottom: 16 + safeAreaBottomInset },
               ],
+          sidePadding,
         ]}
         accessibilityViewIsModal
         accessibilityLabel={title}
@@ -275,7 +277,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     gap: 8,
   },
-  bodyFill: { flex: 1, minHeight: 0 },
+  bodyFill: { flex: 1, flexShrink: 1, minHeight: 0 },
   footer: {
     flexDirection: 'row',
     flexWrap: 'wrap',

@@ -8,7 +8,7 @@ describe('trap receiver responsive layout', () => {
     expect(source).toContain('phone ? styles.receiverControlsPhone : styles.receiverControls');
     expect(source).toContain('phone ? null : styles.receiverAction');
     expect(source).toMatch(/receiverControls:\s*\{[^}]*flexWrap:\s*'wrap'[^}]*\}/s);
-    expect(source).toMatch(/receiverAction:\s*\{[^}]*flexBasis:\s*120[^}]*minWidth:\s*120[^}]*\}/s);
+    expect(source).toMatch(/receiverAction:\s*\{[^}]*flexBasis:\s*'auto'[^}]*width:\s*120[^}]*\}/s);
   });
 
   it('routes split inspector read changes through the shared pending mutation boundary', () => {

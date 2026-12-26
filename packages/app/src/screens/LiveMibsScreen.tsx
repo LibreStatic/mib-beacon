@@ -104,6 +104,8 @@ interface TreeRow {
 
 /** Below this width a value stacks its cells instead of using table columns. */
 const VALUE_TABLE_MIN_WIDTH = 520;
+// Below this the panes no longer fit under the target step, and the page scrolls.
+const SHORT_PAGE_HEIGHT = 280;
 type LiveMibDocumentItem =
   | { kind: 'branch'; id: string; label: string; count: number; depth: number }
   | { kind: 'value'; id: string; depth: number; propertyKey: string; row: LiveMibGridRow };
@@ -173,6 +175,7 @@ export function LiveMibsScreen({
   const [settings, setSettings] = useState<LiveMibSettings>(DEFAULT_LIVE_MIB_SETTINGS);
   const [settingsAgentId, setSettingsAgentId] = useState<string | null | undefined>(undefined);
   const [profileEditor, setProfileEditor] = useState<AgentEditorState>(EMPTY_AGENT_EDITOR);
+  const [pageHeight, setPageHeight] = useState<number | null>(null);
   const [profileEditorOpen, setProfileEditorOpen] = useState(false);
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -686,6 +689,8 @@ export function LiveMibsScreen({
   const targetValue = selectedAgentId ?? (adHocHost ? '' : undefined);
   const hasTarget = targetValue !== undefined;
   const ready = hasTarget && Boolean(scope);
+  // An open packet console on a rotated phone leaves less than the target step and the panes need.
+  const scrolls = mode === 'compact' || (pageHeight !== null && pageHeight < SHORT_PAGE_HEIGHT);
   const treePane = (
     <View
       style={[
@@ -731,7 +736,7 @@ export function LiveMibsScreen({
         </View>
       ) : null}
       {treeSearch.trim() ? (
-        <ScrollView nestedScrollEnabled={mode === 'compact'} keyboardShouldPersistTaps="handled">
+        <ScrollView nestedScrollEnabled={scrolls} keyboardShouldPersistTaps="handled">
           {treeSearchHits.map((hit) => (
             <Pressable
               key={`${hit.module ?? ''}:${hit.oid}:${hit.matched}`}
@@ -774,7 +779,7 @@ export function LiveMibsScreen({
       ) : (
         <FlatList
           data={treeRows}
-          nestedScrollEnabled={mode === 'compact'}
+          nestedScrollEnabled={scrolls}
           keyExtractor={({ node }) => `${node.module ?? ''}:${node.oid}`}
           renderItem={({ item: { node, depth } }) => {
             const selected = scope?.oid === node.oid;
@@ -936,7 +941,7 @@ export function LiveMibsScreen({
         settings={settings}
         target={targetForWorkspace()}
         now={now}
-        nestedScrollEnabled={mode === 'compact'}
+        nestedScrollEnabled={scrolls}
         busy={busy}
         ready={ready}
         onViewableItemsChanged={onViewableItemsChanged}
@@ -988,12 +993,21 @@ export function LiveMibsScreen({
           stays the same on every size: a rotation must not remount the panes and drop drafts. */}
       <FitScrollView
         style={styles.screen}
-        contentContainerStyle={mode === 'compact' ? styles.compactContent : styles.fillContent}
-        scrolls={mode === 'compact'}
+        contentContainerStyle={scrolls ? styles.compactContent : styles.fillContent}
+        scrolls={scrolls}
+        onLayout={(event) => setPageHeight(event.nativeEvent.layout.height)}
         keyboardShouldPersistTaps="handled"
       >
         {targetStep}
-        <View style={mode === 'compact' ? styles.compactWorkspace : styles.workspace}>
+        <View
+          style={
+            mode === 'compact'
+              ? styles.compactWorkspace
+              : scrolls
+                ? styles.shortWorkspace
+                : styles.workspace
+          }
+        >
           {treePane}
           {gridPane}
         </View>
@@ -1842,7 +1856,7 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, minHeight: 0 },
+  screen: { flex: 1, flexShrink: 1, minHeight: 0 },
   agentStep: { gap: 8, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1 },
   agentBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   step: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
@@ -1860,6 +1874,9 @@ const styles = StyleSheet.create({
   fillContent: { flex: 1, flexShrink: 1, minHeight: 0 },
   agentSelect: { flexGrow: 1, flexBasis: 200, maxWidth: 360 },
   workspace: { flex: 1, flexShrink: 1, minHeight: 0, flexDirection: 'row', gap: 8, padding: 8 },
+  // The page scrolls to the panes. The height is explicit: native ignores a flex basis inside a
+  // scroll view, and the lists would grow to all their rows.
+  shortWorkspace: { height: 260, flexShrink: 0, flexDirection: 'row', gap: 8, padding: 8 },
   compactWorkspace: { gap: 8, padding: 8 },
   treePane: { width: 300, minHeight: 160, borderWidth: 1, borderRadius: 10, padding: 8, gap: 8 },
   mediumTreePane: { width: 240 },
@@ -1911,7 +1928,7 @@ const styles = StyleSheet.create({
     gap: 8,
     alignItems: 'center',
   },
-  documentHost: { flex: 1, minHeight: 0 },
+  documentHost: { flex: 1, flexShrink: 1, minHeight: 0 },
   documentTree: { paddingBottom: 8 },
   tableHead: {
     flexDirection: 'row',

@@ -7,6 +7,7 @@ import type { IconName } from './icon-paths';
 import { ListRow } from './list-row';
 import { Popover } from './popover';
 import { SearchField } from './search-field';
+import { useUiStrings } from './strings';
 import { Text } from './text';
 import { useTheme } from './theme';
 
@@ -48,6 +49,7 @@ export function Select<T extends string | number>({
   style?: StyleProp<ViewStyle>;
 }) {
   const t = useTheme();
+  const strings = useUiStrings();
   const [open, setOpen] = useState(false);
   const { focused, onFocus, onBlur } = useFocusRing(disabled);
   const [query, setQuery] = useState('');
@@ -112,6 +114,9 @@ export function Select<T extends string | number>({
             />
           </View>
         ) : null}
+        {shown.length ? null : (
+          <Text style={[styles.empty, { color: t.textDim }]}>{strings.noOptions}</Text>
+        )}
         {shown.map((option) => (
           <ListRow
             key={option.value}
@@ -144,4 +149,5 @@ const styles = StyleSheet.create({
   // Not `flex: 1`: its zero basis adds no width to a content-sized trigger on native.
   value: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0, fontSize: 13 },
   search: { paddingHorizontal: 8, paddingBottom: 4 },
+  empty: { paddingHorizontal: 12, paddingVertical: 10, fontSize: 13 },
 });

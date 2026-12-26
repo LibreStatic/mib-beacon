@@ -8,7 +8,14 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import { a11yState, Icon, Text, useTheme, type IconName } from '@mibbeacon/ui';
+import {
+  a11yState,
+  Icon,
+  Text,
+  useSafeAreaBottomInset,
+  useTheme,
+  type IconName,
+} from '@mibbeacon/ui';
 import type { EngineInfo } from '@mibbeacon/core/client';
 import { useTranslate } from '../i18n/context';
 import type { NavigationTab } from '../navigation';
@@ -19,6 +26,7 @@ import { PacketActivityLights } from './PacketConsole';
 
 export const NAVIGATION_ITEM_MIN_HEIGHT = 44;
 export const NAVIGATION_ACTION_MIN_HEIGHT = 44;
+const SIDEBAR_PADDING = 14;
 
 function NavigationItem({
   item,
@@ -152,6 +160,8 @@ export function AppNavigation({
   onShortcuts: () => void;
 }) {
   const t = useTheme();
+  // Nothing sits below the sidebar, so it clears the system gesture area itself.
+  const bottomInset = useSafeAreaBottomInset();
   const translate = useTranslate();
   const commandsLabel = translate('shellUi.nav.commandPalette');
   const shortcutsLabel = translate('shellUi.nav.shortcuts');
@@ -194,6 +204,7 @@ export function AppNavigation({
             ? t.workbench.sideBarBackground
             : t.workbench.activityBarBackground,
           borderEndColor: t.workbench.panelBorder,
+          paddingBottom: SIDEBAR_PADDING + bottomInset,
         },
       ]}
     >
@@ -367,7 +378,7 @@ function NavigationAction({
 const styles = StyleSheet.create({
   sidebar: {
     borderEndWidth: 1,
-    paddingVertical: 14,
+    paddingTop: SIDEBAR_PADDING,
     alignItems: 'center',
     minHeight: 0,
     zIndex: 1,
@@ -388,7 +399,7 @@ const styles = StyleSheet.create({
   brandKicker: { fontSize: 10, marginTop: 1 },
   tenant: { alignSelf: 'stretch', marginBottom: 10 },
   tenantRail: { marginBottom: 6 },
-  navigationScroll: { flex: 1, minHeight: 0, alignSelf: 'stretch' },
+  navigationScroll: { flex: 1, flexShrink: 1, minHeight: 0, alignSelf: 'stretch' },
   navigationScrollContent: { flexGrow: 1, overflow: 'visible' },
   navItems: { flexGrow: 1, flexShrink: 0, alignSelf: 'stretch', gap: 2 },
   navItem: {

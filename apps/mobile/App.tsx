@@ -281,7 +281,10 @@ function MobileHost({ engine }: { engine: ReturnType<typeof createEngine> }) {
               host={host}
               paletteHistoryStorage={paletteHistoryStorage}
               safeAreaTopInset={insets.top}
-              safeAreaBottomInset={insets.bottom}
+              // The keyboard already covers the gesture area.
+              safeAreaBottomInset={keyboardOpen ? 0 : insets.bottom}
+              safeAreaLeftInset={insets.left}
+              safeAreaRightInset={insets.right}
             />
           </FileImportProvider>
         </EngineProvider>

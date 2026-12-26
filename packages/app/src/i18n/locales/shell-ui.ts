@@ -29,6 +29,7 @@ export interface ShellUiMessages {
     continue: string;
     close: string;
     closeNamed: string;
+    noOptions: string;
     clearSearch: string;
     showMore: string;
     openFileReviewFailed: string;
@@ -571,6 +572,7 @@ export const shellUiEn: ShellUiMessages = {
     continue: 'Continue',
     close: 'Close',
     closeNamed: 'Close {{name}}',
+    noOptions: 'Nothing to choose here.',
     clearSearch: 'Clear search',
     showMore: 'Show more',
     openFileReviewFailed: 'Could not review the file opened by the operating system: {{reason}}',
@@ -1126,6 +1128,7 @@ export const shellUiEs: ShellUiMessages = {
     continue: 'Continuar',
     close: 'Cerrar',
     closeNamed: 'Cerrar {{name}}',
+    noOptions: 'No hay opciones para elegir.',
     clearSearch: 'Borrar búsqueda',
     showMore: 'Mostrar más',
     openFileReviewFailed:
@@ -1686,6 +1689,7 @@ export const shellUiPt: ShellUiMessages = {
     continue: 'Continuar',
     close: 'Fechar',
     closeNamed: 'Fechar {{name}}',
+    noOptions: 'Não há opções para escolher.',
     clearSearch: 'Limpar pesquisa',
     showMore: 'Mostrar mais',
     openFileReviewFailed:
@@ -2246,6 +2250,7 @@ export const shellUiFr: ShellUiMessages = {
     continue: 'Continuer',
     close: 'Fermer',
     closeNamed: 'Fermer {{name}}',
+    noOptions: 'Aucune option disponible.',
     clearSearch: 'Effacer la recherche',
     showMore: 'Afficher plus',
     openFileReviewFailed:
@@ -2806,6 +2811,7 @@ export const shellUiAr: ShellUiMessages = {
     continue: 'متابعة',
     close: 'إغلاق',
     closeNamed: 'إغلاق {{name}}',
+    noOptions: 'لا توجد خيارات متاحة.',
     clearSearch: 'مسح البحث',
     showMore: 'عرض المزيد',
     openFileReviewFailed: 'تعذّرت مراجعة الملف الذي فتحه نظام التشغيل: {{reason}}',

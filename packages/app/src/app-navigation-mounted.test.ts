@@ -37,6 +37,7 @@ vi.mock('@mibbeacon/ui', () => ({
   useModalAnimation: (animation: string) => animation,
   Text: 'Text',
   Icon: 'Icon',
+  useSafeAreaBottomInset: () => 0,
   useTheme: () => theme,
 }));
 vi.mock('./components/AccountMenu', () => ({

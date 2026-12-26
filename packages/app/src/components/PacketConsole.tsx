@@ -15,6 +15,7 @@ import {
   Chip,
   consolePalette,
   ThemeProvider,
+  useSafeAreaBottomInset,
   useTheme,
   LtrText,
   Text,
@@ -154,8 +155,12 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
   const paused = useAppStore((state) => state.packetFeedPaused);
   const packets = useAppStore((state) => state.packetEvents);
   const status = useAppStore((state) => state.packetStatus);
+  // Wide layouts have no tab bar below, so the console itself clears the system gesture area.
+  const bottomInset = useSafeAreaBottomInset();
   const layout = getPacketConsoleLayout(mode, height, mode === 'compact' ? 0.68 : 0.42, dockHeight);
-  const [size, setSize] = useState(layout.size);
+  // The size from the last drag. A rotation limits it, and gives it back with the space.
+  const [preferredSize, setPreferredSize] = useState<number | null>(null);
+  const size = Math.max(layout.minSize, Math.min(layout.maxSize, preferredSize ?? layout.size));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [direction, setDirection] = useState<'all' | 'tx' | 'rx'>('all');
   const [validity, setValidity] = useState<'all' | 'valid' | 'invalid'>('all');
@@ -163,10 +168,6 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
   const translate = useTranslate();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const dragStart = useRef(size);
-  useEffect(
-    () => setSize((value) => Math.max(layout.minSize, Math.min(layout.maxSize, value))),
-    [layout.maxSize, layout.minSize],
-  );
   const filtered = useMemo(
     () =>
       packets.filter(
@@ -180,24 +181,29 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
   useEffect(() => {
     if (!selectedId && filtered.length) setSelectedId(filtered.at(-1)!.id);
   }, [filtered, selectedId]);
+  // One responder for the whole drag: a new one per size would lose the distance already moved.
+  const drag = useRef({ size, open, layout });
+  drag.current = { size, open, layout };
   const pan = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dy) > 3,
         onPanResponderGrant: () => {
-          dragStart.current = size;
+          dragStart.current = drag.current.size;
         },
         onPanResponderMove: (_event, gesture) => {
-          if (!open) return;
-          const delta = -gesture.dy;
-          setSize(Math.max(layout.minSize, Math.min(layout.maxSize, dragStart.current + delta)));
+          const { open: expanded, layout: limits } = drag.current;
+          if (!expanded) return;
+          const next = dragStart.current - gesture.dy;
+          setPreferredSize(Math.max(limits.minSize, Math.min(limits.maxSize, next)));
         },
         onPanResponderRelease: (_event, gesture) => {
-          if (!open && Math.abs(gesture.dy) > 12) useAppStore.getState().setPacketConsoleOpen(true);
+          if (!drag.current.open && Math.abs(gesture.dy) > 12)
+            useAppStore.getState().setPacketConsoleOpen(true);
         },
       }),
-    [layout.maxSize, layout.minSize, open, size],
+    [],
   );
 
   const clear = useCallback(async () => {
@@ -304,7 +310,13 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
         { height: open ? size : layout.collapsedSize },
       ]
     : // One more pixel for the top border, so the collapsed tab is not clipped.
-      [styles.desktopShell, { height: open ? size : layout.collapsedSize + 1 }];
+      [
+        styles.desktopShell,
+        {
+          height: (open ? size : layout.collapsedSize + 1) + bottomInset,
+          paddingBottom: bottomInset,
+        },
+      ];
   return (
     <View nativeID="packet-console" style={shellStyle} pointerEvents="box-none">
       <View {...pan.panHandlers} style={[styles.dragZone, { height: dockHeight }]}>
@@ -656,10 +668,10 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     backgroundColor: consolePalette.warnBg,
   },
-  workspace: { flex: 1, minHeight: 0, flexDirection: 'row' },
+  workspace: { flex: 1, flexShrink: 1, minHeight: 0, flexDirection: 'row' },
   workspaceMobile: { flexDirection: 'column', minHeight: 0, overflow: 'hidden' },
-  packetList: { flex: 0.42, minHeight: 80, borderEndWidth: 1, borderEndColor: CONSOLE_LINE },
-  packetListMobile: { flex: 1, minHeight: 0, borderEndWidth: 0, overflow: 'hidden' },
+  packetList: { flex: 0.42, minHeight: 0, borderEndWidth: 1, borderEndColor: CONSOLE_LINE },
+  packetListMobile: { flex: 1, flexShrink: 1, minHeight: 0, borderEndWidth: 0, overflow: 'hidden' },
   packetRow: {
     minHeight: 44,
     paddingHorizontal: 9,
@@ -674,9 +686,10 @@ const styles = StyleSheet.create({
   direction: { width: 32, fontFamily: 'monospace', fontSize: 9, fontWeight: '900' },
   packetHeadline: { color: CONSOLE_TEXT, fontFamily: 'monospace', fontSize: 10, fontWeight: '700' },
   packetMeta: { color: CONSOLE_DIM, fontFamily: 'monospace', fontSize: 8, marginTop: 2 },
-  hexPane: { flex: 0.58, minHeight: 80, backgroundColor: CONSOLE_PANEL },
+  hexPane: { flex: 0.58, minHeight: 0, backgroundColor: CONSOLE_PANEL },
   hexPaneMobile: {
     flex: 1,
+    flexShrink: 1,
     minHeight: 0,
     borderTopWidth: 1,
     borderTopColor: CONSOLE_LINE,
@@ -693,7 +706,7 @@ const styles = StyleSheet.create({
   },
   hexTitle: { color: CONSOLE_DIM, fontFamily: 'monospace', fontSize: 9, fontWeight: '700' },
   hexStatus: { fontFamily: 'monospace', fontSize: 9, fontWeight: '900' },
-  hexViewport: { flex: 1, minHeight: 0 },
+  hexViewport: { flex: 1, flexShrink: 1, minHeight: 0 },
   hexViewportContent: { flexGrow: 1 },
   hexScroll: { padding: 10 },
   hexDump: { color: CONSOLE_TEXT, fontFamily: 'monospace', fontSize: 10, lineHeight: 15 },

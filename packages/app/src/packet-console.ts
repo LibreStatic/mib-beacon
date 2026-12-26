@@ -32,8 +32,11 @@ export function getPacketConsoleLayout(
   collapsedSize: number = MOBILE_PACKET_CONSOLE_COLLAPSED_SIZE,
 ): PacketConsoleLayout {
   const compact = mode === 'compact';
-  const minSize = compact ? 180 : 160;
-  const maxSize = Math.max(minSize, Math.floor(viewportHeight * (compact ? 0.72 : 0.55)));
+  // Phones wrap the toolbar onto two lines; the packet list needs room below it and the filters.
+  // A short window gives less, or the tab that closes the console goes above the top edge.
+  const cap = Math.floor(viewportHeight * (compact ? 0.72 : 0.55));
+  const minSize = compact ? Math.max(180, Math.min(280, cap)) : Math.max(120, Math.min(200, cap));
+  const maxSize = Math.max(minSize, cap);
   return {
     edge: 'bottom',
     overlay: compact,

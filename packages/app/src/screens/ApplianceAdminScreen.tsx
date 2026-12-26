@@ -85,7 +85,7 @@ export function ApplianceAdminScreen({
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, minHeight: 0 },
+  screen: { flex: 1, flexShrink: 1, minHeight: 0 },
   content: { alignItems: 'center', padding: 12 },
   column: { width: '100%', maxWidth: 860, gap: 12 },
 });

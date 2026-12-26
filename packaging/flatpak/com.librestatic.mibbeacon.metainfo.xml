@@ -18,6 +18,10 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.8.3" date="2026-12-26" type="stable">
+      <url>https://github.com/LibreStatic/mib-beacon/releases/tag/v0.8.3</url>
+      <description><p>Fixes for Android tablets and rotated phones: every pane stays in reach, and the lines between panes can be dragged by touch.</p></description>
+    </release>
     <release version="0.8.2" date="2026-12-25" type="stable">
       <url>https://github.com/LibreStatic/mib-beacon/releases/tag/v0.8.2</url>
       <description><p>Fixes for Android phones in landscape: the Query result actions stay in reach, and Live MIBs fits the screen after a rotation.</p></description>

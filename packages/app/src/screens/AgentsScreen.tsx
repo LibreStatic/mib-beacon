@@ -742,7 +742,7 @@ export function AgentsScreen({ info }: { info: EngineInfo | null }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, minWidth: 0, minHeight: 0 },
+  root: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
   content: { padding: 14, paddingBottom: 40, gap: 12 },
   stack: { gap: 8 },
   split: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 16 },

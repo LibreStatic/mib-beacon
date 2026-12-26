@@ -1042,7 +1042,7 @@ export function ToolsScreen({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, minWidth: 0, minHeight: 0 },
+  root: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
   tabs: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tabStrip: { flexShrink: 1, minWidth: 0 },
   content: { padding: 16, gap: 12, paddingBottom: 48 },

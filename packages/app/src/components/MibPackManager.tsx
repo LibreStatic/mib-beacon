@@ -26,7 +26,7 @@ import {
 import { useEngine } from '../engine-context';
 import { useTranslate } from '../i18n/context';
 import { followPackOperation, formatPackBytes } from '../mib-pack-operation';
-import { copyResultText } from '../query-result-actions';
+import { copyOrShareText } from '../share-text';
 import { parseHostList } from '../resolver-hosts';
 import { useResolverUiCommands, type MibPackCommands } from '../resolver-ui-commands';
 import { usePublishedCommands } from '../use-published-commands';
@@ -253,7 +253,7 @@ export function MibPackManager() {
   const copyFingerprint = useCallback(
     async (fingerprint: string) => {
       try {
-        await copyResultText(fingerprint);
+        await copyOrShareText(fingerprint);
       } catch {
         setMessage({ tone: 'error', text: translate('resolverUi.copyUnavailable') });
       }

@@ -33,11 +33,14 @@ describe('Live MIB source guards', () => {
     );
     // One tree on every size: remounting the panes would drop the drafts of a write.
     expect(liveMibs.match(/\{targetStep\}/g)).toHaveLength(1);
-    expect(liveMibs).toContain("mode === 'compact' ? styles.compactWorkspace : styles.workspace");
+    expect(liveMibs).toMatch(
+      /mode === 'compact'\s+\? styles\.compactWorkspace\s+: scrolls\s+\? styles\.shortWorkspace\s+: styles\.workspace/,
+    );
     // The page scrolls through the three steps, so the panes keep a usable height.
-    expect(liveMibs).toContain("mode === 'compact' ? styles.compactContent : styles.fillContent");
-    expect(liveMibs).toContain("scrolls={mode === 'compact'}");
-    expect(liveMibs).toContain("nestedScrollEnabled={mode === 'compact'}");
+    expect(liveMibs).toContain('scrolls ? styles.compactContent : styles.fillContent');
+    expect(liveMibs).toMatch(/const scrolls = mode === 'compact' \|\|/);
+    expect(liveMibs).toContain('scrolls={scrolls}');
+    expect(liveMibs).toContain('nestedScrollEnabled={scrolls}');
     expect(liveMibs).toContain('compactGridPane: { height: 420, flexShrink: 0 }');
   });
 
