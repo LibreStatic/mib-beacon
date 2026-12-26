@@ -844,6 +844,20 @@ export function useSettingsModel(props: SettingsModelProps) {
         },
       ),
       keyboardAction(
+        'settings:toggle-packet-console-placement',
+        tr('settingsPages.cmdConsolePlacement'),
+        'Settings',
+        () => {
+          const state = useAppStore.getState();
+          const next = state.packetConsolePlacement === 'auto' ? 'bottom' : 'auto';
+          state.setPacketConsolePlacement(next);
+          state.pushToast({
+            tone: 'success',
+            message: `${tr('settingsPages.consolePlacement')}: ${tr(`settingsPages.consolePlacement_${next}`)}`,
+          });
+        },
+      ),
+      keyboardAction(
         'settings:open-packet-console',
         tr('settingsPages.openConsole'),
         'Settings',

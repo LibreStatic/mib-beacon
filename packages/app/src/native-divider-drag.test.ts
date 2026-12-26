@@ -80,6 +80,10 @@ describe('pane dividers on native', () => {
     expect(styles(mainPane()).height).toBe('81%');
     layout(500);
     expect(styles(mainPane()).height).toBe('62%');
+    // A drag against the limit moves nothing, so it does not replace the choice.
+    act(() => void pan.handlers!.onPanResponderGrant!({}, at(0, 0)));
+    act(() => void pan.handlers!.onPanResponderMove!({}, at(0, 40)));
+    expect(styles(mainPane()).height).toBe('62%');
     layout(1000);
     expect(styles(mainPane()).height).toBe('81%');
 

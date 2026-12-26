@@ -35,8 +35,8 @@ export function getPacketConsoleLayout(
   // Phones wrap the toolbar onto two lines; the packet list needs room below it and the filters.
   // A short window gives less, or the tab that closes the console goes above the top edge.
   const cap = Math.floor(viewportHeight * (compact ? 0.72 : 0.55));
-  const minSize = compact ? Math.max(180, Math.min(280, cap)) : Math.max(120, Math.min(200, cap));
-  const maxSize = Math.max(minSize, cap);
+  const minSize = Math.min(compact ? 280 : 200, cap);
+  const maxSize = cap;
   return {
     edge: 'bottom',
     overlay: compact,
@@ -45,6 +45,36 @@ export function getPacketConsoleLayout(
     maxSize,
     size: Math.max(minSize, Math.min(maxSize, Math.round(viewportHeight * ratio))),
   };
+}
+
+/** Where the console opens in a low, wide window. */
+export type PacketConsolePlacement = 'auto' | 'bottom';
+export const PACKET_CONSOLE_PLACEMENTS = ['auto', 'bottom'] as const;
+export const PACKET_CONSOLE_PLACEMENT_KEY = 'mibbeacon:packet-console-placement';
+
+/** A window lower than this has no room for a page and a console under it. */
+export const SHORT_WINDOW_HEIGHT = 480;
+
+/**
+ * On a phone in landscape the open console goes beside the page, so both keep the full height.
+ * Compact windows are too narrow to share; there the console floats over the page.
+ */
+export function isPacketConsoleBeside(
+  mode: ResponsiveMode,
+  viewportHeight: number,
+  open: boolean,
+  placement: PacketConsolePlacement = 'auto',
+): boolean {
+  return open && placement === 'auto' && mode !== 'compact' && viewportHeight < SHORT_WINDOW_HEIGHT;
+}
+
+/** An open console lower than this has no room for the packet list and the inspector together. */
+export const LOW_PACKET_CONSOLE_HEIGHT = 300;
+/** The panes of a wide console share a row, so it can be lower. */
+export const LOW_WIDE_PACKET_CONSOLE_HEIGHT = 240;
+
+export function packetConsoleSideWidth(viewportWidth: number): number {
+  return Math.max(260, Math.min(420, Math.round(viewportWidth * 0.36)));
 }
 
 export function formatPacketHexDump(rawHex: string, columns = 16): string {

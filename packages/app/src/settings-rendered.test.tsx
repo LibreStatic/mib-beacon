@@ -10,10 +10,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ActionRegistry } from './action-registry';
 import { ActionRegistryProvider } from './action-registry-react';
 import { EngineProvider } from './engine-context';
-import { ResponsiveLayoutProvider } from './responsive-context';
+import { ResponsiveLayoutProvider, ResponsivePage } from './responsive-context';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { SETTINGS_GROUPS } from './screens/settings/categories';
 import { SETTINGS_SECTIONS } from './settings-navigation';
+import { configureThemeStorage, useAppStore } from './store';
 import { PREFERENCE_CATALOG, type PreferenceCatalogEntry } from './settings-preference-catalog';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -80,19 +81,24 @@ const host = {
 
 const host_ = document.createElement('div');
 let root: Root;
+let reserveWidth: (width: number) => void;
 
 function Harness() {
   const [registry] = useState(() => new ActionRegistry());
+  const [reserved, setReserved] = useState(0);
+  reserveWidth = setReserved;
   return (
     <ThemeProvider mode="dark" density="comfortable">
       <ResponsiveLayoutProvider>
         <EngineProvider engine={engine}>
           <ActionRegistryProvider registry={registry} platform="web">
-            <SettingsScreen
-              host={host}
-              onBrowseThemes={() => undefined}
-              executeAction={async () => true}
-            />
+            <ResponsivePage reservedWidth={reserved}>
+              <SettingsScreen
+                host={host}
+                onBrowseThemes={() => undefined}
+                executeAction={async () => true}
+              />
+            </ResponsivePage>
           </ActionRegistryProvider>
         </EngineProvider>
       </ResponsiveLayoutProvider>
@@ -172,6 +178,48 @@ describe('rendered Settings', () => {
     expect(checked.map((element) => element.getAttribute('aria-label'))).toEqual(
       expect.arrayContaining(['System']),
     );
+  });
+});
+
+describe('packet console placement', () => {
+  it('changes, saves and restores the placement from Layout', async () => {
+    const saved = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+    };
+    await act(async () => configureThemeStorage(storage));
+    await open('Layout');
+    const below = [...host_.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+      (element) => element.getAttribute('aria-label') === 'Below the page',
+    );
+    expect(below).toBeDefined();
+    await act(async () => below!.click());
+    expect(useAppStore.getState().packetConsolePlacement).toBe('bottom');
+    expect(below!.getAttribute('aria-checked')).toBe('true');
+    expect(saved.get('mibbeacon:packet-console-placement')).toBe('bottom');
+    useAppStore.setState({ packetConsolePlacement: 'auto' });
+    await act(async () => configureThemeStorage(storage));
+    expect(useAppStore.getState().packetConsolePlacement).toBe('bottom');
+    await act(async () => useAppStore.getState().setPacketConsolePlacement('auto'));
+    await act(async () => configureThemeStorage());
+  });
+});
+
+describe('Settings beside the packet console', () => {
+  it('keeps the visible category mounted when the console takes the width', async () => {
+    const container = document.createElement('div');
+    const second = createRoot(container);
+    await act(async () => second.render(<Harness />));
+    await settle();
+    const detail = container.querySelector('[data-testid="settings-detail"]');
+    expect(detail?.textContent).toContain('Color mode');
+    await act(async () => reserveWidth(900));
+    expect(container.querySelector('[data-testid="settings-detail"]')).toBe(detail);
+    expect(container.querySelector('[aria-label^="Language"]')).toBeNull();
+    await act(async () => reserveWidth(0));
+    expect(container.querySelector('[data-testid="settings-detail"]')).toBe(detail);
+    act(() => second.unmount());
   });
 });
 

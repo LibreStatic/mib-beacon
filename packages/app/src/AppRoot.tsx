@@ -72,7 +72,12 @@ import { disposeAgentPersistentCollectionsController } from './agent-persistent-
 import { disposeQueryArtifactCollectionsController } from './query-artifact-collections';
 import { disposePatternPersistentCollectionsController } from './pattern-persistent-collections';
 import { LiveMibsScreen } from './screens/LiveMibsScreen';
-import { ResponsiveLayoutProvider, useResponsiveLayout } from './responsive-context';
+import {
+  ResponsiveLayoutProvider,
+  ResponsivePage,
+  useKeyboardFreeHeight,
+  useResponsiveLayout,
+} from './responsive-context';
 import {
   getCompactBottomNavigationItems,
   getCompactOverflowTabs,
@@ -96,7 +101,7 @@ import { RegisteredResolverCacheActions } from './components/RegisteredResolverC
 import { RegisteredResolverActions } from './components/RegisteredResolverActions';
 import { ApplianceSessionContext, RegisteredApplianceActions } from './appliance-context';
 import { syncNotificationPreferences } from './notification-engine-sync';
-import { packetDockHeight } from './packet-console';
+import { isPacketConsoleBeside, packetConsoleSideWidth, packetDockHeight } from './packet-console';
 import {
   createInitialFileSelection,
   stageAcquiredFileImport,
@@ -404,7 +409,11 @@ function ResponsiveAppRoot({
   );
   const t = useTheme();
   const translate = useTranslate();
-  const { mode } = useResponsiveLayout();
+  const { mode, width } = useResponsiveLayout();
+  const windowHeight = useKeyboardFreeHeight();
+  const consoleOpen = useAppStore((state) => state.packetConsoleOpen);
+  const consolePlacement = useAppStore((state) => state.packetConsolePlacement);
+  const consoleBeside = isPacketConsoleBeside(mode, windowHeight, consoleOpen, consolePlacement);
   const tab = useAppStore((s) => s.tab);
   const setTab = useAppStore((s) => s.setTab);
   const setMibWorkspaceOpen = useAppStore((s) => s.setMibWorkspaceOpen);
@@ -1017,43 +1026,56 @@ function ResponsiveAppRoot({
             onShortcuts={() => setShortcutsOpen(true)}
           />
         ) : null}
-        <View style={[styles.body, mode === 'compact' ? styles.mobileBody : null]}>
-          {activeTab === 'browse' ? (
-            <BrowseScreen info={info} unified focusSearchRequest={browseSearchFocusRequest} />
-          ) : null}
-          {activeTab === 'liveMibs' ? (
-            <LiveMibsScreen
-              info={info}
-              createProfileRequest={agentProfileCreateRequest}
-              onCreateProfileRequestHandled={handleAgentProfileCreateRequest}
-            />
-          ) : null}
-          {activeTab === 'query' ? <QueryScreen info={info} /> : null}
-          {activeTab === 'agents' ? <AgentsScreen info={info} /> : null}
-          {activeTab === 'traps' ? <TrapsScreen info={info} /> : null}
-          {activeTab === 'tools' ? (
-            <ToolsScreen
-              info={info}
-              shareChartPng={host?.shareChartPng}
-              saveFile={host?.savePacketCapture}
-              i18n={i18n}
-            />
-          ) : null}
-          {activeTab === 'mibs' ? <MibsScreen /> : null}
-          {activeTab === 'settings' ? (
-            <SettingsScreen
-              infoStatus={infoStatus}
-              onRetryInfo={refreshInfo}
-              host={host}
-              info={info}
-              i18n={i18n}
-              executeAction={executeRegisteredActionById}
-              onBrowseThemes={() => {
-                setPaletteView('theme-catalog');
-                setPaletteOpen(true);
-              }}
-            />
-          ) : null}
+        <View
+          style={[
+            styles.body,
+            mode === 'compact' ? styles.mobileBody : null,
+            consoleBeside ? styles.bodyWithSideConsole : null,
+          ]}
+        >
+          {/* A console at the bottom clears the gesture area for the page; beside it, it cannot. */}
+          <View
+            style={[styles.screen, consoleBeside ? { paddingBottom: safeAreaBottomInset } : null]}
+          >
+            <ResponsivePage reservedWidth={consoleBeside ? packetConsoleSideWidth(width) : 0}>
+              {activeTab === 'browse' ? (
+                <BrowseScreen info={info} unified focusSearchRequest={browseSearchFocusRequest} />
+              ) : null}
+              {activeTab === 'liveMibs' ? (
+                <LiveMibsScreen
+                  info={info}
+                  createProfileRequest={agentProfileCreateRequest}
+                  onCreateProfileRequestHandled={handleAgentProfileCreateRequest}
+                />
+              ) : null}
+              {activeTab === 'query' ? <QueryScreen info={info} /> : null}
+              {activeTab === 'agents' ? <AgentsScreen info={info} /> : null}
+              {activeTab === 'traps' ? <TrapsScreen info={info} /> : null}
+              {activeTab === 'tools' ? (
+                <ToolsScreen
+                  info={info}
+                  shareChartPng={host?.shareChartPng}
+                  saveFile={host?.savePacketCapture}
+                  i18n={i18n}
+                />
+              ) : null}
+              {activeTab === 'mibs' ? <MibsScreen /> : null}
+              {activeTab === 'settings' ? (
+                <SettingsScreen
+                  infoStatus={infoStatus}
+                  onRetryInfo={refreshInfo}
+                  host={host}
+                  info={info}
+                  i18n={i18n}
+                  executeAction={executeRegisteredActionById}
+                  onBrowseThemes={() => {
+                    setPaletteView('theme-catalog');
+                    setPaletteOpen(true);
+                  }}
+                />
+              ) : null}
+            </ResponsivePage>
+          </View>
           <PacketConsole host={host} />
         </View>
       </View>
@@ -1432,6 +1454,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   body: { flex: 1, flexShrink: 1, minHeight: 0 },
+  bodyWithSideConsole: { flexDirection: 'row' },
+  screen: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
   mobileBody: { paddingBottom: packetDockHeight(Platform.OS) },
   tabbar: { flexDirection: 'row', borderTopWidth: 1 },
   tab: {

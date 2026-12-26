@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { reloadAppAsync } from 'expo';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { File, Paths } from 'expo-file-system';
+
 import Storage from 'expo-sqlite/kv-store';
 import * as Sharing from 'expo-sharing';
 import * as Notifications from 'expo-notifications';
@@ -37,6 +37,7 @@ import { acquireNativeThemeFiles } from './src/theme-import';
 import { nativeAlerts, nativeNotifications, shareNativeChartPng } from './src/native-host';
 import { createMobileEffects } from './src/host-effects';
 import { installNativeEffectsAudit } from './src/native-audit';
+import { createSharedFile } from './src/shared-file';
 
 const nativeLayoutDirection = createReloadLayoutDirectionAdapter({
   isRtl: () => I18nManager.isRTL,
@@ -228,9 +229,7 @@ function MobileHost({ engine }: { engine: ReturnType<typeof createEngine> }) {
       shareChartPng: shareNativeChartPng,
       async savePacketCapture(capture) {
         if (!(await Sharing.isAvailableAsync())) throw new Error('File sharing is unavailable.');
-        const file = new File(Paths.cache, capture.fileName);
-        if (file.exists) file.delete();
-        file.create({ intermediates: true });
+        const file = createSharedFile(capture.fileName);
         const handle = file.open();
         try {
           let offset = 0;

@@ -80,13 +80,20 @@ export function VerticalDockWorkspace({
   const activePointer = useRef<number | null>(null);
   const windowDragCleanup = useRef<(() => void) | null>(null);
 
+  const shownRatio = useRef(ratio);
+  shownRatio.current = ratio;
+
+  const saveRatio = (next: number) => {
+    setRatio(next);
+    memoryRatios.set(storageKey, next);
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.localStorage?.setItem(storageKey, String(next));
+    }
+  };
   const updateRatio = (next: number) => {
     const clamped = clampRatio(next);
-    setRatio(clamped);
-    memoryRatios.set(storageKey, clamped);
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      window.localStorage?.setItem(storageKey, String(clamped));
-    }
+    // A divider already at its limit does not move, so the preference stays too.
+    if (Math.abs(clamped - shownRatio.current) >= 1e-6) saveRatio(clamped);
   };
 
   useEffect(
@@ -178,7 +185,7 @@ export function VerticalDockWorkspace({
             updateRatio(height > 0 ? ratio + delta / height : ratio);
           }}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-          onLongPress={() => updateRatio(DEFAULT_MAIN_RATIO)}
+          onLongPress={() => saveRatio(DEFAULT_MAIN_RATIO)}
           {...dragHandlers}
           style={({ pressed }) => [
             styles.dividerHit,

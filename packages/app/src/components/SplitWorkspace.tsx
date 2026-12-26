@@ -277,6 +277,7 @@ export function SplitWorkspace({
   const defaultRatio = getWorkspaceDefaultRatio(workspace);
   const [containerSize, setContainerSize] = useState(0);
   const [preferredRatio, setPreferredRatio] = useState(() => readRatio(storageKey, defaultRatio));
+  const shownRatio = useRef(preferredRatio);
   const dragStart = useRef({ ratio: preferredRatio, pageX: 0 });
   const activePointer = useRef<number | null>(null);
   const primaryPaneRef = useRef<View>(null);
@@ -287,11 +288,18 @@ export function SplitWorkspace({
   const previousInactiveMode = useRef<'primary' | 'secondary' | 'stack' | null>(null);
   const previousSplitActive = useRef<boolean | null>(null);
 
+  const saveRatio = (next: number) => {
+    setPreferredRatio(next);
+    writeRatio(storageKey, next);
+  };
   const updateRatio = (next: number) => {
     const sizes = getSplitPaneSizes(containerSize, next, { minPrimary, minSecondary });
-    if (!sizes) return;
-    setPreferredRatio(sizes.ratio);
-    writeRatio(storageKey, sizes.ratio);
+    // A divider already at its limit does not move, so the preference stays too.
+    if (!sizes || Math.abs(sizes.ratio - shownRatio.current) < 1e-6) return;
+    saveRatio(sizes.ratio);
+  };
+  const resetRatio = () => {
+    if (paneSizes) saveRatio(defaultRatio);
   };
 
   const onLayout = (event: LayoutChangeEvent) => setContainerSize(event.nativeEvent.layout.width);
@@ -299,6 +307,7 @@ export function SplitWorkspace({
   // returns to it.
   const paneSizes = getSplitPaneSizes(containerSize, preferredRatio, { minPrimary, minSecondary });
   const ratio = paneSizes?.ratio ?? preferredRatio;
+  shownRatio.current = ratio;
   const splitContentSize = paneSizes ? paneSizes.primary + paneSizes.secondary : 0;
   const primaryBasis = paneSizes?.primary ?? minPrimary;
   const dividerValue = Math.round(ratio * 100);
@@ -332,7 +341,7 @@ export function SplitWorkspace({
             } else return;
             event.preventDefault();
           },
-          onDoubleClick: () => updateRatio(defaultRatio),
+          onDoubleClick: resetRatio,
         }
       : {};
   const dragHandlers = {
@@ -559,7 +568,7 @@ export function SplitWorkspace({
                 }),
               );
             }}
-            onLongPress={() => updateRatio(defaultRatio)}
+            onLongPress={resetRatio}
             delayLongPress={450}
             {...dragHandlers}
             {...webKeyboardProps}

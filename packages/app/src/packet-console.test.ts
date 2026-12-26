@@ -4,9 +4,12 @@ import {
   formatPacketHexDump,
   getPacketActivityLights,
   getPacketConsoleLayout,
+  isPacketConsoleBeside,
+  packetConsoleSideWidth,
   packetDockHeight,
   upsertPacketTrace,
 } from './packet-console';
+import { getPageLayoutWidth, getResponsiveMode } from './responsive-layout';
 
 function packet(id: string, patch: Partial<PacketTraceEvent> = {}): PacketTraceEvent {
   return {
@@ -63,6 +66,36 @@ describe('packet console layout', () => {
       maxSize: 165,
       size: 165,
     });
+  });
+
+  it('goes beside the page only while it is open in a low, wide window', () => {
+    expect(isPacketConsoleBeside('medium', 411, true)).toBe(true);
+    expect(isPacketConsoleBeside('expanded', 430, true)).toBe(true);
+    expect(isPacketConsoleBeside('medium', 411, false)).toBe(false);
+    expect(isPacketConsoleBeside('medium', 800, true)).toBe(false);
+    expect(isPacketConsoleBeside('compact', 360, true)).toBe(false);
+    expect(isPacketConsoleBeside('medium', 411, true, 'bottom')).toBe(false);
+  });
+
+  it('leaves the larger part of a low window to the page', () => {
+    for (const width of [640, 740, 891, 1100])
+      expect(packetConsoleSideWidth(width)).toBeLessThan(width / 2);
+    expect(packetConsoleSideWidth(640)).toBe(260);
+    expect(packetConsoleSideWidth(2000)).toBe(420);
+  });
+
+  it('counts the full sidebar of a wide window as taken from the page', () => {
+    expect(getResponsiveMode(getPageLayoutWidth(1024, packetConsoleSideWidth(1024)))).toBe(
+      'compact',
+    );
+    expect(getPageLayoutWidth(891, 321)).toBe(570);
+    expect(getPageLayoutWidth(1600, 420)).toBe(1180);
+    expect(getPageLayoutWidth(1024, 0)).toBe(1024);
+  });
+
+  it('never takes more than its share of a very low window', () => {
+    expect(getPacketConsoleLayout('compact', 240, 0.68).size).toBe(172);
+    expect(getPacketConsoleLayout('medium', 200, 0.42).size).toBe(110);
   });
 
   it('uses a bottom resizing dock on desktop without clipping the 24px trigger', () => {

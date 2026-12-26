@@ -66,6 +66,47 @@ export const CASES = [
     locale: 'en',
     open,
   })),
+  // On a phone in landscape the open packet console goes beside the page.
+  ...['en', 'ar'].map((locale) => ({
+    name: `packet-console-landscape-${locale === 'ar' ? 'arabic' : 'light'}`,
+    screen: SCREENS.find((screen) => screen.id === 'mibs'),
+    viewport: 'phone',
+    size: { width: 891, height: 411 },
+    theme: 'light',
+    locale,
+    open: 'packet-console',
+  })),
+  // The full sidebar and the console leave this page the width of a phone.
+  {
+    name: 'packet-console-wide-light',
+    screen: SCREENS.find((screen) => screen.id === 'settings'),
+    viewport: 'desktop',
+    size: { width: 1024, height: 411 },
+    theme: 'light',
+    locale: 'en',
+    open: 'packet-console',
+  },
+  // Too low for two panes: the inspector scrolls with the packets.
+  {
+    name: 'packet-console-low-light',
+    screen: SCREENS.find((screen) => screen.id === 'mibs'),
+    viewport: 'phone',
+    size: { width: 891, height: 180 },
+    theme: 'light',
+    locale: 'en',
+    open: 'packet-console',
+  },
+  // The placement preference keeps the console below the page.
+  {
+    name: 'packet-console-bottom-light',
+    screen: SCREENS.find((screen) => screen.id === 'mibs'),
+    viewport: 'phone',
+    size: { width: 891, height: 411 },
+    theme: 'light',
+    locale: 'en',
+    open: 'packet-console',
+    storage: { 'mibbeacon:packet-console-placement': 'bottom' },
+  },
   { name: 'login-phone-light', viewport: 'phone', theme: 'light', locale: 'en', signedOut: true },
   {
     name: 'login-desktop-light',
