@@ -292,8 +292,8 @@ export function DataTable<Row>({
 
 const styles = StyleSheet.create({
   table: { borderWidth: 1, borderRadius: 8, overflow: 'hidden', minWidth: 0 },
-  fill: { flex: 1, minHeight: 0 },
-  list: { flex: 1, minHeight: 0 },
+  fill: { flex: 1, flexShrink: 1, minHeight: 0 },
+  list: { flex: 1, flexShrink: 1, minHeight: 0 },
   head: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, paddingStart: 3 },
   headText: { fontSize: 13, fontWeight: '600' },
   row: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderStartWidth: 3 },

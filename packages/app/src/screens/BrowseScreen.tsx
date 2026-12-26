@@ -914,9 +914,9 @@ const breakAnywhere =
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  navigator: { flex: 1, minWidth: 0, minHeight: 0 },
+  navigator: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  operationConsole: { flex: 1, minWidth: 0, minHeight: 0 },
+  operationConsole: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
   consoleHead: {
     minHeight: 42,
     borderBottomWidth: 1,
@@ -999,7 +999,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     justifyContent: 'center',
   },
-  inspector: { flex: 1, minWidth: 0, minHeight: 0 },
+  inspector: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
   inspectorContent: { padding: 16, paddingBottom: 32 },
   // Keeps the last line clear of the floating run button.
   stackedContent: { paddingBottom: 88 },

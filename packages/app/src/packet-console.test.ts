@@ -46,9 +46,17 @@ describe('packet console layout', () => {
       edge: 'bottom',
       overlay: true,
       collapsedSize: 24,
-      minSize: 180,
+      minSize: 280,
       maxSize: 576,
       size: 400,
+    });
+  });
+
+  it('stays inside a short compact window', () => {
+    expect(getPacketConsoleLayout('compact', 320, 0.5)).toMatchObject({
+      minSize: 230,
+      maxSize: 230,
+      size: 230,
     });
   });
 

@@ -9,6 +9,7 @@ import {
   type PointerEvent as NativePointerEvent,
   type ViewStyle,
 } from 'react-native';
+import { NativeDividerDrag } from './NativeDividerDrag';
 import { Button, isRtlLayout, useTheme } from '@mibbeacon/ui';
 import {
   adjustSplitRatio,
@@ -378,11 +379,13 @@ export function SplitWorkspace({
       // already laid out and ignores later values (react/yoga#2019), which collapsed panes
       // that became split after their first measure. A width is read on every layout.
       { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' as const, width: primaryBasis }
-    : inactiveMode === 'primary' || inactiveMode === 'stack'
-      ? styles.unsplitPane
-      : drawerOpen
-        ? [styles.drawerPane, { backgroundColor: t.bg, borderEndColor: t.border }]
-        : styles.hiddenPane;
+    : inactiveMode === 'stack'
+      ? styles.stackedPane
+      : inactiveMode === 'primary'
+        ? styles.unsplitPane
+        : drawerOpen
+          ? [styles.drawerPane, { backgroundColor: t.bg, borderEndColor: t.border }]
+          : styles.hiddenPane;
   const secondaryStyle =
     active || inactiveMode === 'secondary' || inactiveMode === 'stack'
       ? styles.secondary
@@ -518,41 +521,60 @@ export function SplitWorkspace({
         <View style={styles.paneContent}>{primary}</View>
       </View>
       {active ? (
-        <Pressable
+        <NativeDividerDrag
           key="divider"
-          ref={dividerRef}
-          accessibilityRole="adjustable"
-          accessibilityLabel={
-            accessibilityLabel ?? translate('queryUi.resizeWorkspace', { workspace: workspace })
-          }
-          accessibilityValue={{ min: 0, max: 100, now: dividerValue }}
-          {...webDividerValueProps}
-          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-          onAccessibilityAction={(event) => {
-            const delta = splitAccessibilityDelta(event.nativeEvent.actionName);
-            if (delta === null) return;
+          axis="x"
+          style={styles.dividerDrag}
+          onStart={() => {
+            dragStart.current = { ratio, pageX: 0 };
+          }}
+          onDrag={(distance) =>
             updateRatio(
               adjustSplitRatio({
                 containerSize: splitContentSize,
-                ratio,
-                delta,
+                ratio: dragStart.current.ratio,
+                delta: distance * (isRtlLayout() ? -1 : 1),
                 minPrimary,
                 minSecondary,
               }),
-            );
-          }}
-          onLongPress={() => updateRatio(defaultRatio)}
-          delayLongPress={450}
-          {...dragHandlers}
-          {...webKeyboardProps}
-          style={({ pressed }) => [
-            styles.dividerHit,
-            horizontalResizeCursor,
-            { backgroundColor: pressed ? t.accentSoft : 'transparent' },
-          ]}
+            )
+          }
         >
-          <View style={[styles.divider, { backgroundColor: t.components.divider }]} />
-        </Pressable>
+          <Pressable
+            ref={dividerRef}
+            accessibilityRole="adjustable"
+            accessibilityLabel={
+              accessibilityLabel ?? translate('queryUi.resizeWorkspace', { workspace: workspace })
+            }
+            accessibilityValue={{ min: 0, max: 100, now: dividerValue }}
+            {...webDividerValueProps}
+            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+            onAccessibilityAction={(event) => {
+              const delta = splitAccessibilityDelta(event.nativeEvent.actionName);
+              if (delta === null) return;
+              updateRatio(
+                adjustSplitRatio({
+                  containerSize: splitContentSize,
+                  ratio,
+                  delta,
+                  minPrimary,
+                  minSecondary,
+                }),
+              );
+            }}
+            onLongPress={() => updateRatio(defaultRatio)}
+            delayLongPress={450}
+            {...dragHandlers}
+            {...webKeyboardProps}
+            style={({ pressed }) => [
+              styles.dividerHit,
+              horizontalResizeCursor,
+              { backgroundColor: pressed ? t.accentSoft : 'transparent' },
+            ]}
+          >
+            <View style={[styles.divider, { backgroundColor: t.components.divider }]} />
+          </Pressable>
+        </NativeDividerDrag>
       ) : null}
       <View
         key="secondary-pane"
@@ -572,15 +594,18 @@ export function SplitWorkspace({
 }
 
 const styles = StyleSheet.create({
-  measureRoot: { flex: 1, minWidth: 0, minHeight: 0 },
-  root: { flex: 1, minWidth: 0, minHeight: 0, flexDirection: 'row' },
+  measureRoot: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
+  root: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0, flexDirection: 'row' },
   stackedRoot: { flexDirection: 'column' },
   pane: { minWidth: 0, minHeight: 0 },
-  paneContent: { flex: 1, minWidth: 0, minHeight: 0 },
-  unsplitPane: { flex: 1 },
+  paneContent: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
+  // Yoga keeps the width of a split pane as its basis, so it must be able to shrink.
+  unsplitPane: { flex: 1, flexShrink: 1 },
+  // Half of the height, read on every layout for the same reason.
+  stackedPane: { flexBasis: 'auto', height: '50%' },
   hiddenPane: { display: 'none' },
   hiddenHeader: { display: 'none' },
-  secondary: { flex: 1 },
+  secondary: { flex: 1, flexShrink: 1 },
   drawerBackdrop: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 10,
@@ -603,6 +628,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     justifyContent: 'center',
   },
+  // A row, so that the divider stretches to the full height.
+  dividerDrag: { alignSelf: 'stretch', flexDirection: 'row' },
   dividerHit: {
     width: SPLIT_DIVIDER_WIDTH,
     alignSelf: 'stretch',

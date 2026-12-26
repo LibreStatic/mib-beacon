@@ -275,7 +275,7 @@ export function MibsScreen() {
 }
 
 const styles = StyleSheet.create({
-  workspace: { flex: 1, minWidth: 0, minHeight: 0 },
+  workspace: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
   actions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -296,6 +296,6 @@ const styles = StyleSheet.create({
   },
   search: { flexGrow: 1, flexBasis: 200 },
   status: { paddingHorizontal: 12, paddingTop: 8, fontSize: 13 },
-  table: { flex: 1, minHeight: 0 },
+  table: { flex: 1, flexShrink: 1, minHeight: 0 },
   detail: { padding: 16, paddingBottom: 32 },
 });

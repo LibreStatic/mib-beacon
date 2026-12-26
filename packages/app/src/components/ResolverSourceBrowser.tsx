@@ -7,9 +7,9 @@ import type {
 } from '@mibbeacon/core/client';
 import { importPastedText, testResolverSource } from '../actions';
 import { useEngine, useEngineOwnership } from '../engine-context';
-import { copyResultText } from '../query-result-actions';
 import { followResolverOperation } from '../resolver-operation';
 import { useResolverUiCommands } from '../resolver-ui-commands';
+import { copyOrShareText } from '../share-text';
 import { useHostConsent } from './HostConsentPrompt';
 import {
   RemoteSourceBrowser,
@@ -85,7 +85,7 @@ export function ResolverSourceBrowser({
         sources={sources}
         onBrowse={browse}
         onImportFile={importFile}
-        onCopyPath={copyResultText}
+        onCopyPath={copyOrShareText}
         onCommandsChange={publishCommands}
         onConfigureSources={onConfigureSources}
       />

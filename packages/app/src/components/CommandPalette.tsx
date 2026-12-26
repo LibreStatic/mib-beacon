@@ -24,6 +24,7 @@ import {
   SectionTitle,
   Text,
   useSafeAreaBottomInset,
+  useSafeAreaSidePadding,
   useSafeAreaTopInset,
   useTheme,
   useModalAnimation,
@@ -134,6 +135,7 @@ function PaletteWindow({
   const { mode } = useResponsiveLayout();
   const { height } = useWindowDimensions();
   const topInset = useSafeAreaTopInset();
+  const sidePadding = useSafeAreaSidePadding(12);
   const bottomInset = useSafeAreaBottomInset();
   const fadeAnimation = useModalAnimation('fade');
   const compact = mode === 'compact';
@@ -167,6 +169,7 @@ function PaletteWindow({
               paddingTop: topInset + (compact ? 12 : Math.min(96, Math.round(height * 0.08))),
               paddingBottom: bottomInset + 12,
             },
+            sidePadding,
           ]}
         >
           <Card style={[styles.card, { maxHeight: compact ? '100%' : '88%' }]}>
@@ -971,7 +974,7 @@ const styles = StyleSheet.create({
     zIndex: 10_000,
     backgroundColor: 'rgba(5, 9, 16, 0.72)',
   },
-  frame: { flex: 1, alignItems: 'center', justifyContent: 'flex-start', paddingHorizontal: 12 },
+  frame: { flex: 1, alignItems: 'center', justifyContent: 'flex-start' },
   card: { width: '100%', maxWidth: 680, flexShrink: 1, padding: 8, gap: 0 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingStart: 8 },
   title: { flex: 1, minWidth: 0 },

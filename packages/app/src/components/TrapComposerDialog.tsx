@@ -487,7 +487,8 @@ const styles = StyleSheet.create({
   payloadList: { gap: 8 },
   footerMessages: { flexBasis: '100%', flexShrink: 1, gap: 2 },
   v1EnvelopeRow: { flexWrap: 'wrap', alignItems: 'flex-start' },
-  v1EnvelopeField: { flexGrow: 1, flexBasis: 180, minWidth: 0 },
-  v1EnvelopeFieldSmall: { flexGrow: 1, flexBasis: 120, minWidth: 0 },
+  // Rows: a growing column with a growing field in it takes the height of all the wrapped lines.
+  v1EnvelopeField: { flexDirection: 'row', flexGrow: 1, flexBasis: 180, minWidth: 0 },
+  v1EnvelopeFieldSmall: { flexDirection: 'row', flexGrow: 1, flexBasis: 120, minWidth: 0 },
   wrap: { flexWrap: 'wrap' },
 });
