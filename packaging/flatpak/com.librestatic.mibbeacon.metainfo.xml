@@ -20,7 +20,7 @@
   <releases>
     <release version="0.8.4" date="2026-12-26" type="stable">
       <url>https://github.com/LibreStatic/mib-beacon/releases/tag/v0.8.4</url>
-      <description><p>On a phone in landscape, the packet console opens beside the page. Shared files stay available for the app that receives them.</p></description>
+      <description><p>In wide, low windows, such as most phones in landscape, the packet console opens beside the page. Shared files stay available for the app that receives them.</p></description>
     </release>
     <release version="0.8.3" date="2026-12-26" type="stable">
       <url>https://github.com/LibreStatic/mib-beacon/releases/tag/v0.8.3</url>
