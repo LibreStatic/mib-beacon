@@ -96,6 +96,17 @@ export const CASES = [
     locale: 'en',
     open: 'packet-console',
   },
+  // The placement preference keeps the console below the page.
+  {
+    name: 'packet-console-bottom-light',
+    screen: SCREENS.find((screen) => screen.id === 'mibs'),
+    viewport: 'phone',
+    size: { width: 891, height: 411 },
+    theme: 'light',
+    locale: 'en',
+    open: 'packet-console',
+    storage: { 'mibbeacon:packet-console-placement': 'bottom' },
+  },
   { name: 'login-phone-light', viewport: 'phone', theme: 'light', locale: 'en', signedOut: true },
   {
     name: 'login-desktop-light',

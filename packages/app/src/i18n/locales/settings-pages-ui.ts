@@ -133,6 +133,11 @@ export interface SettingsPagesMessages {
   layoutNote: string;
   resetSplit: string;
   resetDock: string;
+  consolePlacement: string;
+  consolePlacementHint: string;
+  consolePlacement_auto: string;
+  consolePlacement_bottom: string;
+  cmdConsolePlacement: string;
   notifyIntro: string;
   notifyUnsupported: string;
   trapNotify: string;
@@ -620,6 +625,12 @@ export const settingsPagesEn: SettingsPagesMessages = {
     'Reset persisted split-pane ratios and packet dock sizing back to the responsive defaults. Current panes keep working; the defaults apply as panes remount or resize.',
   resetSplit: 'Reset split panes',
   resetDock: 'Reset packet dock',
+  consolePlacement: 'Packet console in low windows',
+  consolePlacementHint:
+    'Automatic opens the console beside the page when the window is wide and lower than 480 pixels. Below the page keeps the full page width.',
+  consolePlacement_auto: 'Automatic',
+  consolePlacement_bottom: 'Below the page',
+  cmdConsolePlacement: 'Change where the packet console opens in low windows',
   notifyIntro: 'Explicit opt-in controls for local trap-rule and watch-alert notifications.',
   notifyUnsupported:
     'Notifications are not supported by this host. Rule and watch notifications stay disabled until the platform provides a notification adapter.',
@@ -1135,6 +1146,12 @@ export const settingsPagesEs: SettingsPagesMessages = {
     'Restablece las proporciones guardadas de los paneles divididos y el tamaño del panel de paquetes a los valores adaptables predeterminados. Los paneles actuales siguen funcionando; los valores se aplican cuando se vuelven a montar o redimensionar.',
   resetSplit: 'Restablecer paneles divididos',
   resetDock: 'Restablecer panel de paquetes',
+  consolePlacement: 'Consola de paquetes en ventanas bajas',
+  consolePlacementHint:
+    'Automática abre la consola junto a la página cuando la ventana es ancha y mide menos de 480 píxeles de alto. Debajo de la página conserva todo el ancho.',
+  consolePlacement_auto: 'Automática',
+  consolePlacement_bottom: 'Debajo de la página',
+  cmdConsolePlacement: 'Cambiar dónde se abre la consola de paquetes en ventanas bajas',
   notifyIntro:
     'Controles opcionales y explícitos para las notificaciones locales de reglas de traps y alertas de vigilancia.',
   notifyUnsupported:
@@ -1655,6 +1672,12 @@ export const settingsPagesPt: SettingsPagesMessages = {
     'Redefine as proporções salvas dos painéis divididos e o tamanho do painel de pacotes para os padrões responsivos. Os painéis atuais continuam funcionando; os padrões se aplicam quando são remontados ou redimensionados.',
   resetSplit: 'Redefinir painéis divididos',
   resetDock: 'Redefinir painel de pacotes',
+  consolePlacement: 'Console de pacotes em janelas baixas',
+  consolePlacementHint:
+    'Automático abre o console ao lado da página quando a janela é larga e tem menos de 480 pixels de altura. Abaixo da página mantém toda a largura.',
+  consolePlacement_auto: 'Automático',
+  consolePlacement_bottom: 'Abaixo da página',
+  cmdConsolePlacement: 'Alterar onde o console de pacotes abre em janelas baixas',
   notifyIntro:
     'Controles opcionais e explícitos para notificações locais de regras de traps e alertas de observação.',
   notifyUnsupported:
@@ -2178,6 +2201,12 @@ export const settingsPagesFr: SettingsPagesMessages = {
     'Réinitialise les proportions enregistrées des volets et la taille du panneau des paquets aux valeurs adaptatives par défaut. Les volets actuels continuent de fonctionner ; les valeurs s’appliquent quand ils sont remontés ou redimensionnés.',
   resetSplit: 'Réinitialiser les volets',
   resetDock: 'Réinitialiser le panneau des paquets',
+  consolePlacement: 'Console de paquets dans les fenêtres basses',
+  consolePlacementHint:
+    'Automatique ouvre la console à côté de la page quand la fenêtre est large et fait moins de 480 pixels de haut. Sous la page conserve toute la largeur.',
+  consolePlacement_auto: 'Automatique',
+  consolePlacement_bottom: 'Sous la page',
+  cmdConsolePlacement: 'Changer l’emplacement de la console de paquets dans les fenêtres basses',
   notifyIntro:
     'Contrôles à activer explicitement pour les notifications locales des règles de traps et des alertes de surveillance.',
   notifyUnsupported:
@@ -2689,6 +2718,12 @@ export const settingsPagesAr: SettingsPagesMessages = {
     'إعادة نسب الأجزاء المقسومة المحفوظة وحجم لوحة الحزم إلى القيم الافتراضية المتجاوبة. تبقى الأجزاء الحالية تعمل؛ وتُطبَّق القيم عند إعادة تحميلها أو تغيير حجمها.',
   resetSplit: 'إعادة ضبط الأجزاء المقسومة',
   resetDock: 'إعادة ضبط لوحة الحزم',
+  consolePlacement: 'وحدة الحزم في النوافذ المنخفضة',
+  consolePlacementHint:
+    'يفتح الوضع التلقائي الوحدة بجانب الصفحة عندما تكون النافذة عريضة وارتفاعها أقل من 480 بكسل. أما أسفل الصفحة فيُبقي العرض كاملاً للصفحة.',
+  consolePlacement_auto: 'تلقائي',
+  consolePlacement_bottom: 'أسفل الصفحة',
+  cmdConsolePlacement: 'تغيير مكان فتح وحدة الحزم في النوافذ المنخفضة',
   notifyIntro: 'عناصر تحكم اختيارية صريحة لإشعارات قواعد المصائد وتنبيهات المراقبة المحلية.',
   notifyUnsupported:
     'هذا المضيف لا يدعم الإشعارات. تبقى إشعارات القواعد والمراقبة معطلة إلى أن توفر المنصة محوّل إشعارات.',

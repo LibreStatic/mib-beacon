@@ -45,7 +45,7 @@ export async function prepare(page, testCase, fixtures) {
   await page.emulateMedia({ colorScheme: testCase.theme, reducedMotion: 'reduce' });
   await page.clock.setFixedTime(fixtures.recordedAt);
   await page.addInitScript(
-    ({ locale, tenantId }) => {
+    ({ locale, tenantId, storage }) => {
       window.__MIBBEACON_MOTION_MODE__ = 'visual-regression';
       window.localStorage.clear();
       window.sessionStorage.clear();
@@ -53,9 +53,10 @@ export async function prepare(page, testCase, fixtures) {
         'mibbeacon:locale:v1',
         JSON.stringify({ mode: 'explicit', locale }),
       );
+      for (const [key, value] of Object.entries(storage)) window.localStorage.setItem(key, value);
       if (tenantId) window.sessionStorage.setItem('mibbeacon:server-tenant', tenantId);
     },
-    { locale: testCase.locale, tenantId: fixtures.tenantId },
+    { locale: testCase.locale, tenantId: fixtures.tenantId, storage: testCase.storage ?? {} },
   );
 }
 

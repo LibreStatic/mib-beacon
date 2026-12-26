@@ -14,6 +14,7 @@ import { ResponsiveLayoutProvider, ResponsivePage } from './responsive-context';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { SETTINGS_GROUPS } from './screens/settings/categories';
 import { SETTINGS_SECTIONS } from './settings-navigation';
+import { configureThemeStorage, useAppStore } from './store';
 import { PREFERENCE_CATALOG, type PreferenceCatalogEntry } from './settings-preference-catalog';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -177,6 +178,31 @@ describe('rendered Settings', () => {
     expect(checked.map((element) => element.getAttribute('aria-label'))).toEqual(
       expect.arrayContaining(['System']),
     );
+  });
+});
+
+describe('packet console placement', () => {
+  it('changes, saves and restores the placement from Layout', async () => {
+    const saved = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+    };
+    await act(async () => configureThemeStorage(storage));
+    await open('Layout');
+    const below = [...host_.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+      (element) => element.getAttribute('aria-label') === 'Below the page',
+    );
+    expect(below).toBeDefined();
+    await act(async () => below!.click());
+    expect(useAppStore.getState().packetConsolePlacement).toBe('bottom');
+    expect(below!.getAttribute('aria-checked')).toBe('true');
+    expect(saved.get('mibbeacon:packet-console-placement')).toBe('bottom');
+    useAppStore.setState({ packetConsolePlacement: 'auto' });
+    await act(async () => configureThemeStorage(storage));
+    expect(useAppStore.getState().packetConsolePlacement).toBe('bottom');
+    await act(async () => useAppStore.getState().setPacketConsolePlacement('auto'));
+    await act(async () => configureThemeStorage());
   });
 });
 

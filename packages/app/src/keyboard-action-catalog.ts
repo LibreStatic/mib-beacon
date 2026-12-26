@@ -143,6 +143,7 @@ export const KEYBOARD_ACTION_IDS = {
     'settings:send-test-notification',
     'settings:reset-split-layout',
     'settings:reset-packet-dock',
+    'settings:toggle-packet-console-placement',
     'settings:open-packet-console',
     'settings:open-diagnostics',
     'settings:check-update',

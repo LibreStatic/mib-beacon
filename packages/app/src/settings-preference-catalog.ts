@@ -86,6 +86,16 @@ export const PREFERENCE_CATALOG = [
     rationale: 'Persistent dock sizing must expose a user reset path.',
   },
   {
+    id: 'layout.packet-console-placement',
+    storageKeys: ['mibbeacon:packet-console-placement'],
+    renderedText: 'Packet console in low windows',
+    name: 'Packet console placement',
+    classification: 'settings-backed',
+    owner: 'layout',
+    settingsSection: 'layout',
+    rationale: 'Wide tables may need the full page width that a side console takes.',
+  },
+  {
     id: 'activity.packet-retention',
     renderedText: 'Packet capture storage',
     name: 'Packet capture disk retention',

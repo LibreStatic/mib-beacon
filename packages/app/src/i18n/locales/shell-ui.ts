@@ -504,6 +504,7 @@ export interface ShellUiMessages {
     settingsSendTestNotification: string;
     settingsResetSplitLayout: string;
     settingsResetPacketDock: string;
+    settingsTogglePacketConsolePlacement: string;
     settingsOpenPacketConsole: string;
     settingsOpenDiagnostics: string;
     settingsCheckUpdate: string;
@@ -1060,6 +1061,7 @@ export const shellUiEn: ShellUiMessages = {
     settingsSendTestNotification: 'Send test notification',
     settingsResetSplitLayout: 'Reset split layout',
     settingsResetPacketDock: 'Reset packet dock',
+    settingsTogglePacketConsolePlacement: 'Change packet console position',
     settingsOpenPacketConsole: 'Open packet console',
     settingsOpenDiagnostics: 'Open diagnostics',
     settingsCheckUpdate: 'Check update',
@@ -1621,6 +1623,7 @@ export const shellUiEs: ShellUiMessages = {
     settingsSendTestNotification: 'Enviar notificación de prueba',
     settingsResetSplitLayout: 'Restablecer paneles divididos',
     settingsResetPacketDock: 'Restablecer panel de paquetes',
+    settingsTogglePacketConsolePlacement: 'Cambiar posición de la consola de paquetes',
     settingsOpenPacketConsole: 'Abrir consola de paquetes',
     settingsOpenDiagnostics: 'Abrir diagnósticos',
     settingsCheckUpdate: 'Buscar actualizaciones',
@@ -2180,6 +2183,7 @@ export const shellUiPt: ShellUiMessages = {
     settingsSendTestNotification: 'Enviar notificação de teste',
     settingsResetSplitLayout: 'Redefinir painéis divididos',
     settingsResetPacketDock: 'Redefinir painel de pacotes',
+    settingsTogglePacketConsolePlacement: 'Alterar posição do console de pacotes',
     settingsOpenPacketConsole: 'Abrir console de pacotes',
     settingsOpenDiagnostics: 'Abrir diagnósticos',
     settingsCheckUpdate: 'Verificar atualizações',
@@ -2743,6 +2747,7 @@ export const shellUiFr: ShellUiMessages = {
     settingsSendTestNotification: 'Envoyer une notification de test',
     settingsResetSplitLayout: 'Réinitialiser les panneaux',
     settingsResetPacketDock: 'Réinitialiser le panneau des paquets',
+    settingsTogglePacketConsolePlacement: 'Changer la position de la console de paquets',
     settingsOpenPacketConsole: 'Ouvrir la console de paquets',
     settingsOpenDiagnostics: 'Ouvrir les diagnostics',
     settingsCheckUpdate: 'Rechercher des mises à jour',
@@ -3291,6 +3296,7 @@ export const shellUiAr: ShellUiMessages = {
     settingsSendTestNotification: 'إرسال إشعار تجريبي',
     settingsResetSplitLayout: 'إعادة ضبط اللوحات المقسمة',
     settingsResetPacketDock: 'إعادة ضبط لوحة الحزم',
+    settingsTogglePacketConsolePlacement: 'تغيير موضع وحدة الحزم',
     settingsOpenPacketConsole: 'فتح وحدة الحزم',
     settingsOpenDiagnostics: 'فتح التشخيصات',
     settingsCheckUpdate: 'التحقق من التحديثات',

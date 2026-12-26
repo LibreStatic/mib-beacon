@@ -33,6 +33,7 @@ import {
   getPacketConsoleLayout,
   isPacketConsoleBeside,
   LOW_PACKET_CONSOLE_HEIGHT,
+  LOW_WIDE_PACKET_CONSOLE_HEIGHT,
   packetConsoleSideWidth,
   packetDockHeight,
 } from '../packet-console';
@@ -159,7 +160,8 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
   const packets = useAppStore((state) => state.packetEvents);
   const status = useAppStore((state) => state.packetStatus);
   const windowHeight = useKeyboardFreeHeight();
-  const beside = isPacketConsoleBeside(mode, windowHeight, open);
+  const placement = useAppStore((state) => state.packetConsolePlacement);
+  const beside = isPacketConsoleBeside(mode, windowHeight, open, placement);
   // A side console is as narrow as a phone, so it takes the phone arrangement.
   const narrow = mode === 'compact' || beside;
   // Wide layouts have no tab bar below, so the console itself clears the system gesture area.
@@ -169,7 +171,10 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
   const [preferredSize, setPreferredSize] = useState<number | null>(null);
   const size = Math.max(layout.minSize, Math.min(layout.maxSize, preferredSize ?? layout.size));
   // Too low for two panes: the controls and the inspector scroll with the packets instead.
-  const low = narrow && (beside ? windowHeight : size) < LOW_PACKET_CONSOLE_HEIGHT;
+  const low =
+    (beside ? windowHeight : size) <
+    (narrow ? LOW_PACKET_CONSOLE_HEIGHT : LOW_WIDE_PACKET_CONSOLE_HEIGHT);
+  const stacked = narrow || low;
   const packetList = useRef<FlatList<PacketTraceEvent>>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [direction, setDirection] = useState<'all' | 'tx' | 'rx'>('all');
@@ -438,7 +443,11 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
   );
   const inspector = (
     <View
-      style={[styles.hexPane, narrow ? styles.hexPaneMobile : null, low ? styles.hexPaneLow : null]}
+      style={[
+        styles.hexPane,
+        stacked ? styles.hexPaneMobile : null,
+        low ? styles.hexPaneLow : null,
+      ]}
     >
       {selected ? (
         <>
@@ -501,10 +510,10 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
         <ThemeProvider mode="dark" density={density}>
           <View style={[styles.consoleBody, { paddingTop: dockHeight }]}>
             {low ? null : controls}
-            <View style={[styles.workspace, narrow ? styles.workspaceMobile : null]}>
+            <View style={[styles.workspace, stacked ? styles.workspaceMobile : null]}>
               <FlatList
                 ref={packetList}
-                style={[styles.packetList, narrow ? styles.packetListMobile : null]}
+                style={[styles.packetList, stacked ? styles.packetListMobile : null]}
                 data={[...filtered].reverse()}
                 keyExtractor={({ id }) => id}
                 ListHeaderComponent={

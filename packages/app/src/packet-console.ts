@@ -47,6 +47,11 @@ export function getPacketConsoleLayout(
   };
 }
 
+/** Where the console opens in a low, wide window. */
+export type PacketConsolePlacement = 'auto' | 'bottom';
+export const PACKET_CONSOLE_PLACEMENTS = ['auto', 'bottom'] as const;
+export const PACKET_CONSOLE_PLACEMENT_KEY = 'mibbeacon:packet-console-placement';
+
 /** A window lower than this has no room for a page and a console under it. */
 export const SHORT_WINDOW_HEIGHT = 480;
 
@@ -58,12 +63,15 @@ export function isPacketConsoleBeside(
   mode: ResponsiveMode,
   viewportHeight: number,
   open: boolean,
+  placement: PacketConsolePlacement = 'auto',
 ): boolean {
-  return open && mode !== 'compact' && viewportHeight < SHORT_WINDOW_HEIGHT;
+  return open && placement === 'auto' && mode !== 'compact' && viewportHeight < SHORT_WINDOW_HEIGHT;
 }
 
 /** An open console lower than this has no room for the packet list and the inspector together. */
 export const LOW_PACKET_CONSOLE_HEIGHT = 300;
+/** The panes of a wide console share a row, so it can be lower. */
+export const LOW_WIDE_PACKET_CONSOLE_HEIGHT = 240;
 
 export function packetConsoleSideWidth(viewportWidth: number): number {
   return Math.max(260, Math.min(420, Math.round(viewportWidth * 0.36)));

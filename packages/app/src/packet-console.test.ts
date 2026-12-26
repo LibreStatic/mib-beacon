@@ -74,6 +74,7 @@ describe('packet console layout', () => {
     expect(isPacketConsoleBeside('medium', 411, false)).toBe(false);
     expect(isPacketConsoleBeside('medium', 800, true)).toBe(false);
     expect(isPacketConsoleBeside('compact', 360, true)).toBe(false);
+    expect(isPacketConsoleBeside('medium', 411, true, 'bottom')).toBe(false);
   });
 
   it('leaves the larger part of a low window to the page', () => {

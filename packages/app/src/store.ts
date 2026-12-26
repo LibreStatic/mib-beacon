@@ -38,7 +38,12 @@ import type {
   PacketTraceServiceStatus,
   CiscoSnapshotCollectorSection,
 } from '@mibbeacon/core/client';
-import { upsertPacketTrace } from './packet-console';
+import {
+  PACKET_CONSOLE_PLACEMENT_KEY,
+  PACKET_CONSOLE_PLACEMENTS,
+  type PacketConsolePlacement,
+  upsertPacketTrace,
+} from './packet-console';
 import {
   parseQueryResultLimit,
   QUERY_RESULT_LIMIT_KEY,
@@ -295,6 +300,8 @@ export interface AppState {
   removeTheme: (themeId: string) => void;
   setOpenVsxThemeCatalogEnabled: (enabled: boolean) => void;
   setDensityMode: (mode: AppDensityMode) => void;
+  packetConsolePlacement: PacketConsolePlacement;
+  setPacketConsolePlacement: (placement: PacketConsolePlacement) => void;
   monitoringExportPreferences: MonitoringExportPreferences;
   setMonitoringExportPreferences: (patch: Partial<MonitoringExportPreferences>) => void;
   switchMapPreferences: SwitchMapPreferences;
@@ -756,6 +763,7 @@ export function readMibWorkspacePreferences(raw: string | null): MibWorkspacePre
 
 let configuredThemeStorage = browserThemeStorage();
 let themePreferenceRevision = 0;
+let packetConsolePlacementRevision = 0;
 let mibWorkspacePreferenceRevision = 0;
 let switchMapPreferenceRevision = 0;
 let ciscoSnapshotPreferenceRevision = 0;
@@ -827,6 +835,7 @@ export async function configureThemeStorage(storage?: ThemeStorageAdapter): Prom
   configuredThemeStorage = storage ?? browserThemeStorage();
   const motionReadGeneration = ++motionStorageGeneration;
   const revision = themePreferenceRevision;
+  const placementRevision = packetConsolePlacementRevision;
   const mibWorkspaceRevision = mibWorkspacePreferenceRevision;
   const switchMapRevision = switchMapPreferenceRevision;
   const ciscoSnapshotRevision = ciscoSnapshotPreferenceRevision;
@@ -847,6 +856,7 @@ export async function configureThemeStorage(storage?: ThemeStorageAdapter): Prom
     mibWorkspace,
     motion,
     resultLimit,
+    consolePlacement,
   ] = await Promise.all([
     storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.mode),
     storedValue(configuredThemeStorage, THEME_STORAGE_KEYS.light),
@@ -863,8 +873,10 @@ export async function configureThemeStorage(storage?: ThemeStorageAdapter): Prom
     storedValue(configuredThemeStorage, 'mibbeacon:mib-workspace:v1'),
     storedValue(configuredThemeStorage, MOTION_STORAGE_KEY),
     storedValue(configuredThemeStorage, QUERY_RESULT_LIMIT_KEY),
+    storedValue(configuredThemeStorage, PACKET_CONSOLE_PLACEMENT_KEY),
   ]);
   const themes = parseStoredThemes(installed);
+  const placement = PACKET_CONSOLE_PLACEMENTS.find((value) => value === consolePlacement);
   const installedIds = new Set(themes.map(({ id }) => id));
   const validLight =
     getCodeOssDefaultTheme(light ?? '')?.scheme === 'light' ||
@@ -880,6 +892,9 @@ export async function configureThemeStorage(storage?: ThemeStorageAdapter): Prom
   useAppStore.setState({
     installedThemes: themes,
     themesHydrated: true,
+    ...(placement && placementRevision === packetConsolePlacementRevision
+      ? { packetConsolePlacement: placement }
+      : {}),
     ...(resultLimit ? { queryResultLimit: parseQueryResultLimit(resultLimit) } : {}),
     ...(shouldApplyMotion
       ? {
@@ -965,6 +980,11 @@ export const useAppStore = create<AppState>((set) => ({
   openVsxThemeCatalogEnabled: isOpenVsxCatalogEnabled(
     readStoredPreference(THEME_STORAGE_KEYS.openVsxEnabled),
   ),
+  packetConsolePlacement: readUiPreference(
+    PACKET_CONSOLE_PLACEMENT_KEY,
+    PACKET_CONSOLE_PLACEMENTS,
+    'auto',
+  ),
   densityMode: readUiPreference('mibbeacon:density', ['auto', 'compact', 'comfortable'], 'auto'),
   motionPreference: initialMotionPreference,
   motionSystemReducedMotion: initialMotionSystemReducedMotion,
@@ -1038,6 +1058,11 @@ export const useAppStore = create<AppState>((set) => ({
     themePreferenceRevision += 1;
     writeUiPreference(THEME_STORAGE_KEYS.openVsxEnabled, String(openVsxThemeCatalogEnabled));
     set({ openVsxThemeCatalogEnabled });
+  },
+  setPacketConsolePlacement: (packetConsolePlacement) => {
+    packetConsolePlacementRevision += 1;
+    writeUiPreference(PACKET_CONSOLE_PLACEMENT_KEY, packetConsolePlacement);
+    set({ packetConsolePlacement });
   },
   setDensityMode: (densityMode) => {
     themePreferenceRevision += 1;

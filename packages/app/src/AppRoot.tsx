@@ -412,7 +412,8 @@ function ResponsiveAppRoot({
   const { mode, width } = useResponsiveLayout();
   const windowHeight = useKeyboardFreeHeight();
   const consoleOpen = useAppStore((state) => state.packetConsoleOpen);
-  const consoleBeside = isPacketConsoleBeside(mode, windowHeight, consoleOpen);
+  const consolePlacement = useAppStore((state) => state.packetConsolePlacement);
+  const consoleBeside = isPacketConsoleBeside(mode, windowHeight, consoleOpen, consolePlacement);
   const tab = useAppStore((s) => s.tab);
   const setTab = useAppStore((s) => s.setTab);
   const setMibWorkspaceOpen = useAppStore((s) => s.setMibWorkspaceOpen);
