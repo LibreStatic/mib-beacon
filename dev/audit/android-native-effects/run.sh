@@ -105,8 +105,22 @@ sleep 1
 "$ADB" exec-out screencap -p >"$OUT/notification-shade.png" || true
 "$ADB" shell cmd statusbar collapse >/dev/null 2>&1 || true
 
-"$ADB" shell am start -W -a android.intent.action.VIEW -d 'mibbeacon://localhost/__native-audit/share-png' "$APP" >/dev/null
-for _ in $(seq 1 30); do
+# The chooser moves its rows while it loads, so a tap can open another app and close it. The app
+# answers each audit link once per start, so a new attempt starts the app again.
+start_png_share() {
+  echo "PNG share attempt $1"
+  "$ADB" shell cmd statusbar collapse >/dev/null 2>&1 || true
+  "$ADB" shell am force-stop "$APP"
+  "$ADB" shell am start -W -a android.intent.action.VIEW -d 'mibbeacon://localhost/__native-audit/share-png' "$APP" >/dev/null
+}
+
+for step in $(seq 0 44); do
+  if ((step % 15 == 0)); then
+    ((step == 0)) || "$ADB" exec-out screencap -p >"$OUT/share-attempt-$((step / 15)).png" || true
+    start_png_share "$((step / 15 + 1))"
+  fi
+  rm -f "$OUT/share-chooser.xml"
+  "$ADB" shell rm -f /sdcard/mibbeacon-native-audit-window.xml
   "$ADB" shell uiautomator dump /sdcard/mibbeacon-native-audit-window.xml >/dev/null 2>&1 || true
   "$ADB" shell cat /sdcard/mibbeacon-native-audit-window.xml >"$OUT/share-chooser.xml" 2>/dev/null || true
   if gesture=$(node - "$OUT/share-chooser.xml" "$RECEIVER_LABEL" <<'JS'

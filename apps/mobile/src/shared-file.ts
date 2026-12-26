@@ -25,9 +25,9 @@ function removeExpiredShares(root: Directory, now: number): void {
 /**
  * Creates an empty cache file for the system share sheet.
  *
- * Do not delete the file when `Sharing.shareAsync` resolves: on Android it resolves when the
- * chooser closes, which can be before the chosen app opens the file. Each share gets its own
- * folder, so a second one with the same name cannot replace a file that is still being read.
+ * Do not delete the file when `Sharing.shareAsync` resolves: that only means the user came back
+ * from the share sheet, and the chosen app can still read the file in the background. Each share
+ * gets its own folder, so a second one with the same name cannot replace a file that is in use.
  * A share removes the folders that are more than an hour old.
  */
 export function createSharedFile(fileName: string, now = Date.now()): File {
