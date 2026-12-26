@@ -47,6 +47,25 @@ export function getPacketConsoleLayout(
   };
 }
 
+/** A window lower than this has no room for a page and a console under it. */
+export const SHORT_WINDOW_HEIGHT = 480;
+
+/**
+ * On a phone in landscape the open console goes beside the page, so both keep the full height.
+ * Compact windows are too narrow to share; there the console floats over the page.
+ */
+export function isPacketConsoleBeside(
+  mode: ResponsiveMode,
+  viewportHeight: number,
+  open: boolean,
+): boolean {
+  return open && mode !== 'compact' && viewportHeight < SHORT_WINDOW_HEIGHT;
+}
+
+export function packetConsoleSideWidth(viewportWidth: number): number {
+  return Math.max(260, Math.min(420, Math.round(viewportWidth * 0.36)));
+}
+
 export function formatPacketHexDump(rawHex: string, columns = 16): string {
   const bytes = (rawHex.match(/[0-9a-f]{2}/gi) ?? []).map((value) => Number.parseInt(value, 16));
   const lines: string[] = [];

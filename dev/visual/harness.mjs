@@ -71,6 +71,8 @@ export async function arrange(page, testCase, idle, agentPort) {
     if (testCase.screen.admin) await openAdministration(page);
     if (testCase.screen.id === 'query') await runWalk(page, agentPort, idle);
     if (testCase.open === 'palette') await openPalette(page);
+    if (testCase.open === 'packet-console')
+      await page.locator('#packet-console [role="button"]').first().click();
     if (testCase.open === 'operation-sheet') await openOperationSheet(page, idle);
   }
   await idle();

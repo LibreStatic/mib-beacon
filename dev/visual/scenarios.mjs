@@ -66,6 +66,16 @@ export const CASES = [
     locale: 'en',
     open,
   })),
+  // On a phone in landscape the open packet console goes beside the page.
+  ...['en', 'ar'].map((locale) => ({
+    name: `packet-console-landscape-${locale === 'ar' ? 'arabic' : 'light'}`,
+    screen: SCREENS.find((screen) => screen.id === 'mibs'),
+    viewport: 'phone',
+    size: { width: 891, height: 411 },
+    theme: 'light',
+    locale,
+    open: 'packet-console',
+  })),
   { name: 'login-phone-light', viewport: 'phone', theme: 'light', locale: 'en', signedOut: true },
   {
     name: 'login-desktop-light',

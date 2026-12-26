@@ -31,6 +31,8 @@ import {
   formatPacketHexDump,
   getPacketActivityLights,
   getPacketConsoleLayout,
+  isPacketConsoleBeside,
+  packetConsoleSideWidth,
   packetDockHeight,
 } from '../packet-console';
 import type { AppHostAdapter, PacketCaptureExportReader } from '../AppRoot';
@@ -148,13 +150,16 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const exportAttempt = useRef(0);
-  const { mode, height } = useResponsiveLayout();
+  const { mode, width, height } = useResponsiveLayout();
   const dockHeight = packetDockHeight(Platform.OS, mode);
   const density = useTheme().density.mode;
   const open = useAppStore((state) => state.packetConsoleOpen);
   const paused = useAppStore((state) => state.packetFeedPaused);
   const packets = useAppStore((state) => state.packetEvents);
   const status = useAppStore((state) => state.packetStatus);
+  const beside = isPacketConsoleBeside(mode, height, open);
+  // A side console is as narrow as a phone, so it takes the phone arrangement.
+  const narrow = mode === 'compact' || beside;
   // Wide layouts have no tab bar below, so the console itself clears the system gesture area.
   const bottomInset = useSafeAreaBottomInset();
   const layout = getPacketConsoleLayout(mode, height, mode === 'compact' ? 0.68 : 0.42, dockHeight);
@@ -182,8 +187,8 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
     if (!selectedId && filtered.length) setSelectedId(filtered.at(-1)!.id);
   }, [filtered, selectedId]);
   // One responder for the whole drag: a new one per size would lose the distance already moved.
-  const drag = useRef({ size, open, layout });
-  drag.current = { size, open, layout };
+  const drag = useRef({ size, open, layout, beside });
+  drag.current = { size, open, layout, beside };
   const pan = useMemo(
     () =>
       PanResponder.create({
@@ -193,8 +198,8 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
           dragStart.current = drag.current.size;
         },
         onPanResponderMove: (_event, gesture) => {
-          const { open: expanded, layout: limits } = drag.current;
-          if (!expanded) return;
+          const { open: expanded, layout: limits, beside: fullHeight } = drag.current;
+          if (!expanded || fullHeight) return;
           const next = dragStart.current - gesture.dy;
           setPreferredSize(Math.max(limits.minSize, Math.min(limits.maxSize, next)));
         },
@@ -302,21 +307,64 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
   );
   useRegisteredCatalogActions('packets', packetActions);
 
-  const shellStyle = layout.overlay
-    ? [
-        styles.mobileShell,
-        // The collapsed bar casts no shadow over the content above it.
-        open ? styles.mobileShellOpen : null,
-        { height: open ? size : layout.collapsedSize },
-      ]
-    : // One more pixel for the top border, so the collapsed tab is not clipped.
-      [
-        styles.desktopShell,
-        {
-          height: (open ? size : layout.collapsedSize + 1) + bottomInset,
-          paddingBottom: bottomInset,
-        },
-      ];
+  const shellStyle = beside
+    ? [styles.sideShell, { width: packetConsoleSideWidth(width), paddingBottom: bottomInset }]
+    : layout.overlay
+      ? [
+          styles.mobileShell,
+          // The collapsed bar casts no shadow over the content above it.
+          open ? styles.mobileShellOpen : null,
+          { height: open ? size : layout.collapsedSize },
+        ]
+      : // One more pixel for the top border, so the collapsed tab is not clipped.
+        [
+          styles.desktopShell,
+          {
+            height: (open ? size : layout.collapsedSize + 1) + bottomInset,
+            paddingBottom: bottomInset,
+          },
+        ];
+  const filters = (
+    <>
+      <View style={styles.filterGroup}>
+        {(['all', 'tx', 'rx'] as const).map((value) => (
+          <Chip
+            key={value}
+            label={value === 'all' ? translate('shellUi.packet.all') : value.toUpperCase()}
+            active={direction === value}
+            onPress={() => setDirection(value)}
+          />
+        ))}
+      </View>
+      <View style={styles.filterGroup}>
+        {(['all', 'valid', 'invalid'] as const).map((value) => (
+          <Chip
+            key={`validity-${value}`}
+            label={translate(
+              value === 'all'
+                ? 'shellUi.packet.any'
+                : value === 'valid'
+                  ? 'shellUi.packet.ok'
+                  : 'shellUi.packet.errors',
+            )}
+            active={validity === value}
+            onPress={() => setValidity(value)}
+          />
+        ))}
+      </View>
+      {paused ? <Text style={styles.paused}>{translate('shellUi.packet.paused')}</Text> : null}
+    </>
+  );
+  const footer = (
+    <View style={[styles.footer, narrow ? styles.footerMobile : null]}>
+      <Text style={styles.footerText}>
+        {translate('shellUi.packet.footer', {
+          mode: translate(`shellUi.packet.persistence_${status?.persistence ?? 'loading'}`),
+          size: status?.retentionMiB ?? 32,
+        })}
+      </Text>
+    </View>
+  );
   return (
     <View nativeID="packet-console" style={shellStyle} pointerEvents="box-none">
       <View {...pan.panHandlers} style={[styles.dragZone, { height: dockHeight }]}>
@@ -328,7 +376,7 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
           hitSlop={{ top: 10, bottom: 10, left: 0, right: 0 }}
           style={[styles.pullTab, { height: dockHeight }]}
         >
-          <View style={styles.grip} />
+          {beside ? null : <View style={styles.grip} />}
           <Text style={styles.pullLabel}>{translate('shellUi.packet.tab')}</Text>
           <PacketActivityLights compact />
           <Text style={styles.packetCount}>{packets.length}</Text>
@@ -338,21 +386,24 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
         // The console is dark in every theme, so its controls take dark tokens too.
         <ThemeProvider mode="dark" density={density}>
           <View style={[styles.consoleBody, { paddingTop: dockHeight }]}>
-            <View style={[styles.toolbar, mode === 'compact' ? styles.toolbarMobile : null]}>
-              <View style={styles.consoleTitleWrap}>
-                <Text numberOfLines={1} style={styles.consolePrompt}>
-                  mibbeacon://wire
-                </Text>
-                {mode !== 'compact' ? (
-                  <Text style={styles.consoleMeta}>{translate('shellUi.packet.inspector')}</Text>
-                ) : null}
-              </View>
-              <View
-                style={[
-                  styles.toolbarActions,
-                  mode === 'compact' ? styles.toolbarActionsMobile : null,
-                ]}
-              >
+            <View
+              style={[
+                styles.toolbar,
+                narrow ? styles.toolbarMobile : null,
+                beside ? styles.toolbarSide : null,
+              ]}
+            >
+              {beside ? null : (
+                <View style={styles.consoleTitleWrap}>
+                  <Text numberOfLines={1} style={styles.consolePrompt}>
+                    mibbeacon://wire
+                  </Text>
+                  {!narrow ? (
+                    <Text style={styles.consoleMeta}>{translate('shellUi.packet.inspector')}</Text>
+                  ) : null}
+                </View>
+              )}
+              <View style={[styles.toolbarActions, narrow ? styles.toolbarActionsMobile : null]}>
                 <Button
                   title={translate(paused ? 'shellUi.packet.resume' : 'shellUi.packet.pause')}
                   small
@@ -373,37 +424,18 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
                 />
               </View>
             </View>
-            <View style={[styles.filters, mode === 'compact' ? styles.filtersMobile : null]}>
-              <View style={styles.filterGroup}>
-                {(['all', 'tx', 'rx'] as const).map((value) => (
-                  <Chip
-                    key={value}
-                    label={value === 'all' ? translate('shellUi.packet.all') : value.toUpperCase()}
-                    active={direction === value}
-                    onPress={() => setDirection(value)}
-                  />
-                ))}
-              </View>
-              <View style={styles.filterGroup}>
-                {(['all', 'valid', 'invalid'] as const).map((value) => (
-                  <Chip
-                    key={`validity-${value}`}
-                    label={translate(
-                      value === 'all'
-                        ? 'shellUi.packet.any'
-                        : value === 'valid'
-                          ? 'shellUi.packet.ok'
-                          : 'shellUi.packet.errors',
-                    )}
-                    active={validity === value}
-                    onPress={() => setValidity(value)}
-                  />
-                ))}
-              </View>
-              {paused ? (
-                <Text style={styles.paused}>{translate('shellUi.packet.paused')}</Text>
-              ) : null}
-            </View>
+            {beside ? (
+              // One row that scrolls, so the packets keep the height.
+              <ScrollView
+                horizontal
+                style={styles.filtersSide}
+                contentContainerStyle={styles.filtersSideContent}
+              >
+                {filters}
+              </ScrollView>
+            ) : (
+              <View style={[styles.filters, narrow ? styles.filtersMobile : null]}>{filters}</View>
+            )}
             {status?.warning ? <Text style={styles.warning}>{status.warning}</Text> : null}
             {message ? (
               <Text
@@ -416,11 +448,12 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
                 {message.text}
               </Text>
             ) : null}
-            <View style={[styles.workspace, mode === 'compact' ? styles.workspaceMobile : null]}>
+            <View style={[styles.workspace, narrow ? styles.workspaceMobile : null]}>
               <FlatList
-                style={[styles.packetList, mode === 'compact' ? styles.packetListMobile : null]}
+                style={[styles.packetList, narrow ? styles.packetListMobile : null]}
                 data={[...filtered].reverse()}
                 keyExtractor={({ id }) => id}
+                ListHeaderComponent={beside ? footer : null}
                 ListEmptyComponent={
                   <Text style={styles.empty}>{translate('shellUi.packet.waiting')}</Text>
                 }
@@ -432,7 +465,7 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
                   />
                 )}
               />
-              <View style={[styles.hexPane, mode === 'compact' ? styles.hexPaneMobile : null]}>
+              <View style={[styles.hexPane, narrow ? styles.hexPaneMobile : null]}>
                 {selected ? (
                   <>
                     <View style={styles.hexHead}>
@@ -480,14 +513,7 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
                 )}
               </View>
             </View>
-            <View style={[styles.footer, mode === 'compact' ? styles.footerMobile : null]}>
-              <Text style={styles.footerText}>
-                {translate('shellUi.packet.footer', {
-                  mode: translate(`shellUi.packet.persistence_${status?.persistence ?? 'loading'}`),
-                  size: status?.retentionMiB ?? 32,
-                })}
-              </Text>
-            </View>
+            {beside ? null : footer}
           </View>
         </ThemeProvider>
       ) : null}
@@ -565,6 +591,13 @@ const styles = StyleSheet.create({
     borderTopColor: CONSOLE_LINE,
     overflow: 'hidden',
   },
+  sideShell: {
+    flexShrink: 0,
+    backgroundColor: CONSOLE_BG,
+    borderStartWidth: 1,
+    borderStartColor: CONSOLE_LINE,
+    overflow: 'hidden',
+  },
   mobileShell: {
     position: 'absolute',
     bottom: 0,
@@ -636,6 +669,7 @@ const styles = StyleSheet.create({
     alignItems: 'stretch',
     gap: 4,
   },
+  toolbarSide: { minHeight: 44 },
   consoleTitleWrap: { flex: 1 },
   consolePrompt: { color: CONSOLE_OK, fontFamily: 'monospace', fontSize: 12, fontWeight: '700' },
   consoleMeta: { color: CONSOLE_DIM, fontFamily: 'monospace', fontSize: 8, letterSpacing: 1 },
@@ -652,6 +686,13 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: CONSOLE_LINE,
   },
+  filtersSide: {
+    flexGrow: 0,
+    flexShrink: 0,
+    borderBottomWidth: 1,
+    borderBottomColor: CONSOLE_LINE,
+  },
+  filtersSideContent: { alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 5 },
   filtersMobile: { alignItems: 'stretch', gap: 4 },
   filterGroup: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   paused: {

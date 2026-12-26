@@ -28,6 +28,33 @@ export function ResponsiveLayoutProvider({ children }: { children: ReactNode }) 
   );
 }
 
+/**
+ * Gives a page beside a side panel the layout of the width that is left, so a page squeezed
+ * to the width of a phone uses its phone arrangement. Keeps the tree the same in both states.
+ */
+export function ResponsivePage({
+  reservedWidth,
+  children,
+}: {
+  reservedWidth: number;
+  children: ReactNode;
+}) {
+  const window = useResponsiveLayout();
+  const width = window.width - reservedWidth;
+  const mode = getResponsiveMode(width);
+  return (
+    <ResponsiveLayoutContext.Provider
+      value={
+        reservedWidth > 0
+          ? { width, height: window.height, mode, supportsSplitView: mode !== 'compact' }
+          : window
+      }
+    >
+      {children}
+    </ResponsiveLayoutContext.Provider>
+  );
+}
+
 export function useResponsiveLayout(): ResponsiveLayoutValue {
   return useContext(ResponsiveLayoutContext);
 }

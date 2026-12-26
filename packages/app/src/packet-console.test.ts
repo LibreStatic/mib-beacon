@@ -4,6 +4,8 @@ import {
   formatPacketHexDump,
   getPacketActivityLights,
   getPacketConsoleLayout,
+  isPacketConsoleBeside,
+  packetConsoleSideWidth,
   packetDockHeight,
   upsertPacketTrace,
 } from './packet-console';
@@ -63,6 +65,21 @@ describe('packet console layout', () => {
       maxSize: 165,
       size: 165,
     });
+  });
+
+  it('goes beside the page only while it is open in a low, wide window', () => {
+    expect(isPacketConsoleBeside('medium', 411, true)).toBe(true);
+    expect(isPacketConsoleBeside('expanded', 430, true)).toBe(true);
+    expect(isPacketConsoleBeside('medium', 411, false)).toBe(false);
+    expect(isPacketConsoleBeside('medium', 800, true)).toBe(false);
+    expect(isPacketConsoleBeside('compact', 360, true)).toBe(false);
+  });
+
+  it('leaves the larger part of a low window to the page', () => {
+    for (const width of [640, 740, 891, 1100])
+      expect(packetConsoleSideWidth(width)).toBeLessThan(width / 2);
+    expect(packetConsoleSideWidth(640)).toBe(260);
+    expect(packetConsoleSideWidth(2000)).toBe(420);
   });
 
   it('uses a bottom resizing dock on desktop without clipping the 24px trigger', () => {
