@@ -1139,6 +1139,8 @@ function ReceiveWorkspace({
   const [err, setErr] = useState<string | null>(null);
   const [receiverPending, setReceiverPending] = useState<'starting' | 'stopping' | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The trap shown beside the list before the user chose one. A phone does not open it.
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const [query, setQuery] = useState<TrapQuery>(() => useAppStore.getState().trapQuery);
   const hasMore = useAppStore((s) => s.trapHasMore);
   const [receiveHeight, setReceiveHeight] = useState(0);
@@ -1215,6 +1217,7 @@ function ReceiveWorkspace({
   };
   const selectRecord = (record: TrapRecord) => {
     setSelectedId(record.id);
+    setPreviewId(null);
     if (!record.readAt)
       void runRecordMutation(record.id, () =>
         markTrapRead(engine, record.id, true, ownsEngine),
@@ -1277,7 +1280,7 @@ function ReceiveWorkspace({
   const short = viewport.height < SHORT_HEIGHT;
   const selected = records.find((record) => record.id === selectedId) ?? null;
   // A phone inspecting one trap needs the whole height for it.
-  const inspecting = phone && selected !== null;
+  const inspecting = phone && selected !== null && selectedId !== previewId;
   // A phone has room for one panel at a time; a rotated one shows it in the place of the list.
   const onePanel = phone || short;
   const filtersShown = filtersOpen && !inspecting && !(onePanel && optionsOpen);
@@ -1286,11 +1289,12 @@ function ReceiveWorkspace({
     short ||
     (receiveHeight > 0 &&
       receiveHeight < (phone ? PHONE_FILTERS_AND_LIST_HEIGHT : FILTERS_AND_LIST_HEIGHT));
-  const panelReplacesList = !inspecting && ((short && optionsOpen) || (cramped && filtersShown));
+  const panelReplacesList = !inspecting && cramped && (optionsOpen || filtersShown);
   const togglePanel = (panel: 'options' | 'filters') => {
     const open = panel === 'options' ? !optionsOpen : !filtersShown;
-    if (panel === 'options' || (onePanel && open)) setOptionsOpen(panel === 'options' && open);
-    if (panel === 'filters' || (onePanel && open)) setFiltersOpen(panel === 'filters' && open);
+    const replaces = open && (onePanel || cramped);
+    if (panel === 'options' || replaces) setOptionsOpen(panel === 'options' && open);
+    if (panel === 'filters' || replaces) setFiltersOpen(panel === 'filters' && open);
   };
   // Tall windows (tablet portrait) read better with the inspector under the list.
   const portrait = viewport.height > viewport.width * PORTRAIT_RATIO && viewport.width < 900;
@@ -1298,7 +1302,9 @@ function ReceiveWorkspace({
   // Beside the list an empty inspector is wasted space: show the newest trap, without marking it read.
   const firstId = records[0]?.id ?? null;
   useEffect(() => {
-    if (!phone && inbox && !selected && firstId) setSelectedId(firstId);
+    if (phone || !inbox || selected || !firstId) return;
+    setSelectedId(firstId);
+    setPreviewId(firstId);
   }, [phone, inbox, selected, firstId]);
   const table = listWidth >= TABLE_MIN_WIDTH;
   const varbindCount = listWidth >= VARBIND_COUNT_MIN_WIDTH;
@@ -1446,7 +1452,7 @@ function ReceiveWorkspace({
     </View>
   );
   const bars = (
-    <View style={[styles.bars, short && optionsOpen ? styles.shortBars : null]}>
+    <View style={[styles.bars, cramped && optionsOpen ? styles.shortBars : null]}>
       <View style={[styles.toolbar, { borderColor: t.components.divider, backgroundColor: t.bg }]}>
         {receiverStatus}
         {listTools}
@@ -1465,7 +1471,7 @@ function ReceiveWorkspace({
         <ScrollView
           style={[
             styles.options,
-            short ? styles.shortOptions : null,
+            cramped ? styles.shortOptions : null,
             { borderColor: t.components.divider },
           ]}
           contentContainerStyle={styles.optionsContent}
@@ -1706,11 +1712,12 @@ function ReceiveWorkspace({
             : [styles.panes, cramped || optionsOpen ? null : styles.tallPanes]
         }
       >
-        {short && !phone ? (
-          // Fixed halves: there is no room to resize, and both panes must keep a width.
+        {short ? (
+          // Fixed halves: there is no room to resize, and both panes must keep a width. One pane at
+          // a time when the packet console takes the width, without losing the scroll positions.
           <View style={styles.shortPanes}>
-            <View style={styles.pane}>{list}</View>
-            <View style={styles.pane}>{inspector}</View>
+            <View style={inspecting ? styles.hidden : styles.pane}>{list}</View>
+            <View style={phone && !inspecting ? styles.hidden : styles.pane}>{inspector}</View>
           </View>
         ) : (
           <ContainerAwareSplitWorkspace
@@ -1721,7 +1728,7 @@ function ReceiveWorkspace({
             splitEnabled={supportsSplitView && !portrait}
             preservePrimary
             stackOnFallback={Boolean(selected)}
-            inactivePane={phone ? (selected ? 'secondary' : 'primary') : undefined}
+            inactivePane={phone ? (inspecting ? 'secondary' : 'primary') : undefined}
             primary={list}
             secondary={inspector}
           />

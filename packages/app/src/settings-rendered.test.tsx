@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ActionRegistry } from './action-registry';
 import { ActionRegistryProvider } from './action-registry-react';
 import { EngineProvider } from './engine-context';
-import { ResponsiveLayoutProvider } from './responsive-context';
+import { ResponsiveLayoutProvider, ResponsivePage } from './responsive-context';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { SETTINGS_GROUPS } from './screens/settings/categories';
 import { SETTINGS_SECTIONS } from './settings-navigation';
@@ -80,19 +80,24 @@ const host = {
 
 const host_ = document.createElement('div');
 let root: Root;
+let reserveWidth: (width: number) => void;
 
 function Harness() {
   const [registry] = useState(() => new ActionRegistry());
+  const [reserved, setReserved] = useState(0);
+  reserveWidth = setReserved;
   return (
     <ThemeProvider mode="dark" density="comfortable">
       <ResponsiveLayoutProvider>
         <EngineProvider engine={engine}>
           <ActionRegistryProvider registry={registry} platform="web">
-            <SettingsScreen
-              host={host}
-              onBrowseThemes={() => undefined}
-              executeAction={async () => true}
-            />
+            <ResponsivePage reservedWidth={reserved}>
+              <SettingsScreen
+                host={host}
+                onBrowseThemes={() => undefined}
+                executeAction={async () => true}
+              />
+            </ResponsivePage>
           </ActionRegistryProvider>
         </EngineProvider>
       </ResponsiveLayoutProvider>
@@ -172,6 +177,23 @@ describe('rendered Settings', () => {
     expect(checked.map((element) => element.getAttribute('aria-label'))).toEqual(
       expect.arrayContaining(['System']),
     );
+  });
+});
+
+describe('Settings beside the packet console', () => {
+  it('keeps the visible category mounted when the console takes the width', async () => {
+    const container = document.createElement('div');
+    const second = createRoot(container);
+    await act(async () => second.render(<Harness />));
+    await settle();
+    const detail = container.querySelector('[data-testid="settings-detail"]');
+    expect(detail?.textContent).toContain('Color mode');
+    await act(async () => reserveWidth(900));
+    expect(container.querySelector('[data-testid="settings-detail"]')).toBe(detail);
+    expect(container.querySelector('[aria-label^="Language"]')).toBeNull();
+    await act(async () => reserveWidth(0));
+    expect(container.querySelector('[data-testid="settings-detail"]')).toBe(detail);
+    act(() => second.unmount());
   });
 });
 

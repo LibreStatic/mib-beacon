@@ -82,6 +82,11 @@ describe('packet console layout', () => {
     expect(packetConsoleSideWidth(2000)).toBe(420);
   });
 
+  it('never takes more than its share of a very low window', () => {
+    expect(getPacketConsoleLayout('compact', 240, 0.68).size).toBe(172);
+    expect(getPacketConsoleLayout('medium', 200, 0.42).size).toBe(110);
+  });
+
   it('uses a bottom resizing dock on desktop without clipping the 24px trigger', () => {
     expect(getPacketConsoleLayout('expanded', 800, 0.5)).toMatchObject({
       edge: 'bottom',

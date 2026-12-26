@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import { useWindowDimensions } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
 import { getResponsiveMode, type ResponsiveMode } from './responsive-layout';
 
 export interface ResponsiveLayoutValue {
@@ -26,6 +26,16 @@ export function ResponsiveLayoutProvider({ children }: { children: ReactNode }) 
       {children}
     </ResponsiveLayoutContext.Provider>
   );
+}
+
+/**
+ * The window height without the effect of the keyboard. On the web, React Native reports the
+ * visual viewport, which the keyboard makes lower.
+ */
+export function useKeyboardFreeHeight(): number {
+  const { height } = useResponsiveLayout();
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return height;
+  return Math.max(height, document.documentElement.clientHeight);
 }
 
 /**

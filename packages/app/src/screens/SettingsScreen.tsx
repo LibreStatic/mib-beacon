@@ -71,6 +71,10 @@ export function SettingsScreen(props: {
   }, [automationRequest, scrollToSection]);
 
   const saveError = useAppStore((state) => state.preferenceSaveError);
+  // The category beside the list stays open when a rotation or the packet console takes the width.
+  useEffect(() => {
+    if (!compact) setDetailOpen(true);
+  }, [compact]);
   const showDetail = !compact || (detailOpen && !query);
   useEffect(() => {
     if (Platform.OS !== 'android' || !compact || !detailOpen) return;
