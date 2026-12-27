@@ -85,6 +85,8 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   document.documentElement.dir = '';
+  Reflect.deleteProperty(document.documentElement, 'clientWidth');
+  window.dispatchEvent(new Event('resize'));
   useAppStore.setState({ tableView: null, running: null, queryError: null, results: [] });
 });
 
@@ -136,6 +138,45 @@ describe('every workspace renders its main content', () => {
     for (const fragment of expected) expect(text).toContain(fragment);
   });
 
+  it('puts every tool in the phone strip, without a menu for the rest', async () => {
+    await render(<ToolsScreen info={null} />);
+    const tabs = [...host.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent);
+    expect(tabs).toEqual([
+      'Graphs',
+      'Watches',
+      'Discovery',
+      'Compare',
+      'Ports',
+      'Switch map',
+      'Cisco snapshot',
+      'Ping / trace',
+      'Exports',
+    ]);
+    expect(host.querySelector('[data-testid="tools-index"]')).toBeNull();
+    const ping = [...host.querySelectorAll<HTMLElement>('[role="tab"]')][7]!;
+    await act(async () => ping.click());
+    expect(ping.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('lists the tools beside the open one on a wide page', async () => {
+    Object.defineProperty(document.documentElement, 'clientWidth', {
+      configurable: true,
+      value: 820,
+    });
+    window.dispatchEvent(new Event('resize'));
+    await render(<ToolsScreen info={null} />);
+    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(0);
+    const rows = [
+      ...host.querySelectorAll<HTMLElement>(
+        '[role="navigation"][aria-label="Choose a tool"] button',
+      ),
+    ];
+    expect(rows).toHaveLength(9);
+    await act(async () => rows[8]!.click());
+    expect(rows[8]!.getAttribute('aria-current')).toBe('page');
+    expect(host.querySelector('[aria-level="2"], h2')?.textContent).toBe('Exports');
+  });
+
   it('shows the table view fetching and then its empty result', async () => {
     const tableView = {
       entryOid: '1.3.6.1.2.1.2.2.1',
@@ -149,7 +190,9 @@ describe('every workspace renders its main content', () => {
     useAppStore.setState({ tableView: { ...tableView, fetch: { phase: 'starting', request: 1 } } });
     expect(await render(<QueryScreen info={null} />)).toContain('Fetching table rows');
     await act(async () =>
-      useAppStore.setState({ tableView: { ...tableView, fetch: { phase: 'started', request: 1 } } }),
+      useAppStore.setState({
+        tableView: { ...tableView, fetch: { phase: 'started', request: 1 } },
+      }),
     );
     expect(host.textContent).toContain('returned no rows');
     await act(async () =>
