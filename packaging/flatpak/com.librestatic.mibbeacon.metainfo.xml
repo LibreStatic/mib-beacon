@@ -18,6 +18,10 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.9.0" date="2026-12-26" type="stable">
+      <url>https://github.com/LibreStatic/mib-beacon/releases/tag/v0.9.0</url>
+      <description><p>Every tool is in one strip on phones and in a side list on wider windows. Text and controls no longer run into each other on phones.</p></description>
+    </release>
     <release version="0.8.4" date="2026-12-26" type="stable">
       <url>https://github.com/LibreStatic/mib-beacon/releases/tag/v0.8.4</url>
       <description><p>In wide, low windows, such as most phones in landscape, the packet console opens beside the page. Shared files stay available for the app that receives them.</p></description>
