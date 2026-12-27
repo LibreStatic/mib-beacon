@@ -74,7 +74,7 @@ export const mibWorkspaceUiEn: MibWorkspaceUiMessages = {
 export const mibWorkspaceUiEs: MibWorkspaceUiMessages = {
   draftSource: 'Fuente del borrador MIB',
   tabHint: 'Tab pasa al control siguiente.',
-  tabHintIndent: 'Tab aplica sangría. Pulse Escape y después Tab para salir del editor.',
+  tabHintIndent: 'Tab aplica sangría. Pulsá Escape y después Tab para salir del editor.',
   goToLine: 'Ir a la línea {{line}}',
   compared: 'Comparado con el catálogo activo.',
   activeChanged:
@@ -92,7 +92,7 @@ export const mibWorkspaceUiEs: MibWorkspaceUiMessages = {
   activationStillPending:
     'El servidor no confirmó esta activación. Volvé a validar antes de reintentar.',
   activationUncertain:
-    'Se desconoce el resultado de la activación: {{reason}}. Concilie antes de reintentar.',
+    'Se desconoce el resultado de la activación: {{reason}}. Conciliá antes de reintentar.',
   activationRejected: 'La activación falló y el catálogo no cambió: {{reason}}',
   searchFind: 'Buscar',
   searchReplaceField: 'Reemplazar',

@@ -24,7 +24,7 @@ const en: StartupMessages = {
 const es: StartupMessages = {
   databaseTitle: 'MIB Beacon no puede abrir su base de datos',
   databaseHint:
-    'Tus datos no se modificaron ni se borraron. Comprueba que el disco tenga espacio libre y que el archivo se pueda leer, y vuelve a intentarlo. Si esto empezó después de instalar una versión anterior, instala de nuevo la versión más reciente. Copia el archivo antes de repararlo.',
+    'Tus datos no se modificaron ni se borraron. Comprobá que el disco tenga espacio libre y que el archivo se pueda leer, y volvé a intentarlo. Si esto empezó después de instalar una versión anterior, instalá de nuevo la versión más reciente. Copiá el archivo antes de repararlo.',
   details: 'Detalles',
   retry: 'Reintentar',
   showFile: 'Mostrar archivo',

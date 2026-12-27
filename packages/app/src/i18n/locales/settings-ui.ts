@@ -260,7 +260,7 @@ export const settingsUiEs: SettingsUiMessages = {
     'Las búsquedas manuales usan el registro alojado por Eclipse. MIB Beacon nunca contacta el Visual Studio Marketplace de Microsoft.',
   browsePalette: 'Explorar temas de color en la paleta de comandos',
   browseHint:
-    'Pase el cursor, use las flechas o toque una vez para previsualizar; haga clic, pulse Intro o toque otra vez para aplicar.',
+    'Pasá el cursor, usá las flechas o tocá una vez para previsualizar; hacé clic, pulsá Intro o tocá otra vez para aplicar.',
   density: 'Densidad',
   auto: 'Automática',
   compact: 'Compacta',
@@ -280,7 +280,7 @@ export const settingsUiEs: SettingsUiMessages = {
   patternColorPreview: 'Color del trazador {{color}}',
   reset: 'Restablecer',
   patternNote:
-    'Se usa en los marcadores guardados y en las superposiciones de tiempo de respuesta. Introduzca un valor hexadecimal de seis dígitos, como #ef4444.',
+    'Se usa en los marcadores guardados y en las superposiciones de tiempo de respuesta. Ingresá un valor hexadecimal de seis dígitos, como #ef4444.',
   contrastNote:
     'Los colores de estado, diferencias, severidad, foco y texto se comprueban con el contraste WCAG AA en todos los temas.',
   preview: 'Vista previa del tema',

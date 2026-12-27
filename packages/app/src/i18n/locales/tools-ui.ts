@@ -251,7 +251,7 @@ export const toolsUiEs: ToolsUiMessages = {
   sampleNow: 'Muestrear ahora',
   sampled: 'Series muestreadas: {{count}}',
   sampleFailed: 'Series que no se pudieron leer: {{count}} de {{total}}',
-  samplePaused: 'Las series en pausa no se muestrean. Reanúdalas primero.',
+  samplePaused: 'Las series en pausa no se muestrean. Reanudalas primero.',
   export: 'Exportar',
   exportPng: 'Imagen del gráfico (PNG)',
   exportCsv: 'CSV: {{name}}',
