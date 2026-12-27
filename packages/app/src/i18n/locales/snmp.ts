@@ -130,7 +130,7 @@ export const snmp: Record<'en' | 'es' | 'pt' | 'fr' | 'ar', SnmpMessages> = {
     close: "Cerrar",
     adHoc: "Ad hoc",
     noGroup: "Ningún grupo seleccionado",
-    noAgent: "Aún no hay agente: elija o ingrese uno",
+    noAgent: "Aún no hay agente: elegí o ingresá uno",
     newGroup: "Nuevo grupo de agentes…",
     savedWork: "Trabajo guardado",
     operation: "Operación",

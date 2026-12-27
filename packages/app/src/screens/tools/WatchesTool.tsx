@@ -336,19 +336,8 @@ export function WatchesTool({
                 onChangeText={tool.setName}
               />
             </View>
-            <Field
-              label={translate('toolScreens.threshold')}
-              value={tool.threshold}
-              onChangeText={tool.setThreshold}
-              keyboardType="numeric"
-            />
           </Row>
-          {tool.thresholdValid ? null : (
-            <View accessibilityRole="alert">
-              <Label tone="error">{translate('toolsUi.invalidThreshold')}</Label>
-            </View>
-          )}
-          <Row style={styles.wrap}>
+          <Row style={[styles.wrap, local.condition]}>
             {/* Comparison signs mirror in right-to-left text ("greater" would read "less"). */}
             <View {...({ dir: 'ltr' } as object)} style={local.operators}>
               <SegmentedControl
@@ -361,6 +350,14 @@ export function WatchesTool({
                 onChange={tool.setOperator}
               />
             </View>
+            <View style={local.threshold}>
+              <Field
+                label={translate('toolScreens.threshold')}
+                value={tool.threshold}
+                onChangeText={tool.setThreshold}
+                keyboardType="numeric"
+              />
+            </View>
             <SegmentedControl
               label={translate('toolScreens.thresholdMode')}
               options={[
@@ -371,6 +368,11 @@ export function WatchesTool({
               onChange={tool.setThresholdMode}
             />
           </Row>
+          {tool.thresholdValid ? null : (
+            <View accessibilityRole="alert">
+              <Label tone="error">{translate('toolsUi.invalidThreshold')}</Label>
+            </View>
+          )}
           <View style={local.actionSection}>
             <Label tone="dim" size={12}>
               {translate('toolScreens.onBreach')}
@@ -427,6 +429,8 @@ export function WatchesTool({
 }
 
 const local = StyleSheet.create({
+  condition: { alignItems: 'flex-end' },
+  threshold: { width: 130 },
   operators: { direction: 'ltr' },
   /** Wide enough for the suggested name; the row wraps before it gets narrower. */
   nameField: { flexGrow: 2, flexShrink: 1, flexBasis: 160, minWidth: 0 },

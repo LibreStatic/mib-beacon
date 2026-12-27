@@ -41,7 +41,11 @@ export function SegmentedControl<T extends string | number>({
   // Few segments stay on one line there, and their text gives way when the space is short.
   // Large text would break inside a word there, so the segments wrap as they do on the web.
   const largeText = useWindowDimensions().fontScale > 1.1;
-  const oneLine = Platform.OS !== 'web' && options.length <= 4 && !largeText;
+  const longLabels = options.reduce((total, option) => total + option.label.length, 0) > 24;
+  const oneLine =
+    Platform.OS !== 'web' &&
+    options.length <= 4 &&
+    !(largeText && longLabels && options.length > 2);
   const [focused, setFocused] = useState<T | null>(null);
   // A segment that becomes disabled loses focus without a blur event.
   if (focused !== null && (disabled || options.find((item) => item.value === focused)?.disabled)) {
