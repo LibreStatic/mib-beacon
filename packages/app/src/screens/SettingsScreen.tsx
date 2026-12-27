@@ -120,7 +120,8 @@ export function SettingsScreen(props: {
       {!phoneDetail ? search : null}
       <View style={styles.body}>
         {!compact || !showDetail ? (
-          <ScrollView
+          // Android does not draw an end border on a scroll view, so the frame carries it.
+          <View
             style={
               compact
                 ? styles.phoneList
@@ -130,15 +131,16 @@ export function SettingsScreen(props: {
                     { borderEndColor: t.components.divider },
                   ]
             }
-            keyboardShouldPersistTaps="handled"
           >
-            <CategoryList
-              query={query}
-              selected={compact ? undefined : section}
-              summaries={compact ? summaries : undefined}
-              onSelect={scrollToSection}
-            />
-          </ScrollView>
+            <ScrollView keyboardShouldPersistTaps="handled">
+              <CategoryList
+                query={query}
+                selected={compact ? undefined : section}
+                summaries={compact ? summaries : undefined}
+                onSelect={scrollToSection}
+              />
+            </ScrollView>
+          </View>
         ) : null}
         {showDetail ? (
           <ScrollView

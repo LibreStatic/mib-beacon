@@ -78,6 +78,9 @@ export function ToolsScreen({
   const switchMapPreferences = useAppStore((state) => state.switchMapPreferences);
   const ciscoSnapshotPreferences = useAppStore((state) => state.ciscoSnapshotPreferences);
   const [section, setSection] = useState<ToolSection>('graphs');
+  // Every tool shares this scroll view: without the reset, the next one opens halfway down.
+  const detailScroll = useRef<ScrollView>(null);
+  useEffect(() => detailScroll.current?.scrollTo({ y: 0, animated: false }), [section]);
   const persistent = useMemo(
     () => toolsPersistentCollectionsController(engine, ownsEngine),
     [engine, ownsEngine],
@@ -809,15 +812,19 @@ export function ToolsScreen({
         ]}
       >
         {indexWidth ? (
-          <ScrollView
+          // Android does not draw an end border on a scroll view, so the frame carries it.
+          <View
             testID="tools-index"
             style={[styles.index, { width: indexWidth, borderEndColor: t.components.divider }]}
           >
-            <ToolSectionList selected={section} onSelect={openSection} />
-          </ScrollView>
+            <ScrollView>
+              <ToolSectionList selected={section} onSelect={openSection} />
+            </ScrollView>
+          </View>
         ) : null}
         <ResponsivePage reservedWidth={indexWidth}>
           <ScrollView
+            ref={detailScroll}
             testID="tools-detail"
             style={styles.detail}
             contentContainerStyle={[styles.content, indexWidth ? styles.wide : null]}
