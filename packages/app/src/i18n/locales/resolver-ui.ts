@@ -193,7 +193,7 @@ export const resolverUiEs: ResolverUiMessages = {
   removePublisherTitle: '¿Quitar este publicador?',
   removePublisherBody:
     'Sus paquetes desaparecen de la lista. Los instalados permanecen hasta que los quite.',
-  openFirst: 'Abre primero Ajustes, Fuentes del resolvedor',
+  openFirst: 'Abrí primero Ajustes, Fuentes del resolvedor',
   commandBrowsePacks: 'Explorar paquetes MIB de fabricantes',
   commandInstallPack: 'Instalar paquete de fabricante',
   commandUpdatePack: 'Actualizar paquete de fabricante',
@@ -219,7 +219,7 @@ export const resolverUiEs: ResolverUiMessages = {
   allowPrivate: 'Permitir que esos hosts resuelvan a direcciones privadas (servidores)',
   unapprovedHosts: 'El catálogo incluye descargas en hosts no permitidos:',
   allowHost: 'Permitir {{host}}',
-  browseHelp: 'Seleccione un archivo para importarlo o copiar su ruta.',
+  browseHelp: 'Seleccioná un archivo para importarlo o copiar su ruta.',
   importSelected: 'Importar la MIB seleccionada',
   copyPath: 'Copiar ruta',
   pathCopied: 'Ruta copiada.',

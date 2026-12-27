@@ -1,6 +1,5 @@
 /** Tools screen: graphs, watches and the shared tool states. */
 export interface ToolsUiMessages {
-  more: string;
   addSeries: string;
   closeAddSeries: string;
   pause: string;
@@ -122,7 +121,6 @@ export interface ToolsUiMessages {
 }
 
 export const toolsUiEn: ToolsUiMessages = {
-  more: 'More',
   addSeries: 'Add series',
   closeAddSeries: 'Close add series',
   pause: 'Pause',
@@ -246,7 +244,6 @@ export const toolsUiEn: ToolsUiMessages = {
 };
 
 export const toolsUiEs: ToolsUiMessages = {
-  more: 'Más',
   addSeries: 'Añadir serie',
   closeAddSeries: 'Cerrar el panel de series',
   pause: 'Pausar',
@@ -272,11 +269,11 @@ export const toolsUiEs: ToolsUiMessages = {
   perSample: '{{unit}} por muestra',
   mixedUnits: 'unidades mixtas',
   time: 'Hora',
-  noSeries: 'No hay series en este gráfico. Añade una serie o marca una de la lista.',
+  noSeries: 'No hay series en este gráfico. Agregá una serie o marcá una de la lista.',
   noData: 'Aún no hay muestras en este intervalo.',
   noValue: 'sin datos',
   gapNote: 'Las zonas sombreadas no tienen muestras.',
-  chartLabel: '{{title}}. Usa las flechas para leer los valores de cada muestra.',
+  chartLabel: '{{title}}. Usá las flechas para leer los valores de cada muestra.',
   chartSummary: '{{name}}: último {{latest}}, mínimo {{min}}, máximo {{max}}',
   showSeries: 'Mostrar la serie {{name}}',
   hideSeries: 'Ocultar la serie {{name}}',
@@ -310,14 +307,14 @@ export const toolsUiEs: ToolsUiMessages = {
   toolReach: 'Prueba de alcance',
   needSeries: 'Las alertas revisan los valores de una serie de sondeo y todavía no hay ninguna.',
   createSeries: 'Crear serie de sondeo',
-  selectSeries: 'Selecciona una serie para guardar la alerta.',
-  watchNameRequired: 'Escribe un nombre para la alerta.',
-  invalidThreshold: 'Escribe un número, con punto como separador decimal.',
+  selectSeries: 'Seleccioná una serie para guardar la alerta.',
+  watchNameRequired: 'Escribí un nombre para la alerta.',
+  invalidThreshold: 'Escribí un número, con punto como separador decimal.',
   newWatch: 'Nueva alerta',
   editingWatch: 'Editando la alerta {{name}}',
-  needCredential: 'Elige una credencial guardada o escribe una comunidad.',
+  needCredential: 'Elegí una credencial guardada o escribí una comunidad.',
   needSnapshots:
-    'Selecciona dos capturas guardadas. Guarda recorridos desde Consulta para crearlas.',
+    'Seleccioná dos capturas guardadas. Guardá recorridos desde Consulta para crearlas.',
   saveAndQuery: 'Guardar agente y abrir Consulta',
   openQuery: 'Abrir Consulta',
   keyColumn: 'OID de la columna clave (opcional)',
@@ -370,7 +367,6 @@ export const toolsUiEs: ToolsUiMessages = {
 };
 
 export const toolsUiPt: ToolsUiMessages = {
-  more: 'Mais',
   addSeries: 'Adicionar série',
   closeAddSeries: 'Fechar o painel de séries',
   pause: 'Pausar',
@@ -493,7 +489,6 @@ export const toolsUiPt: ToolsUiMessages = {
 };
 
 export const toolsUiFr: ToolsUiMessages = {
-  more: 'Plus',
   addSeries: 'Ajouter une série',
   closeAddSeries: 'Fermer le panneau d’ajout',
   pause: 'Suspendre',
@@ -617,7 +612,6 @@ export const toolsUiFr: ToolsUiMessages = {
 };
 
 export const toolsUiAr: ToolsUiMessages = {
-  more: 'المزيد',
   addSeries: 'إضافة سلسلة',
   closeAddSeries: 'إغلاق لوحة الإضافة',
   pause: 'إيقاف مؤقت',
