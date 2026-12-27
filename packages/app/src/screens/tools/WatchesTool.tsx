@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { AutomationAction, PollSample, PollSeries, PollWatch } from '@mibbeacon/core/client';
 import {
@@ -24,6 +24,7 @@ import type { useWatchEditor } from '../../components/useWatchEditor';
 import { useTranslate, type Translate } from '../../i18n/context';
 import { activeLocale, translateNow } from '../../i18n/runtime';
 import type { ToolsPersistentCollectionsController } from '../../tools-persistent-collections';
+import { useResponsiveLayout } from '../../responsive-context';
 import { styles, Surface, type ToolContext } from './shared';
 
 function watchActionAuthorization(
@@ -149,6 +150,7 @@ export function WatchesTool({
   const t = useTheme();
   const translate = useTranslate();
   const { ownsEngine, report } = context;
+  const narrow = useResponsiveLayout().mode === 'compact';
   const selected = series.find((item) => item.id === tool.seriesId);
   const editing = watches.find((watch) => watch.id === tool.editingId);
   const editorOpen = tool.open || tool.editingId !== null || watches.length === 0;
@@ -320,45 +322,48 @@ export function WatchesTool({
               : translate('toolsUi.newWatch')}
           </Text>
           {editor.notice}
-          <Row style={styles.fields}>
+          <View style={narrow ? local.stack : local.line}>
             <Select
               label={translate('toolsUi.series')}
               placeholder={translate('toolsUi.chooseSeries')}
               value={tool.seriesId || undefined}
               onChange={tool.setSeriesId}
-              style={styles.select}
+              style={narrow ? null : local.half}
               options={series.map((item) => ({ value: item.id, label: item.name }))}
             />
-            <Field
-              label={translate('toolScreens.name')}
-              value={tool.name}
-              onChangeText={tool.setName}
-            />
-            <Field
-              label={translate('toolScreens.threshold')}
-              value={tool.threshold}
-              onChangeText={tool.setThreshold}
-              keyboardType="numeric"
-            />
-          </Row>
-          {tool.thresholdValid ? null : (
-            <View accessibilityRole="alert">
-              <Label tone="error">{translate('toolsUi.invalidThreshold')}</Label>
-            </View>
-          )}
-          <Row style={styles.wrap}>
-            {/* Comparison signs mirror in right-to-left text ("greater" would read "less"). */}
-            <View {...({ dir: 'ltr' } as object)} style={local.operators}>
-              <SegmentedControl
-                label={translate('toolScreens.operator')}
-                options={(['>', '<', '==', '!='] as const).map((value) => ({
-                  value,
-                  label: value,
-                }))}
-                value={tool.operator}
-                onChange={tool.setOperator}
+            <View style={narrow ? null : local.half}>
+              <Field
+                label={translate('toolScreens.name')}
+                value={tool.name}
+                onChangeText={tool.setName}
               />
             </View>
+          </View>
+          <View style={local.line}>
+            {/* Comparison signs mirror in right-to-left text ("greater" would read "less"). */}
+            <Labelled label={translate('toolScreens.operator')}>
+              <View {...({ dir: 'ltr' } as object)} style={local.operators}>
+                <SegmentedControl
+                  label={translate('toolScreens.operator')}
+                  options={(['>', '<', '==', '!='] as const).map((value) => ({
+                    value,
+                    label: value,
+                  }))}
+                  value={tool.operator}
+                  onChange={tool.setOperator}
+                />
+              </View>
+            </Labelled>
+            <View style={local.threshold}>
+              <Field
+                label={translate('toolScreens.threshold')}
+                value={tool.threshold}
+                onChangeText={tool.setThreshold}
+                keyboardType="numeric"
+              />
+            </View>
+          </View>
+          <Labelled label={translate('toolScreens.thresholdMode')}>
             <SegmentedControl
               label={translate('toolScreens.thresholdMode')}
               options={[
@@ -368,7 +373,12 @@ export function WatchesTool({
               value={tool.thresholdMode}
               onChange={tool.setThresholdMode}
             />
-          </Row>
+          </Labelled>
+          {tool.thresholdValid ? null : (
+            <View accessibilityRole="alert">
+              <Label tone="error">{translate('toolsUi.invalidThreshold')}</Label>
+            </View>
+          )}
           <View style={local.actionSection}>
             <Label tone="dim" size={12}>
               {translate('toolScreens.onBreach')}
@@ -424,7 +434,27 @@ export function WatchesTool({
   );
 }
 
+/** A visible label over a control that has none of its own. */
+function Labelled({ label, children }: { label: string; children: ReactNode }) {
+  const t = useTheme();
+  return (
+    <View style={local.labelled}>
+      <Text maxFontSizeMultiplier={1.3} style={[local.label, { color: t.text }]}>
+        {label}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
 const local = StyleSheet.create({
+  // Fixed lines: a wrapped row that holds one of these fields gets the wrong height on Android.
+  stack: { gap: 12 },
+  line: { flexDirection: 'row', gap: 12 },
+  half: { flex: 1, minWidth: 0 },
+  labelled: { gap: 4, minWidth: 0, maxWidth: '100%' },
+  label: { fontSize: 12, fontWeight: '600' },
+  threshold: { flexShrink: 1, width: 130, minWidth: 72 },
   operators: { direction: 'ltr' },
   actionSection: { gap: 6, minWidth: 0 },
   cell: { minWidth: 0, gap: 2 },

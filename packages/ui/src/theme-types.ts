@@ -32,6 +32,7 @@ export interface ThemeComponentStates {
     mutedForeground: string;
     icon: string;
     border: string;
+    focusInner: string;
   };
   primaryButton: {
     background: string;

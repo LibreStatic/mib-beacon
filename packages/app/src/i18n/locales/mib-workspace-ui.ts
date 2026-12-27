@@ -74,11 +74,11 @@ export const mibWorkspaceUiEn: MibWorkspaceUiMessages = {
 export const mibWorkspaceUiEs: MibWorkspaceUiMessages = {
   draftSource: 'Fuente del borrador MIB',
   tabHint: 'Tab pasa al control siguiente.',
-  tabHintIndent: 'Tab aplica sangría. Pulse Escape y después Tab para salir del editor.',
+  tabHintIndent: 'Tab aplica sangría. Pulsá Escape y después Tab para salir del editor.',
   goToLine: 'Ir a la línea {{line}}',
   compared: 'Comparado con el catálogo activo.',
   activeChanged:
-    'El módulo activo cambió desde que se inició este borrador. Revise las diferencias: al activar se sobrescribe la fuente más reciente.',
+    'El módulo activo cambió desde que se inició este borrador. Revisá las diferencias: al activar se sobrescribe la fuente más reciente.',
   replaces: 'La activación reemplaza: {{modules}}',
   diffSummary: '{{changed}} con cambios, {{unchanged}} sin cambios (ocultos)',
   noChanges: 'Sin cambios estructurales respecto del catálogo activo.',
@@ -90,9 +90,9 @@ export const mibWorkspaceUiEs: MibWorkspaceUiMessages = {
   reconcileActivation: 'Conciliar activación',
   reconcilingActivation: 'Comprobando la activación…',
   activationStillPending:
-    'El servidor no confirmó esta activación. Vuelva a validar antes de reintentar.',
+    'El servidor no confirmó esta activación. Volvé a validar antes de reintentar.',
   activationUncertain:
-    'Se desconoce el resultado de la activación: {{reason}}. Concilie antes de reintentar.',
+    'Se desconoce el resultado de la activación: {{reason}}. Conciliá antes de reintentar.',
   activationRejected: 'La activación falló y el catálogo no cambió: {{reason}}',
   searchFind: 'Buscar',
   searchReplaceField: 'Reemplazar',

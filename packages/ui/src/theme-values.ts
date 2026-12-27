@@ -542,6 +542,7 @@ function createComponentStates(
       mutedForeground: readableOn(palette.textDim, [selectedBackground], selectedForeground, 4.5),
       icon: readableOn(palette.accent, [selectedBackground], selectedForeground, 4.5),
       border: readableOn(palette.accent, [selectedBackground, surface], selectedForeground, 3),
+      focusInner: readableOn(palette.focus, [selectedBackground, surface], selectedForeground, 3),
     },
     primaryButton: {
       background: primaryBackground,

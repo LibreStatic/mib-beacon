@@ -52,7 +52,7 @@ const catalog: MessageCatalog = {
     language: 'Idioma y región',
     system: 'Predeterminado del sistema',
     languageDescription:
-      'Elige el idioma de la aplicación. El modo del sistema sigue la configuración regional del host. Los cambios de dirección de derecha a izquierda en la aplicación nativa requieren un reinicio confirmado.',
+      'Elegí el idioma de la aplicación. El modo del sistema sigue la configuración regional del host. Los cambios de dirección de derecha a izquierda en la aplicación nativa requieren un reinicio confirmado.',
     languageReady: 'Preferencia de idioma guardada y dirección de diseño aplicada.',
     languageLoading: 'Cargando la preferencia de idioma guardada…',
     layoutDirectionRestartRequired:

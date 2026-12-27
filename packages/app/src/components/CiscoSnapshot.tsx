@@ -287,9 +287,12 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
             style={styles.select}
             options={agents.map((candidate) => ({ value: candidate.id, label: candidate.name }))}
           />
+        </Row>
+        <Row>
           <Button
             icon="add"
             title={translate('toolExports.addTarget')}
+            small
             variant="quiet"
             onPress={onAddTarget}
           />
@@ -550,7 +553,7 @@ const styles = StyleSheet.create({
   heading: { fontSize: 16, fontWeight: '600' },
   subheading: { fontSize: 15, fontWeight: '600' },
   hint: { fontSize: 13 },
-  fields: { flexWrap: 'wrap', alignItems: 'flex-end', gap: 8 },
+  fields: { gap: 8 },
   select: { flexGrow: 1, flexShrink: 1, flexBasis: 200, maxWidth: 360 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   results: { maxHeight: 460 },

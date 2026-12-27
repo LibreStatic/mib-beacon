@@ -850,8 +850,14 @@ export function LiveMibsScreen({
         { borderColor: t.components.divider, backgroundColor: t.bg },
       ]}
     >
-      <View style={[styles.gridToolbar, { borderBottomColor: t.components.divider }]}>
-        <View style={{ flex: 1, minWidth: 0 }}>
+      <View
+        style={[
+          styles.gridToolbar,
+          mode === 'compact' ? styles.compactGridToolbar : null,
+          { borderBottomColor: t.components.divider },
+        ]}
+      >
+        <View style={mode === 'compact' ? null : styles.gridToolbarCopy}>
           <StepTitle number={3} title={translate('liveMibs.stepValues')} />
           <Label tone="dim" size={10}>
             {scope
@@ -864,7 +870,7 @@ export function LiveMibsScreen({
               : translate('liveMibs.chooseFromTree')}
           </Label>
         </View>
-        <Row style={styles.wrap}>
+        <Row style={[styles.wrap, mode === 'compact' ? styles.compactGridActions : null]}>
           <StatusPill
             label={translate(
               `liveMibs.scan_${
@@ -1048,7 +1054,9 @@ function StepTitle({ number, title }: { number: number; title: string }) {
           {number}
         </Text>
       </View>
-      <SectionTitle>{title}</SectionTitle>
+      <View style={styles.stepTitle}>
+        <SectionTitle>{title}</SectionTitle>
+      </View>
     </View>
   );
 }
@@ -1860,6 +1868,8 @@ const styles = StyleSheet.create({
   agentStep: { gap: 8, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1 },
   agentBar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   step: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  // Native text in a row keeps its full width unless its parent can shrink.
+  stepTitle: { flexShrink: 1, minWidth: 0 },
   stepNumber: {
     minWidth: 24,
     height: 24,
@@ -1960,6 +1970,10 @@ const styles = StyleSheet.create({
   valueEditor: { minWidth: 0, gap: 6 },
   readOnlyValue: { minHeight: 40, borderRadius: 7, padding: 10, justifyContent: 'center' },
   booleanEditor: { minHeight: 42 },
+  gridToolbarCopy: { flex: 1, minWidth: 0 },
+  // On a phone the title keeps the full width; the state and the action go below it.
+  compactGridToolbar: { flexDirection: 'column', alignItems: 'stretch' },
+  compactGridActions: { justifyContent: 'space-between' },
   wrap: { flexWrap: 'wrap' },
   dialogActions: { flex: 1, justifyContent: 'flex-end' },
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import type {
   PatternTraceSession,
   PollChart,
@@ -32,6 +32,7 @@ import {
   type ToolLineChartHandle,
 } from '../../components/ToolLineChart';
 import { useTranslate, type Translate } from '../../i18n/context';
+import { useResponsiveLayout } from '../../responsive-context';
 import { activeLocale } from '../../i18n/runtime';
 import type { PatternPersistentCollectionsController } from '../../pattern-persistent-collections';
 import { shareText } from '../../share-text';
@@ -372,7 +373,8 @@ export function GraphsTool({
 }) {
   const t = useTheme();
   const translate = useTranslate();
-  const window = useWindowDimensions();
+  // The width of the page, which is less than the window beside the tool list or the console.
+  const window = useResponsiveLayout();
   const [width, setWidth] = useState(0);
   const sideBySide = width >= SIDE_BY_SIDE_WIDTH;
   const patternSnapshot = patterns.snapshot();

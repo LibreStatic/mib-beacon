@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import type { EngineInfo, PollSample, PortViewRow } from '@mibbeacon/core/client';
-import { Button, Card, Label, Menu, PageHeader, Row, SectionTitle, Tabs } from '@mibbeacon/ui';
+import {
+  Button,
+  Card,
+  Label,
+  PageHeader,
+  Row,
+  SectionTitle,
+  Tabs,
+  Text,
+  useTheme,
+} from '@mibbeacon/ui';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
 import { refreshAgentProfiles, saveAgentProfile } from '../actions';
@@ -28,8 +38,9 @@ import {
 import { keyboardAction } from '../keyboard-action-catalog';
 import { MonitoringExportWizard } from '../components/MonitoringExportWizard';
 import type { PacketCaptureExportReader } from '../AppRoot';
-import type { I18nInstance, MessageKey } from '../i18n';
+import type { I18nInstance } from '../i18n';
 import { useTranslate } from '../i18n/context';
+import { ResponsivePage, useResponsiveLayout } from '../responsive-context';
 import { SwitchPortMapper } from '../components/SwitchPortMapper';
 import { CiscoSnapshot } from '../components/CiscoSnapshot';
 import { useAutomationSurface } from '../components/AutomationSurface';
@@ -42,26 +53,11 @@ import { portSeries, PortsTool, usePortsTool } from './tools/PortsTool';
 import { ReachabilityTool, useReachabilityTool } from './tools/ReachabilityTool';
 import { toolErrorText } from '../tool-error-text';
 import { toggle, type RunToolStart, type ToolContext, type ToolSection } from './tools/shared';
+import { TOOL_SECTIONS, ToolSectionList } from './tools/section-list';
 import { useWatchesTool, WatchesTool } from './tools/WatchesTool';
 import { useWorkflowTools } from './tools/workflows';
 
 type TargetSetupSection = Extract<ToolSection, 'graphs' | 'compare' | 'ports' | 'cisco'>;
-const SECTIONS: { key: ToolSection; label: MessageKey }[] = [
-  { key: 'graphs', label: 'toolScreens.sectionGraphs' },
-  { key: 'watches', label: 'toolScreens.sectionWatches' },
-  { key: 'discovery', label: 'toolScreens.sectionDiscovery' },
-  { key: 'compare', label: 'toolScreens.sectionCompare' },
-  { key: 'ports', label: 'toolScreens.sectionPorts' },
-  { key: 'switch-map', label: 'toolScreens.sectionSwitchMap' },
-  { key: 'cisco', label: 'toolScreens.sectionCisco' },
-  { key: 'reachability', label: 'toolScreens.sectionReachability' },
-  { key: 'exports', label: 'toolScreens.sectionExports' },
-];
-/** Tabs always on screen; the others are listed under More. */
-const PRIMARY_SECTIONS = 5;
-/** Phones show the tabs that fit whole; the rest wait under More. */
-const primarySectionCount = (width: number) =>
-  width >= 600 ? PRIMARY_SECTIONS : width >= 390 ? 3 : 2;
 export function ToolsScreen({
   info,
   shareChartPng,
@@ -76,7 +72,8 @@ export function ToolsScreen({
   const engine = useEngine();
   const ownsEngine = useEngineOwnership();
   const translate = useTranslate();
-  const { width } = useWindowDimensions();
+  const t = useTheme();
+  const { mode } = useResponsiveLayout();
   const agents = useAppStore((state) => state.agentProfiles);
   const switchMapPreferences = useAppStore((state) => state.switchMapPreferences);
   const ciscoSnapshotPreferences = useAppStore((state) => state.ciscoSnapshotPreferences);
@@ -367,7 +364,7 @@ export function ToolsScreen({
   const dispatchAction = useRegisteredActionDispatcher(reportActionError);
   const toolActions = useMemo(
     () => [
-      ...SECTIONS.map(({ key, label }) =>
+      ...TOOL_SECTIONS.map(({ key, label }) =>
         keyboardAction(
           `tools:show-${key}`,
           translate('toolScreens.showTools', { label: translate(label) }),
@@ -782,243 +779,250 @@ export function ToolsScreen({
         await refresh();
       })
       .catch(report);
-  const primaryCount = primarySectionCount(width);
-  const extra = SECTIONS.slice(primaryCount).filter((item) => item.key === section);
-  // A section picked from More gets its own tab while it is open. On a phone it takes the place
-  // of the last tab, so the strip never runs off screen.
-  const primary = SECTIONS.slice(0, width < 600 ? primaryCount - extra.length : primaryCount);
-  const extraSections = SECTIONS.filter((item) => !primary.includes(item));
-  const tabs = [...primary, ...extra].map((item) => ({
-    key: item.key,
-    label: translate(item.label),
-  }));
+  // The phone strip holds every section; wider pages list them beside the open tool.
+  const indexWidth = mode === 'expanded' ? 260 : mode === 'medium' ? 220 : 0;
+  const active = TOOL_SECTIONS.find((item) => item.key === section)!;
+  const openSection = (key: ToolSection) => commands(`tools:show-${key}`);
   return (
     <View style={styles.root}>
       <PageHeader title={translate('toolScreens.tools')}>
-        <View style={styles.tabs}>
-          <View style={styles.tabStrip}>
-            <Tabs
-              label={translate('toolScreens.tools')}
-              tabs={tabs}
-              value={section}
-              onChange={(key) => commands(`tools:show-${key}`)}
-            />
-          </View>
-          <Menu
-            label={translate('toolsUi.more')}
-            items={extraSections.map((item) => ({
-              key: item.key,
-              label: translate(item.label),
-              selected: item.key === section,
-              onPress: () => commands(`tools:show-${item.key}`),
+        {indexWidth ? null : (
+          <Tabs
+            stacked
+            label={translate('toolScreens.chooseTool')}
+            tabs={TOOL_SECTIONS.map(({ key, icon, label }) => ({
+              key,
+              icon,
+              label: translate(label),
             }))}
-            renderTrigger={(open) => (
-              <Button
-                icon="chevron-down"
-                title={translate('toolsUi.more')}
-                small={width < 600}
-                variant={width < 600 ? 'text' : 'quiet'}
-                onPress={open}
-              />
-            )}
+            value={section}
+            onChange={openSection}
           />
-        </View>
+        )}
       </PageHeader>
       <AgentCollectionRecovery engine={engine} owns={ownsEngine} />
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
+      <View
+        style={[
+          styles.body,
+          indexWidth ? { borderTopColor: t.components.divider } : null,
+          indexWidth ? styles.ruled : null,
+        ]}
       >
-        {error ? (
-          <Card>
-            <Label tone="error">{toolErrorText(error)}</Label>
-            <Button
-              title={translate('toolScreens.dismiss')}
-              small
-              variant="ghost"
-              onPress={() => setError(null)}
-            />
-          </Card>
+        {indexWidth ? (
+          <ScrollView
+            testID="tools-index"
+            style={[styles.index, { width: indexWidth, borderEndColor: t.components.divider }]}
+          >
+            <ToolSectionList selected={section} onSelect={openSection} />
+          </ScrollView>
         ) : null}
-        {workflowCommandNotice ? (
-          <Card>
-            <Label>{workflowCommandNotice}</Label>
-            <Button
-              title={translate('toolScreens.dismiss')}
-              small
-              variant="ghost"
-              onPress={() => setWorkflowCommandNotice(null)}
-            />
-          </Card>
-        ) : null}
-        {persistentSnapshot.readiness.phase !== 'ready' ||
-        persistentSnapshot.phase !== 'confirmed' ? (
-          <Card>
-            <Row style={styles.between}>
-              <View style={{ flex: 1 }}>
-                <SectionTitle>{translate('toolScreens.savedToolsState')}</SectionTitle>
-                <Label
-                  tone={
-                    ['error-reverted', 'uncertain', 'conflict'].includes(
-                      persistentSnapshot.phase,
-                    ) || persistentSnapshot.readiness.phase === 'error'
-                      ? 'error'
-                      : 'dim'
-                  }
-                >
-                  {toolsCollectionStatusText(persistentSnapshot)}
-                </Label>
-              </View>
-              {persistentSnapshot.phase === 'error-reverted' ? (
-                <>
-                  <Button
-                    title={translate('toolScreens.retry')}
-                    small
-                    onPress={() => void persistent.retryFailed().catch(report)}
-                  />
-                  <Button
-                    title={translate('toolScreens.acknowledge')}
-                    small
-                    variant="ghost"
-                    onPress={() => persistent.acknowledge()}
-                  />
-                </>
-              ) : null}
-              {persistentSnapshot.readiness.phase === 'error' ? (
+        <ResponsivePage reservedWidth={indexWidth}>
+          <ScrollView
+            testID="tools-detail"
+            style={styles.detail}
+            contentContainerStyle={[styles.content, indexWidth ? styles.wide : null]}
+            keyboardShouldPersistTaps="handled"
+          >
+            {indexWidth ? (
+              <Text
+                accessibilityRole="header"
+                aria-level={2}
+                style={[styles.heading, { color: t.text }]}
+              >
+                {translate(active.label)}
+              </Text>
+            ) : null}
+            {error ? (
+              <Card>
+                <Label tone="error">{toolErrorText(error)}</Label>
                 <Button
-                  title={translate('toolScreens.retryLoad')}
+                  title={translate('toolScreens.dismiss')}
                   small
-                  onPress={() => void persistent.load().catch(report)}
+                  variant="ghost"
+                  onPress={() => setError(null)}
                 />
-              ) : null}
-              {['uncertain', 'conflict'].includes(persistentSnapshot.phase) ? (
+              </Card>
+            ) : null}
+            {workflowCommandNotice ? (
+              <Card>
+                <Label>{workflowCommandNotice}</Label>
                 <Button
-                  title={translate('toolScreens.reconcile')}
+                  title={translate('toolScreens.dismiss')}
                   small
-                  onPress={() => void persistent.reconcile().catch(report)}
+                  variant="ghost"
+                  onPress={() => setWorkflowCommandNotice(null)}
                 />
-              ) : null}
-            </Row>
-          </Card>
-        ) : null}
-        {section === 'exports' ? (
-          <MonitoringExportWizard
-            engine={engine}
-            ownsEngine={ownsEngine}
-            saveFile={saveFile}
-            i18n={i18n}
-          />
-        ) : null}
-        {section === 'graphs' ? (
-          <GraphsTool
-            tool={graphs}
-            context={context}
-            persistent={persistent}
-            persistentBlocked={persistentBlocked}
-            patterns={patterns}
-            series={series}
-            charts={charts}
-            selected={selectedSeries}
-            onToggleSelected={toggleSelected}
-            samples={samples}
-            shareChartPng={shareChartPng}
-            onAddTarget={openSetup('graphs')}
-            commands={commands}
-            tracer={
-              <PatternTracer
+              </Card>
+            ) : null}
+            {persistentSnapshot.readiness.phase !== 'ready' ||
+            persistentSnapshot.phase !== 'confirmed' ? (
+              <Card>
+                <Row style={styles.between}>
+                  <View style={{ flex: 1 }}>
+                    <SectionTitle>{translate('toolScreens.savedToolsState')}</SectionTitle>
+                    <Label
+                      tone={
+                        ['error-reverted', 'uncertain', 'conflict'].includes(
+                          persistentSnapshot.phase,
+                        ) || persistentSnapshot.readiness.phase === 'error'
+                          ? 'error'
+                          : 'dim'
+                      }
+                    >
+                      {toolsCollectionStatusText(persistentSnapshot)}
+                    </Label>
+                  </View>
+                  {persistentSnapshot.phase === 'error-reverted' ? (
+                    <>
+                      <Button
+                        title={translate('toolScreens.retry')}
+                        small
+                        onPress={() => void persistent.retryFailed().catch(report)}
+                      />
+                      <Button
+                        title={translate('toolScreens.acknowledge')}
+                        small
+                        variant="ghost"
+                        onPress={() => persistent.acknowledge()}
+                      />
+                    </>
+                  ) : null}
+                  {persistentSnapshot.readiness.phase === 'error' ? (
+                    <Button
+                      title={translate('toolScreens.retryLoad')}
+                      small
+                      onPress={() => void persistent.load().catch(report)}
+                    />
+                  ) : null}
+                  {['uncertain', 'conflict'].includes(persistentSnapshot.phase) ? (
+                    <Button
+                      title={translate('toolScreens.reconcile')}
+                      small
+                      onPress={() => void persistent.reconcile().catch(report)}
+                    />
+                  ) : null}
+                </Row>
+              </Card>
+            ) : null}
+            {section === 'exports' ? (
+              <MonitoringExportWizard
+                engine={engine}
+                ownsEngine={ownsEngine}
+                saveFile={saveFile}
+                i18n={i18n}
+              />
+            ) : null}
+            {section === 'graphs' ? (
+              <GraphsTool
                 tool={graphs}
                 context={context}
+                persistent={persistent}
+                persistentBlocked={persistentBlocked}
                 patterns={patterns}
+                series={series}
+                charts={charts}
                 selected={selectedSeries}
-                patternHandle={patternHandle}
-                patternStopping={patternStopping}
-                patternBlocked={patternBlocked}
-                onStart={() => commands('tools:start-pattern')}
-                onStop={() => commands('tools:stop-pattern')}
+                onToggleSelected={toggleSelected}
+                samples={samples}
+                shareChartPng={shareChartPng}
+                onAddTarget={openSetup('graphs')}
+                commands={commands}
+                tracer={
+                  <PatternTracer
+                    tool={graphs}
+                    context={context}
+                    patterns={patterns}
+                    selected={selectedSeries}
+                    patternHandle={patternHandle}
+                    patternStopping={patternStopping}
+                    patternBlocked={patternBlocked}
+                    onStart={() => commands('tools:start-pattern')}
+                    onStop={() => commands('tools:stop-pattern')}
+                  />
+                }
               />
-            }
-          />
-        ) : null}
-        {section === 'watches' ? (
-          <WatchesTool
-            tool={watchesTool}
-            context={context}
-            persistent={persistent}
-            persistentBlocked={persistentBlocked}
-            series={series}
-            watches={watches}
-            samples={samples}
-            automation={automation}
-            editor={watchEditor}
-            onCreateSeries={openSeriesSetup}
-          />
-        ) : null}
-        {section === 'discovery' ? (
-          <DiscoveryTool
-            tool={discovery}
-            context={context}
-            agentCollectionsBlocked={agentCollectionsBlocked}
-            onStart={() => commands('tools:start-discovery')}
-            onCancel={() => commands('tools:cancel-discovery')}
-          />
-        ) : null}
-        {section === 'compare' ? (
-          <CompareTool
-            tool={compare}
-            context={context}
-            onAddTarget={openSetup('compare')}
-            onStart={() => commands('tools:start-compare')}
-            onCancel={() => commands('tools:cancel-compare')}
-          />
-        ) : null}
-        {section === 'ports' ? (
-          <PortsTool
-            tool={ports}
-            context={context}
-            series={series}
-            samples={samples}
-            onAddTarget={openSetup('ports')}
-            onStart={() => commands('tools:start-ports')}
-            onCancel={() => commands('tools:cancel-ports')}
-            onMonitor={monitorPort}
-          />
-        ) : null}
-        {section === 'switch-map' ? (
-          <SwitchPortMapper
-            ref={captureSwitchMapRef}
-            agents={agents}
-            preferences={switchMapPreferences}
-            selectedAgentId={switchMapAgentId}
-            onSelectedAgentIdChange={setSwitchMapAgentId}
-            engine={workflowEngine}
-            ownsEngine={ownsEngine}
-            onAddTarget={() => openTargetSetup('ports')}
-          />
-        ) : null}
-        {section === 'cisco' ? (
-          <CiscoSnapshot
-            ref={captureCiscoSnapshotRef}
-            agents={agents}
-            preferences={ciscoSnapshotPreferences}
-            selectedAgentId={ciscoSnapshotAgentId}
-            onSelectedAgentIdChange={setCiscoSnapshotAgentId}
-            engine={workflowEngine}
-            ownsEngine={ownsEngine}
-            onAddTarget={() => openTargetSetup('cisco')}
-            onOpenSwitchMapper={() => setSection('switch-map')}
-            onOpenMibImport={() => useAppStore.getState().setTab('mibs')}
-            onOpenMibResolver={() => useAppStore.getState().setTab('settings')}
-          />
-        ) : null}
-        {section === 'reachability' ? (
-          <ReachabilityTool
-            tool={reachability}
-            onStart={() => commands('tools:start-reachability')}
-            onCancel={() => commands('tools:cancel-reachability')}
-          />
-        ) : null}
-      </ScrollView>
+            ) : null}
+            {section === 'watches' ? (
+              <WatchesTool
+                tool={watchesTool}
+                context={context}
+                persistent={persistent}
+                persistentBlocked={persistentBlocked}
+                series={series}
+                watches={watches}
+                samples={samples}
+                automation={automation}
+                editor={watchEditor}
+                onCreateSeries={openSeriesSetup}
+              />
+            ) : null}
+            {section === 'discovery' ? (
+              <DiscoveryTool
+                tool={discovery}
+                context={context}
+                agentCollectionsBlocked={agentCollectionsBlocked}
+                onStart={() => commands('tools:start-discovery')}
+                onCancel={() => commands('tools:cancel-discovery')}
+              />
+            ) : null}
+            {section === 'compare' ? (
+              <CompareTool
+                tool={compare}
+                context={context}
+                onAddTarget={openSetup('compare')}
+                onStart={() => commands('tools:start-compare')}
+                onCancel={() => commands('tools:cancel-compare')}
+              />
+            ) : null}
+            {section === 'ports' ? (
+              <PortsTool
+                tool={ports}
+                context={context}
+                series={series}
+                samples={samples}
+                onAddTarget={openSetup('ports')}
+                onStart={() => commands('tools:start-ports')}
+                onCancel={() => commands('tools:cancel-ports')}
+                onMonitor={monitorPort}
+              />
+            ) : null}
+            {section === 'switch-map' ? (
+              <SwitchPortMapper
+                ref={captureSwitchMapRef}
+                agents={agents}
+                preferences={switchMapPreferences}
+                selectedAgentId={switchMapAgentId}
+                onSelectedAgentIdChange={setSwitchMapAgentId}
+                engine={workflowEngine}
+                ownsEngine={ownsEngine}
+                onAddTarget={() => openTargetSetup('ports')}
+              />
+            ) : null}
+            {section === 'cisco' ? (
+              <CiscoSnapshot
+                ref={captureCiscoSnapshotRef}
+                agents={agents}
+                preferences={ciscoSnapshotPreferences}
+                selectedAgentId={ciscoSnapshotAgentId}
+                onSelectedAgentIdChange={setCiscoSnapshotAgentId}
+                engine={workflowEngine}
+                ownsEngine={ownsEngine}
+                onAddTarget={() => openTargetSetup('cisco')}
+                onOpenSwitchMapper={() => setSection('switch-map')}
+                onOpenMibImport={() => useAppStore.getState().setTab('mibs')}
+                onOpenMibResolver={() => useAppStore.getState().setTab('settings')}
+              />
+            ) : null}
+            {section === 'reachability' ? (
+              <ReachabilityTool
+                tool={reachability}
+                onStart={() => commands('tools:start-reachability')}
+                onCancel={() => commands('tools:cancel-reachability')}
+              />
+            ) : null}
+          </ScrollView>
+        </ResponsivePage>
+      </View>
       <AgentProfileDialog
         visible={targetSetupSection !== null}
         editor={targetEditor}
@@ -1043,8 +1047,12 @@ export function ToolsScreen({
 
 const styles = StyleSheet.create({
   root: { flex: 1, flexShrink: 1, minWidth: 0, minHeight: 0 },
-  tabs: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  tabStrip: { flexShrink: 1, minWidth: 0 },
+  body: { flex: 1, flexShrink: 1, flexDirection: 'row', minHeight: 0 },
+  ruled: { borderTopWidth: 1, marginTop: 8 },
+  index: { flexGrow: 0, flexShrink: 0, borderEndWidth: 1 },
+  detail: { flex: 1, minWidth: 0 },
+  wide: { paddingHorizontal: 20 },
+  heading: { fontSize: 18, fontWeight: '700' },
   content: { padding: 16, gap: 12, paddingBottom: 48 },
   between: { justifyContent: 'space-between', alignItems: 'center', gap: 8 },
 });

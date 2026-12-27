@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveButtonVisualState } from './component-states';
+import { resolveButtonVisualState, resolveRowVisualState } from './component-states';
 import { CODE_OSS_DEFAULT_THEMES } from './default-themes';
 import { colorContrast, createVscodeThemeDescriptor, opaqueColor } from './vscode-theme';
 import { createTheme, THEME_PALETTES } from './theme-values';
@@ -31,6 +31,66 @@ describe('hostile imported themes', () => {
           const button = resolveButtonVisualState(theme, 'primary', { pressed });
           expect(colorContrast(button.foreground, button.background)).toBeGreaterThanOrEqual(4.5);
         }
+      }
+    },
+  );
+
+  // The body text passes on these hover colors, so nothing repairs them, but dim text does not.
+  it.each([
+    ['light', '#000000', '#888888'],
+    ['dark', '#ffffff', '#6f6f6f'],
+  ] as const)(
+    'keeps both lines of a hovered navigation row readable in a %s theme',
+    (scheme, foreground, hoverBackground) => {
+      const descriptor = createVscodeThemeDescriptor(
+        {
+          name: 'Loud hover',
+          type: scheme,
+          colors: { foreground, 'list.hoverBackground': hoverBackground },
+        },
+        undefined,
+        { id: 'loud-hover', fallback: THEME_PALETTES[scheme] },
+      );
+      const theme = createTheme(scheme, 'comfortable', descriptor);
+      const row = resolveRowVisualState(theme, { hovered: true });
+      expect(row.background.toLowerCase()).toBe(hoverBackground);
+      expect(colorContrast(theme.textDim, row.background)).toBeLessThan(4.5);
+      for (const color of [row.foreground, row.mutedForeground, row.icon])
+        expect(colorContrast(color, row.background)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  // The page accepts these focus colors, so nothing repairs them, but the tinted rows do not.
+  it.each([
+    ['light', '#000000', '#888888'],
+    ['dark', '#ffffff', '#6c6c6c'],
+  ] as const)(
+    'keeps the focus indicator visible on selected and hovered rows in a %s theme',
+    (scheme, accent, focusBorder) => {
+      const page = scheme === 'light' ? '#ffffff' : '#000000';
+      const descriptor = createVscodeThemeDescriptor(
+        {
+          name: 'Faint focus',
+          type: scheme,
+          colors: {
+            foreground: accent,
+            focusBorder,
+            'button.background': accent,
+            'editor.background': page,
+            'sideBar.background': page,
+            'panel.background': page,
+            'editorWidget.background': page,
+            'list.hoverBackground': focusBorder,
+          },
+        },
+        undefined,
+        { id: 'faint-focus', fallback: THEME_PALETTES[scheme] },
+      );
+      const theme = createTheme(scheme, 'comfortable', descriptor);
+      for (const state of [{ selected: true }, { hovered: true }]) {
+        const row = resolveRowVisualState(theme, state);
+        expect(colorContrast(theme.focus, row.background)).toBeLessThan(3);
+        expect(colorContrast(row.focusInner, row.background)).toBeGreaterThanOrEqual(3);
       }
     },
   );

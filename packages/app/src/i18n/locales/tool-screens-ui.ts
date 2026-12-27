@@ -83,6 +83,16 @@ export interface ToolScreensUiMessages {
   sectionCisco: string;
   sectionReachability: string;
   sectionExports: string;
+  chooseTool: string;
+  graphsSummary: string;
+  watchesSummary: string;
+  discoverySummary: string;
+  compareSummary: string;
+  portsSummary: string;
+  switchMapSummary: string;
+  ciscoSummary: string;
+  reachabilitySummary: string;
+  exportsSummary: string;
   headerSubtitle: string;
   newSeries: string;
   patternTrace: string;
@@ -388,6 +398,16 @@ export const toolScreensUiEn: ToolScreensUiMessages = {
   sectionCisco: 'Cisco snapshot',
   sectionReachability: 'Ping / trace',
   sectionExports: 'Exports',
+  chooseTool: 'Choose a tool',
+  graphsSummary: 'Performance history',
+  watchesSummary: 'Rules that check polled values',
+  discoverySummary: 'Find SNMP agents on a subnet',
+  compareSummary: 'Differences between two devices',
+  portsSummary: 'Status of the network interfaces',
+  switchMapSummary: 'Devices behind each switch port',
+  ciscoSummary: 'State of a Cisco device',
+  reachabilitySummary: 'Connectivity and route to a host',
+  exportsSummary: 'Files for monitoring systems',
   headerSubtitle: 'POLLS · GRAPHS · WATCHES · DISCOVERY · DIFF · PORTS · REACHABILITY · EXPORTS',
   newSeries: 'New series',
   patternTrace: 'Pattern trace',
@@ -696,6 +716,16 @@ export const toolScreensUiEs: ToolScreensUiMessages = {
   sectionCisco: 'Instantánea Cisco',
   sectionReachability: 'Ping / traza',
   sectionExports: 'Exportaciones',
+  chooseTool: 'Elegí una herramienta',
+  graphsSummary: 'Historial de rendimiento',
+  watchesSummary: 'Reglas que revisan valores sondeados',
+  discoverySummary: 'Buscá agentes SNMP en una subred',
+  compareSummary: 'Diferencias entre dos equipos',
+  portsSummary: 'Estado de las interfaces de red',
+  switchMapSummary: 'Equipos detrás de cada puerto',
+  ciscoSummary: 'Estado de un equipo Cisco',
+  reachabilitySummary: 'Conectividad y ruta hasta un host',
+  exportsSummary: 'Archivos para sistemas de monitoreo',
   headerSubtitle:
     'SONDEOS · GRÁFICOS · ALERTAS · DESCUBRIMIENTO · DIFERENCIAS · PUERTOS · ALCANCE · EXPORTACIONES',
   newSeries: 'Nueva serie',
@@ -816,8 +846,10 @@ export const toolScreensUiEs: ToolScreensUiMessages = {
   'sampleMode_rate-per-sec': 'tasa por segundo',
   patternNotConfirmed: 'El estado confirmado de los patrones no refleja {{change}}',
   patternRecoverFirst: 'Recuperá la persistencia de patrones antes de enviar otro cambio',
-  patternDiscardedRecover: 'Se descartaron los cambios de patrones en cola; recuperá la persistencia',
-  patternDiscardedReconcile: 'Se descartaron los cambios de patrones en cola; reconciliá la persistencia',
+  patternDiscardedRecover:
+    'Se descartaron los cambios de patrones en cola; recuperá la persistencia',
+  patternDiscardedReconcile:
+    'Se descartaron los cambios de patrones en cola; reconciliá la persistencia',
   patternChange_start: 'el inicio de la sesión de patrones',
   patternChange_annotate: 'la anotación del patrón',
   patternChange_cancel: 'la cancelación de la sesión de patrones',
@@ -1022,6 +1054,16 @@ export const toolScreensUiPt: ToolScreensUiMessages = {
   sectionCisco: 'Snapshot Cisco',
   sectionReachability: 'Ping / rota',
   sectionExports: 'Exportações',
+  chooseTool: 'Escolha uma ferramenta',
+  graphsSummary: 'Histórico de desempenho',
+  watchesSummary: 'Regras que verificam valores coletados',
+  discoverySummary: 'Encontre agentes SNMP em uma sub-rede',
+  compareSummary: 'Diferenças entre dois equipamentos',
+  portsSummary: 'Estado das interfaces de rede',
+  switchMapSummary: 'Equipamentos em cada porta do switch',
+  ciscoSummary: 'Estado de um equipamento Cisco',
+  reachabilitySummary: 'Conectividade e rota até um host',
+  exportsSummary: 'Arquivos para sistemas de monitoramento',
   headerSubtitle:
     'COLETAS · GRÁFICOS · ALERTAS · DESCOBERTA · DIFERENÇAS · PORTAS · ALCANCE · EXPORTAÇÕES',
   newSeries: 'Nova série',
@@ -1140,8 +1182,10 @@ export const toolScreensUiPt: ToolScreensUiMessages = {
   'sampleMode_rate-per-sec': 'taxa por segundo',
   patternNotConfirmed: 'O estado confirmado dos padrões não reflete {{change}}',
   patternRecoverFirst: 'Recupere a persistência dos padrões antes de enviar outra alteração',
-  patternDiscardedRecover: 'As alterações de padrões na fila foram descartadas; recupere a persistência',
-  patternDiscardedReconcile: 'As alterações de padrões na fila foram descartadas; reconcilie a persistência',
+  patternDiscardedRecover:
+    'As alterações de padrões na fila foram descartadas; recupere a persistência',
+  patternDiscardedReconcile:
+    'As alterações de padrões na fila foram descartadas; reconcilie a persistência',
   patternChange_start: 'o início da sessão de padrões',
   patternChange_annotate: 'a anotação do padrão',
   patternChange_cancel: 'o cancelamento da sessão de padrões',
@@ -1337,6 +1381,16 @@ export const toolScreensUiFr: ToolScreensUiMessages = {
   sectionCisco: 'Instantané Cisco',
   sectionReachability: 'Ping / trace',
   sectionExports: 'Exportations',
+  chooseTool: 'Choisir un outil',
+  graphsSummary: 'Historique des performances',
+  watchesSummary: 'Règles sur les valeurs relevées',
+  discoverySummary: 'Trouver les agents SNMP d’un sous-réseau',
+  compareSummary: 'Différences entre deux équipements',
+  portsSummary: 'État des interfaces réseau',
+  switchMapSummary: 'Équipements derrière chaque port',
+  ciscoSummary: 'État d’un équipement Cisco',
+  reachabilitySummary: 'Connectivité et route vers un hôte',
+  exportsSummary: 'Fichiers pour les outils de supervision',
   headerSubtitle:
     'INTERROGATIONS · GRAPHIQUES · SURVEILLANCES · DÉCOUVERTE · DIFFÉRENCES · PORTS · ACCESSIBILITÉ · EXPORTATIONS',
   newSeries: 'Nouvelle série',
@@ -1457,9 +1511,12 @@ export const toolScreensUiFr: ToolScreensUiMessages = {
   sampleMode_delta: 'écart',
   'sampleMode_rate-per-sec': 'débit par seconde',
   patternNotConfirmed: 'L’état confirmé des motifs ne reflète pas {{change}}',
-  patternRecoverFirst: 'Rétablissez l’enregistrement des motifs avant d’envoyer une autre modification',
-  patternDiscardedRecover: 'Les modifications de motifs en attente ont été abandonnées ; rétablissez l’enregistrement',
-  patternDiscardedReconcile: 'Les modifications de motifs en attente ont été abandonnées ; réconciliez l’enregistrement',
+  patternRecoverFirst:
+    'Rétablissez l’enregistrement des motifs avant d’envoyer une autre modification',
+  patternDiscardedRecover:
+    'Les modifications de motifs en attente ont été abandonnées ; rétablissez l’enregistrement',
+  patternDiscardedReconcile:
+    'Les modifications de motifs en attente ont été abandonnées ; réconciliez l’enregistrement',
   patternChange_start: 'le démarrage de la session de motifs',
   patternChange_annotate: 'l’annotation du motif',
   patternChange_cancel: 'l’annulation de la session de motifs',
@@ -1665,6 +1722,16 @@ export const toolScreensUiAr: ToolScreensUiMessages = {
   sectionCisco: 'لقطة Cisco',
   sectionReachability: 'Ping / تتبع المسار',
   sectionExports: 'عمليات التصدير',
+  chooseTool: 'اختر أداة',
+  graphsSummary: 'سجل الأداء',
+  watchesSummary: 'قواعد تفحص القيم المستطلعة',
+  discoverySummary: 'ابحث عن وكلاء SNMP في شبكة فرعية',
+  compareSummary: 'الفروق بين جهازين',
+  portsSummary: 'حالة واجهات الشبكة',
+  switchMapSummary: 'الأجهزة خلف كل منفذ في المبدّل',
+  ciscoSummary: 'حالة جهاز Cisco',
+  reachabilitySummary: 'الاتصال والمسار إلى مضيف',
+  exportsSummary: 'ملفات لأنظمة المراقبة',
   headerSubtitle:
     'الاستقصاءات · المخططات · المراقبة · الاكتشاف · الفروق · المنافذ · الوصول · التصدير',
   newSeries: 'سلسلة جديدة',

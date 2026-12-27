@@ -584,7 +584,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipFocusOuter: { borderWidth: 2, borderRadius: 8, margin: -2 },
+  // A long name wraps inside its chip instead of leaving the row.
+  chipFocusOuter: { borderWidth: 2, borderRadius: 8, margin: -2, flexShrink: 1, maxWidth: '100%' },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',

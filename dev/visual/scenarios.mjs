@@ -22,7 +22,7 @@ export const SCREENS = [
   { id: 'administration', route: 'browse', admin: true },
 ];
 
-const SELECTION = ['browse', 'query', 'traps', 'settings', 'administration'];
+const SELECTION = ['browse', 'query', 'traps', 'tools', 'settings', 'administration'];
 
 export const CASES = [
   ...SCREENS.flatMap((screen) =>

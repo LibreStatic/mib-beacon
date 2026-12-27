@@ -98,7 +98,9 @@ function CategoryRow({
           minHeight: t.density.controlMinHeight,
           backgroundColor: colors?.background ?? 'transparent',
           borderBottomColor: t.components.divider,
-          borderStartColor: focused ? t.focus : (colors?.border ?? 'transparent'),
+          borderStartColor: focused
+            ? (colors?.focusInner ?? t.focus)
+            : (colors?.border ?? 'transparent'),
         },
       ]}
     >
