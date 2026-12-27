@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { a11yState } from './a11y';
 import { focusBorder } from './focus-ring';
 import { Icon } from './icon';
@@ -39,7 +39,9 @@ export function SegmentedControl<T extends string | number>({
   const t = useTheme();
   // Native rounds the text widths, and a group that fits exactly can still wrap its last segment.
   // Few segments stay on one line there, and their text gives way when the space is short.
-  const oneLine = Platform.OS !== 'web' && options.length <= 4;
+  // Large text would break inside a word there, so the segments wrap as they do on the web.
+  const largeText = useWindowDimensions().fontScale > 1.1;
+  const oneLine = Platform.OS !== 'web' && options.length <= 4 && !largeText;
   const [focused, setFocused] = useState<T | null>(null);
   // A segment that becomes disabled loses focus without a blur event.
   if (focused !== null && (disabled || options.find((item) => item.value === focused)?.disabled)) {

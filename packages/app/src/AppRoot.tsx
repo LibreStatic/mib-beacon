@@ -1268,6 +1268,8 @@ function BottomNavigation({
             </View>
             <Text
               numberOfLines={1}
+              // Five labels share the width: larger text would cut the longest one.
+              maxFontSizeMultiplier={1.15}
               style={[
                 styles.tabLabel,
                 {

@@ -174,7 +174,7 @@ export function AgentChips({
   onToggle: (id: string) => void;
 }) {
   return (
-    <Row style={styles.wrap}>
+    <Row style={[styles.wrap, styles.chips]}>
       {agents.map((agent) => (
         <Chip
           key={agent.id}
@@ -189,6 +189,8 @@ export function AgentChips({
 
 export const styles = StyleSheet.create({
   wrap: { flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  /** Chips inside another row take the width that is left and wrap there. */
+  chips: { flexShrink: 1, minWidth: 0 },
   between: { justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   block: { gap: 8, minWidth: 0 },
   heading: { fontSize: 16, fontWeight: '600' },

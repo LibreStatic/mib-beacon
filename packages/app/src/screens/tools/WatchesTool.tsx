@@ -329,11 +329,13 @@ export function WatchesTool({
               style={styles.select}
               options={series.map((item) => ({ value: item.id, label: item.name }))}
             />
-            <Field
-              label={translate('toolScreens.name')}
-              value={tool.name}
-              onChangeText={tool.setName}
-            />
+            <View style={local.nameField}>
+              <Field
+                label={translate('toolScreens.name')}
+                value={tool.name}
+                onChangeText={tool.setName}
+              />
+            </View>
             <Field
               label={translate('toolScreens.threshold')}
               value={tool.threshold}
@@ -426,6 +428,8 @@ export function WatchesTool({
 
 const local = StyleSheet.create({
   operators: { direction: 'ltr' },
+  /** Wide enough for the suggested name; the row wraps before it gets narrower. */
+  nameField: { flexGrow: 2, flexShrink: 1, flexBasis: 160, minWidth: 0 },
   actionSection: { gap: 6, minWidth: 0 },
   cell: { minWidth: 0, gap: 2 },
   name: { fontSize: 14, fontWeight: '600' },
