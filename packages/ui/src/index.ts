@@ -100,3 +100,4 @@ export { Section } from './section';
 export { ListRow, type ListRowProps } from './list-row';
 export { SearchField, type SearchFieldProps } from './search-field';
 export * from './roving';
+export { resolveRowVisualState } from './component-states';

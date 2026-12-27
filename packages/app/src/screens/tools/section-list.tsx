@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { a11yState, Icon, Text, useTheme, type IconName } from '@mibbeacon/ui';
+import {
+  a11yState,
+  Icon,
+  resolveRowVisualState,
+  Text,
+  useTheme,
+  type IconName,
+} from '@mibbeacon/ui';
 import type { MessageKey } from '../../i18n';
 import { useTranslate } from '../../i18n/context';
 import type { ToolSection } from './shared';
@@ -111,7 +118,7 @@ function SectionRow({
   const t = useTheme();
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
-  const colors = active ? t.components.selected : null;
+  const colors = resolveRowVisualState(t, { selected: active, hovered });
   return (
     <Pressable
       accessibilityRole="button"
@@ -127,26 +134,24 @@ function SectionRow({
         styles.row,
         {
           minHeight: t.density.controlMinHeight,
-          backgroundColor:
-            colors?.background ?? (hovered ? t.components.hover.background : 'transparent'),
+          backgroundColor: colors.background,
           borderBottomColor: t.components.divider,
-          borderStartColor: focused ? t.focus : (colors?.border ?? 'transparent'),
+          borderStartColor: focused
+            ? t.focus
+            : active
+              ? t.components.selected.border
+              : 'transparent',
         },
       ]}
     >
-      <Icon name={icon} size={20} color={colors?.icon ?? t.text} />
+      <Icon name={icon} size={20} color={colors.icon} />
       <View style={styles.copy}>
         <Text
-          style={[
-            styles.title,
-            { color: colors?.foreground ?? t.text, fontWeight: active ? '800' : '600' },
-          ]}
+          style={[styles.title, { color: colors.foreground, fontWeight: active ? '800' : '600' }]}
         >
           {title}
         </Text>
-        <Text style={[styles.summary, { color: colors?.mutedForeground ?? t.textDim }]}>
-          {summary}
-        </Text>
+        <Text style={[styles.summary, { color: colors.mutedForeground }]}>{summary}</Text>
       </View>
     </Pressable>
   );

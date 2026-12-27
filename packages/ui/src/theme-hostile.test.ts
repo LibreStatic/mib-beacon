@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveButtonVisualState } from './component-states';
+import { resolveButtonVisualState, resolveRowVisualState } from './component-states';
 import { CODE_OSS_DEFAULT_THEMES } from './default-themes';
 import { colorContrast, createVscodeThemeDescriptor, opaqueColor } from './vscode-theme';
 import { createTheme, THEME_PALETTES } from './theme-values';
@@ -32,6 +32,31 @@ describe('hostile imported themes', () => {
           expect(colorContrast(button.foreground, button.background)).toBeGreaterThanOrEqual(4.5);
         }
       }
+    },
+  );
+
+  // The body text passes on these hover colors, so nothing repairs them, but dim text does not.
+  it.each([
+    ['light', '#000000', '#888888'],
+    ['dark', '#ffffff', '#6f6f6f'],
+  ] as const)(
+    'keeps both lines of a hovered navigation row readable in a %s theme',
+    (scheme, foreground, hoverBackground) => {
+      const descriptor = createVscodeThemeDescriptor(
+        {
+          name: 'Loud hover',
+          type: scheme,
+          colors: { foreground, 'list.hoverBackground': hoverBackground },
+        },
+        undefined,
+        { id: 'loud-hover', fallback: THEME_PALETTES[scheme] },
+      );
+      const theme = createTheme(scheme, 'comfortable', descriptor);
+      const row = resolveRowVisualState(theme, { hovered: true });
+      expect(row.background.toLowerCase()).toBe(hoverBackground);
+      expect(colorContrast(theme.textDim, row.background)).toBeLessThan(4.5);
+      for (const color of [row.foreground, row.mutedForeground, row.icon])
+        expect(colorContrast(color, row.background)).toBeGreaterThanOrEqual(4.5);
     },
   );
 

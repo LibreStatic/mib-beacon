@@ -117,7 +117,9 @@ export function Tabs<T extends string>({
             const active = tab.key === value;
             const selected = t.components.selected;
             const color = !active
-              ? t.text
+              ? hovered === tab.key
+                ? t.components.hover.foreground
+                : t.text
               : stacked
                 ? selected.foreground
                 : t.components.primaryButton.foreground;

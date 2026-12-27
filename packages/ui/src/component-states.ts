@@ -100,3 +100,24 @@ export function resolveChipVisualState(
     focusOuter: focused ? theme.components.primaryButton.focusOuter : 'transparent',
   };
 }
+
+/**
+ * A navigation row with a title and dim copy. The dim text color is only readable on the page
+ * surfaces, so a hovered row uses the foreground checked against the hover background.
+ */
+export function resolveRowVisualState(
+  theme: Theme,
+  { selected = false, hovered = false }: { selected?: boolean; hovered?: boolean },
+): { background: string; foreground: string; mutedForeground: string; icon: string } {
+  if (selected) return theme.components.selected;
+  if (hovered) {
+    const { background, foreground } = theme.components.hover;
+    return { background, foreground, mutedForeground: foreground, icon: foreground };
+  }
+  return {
+    background: 'transparent',
+    foreground: theme.text,
+    mutedForeground: theme.textDim,
+    icon: theme.text,
+  };
+}
