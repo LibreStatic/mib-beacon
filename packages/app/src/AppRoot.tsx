@@ -1,8 +1,9 @@
 import { useEngineInfo } from './use-engine-info';
 import { useCallback, useContext, useEffect, useMemo, useState, useRef } from 'react';
-import { Alert, Linking, Platform, View, Pressable, StyleSheet } from 'react-native';
+import { Alert, Linking, Platform, View, StyleSheet } from 'react-native';
 import { ThemeRecoveryBoundary } from './components/ThemeRecoveryBoundary';
 import {
+  FocusPressable,
   a11yState,
   Button,
   CODE_OSS_DEFAULT_THEMES,
@@ -1164,7 +1165,7 @@ function MobileHeaderAction({
 }) {
   const t = useTheme();
   return (
-    <Pressable
+    <FocusPressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
@@ -1175,7 +1176,7 @@ function MobileHeaderAction({
       ]}
     >
       <Icon name={icon} size={22} color={t.accent} />
-    </Pressable>
+    </FocusPressable>
   );
 }
 
@@ -1234,7 +1235,7 @@ function BottomNavigation({
         const destination = item.key === 'more' ? null : item.key;
         const active = item.key === 'more' ? isCompactOverflowTab(tab) : item.key === tab;
         return (
-          <Pressable
+          <FocusPressable
             key={item.key}
             onPress={destination ? () => onSelect(destination) : onMore}
             accessibilityRole="tab"
@@ -1282,7 +1283,7 @@ function BottomNavigation({
             >
               {item.label}
             </Text>
-          </Pressable>
+          </FocusPressable>
         );
       })}
     </View>
@@ -1315,7 +1316,7 @@ function CompactMoreDialog({
     >
       <View accessibilityRole="menu" style={styles.moreMenu}>
         {destinations.map((item) => (
-          <Pressable
+          <FocusPressable
             key={item.key}
             accessibilityRole="menuitem"
             accessibilityLabel={item.label}
@@ -1337,7 +1338,7 @@ function CompactMoreDialog({
               </Label>
             </View>
             <Icon name="chevron-right" size={16} color={t.textDim} />
-          </Pressable>
+          </FocusPressable>
         ))}
         <ListRow
           icon="help"
@@ -1408,7 +1409,7 @@ function ResolverConsentModal({
           {translate('shellUi.consent.hosts', { hosts: sourceHosts.join(', ') })}
         </Label>
       ) : null}
-      <Pressable
+      <FocusPressable
         accessibilityRole="checkbox"
         accessibilityLabel={translate('shellUi.consent.askAgainLabel')}
         {...a11yState({ checked: askAgain }, 'checkbox')}
@@ -1424,7 +1425,7 @@ function ResolverConsentModal({
           <Text style={{ color: t.accentText, fontWeight: '900' }}>{askAgain ? '✓' : ''}</Text>
         </View>
         <Text style={{ color: t.text, fontSize: 13 }}>{translate('shellUi.consent.askAgain')}</Text>
-      </Pressable>
+      </FocusPressable>
       {!askAgain ? (
         <Label tone="warn" size={11}>
           {translate('shellUi.consent.remembered')}

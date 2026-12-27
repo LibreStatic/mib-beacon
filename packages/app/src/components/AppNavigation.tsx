@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
@@ -9,6 +8,7 @@ import {
   type NativeSyntheticEvent,
 } from 'react-native';
 import {
+  FocusPressable,
   a11yState,
   Icon,
   Text,
@@ -49,7 +49,7 @@ function NavigationItem({
   const t = useTheme();
   const [hovered, setHovered] = useState(false);
   return (
-    <Pressable
+    <FocusPressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={item.label}
@@ -135,7 +135,7 @@ function NavigationItem({
           </Text>
         </View>
       ) : null}
-    </Pressable>
+    </FocusPressable>
   );
 }
 
@@ -347,7 +347,7 @@ function NavigationAction({
 }) {
   const t = useTheme();
   return (
-    <Pressable
+    <FocusPressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
@@ -372,7 +372,7 @@ function NavigationAction({
           {shortLabel}
         </Text>
       ) : null}
-    </Pressable>
+    </FocusPressable>
   );
 }
 

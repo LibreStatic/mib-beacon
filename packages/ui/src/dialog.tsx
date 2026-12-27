@@ -5,13 +5,14 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { getResponsiveMode } from './breakpoints';
+import { FocusPressable, FocusRing } from './focus-pressable';
+import { useFocusRing } from './focus-ring';
 import { IconButton } from './icon-button';
 import { Card, Label, MotionView, SectionTitle, useMotionResolution } from './primitives';
 import type { MotionResolution } from './motion';
@@ -115,6 +116,7 @@ export function Dialog({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [dialogId, dismissable, onRequestClose, visible]);
 
+  const headingRing = useFocusRing();
   const focusHeading = () => {
     if (Platform.OS === 'web') {
       (heading.current as unknown as FocusTarget)?.focus?.();
@@ -155,7 +157,8 @@ export function Dialog({
         accessibilityViewIsModal
         accessibilityLabel={title}
       >
-        <Pressable
+        <FocusPressable
+          focusColor="#ffffff"
           style={StyleSheet.absoluteFill}
           accessibilityRole="button"
           accessibilityLabel={closeAccessibilityLabel ?? strings.closeNamed(title)}
@@ -189,6 +192,9 @@ export function Dialog({
                   accessible
                   accessibilityRole="header"
                   accessibilityLabel={title}
+                  // An accessible view is a Tab stop on Android.
+                  onFocus={headingRing.onFocus}
+                  onBlur={headingRing.onBlur}
                 >
                   <SectionTitle>{title}</SectionTitle>
                   {subtitle ? (
@@ -196,6 +202,7 @@ export function Dialog({
                       {subtitle}
                     </Label>
                   ) : null}
+                  {headingRing.focused && Platform.OS !== 'web' ? <FocusRing /> : null}
                 </View>
                 {headerAccessory}
                 <IconButton

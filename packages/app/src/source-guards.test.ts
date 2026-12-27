@@ -58,4 +58,15 @@ describe('source guards', () => {
     expect(themedSwitchSource).toContain('activeThumbColor: current.thumb');
     expect(themedSwitchSource).not.toContain('<Pressable');
   });
+
+  it('gives every pressable of the app a visible keyboard focus', () => {
+    // A plain Pressable shows no focus on Android. The exceptions are the web-only editor and the
+    // recovery screen, which renders without a theme.
+    const exempt = ['MibSourceEditor.web.tsx', 'ThemeRecoveryBoundary.tsx'];
+    const offenders = files
+      .filter((file) => !exempt.some((name) => file.endsWith(name)))
+      .filter((file) => /<Pressable\b/.test(readFileSync(file, 'utf-8')))
+      .map((file) => file.replace(SRC, 'src'));
+    expect(offenders).toEqual([]);
+  });
 });

@@ -75,6 +75,7 @@ describe('hostile imported themes', () => {
           colors: {
             foreground: accent,
             focusBorder,
+            'sideBar.border': accent,
             'button.background': accent,
             'editor.background': page,
             'sideBar.background': page,
@@ -92,6 +93,43 @@ describe('hostile imported themes', () => {
         expect(colorContrast(theme.focus, row.background)).toBeLessThan(3);
         expect(colorContrast(row.focusInner, row.background)).toBeGreaterThanOrEqual(3);
       }
+    },
+  );
+
+  it.each(['light', 'dark'] as const)(
+    'gives a %s theme whose focus repeats its border a focus color of its own',
+    (scheme) => {
+      const page = scheme === 'light' ? '#ffffff' : '#000000';
+      const descriptor = createVscodeThemeDescriptor(
+        {
+          name: 'One gray',
+          type: scheme,
+          colors: {
+            focusBorder: '#888888',
+            'sideBar.border': '#888888',
+            'button.background': '#888888',
+            'editor.background': page,
+            'sideBar.background': page,
+            'input.background': page,
+          },
+        },
+        undefined,
+        { id: 'one-gray', fallback: THEME_PALETTES[scheme] },
+      );
+      const theme = createTheme(scheme, 'comfortable', descriptor);
+      expect(colorContrast(theme.focus, theme.border)).toBeGreaterThanOrEqual(3);
+      expect(colorContrast(theme.focus, theme.bg)).toBeGreaterThanOrEqual(3);
+      // Android darkens the focused control, ring and fill alike, by about 7 %.
+      const dimmed = (color: string) =>
+        `#${[1, 3, 5]
+          .map((at) =>
+            Math.round(Number.parseInt(color.slice(at, at + 2), 16) * 0.926)
+              .toString(16)
+              .padStart(2, '0'),
+          )
+          .join('')}`;
+      const { background, focusInner } = theme.components.primaryButton;
+      expect(colorContrast(dimmed(focusInner), dimmed(background))).toBeGreaterThanOrEqual(3);
     },
   );
 

@@ -21,6 +21,7 @@ vi.mock('react-native', () => ({
   View: 'View',
 }));
 vi.mock('@mibbeacon/ui', () => ({
+  FocusPressable: 'Pressable',
   Button: 'Button',
   isRtlLayout: () => false,
   useTheme: () => ({ accentSoft: '#123456', border: '#abcdef', components: { divider: '#abc' } }),

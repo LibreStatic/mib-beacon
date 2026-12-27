@@ -1,11 +1,19 @@
 import { act, createElement } from 'react';
 import { createRoot } from 'test-renderer';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const platform = vi.hoisted(() => ({ OS: 'web' }));
+vi.mock('react-native', () => ({ Platform: platform }));
+
 import { focusBorder, useFocusRing } from './focus-ring';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('focus ring', () => {
+  beforeEach(() => {
+    platform.OS = 'web';
+  });
+
   it('keeps the outer size of a control when the border grows', () => {
     const resting = focusBorder(false, 16, 10);
     const focused = focusBorder(true, 16, 10);
@@ -36,6 +44,20 @@ describe('focus ring', () => {
     render(true);
     expect(ring.focused).toBe(false);
     render(false);
+    expect(ring.focused).toBe(false);
+  });
+
+  it('keeps the ring of a disabled control on Android, which keeps its focus', () => {
+    platform.OS = 'android';
+    let ring!: ReturnType<typeof useFocusRing>;
+    function Probe() {
+      ring = useFocusRing(true);
+      return null;
+    }
+    act(() => createRoot().render(createElement(Probe)));
+    act(() => ring.onFocus());
+    expect(ring.focused).toBe(true);
+    act(() => ring.onBlur());
     expect(ring.focused).toBe(false);
   });
 });

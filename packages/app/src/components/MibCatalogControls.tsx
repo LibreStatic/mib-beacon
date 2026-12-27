@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
 import {
+  FocusPressable,
   a11yState,
   Button,
   Dialog,
@@ -138,7 +139,7 @@ function ModuleChoice({
   const t = useTheme();
   const colors = t.components.selected;
   return (
-    <Pressable
+    <FocusPressable
       accessibilityRole="button"
       accessibilityLabel={translate('mibEditor.focusName', { name })}
       {...a11yState({ selected })}
@@ -177,7 +178,7 @@ function ModuleChoice({
       <Mono size={12}>
         <Text style={{ color: selected ? colors.mutedForeground : t.textDim }}>{count}</Text>
       </Mono>
-    </Pressable>
+    </FocusPressable>
   );
 }
 

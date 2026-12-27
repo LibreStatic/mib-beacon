@@ -25,6 +25,7 @@ export {
   useModalAnimation,
   MotionProvider,
 } from './primitives';
+export { FocusPressable, type FocusPressableProps } from './focus-pressable';
 export { resolveSwitchColors } from './switch-colors';
 export { resolveButtonState } from './button-state';
 export { Text, type TextTone } from './text';

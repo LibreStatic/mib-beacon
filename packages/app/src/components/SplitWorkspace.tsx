@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   BackHandler,
   Platform,
-  Pressable,
   StyleSheet,
   View,
   type LayoutChangeEvent,
@@ -10,7 +9,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { NativeDividerDrag } from './NativeDividerDrag';
-import { Button, isRtlLayout, useTheme } from '@mibbeacon/ui';
+import { FocusPressable, Button, isRtlLayout, useTheme } from '@mibbeacon/ui';
 import {
   adjustSplitRatio,
   canFitSplit,
@@ -495,7 +494,8 @@ export function SplitWorkspace({
       onLayout={onLayout}
     >
       {drawerOpen && primaryDrawer ? (
-        <Pressable
+        <FocusPressable
+          focusColor="#ffffff"
           key="drawer-backdrop"
           accessibilityRole="button"
           accessibilityLabel={translate('queryUi.closeNamed', {
@@ -546,7 +546,7 @@ export function SplitWorkspace({
             )
           }
         >
-          <Pressable
+          <FocusPressable
             ref={dividerRef}
             accessibilityRole="adjustable"
             accessibilityLabel={
@@ -579,7 +579,7 @@ export function SplitWorkspace({
             ]}
           >
             <View style={[styles.divider, { backgroundColor: t.components.divider }]} />
-          </Pressable>
+          </FocusPressable>
         </NativeDividerDrag>
       ) : null}
       <View

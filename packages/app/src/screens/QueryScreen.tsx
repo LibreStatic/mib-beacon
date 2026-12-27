@@ -7,8 +7,9 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { View, FlatList, Pressable, ScrollView, Share, StyleSheet } from 'react-native';
+import { View, FlatList, ScrollView, Share, StyleSheet } from 'react-native';
 import {
+  FocusPressable,
   a11yState,
   Button,
   Card,
@@ -777,7 +778,7 @@ export function QueryScreen({
                   },
                 ]}
               >
-                <Pressable
+                <FocusPressable
                   accessibilityRole="button"
                   accessibilityLabel={presentation.pinLabel}
                   {...a11yState({ selected: presentation.pinned })}
@@ -793,8 +794,8 @@ export function QueryScreen({
                     strokeWidth={presentation.pinned ? 3 : 1.5}
                     color={presentation.selected ? tint.icon : t.textDim}
                   />
-                </Pressable>
-                <Pressable
+                </FocusPressable>
+                <FocusPressable
                   accessibilityRole="tab"
                   {...rovingProps(presentation.selected)}
                   accessibilityLabel={queryResultTabAccessibilityLabel(tab)}
@@ -814,8 +815,8 @@ export function QueryScreen({
                   >
                     {tab.title}
                   </Text>
-                </Pressable>
-                <Pressable
+                </FocusPressable>
+                <FocusPressable
                   accessibilityRole="button"
                   accessibilityLabel={presentation.closeLabel}
                   {...a11yState({ disabled: presentation.closeDisabled })}
@@ -837,7 +838,7 @@ export function QueryScreen({
                           : t.textDim
                     }
                   />
-                </Pressable>
+                </FocusPressable>
               </View>
             );
           })}
@@ -1421,7 +1422,7 @@ export function QueryScreen({
           const selected = queryPane === item.pane;
           const attention = item.pane === 'results' && Boolean(error);
           return (
-            <Pressable
+            <FocusPressable
               key={item.pane}
               accessibilityRole="tab"
               {...rovingProps(selected)}
@@ -1462,7 +1463,7 @@ export function QueryScreen({
               >
                 {item.detail}
               </Text>
-            </Pressable>
+            </FocusPressable>
           );
         })}
       </View>

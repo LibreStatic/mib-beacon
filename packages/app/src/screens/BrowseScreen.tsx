@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   View,
-  Pressable,
   FlatList,
   Platform,
   Share,
@@ -12,6 +11,7 @@ import {
   type TextStyle,
 } from 'react-native';
 import {
+  FocusPressable,
   a11yState,
   Button,
   Dialog,
@@ -357,7 +357,7 @@ export function BrowseScreen({
             )
           }
           renderItem={({ item }) => (
-            <Pressable
+            <FocusPressable
               onPress={() => pickHit(item.oid)}
               {...contextProps(item)}
               disabled={searchPhase === 'opening'}
@@ -378,7 +378,7 @@ export function BrowseScreen({
                 </Mono>
               </View>
               {item.module ? <Pill text={item.module} /> : null}
-            </Pressable>
+            </FocusPressable>
           )}
         />
       ) : (
@@ -433,7 +433,7 @@ export function BrowseScreen({
                     style={[styles.guide, { borderStartColor: t.components.divider }]}
                   />
                 ))}
-                <Pressable
+                <FocusPressable
                   onPress={() =>
                     node.hasChildren
                       ? toggle(node)
@@ -452,8 +452,8 @@ export function BrowseScreen({
                     {disclosure ? <Icon name={disclosure} size={16} color={mutedColor} /> : null}
                   </View>
                   <KindGlyph kind={node.kind} />
-                </Pressable>
-                <Pressable
+                </FocusPressable>
+                <FocusPressable
                   onPress={() =>
                     void selectNode(engine, node.oid, ownsEngine).catch(() => undefined)
                   }
@@ -484,7 +484,7 @@ export function BrowseScreen({
                   <Text style={[styles.count, { color: mutedColor }]}>
                     {node.hasChildren ? node.childCount : ''}
                   </Text>
-                </Pressable>
+                </FocusPressable>
               </View>
             );
           }}
@@ -577,7 +577,7 @@ export function BrowseScreen({
         {browseHeader}
         {selected ? <DetailPanel unified={unified} stacked /> : navigator}
         {selected ? (
-          <Pressable
+          <FocusPressable
             accessibilityRole="button"
             accessibilityLabel={translate('queryUi.openControls')}
             onPress={() => {
@@ -598,7 +598,7 @@ export function BrowseScreen({
             >
               {translate('queryUi.runShort')}
             </Text>
-          </Pressable>
+          </FocusPressable>
         ) : null}
         <Dialog
           visible={Boolean(selected && consoleOpen)}

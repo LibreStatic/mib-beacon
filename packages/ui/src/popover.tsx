@@ -1,15 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Modal, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { getResponsiveMode } from './breakpoints';
 import { Dialog } from './dialog';
+import { FocusPressable } from './focus-pressable';
 import { isRtlLayout } from './direction';
 import { useSafeAreaBottomInset } from './safe-area';
 import { useUiStrings } from './strings';
@@ -117,7 +110,7 @@ export function Popover({
         </Dialog>
       ) : (
         <Modal visible={open && anchor !== null} transparent onRequestClose={onClose}>
-          <Pressable
+          <FocusPressable
             accessibilityRole="button"
             accessibilityLabel={strings.closeNamed(title)}
             focusable={false}

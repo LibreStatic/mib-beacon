@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import {
+  FocusPressable,
   a11yState,
   Icon,
   resolveRowVisualState,
@@ -120,7 +121,7 @@ function SectionRow({
   const [hovered, setHovered] = useState(false);
   const colors = resolveRowVisualState(t, { selected: active, hovered });
   return (
-    <Pressable
+    <FocusPressable
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${summary}`}
       {...a11yState({ selected: active })}
@@ -153,7 +154,7 @@ function SectionRow({
         </Text>
         <Text style={[styles.summary, { color: colors.mutedForeground }]}>{summary}</Text>
       </View>
-    </Pressable>
+    </FocusPressable>
   );
 }
 

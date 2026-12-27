@@ -27,8 +27,8 @@ export function resolveButtonVisualState(
       background: variant === 'text' ? 'transparent' : theme.components.disabled.background,
       foreground: theme.components.disabled.foreground,
       border: variant === 'text' ? 'transparent' : theme.components.disabled.border,
-      focusInner: 'transparent',
-      focusOuter: 'transparent',
+      focusInner: state.focused ? theme.focus : 'transparent',
+      focusOuter: state.focused ? theme.focus : 'transparent',
     };
   }
 

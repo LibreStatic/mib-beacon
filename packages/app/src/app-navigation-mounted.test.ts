@@ -32,6 +32,7 @@ const theme = {
 };
 
 vi.mock('@mibbeacon/ui', () => ({
+  FocusPressable: 'Pressable',
   a11yState: (state: object) => ({ accessibilityState: state }),
   useMotionResolution: () => 'full',
   useModalAnimation: (animation: string) => animation,

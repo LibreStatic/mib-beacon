@@ -1,13 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import {
-  FlatList,
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import { FlatList, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { a11yState } from './a11y';
 import { LtrText } from './direction';
 import { Menu, type MenuItem } from './menu';
@@ -22,6 +14,7 @@ import {
   type TableColumnLayout,
 } from './table-layout';
 import { Text } from './text';
+import { FocusPressable } from './focus-pressable';
 import { useTheme } from './theme';
 
 export interface DataColumn<Row> extends TableColumnLayout {
@@ -185,7 +178,7 @@ export function DataTable<Row>({
           },
         ]}
       >
-        <Pressable
+        <FocusPressable
           ref={(node) => {
             nodes.current.set(key, node);
           }}
@@ -204,7 +197,7 @@ export function DataTable<Row>({
           ]}
         >
           {content}
-        </Pressable>
+        </FocusPressable>
         {actions ? (
           <View style={styles.actions}>
             <Menu label={rowActionsLabel?.(row) ?? name} items={actions} />

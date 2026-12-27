@@ -1,15 +1,23 @@
 import { useState } from 'react';
+import { Platform } from 'react-native';
 
 /**
- * Focus state for a control that draws its own ring. A control that becomes disabled loses
- * focus without a blur event, so the state is dropped then; otherwise the ring stays behind
- * and several controls look focused at once.
+ * Whether a control that becomes disabled loses focus without a blur event, as in a browser.
+ * Android keeps the focus on it, and Tab stops at disabled controls too.
+ */
+export const disablingDropsFocus = () => Platform.OS === 'web';
+
+/**
+ * Focus state for a control that draws its own ring. Where disabling a control drops its focus,
+ * the state is dropped too; otherwise the ring stays behind and several controls look focused
+ * at once.
  */
 export function useFocusRing(disabled = false) {
   const [focused, setFocused] = useState(false);
-  if (disabled && focused) setFocused(false);
+  const dropped = disabled && disablingDropsFocus();
+  if (dropped && focused) setFocused(false);
   return {
-    focused: focused && !disabled,
+    focused: focused && !dropped,
     onFocus: () => setFocused(true),
     onBlur: () => setFocused(false),
   };

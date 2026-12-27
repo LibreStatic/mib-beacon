@@ -4,12 +4,12 @@ import {
   findNodeHandle,
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
 import {
+  FocusPressable,
   a11yState,
   Button,
   Card,
@@ -358,7 +358,7 @@ export function FileImportReviewModal() {
                     { borderColor: file.blocked ? t.error : t.components.divider },
                   ]}
                 >
-                  <Pressable
+                  <FocusPressable
                     accessibilityRole="checkbox"
                     accessibilityLabel={translate('mibEditor.includeFile', { path: file.path })}
                     {...a11yState({ checked, disabled: file.blocked }, 'checkbox')}
@@ -400,7 +400,7 @@ export function FileImportReviewModal() {
                             : 'mibEditor.skipped',
                       )}
                     />
-                  </Pressable>
+                  </FocusPressable>
                   <Label size={12}>
                     {translate('mibEditor.fileModules', {
                       names: file.modules.join(', ') || translate('mibEditor.none'),

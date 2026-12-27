@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { a11yState, Icon, Label, Text, useTheme } from '@mibbeacon/ui';
+import { StyleSheet, View } from 'react-native';
+import { FocusPressable, a11yState, Icon, Label, Text, useTheme } from '@mibbeacon/ui';
 import { useTranslate } from '../../i18n/context';
 import { ENGLISH_CATALOG } from '../../i18n/types';
 import type { SettingsSectionId } from '../../settings-navigation';
@@ -84,7 +84,7 @@ function CategoryRow({
   const [focused, setFocused] = useState(false);
   const colors = active ? t.components.selected : null;
   return (
-    <Pressable
+    <FocusPressable
       accessibilityRole="button"
       accessibilityLabel={summary ? `${title}, ${summary}` : title}
       {...a11yState({ selected: active })}
@@ -118,7 +118,7 @@ function CategoryRow({
         </Text>
       ) : null}
       <Icon name="chevron-right" size={16} color={colors?.foreground ?? t.textDim} />
-    </Pressable>
+    </FocusPressable>
   );
 }
 

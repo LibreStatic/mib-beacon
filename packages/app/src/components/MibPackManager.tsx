@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import type {
   ResolverPackConsentPreview,
   ResolverPackOperationHandle,
@@ -9,6 +9,7 @@ import type {
   ResolverPackSummary,
 } from '@mibbeacon/core/client';
 import {
+  FocusPressable,
   a11yState,
   Button,
   Chip,
@@ -431,7 +432,7 @@ export function MibPackManager() {
               { borderColor: pack.id === selectedId ? t.accent : t.components.divider },
             ]}
           >
-            <Pressable
+            <FocusPressable
               accessibilityRole="radio"
               {...rovingProps(
                 pack.id === selectedId ||
@@ -465,7 +466,7 @@ export function MibPackManager() {
                   installed: formatPackBytes(pack.installedBytes),
                 })}
               </Label>
-            </Pressable>
+            </FocusPressable>
             {pack.expired ? (
               <Label tone="warn" size={11}>
                 {translate('resolverUi.expired')}
