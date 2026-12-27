@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { resolveRowVisualState } from './component-states';
 import { useFocusRing } from './focus-ring';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { a11yState } from './a11y';
@@ -101,7 +102,13 @@ export function ListRow({
           ? t.components.hover.background
           : 'transparent',
     },
-    focused ? { borderColor: t.focus, borderWidth: 2, borderStartWidth: 3 } : null,
+    focused
+      ? {
+          borderColor: resolveRowVisualState(t, { selected, hovered }).focusInner,
+          borderWidth: 2,
+          borderStartWidth: 3,
+        }
+      : null,
   ];
   if (!onPress)
     return (

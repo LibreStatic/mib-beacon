@@ -60,6 +60,41 @@ describe('hostile imported themes', () => {
     },
   );
 
+  // The page accepts these focus colors, so nothing repairs them, but the tinted rows do not.
+  it.each([
+    ['light', '#000000', '#888888'],
+    ['dark', '#ffffff', '#6c6c6c'],
+  ] as const)(
+    'keeps the focus indicator visible on selected and hovered rows in a %s theme',
+    (scheme, accent, focusBorder) => {
+      const page = scheme === 'light' ? '#ffffff' : '#000000';
+      const descriptor = createVscodeThemeDescriptor(
+        {
+          name: 'Faint focus',
+          type: scheme,
+          colors: {
+            foreground: accent,
+            focusBorder,
+            'button.background': accent,
+            'editor.background': page,
+            'sideBar.background': page,
+            'panel.background': page,
+            'editorWidget.background': page,
+            'list.hoverBackground': focusBorder,
+          },
+        },
+        undefined,
+        { id: 'faint-focus', fallback: THEME_PALETTES[scheme] },
+      );
+      const theme = createTheme(scheme, 'comfortable', descriptor);
+      for (const state of [{ selected: true }, { hovered: true }]) {
+        const row = resolveRowVisualState(theme, state);
+        expect(colorContrast(theme.focus, row.background)).toBeLessThan(3);
+        expect(colorContrast(row.focusInner, row.background)).toBeGreaterThanOrEqual(3);
+      }
+    },
+  );
+
   it('keeps dim copy readable on the selection tint over every surface', () => {
     for (const descriptor of CODE_OSS_DEFAULT_THEMES) {
       const theme = createTheme(descriptor.scheme, 'comfortable', descriptor);

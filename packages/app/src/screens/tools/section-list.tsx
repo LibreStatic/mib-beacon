@@ -137,7 +137,7 @@ function SectionRow({
           backgroundColor: colors.background,
           borderBottomColor: t.components.divider,
           borderStartColor: focused
-            ? t.focus
+            ? colors.focusInner
             : active
               ? t.components.selected.border
               : 'transparent',

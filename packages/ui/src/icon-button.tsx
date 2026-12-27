@@ -82,7 +82,13 @@ export function IconButton({
               : (pressed || hovered) && !disabled && variant !== 'primary'
                 ? t.components.hover.background
                 : visual.background,
-            borderColor: focused ? t.focus : visual.border,
+            borderColor: focused
+              ? selected
+                ? t.components.selected.focusInner
+                : (pressed || hovered) && !disabled && variant !== 'primary'
+                  ? t.components.hover.focusInner
+                  : t.focus
+              : visual.border,
             borderWidth: focused ? 2 : 1,
           },
         ]}

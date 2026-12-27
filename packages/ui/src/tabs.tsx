@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { resolveRowVisualState } from './component-states';
 import { a11yState } from './a11y';
 import { isRtlLayout } from './direction';
 import { Icon } from './icon';
@@ -124,7 +125,11 @@ export function Tabs<T extends string>({
                 ? selected.foreground
                 : t.components.primaryButton.foreground;
             const fill = stacked ? selected.background : t.components.primaryButton.background;
-            const focusColor = active && !stacked ? t.components.primaryButton.focusInner : t.focus;
+            const focusColor =
+              active && !stacked
+                ? t.components.primaryButton.focusInner
+                : resolveRowVisualState(t, { selected: active, hovered: hovered === tab.key })
+                    .focusInner;
             return (
               <Pressable
                 key={tab.key}

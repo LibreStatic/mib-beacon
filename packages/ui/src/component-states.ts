@@ -102,22 +102,29 @@ export function resolveChipVisualState(
 }
 
 /**
- * A navigation row with a title and dim copy. The dim text color is only readable on the page
- * surfaces, so a hovered row uses the foreground checked against the hover background.
+ * A navigation row with a title and dim copy. The dim text and focus colors are only checked against
+ * the page surfaces, so selected and hovered rows use the ones checked against their own background.
  */
 export function resolveRowVisualState(
   theme: Theme,
   { selected = false, hovered = false }: { selected?: boolean; hovered?: boolean },
-): { background: string; foreground: string; mutedForeground: string; icon: string } {
+): {
+  background: string;
+  foreground: string;
+  mutedForeground: string;
+  icon: string;
+  focusInner: string;
+} {
   if (selected) return theme.components.selected;
   if (hovered) {
-    const { background, foreground } = theme.components.hover;
-    return { background, foreground, mutedForeground: foreground, icon: foreground };
+    const { background, foreground, focusInner } = theme.components.hover;
+    return { background, foreground, mutedForeground: foreground, icon: foreground, focusInner };
   }
   return {
     background: 'transparent',
     foreground: theme.text,
     mutedForeground: theme.textDim,
     icon: theme.text,
+    focusInner: theme.focus,
   };
 }
