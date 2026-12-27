@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { resolveRowVisualState } from './component-states';
-import { useFocusRing } from './focus-ring';
+import { edgeColors, useFocusRing } from './focus-ring';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { a11yState } from './a11y';
 import { LtrText } from './direction';
@@ -104,7 +104,7 @@ export function ListRow({
     },
     focused
       ? {
-          borderColor: resolveRowVisualState(t, { selected, hovered }).focusInner,
+          ...edgeColors(resolveRowVisualState(t, { selected, hovered }).focusInner),
           borderWidth: 2,
           borderStartWidth: 3,
         }

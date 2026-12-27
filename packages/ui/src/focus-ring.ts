@@ -23,6 +23,14 @@ export function useFocusRing(disabled = false) {
   };
 }
 
+/** Colors every edge: a color set on one edge at rest wins over a plain `borderColor`. */
+export const edgeColors = (color: string) => ({
+  borderTopColor: color,
+  borderEndColor: color,
+  borderBottomColor: color,
+  borderStartColor: color,
+});
+
 /**
  * A 2 px focused border that keeps the outer size of the 1 px resting one, so focusing a
  * control never moves it or its neighbours under the pointer.

@@ -271,6 +271,9 @@ const styles = StyleSheet.create({
   headingText: {
     flex: 1,
     gap: 2,
+    // Room for the focus ring without moving the title.
+    paddingHorizontal: 4,
+    marginHorizontal: -4,
   },
   body: {
     flexGrow: 0,

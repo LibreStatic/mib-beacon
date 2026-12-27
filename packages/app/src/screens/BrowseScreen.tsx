@@ -973,6 +973,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingEnd: 12,
+    // Room for the focus ring without moving the name.
+    paddingStart: 4,
+    marginStart: -4,
   },
   treeName: { flexShrink: 1, fontSize: 14 },
   strong: { fontWeight: '600' },
