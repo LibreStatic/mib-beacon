@@ -172,8 +172,12 @@ describe('every workspace renders its main content', () => {
       ),
     ];
     expect(rows).toHaveLength(9);
+    const detail = host.querySelector<HTMLElement>('[data-testid="tools-detail"]')!;
+    detail.scrollTop = 300;
     await act(async () => rows[8]!.click());
     expect(rows[8]!.getAttribute('aria-current')).toBe('page');
+    // The next tool opens at its top, not where the previous one was left.
+    expect(detail.scrollTop).toBe(0);
     expect(host.querySelector('[aria-level="2"], h2')?.textContent).toBe('Exports');
   });
 

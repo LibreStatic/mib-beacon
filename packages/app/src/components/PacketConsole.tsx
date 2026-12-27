@@ -511,36 +511,38 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
           <View style={[styles.consoleBody, { paddingTop: dockHeight }]}>
             {low ? null : controls}
             <View style={[styles.workspace, stacked ? styles.workspaceMobile : null]}>
-              <FlatList
-                ref={packetList}
-                style={[styles.packetList, stacked ? styles.packetListMobile : null]}
-                data={[...filtered].reverse()}
-                keyExtractor={({ id }) => id}
-                ListHeaderComponent={
-                  low ? (
-                    <>
-                      {controls}
-                      {inspector}
-                      {footer}
-                    </>
-                  ) : beside ? (
-                    footer
-                  ) : null
-                }
-                ListEmptyComponent={
-                  <Text style={styles.empty}>{translate('shellUi.packet.waiting')}</Text>
-                }
-                renderItem={({ item }) => (
-                  <PacketRow
-                    packet={item}
-                    selected={item.id === selected?.id}
-                    onPress={() => {
-                      setSelectedId(item.id);
-                      if (low) packetList.current?.scrollToOffset({ offset: 0, animated: false });
-                    }}
-                  />
-                )}
-              />
+              {/* Android does not draw an end border on a list, so the frame carries it. */}
+              <View style={[styles.packetList, stacked ? styles.packetListMobile : null]}>
+                <FlatList
+                  ref={packetList}
+                  data={[...filtered].reverse()}
+                  keyExtractor={({ id }) => id}
+                  ListHeaderComponent={
+                    low ? (
+                      <>
+                        {controls}
+                        {inspector}
+                        {footer}
+                      </>
+                    ) : beside ? (
+                      footer
+                    ) : null
+                  }
+                  ListEmptyComponent={
+                    <Text style={styles.empty}>{translate('shellUi.packet.waiting')}</Text>
+                  }
+                  renderItem={({ item }) => (
+                    <PacketRow
+                      packet={item}
+                      selected={item.id === selected?.id}
+                      onPress={() => {
+                        setSelectedId(item.id);
+                        if (low) packetList.current?.scrollToOffset({ offset: 0, animated: false });
+                      }}
+                    />
+                  )}
+                />
+              </View>
               {low ? null : inspector}
             </View>
             {beside || low ? null : footer}

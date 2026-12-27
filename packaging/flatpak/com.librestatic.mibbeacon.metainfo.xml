@@ -18,6 +18,10 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.9.1" date="2026-12-26" type="stable">
+      <url>https://github.com/LibreStatic/mib-beacon/releases/tag/v0.9.1</url>
+      <description><p>Each tool opens at its top, and on Android a line separates the lists in Tools and Settings from their content.</p></description>
+    </release>
     <release version="0.9.0" date="2026-12-26" type="stable">
       <url>https://github.com/LibreStatic/mib-beacon/releases/tag/v0.9.0</url>
       <description><p>Every tool is in one strip on phones and in a side list on wider windows. Text and controls no longer run into each other on phones.</p></description>
