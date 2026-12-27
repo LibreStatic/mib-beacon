@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { AutomationAction, PollSample, PollSeries, PollWatch } from '@mibbeacon/core/client';
 import {
@@ -337,19 +337,21 @@ export function WatchesTool({
               />
             </View>
           </Row>
-          <Row style={[styles.wrap, local.condition]}>
+          <Row style={local.condition}>
             {/* Comparison signs mirror in right-to-left text ("greater" would read "less"). */}
-            <View {...({ dir: 'ltr' } as object)} style={local.operators}>
-              <SegmentedControl
-                label={translate('toolScreens.operator')}
-                options={(['>', '<', '==', '!='] as const).map((value) => ({
-                  value,
-                  label: value,
-                }))}
-                value={tool.operator}
-                onChange={tool.setOperator}
-              />
-            </View>
+            <Labelled label={translate('toolScreens.operator')}>
+              <View {...({ dir: 'ltr' } as object)} style={local.operators}>
+                <SegmentedControl
+                  label={translate('toolScreens.operator')}
+                  options={(['>', '<', '==', '!='] as const).map((value) => ({
+                    value,
+                    label: value,
+                  }))}
+                  value={tool.operator}
+                  onChange={tool.setOperator}
+                />
+              </View>
+            </Labelled>
             <View style={local.threshold}>
               <Field
                 label={translate('toolScreens.threshold')}
@@ -358,15 +360,17 @@ export function WatchesTool({
                 keyboardType="numeric"
               />
             </View>
-            <SegmentedControl
-              label={translate('toolScreens.thresholdMode')}
-              options={[
-                { value: 'value' as const, label: translate('toolScreens.derivedRate') },
-                { value: 'raw' as const, label: translate('toolScreens.raw') },
-              ]}
-              value={tool.thresholdMode}
-              onChange={tool.setThresholdMode}
-            />
+            <Labelled label={translate('toolScreens.thresholdMode')}>
+              <SegmentedControl
+                label={translate('toolScreens.thresholdMode')}
+                options={[
+                  { value: 'value' as const, label: translate('toolScreens.derivedRate') },
+                  { value: 'raw' as const, label: translate('toolScreens.raw') },
+                ]}
+                value={tool.thresholdMode}
+                onChange={tool.setThresholdMode}
+              />
+            </Labelled>
           </Row>
           {tool.thresholdValid ? null : (
             <View accessibilityRole="alert">
@@ -428,8 +432,24 @@ export function WatchesTool({
   );
 }
 
+/** A visible label over a control that has none of its own. */
+function Labelled({ label, children }: { label: string; children: ReactNode }) {
+  const t = useTheme();
+  return (
+    <View style={local.labelled}>
+      <Text maxFontSizeMultiplier={1.3} style={[local.label, { color: t.text }]}>
+        {label}
+      </Text>
+      {children}
+    </View>
+  );
+}
+
 const local = StyleSheet.create({
-  condition: { alignItems: 'flex-end' },
+  // Every part has a label of the same height, so the controls line up from the top.
+  condition: { flexWrap: 'wrap', alignItems: 'flex-start', gap: 12 },
+  labelled: { gap: 4, minWidth: 0, maxWidth: '100%' },
+  label: { fontSize: 12, fontWeight: '600' },
   threshold: { width: 130 },
   operators: { direction: 'ltr' },
   /** Wide enough for the suggested name; the row wraps before it gets narrower. */

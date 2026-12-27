@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import type { AgentProfile, EngineAPI } from '@mibbeacon/core/client';
 import {
   Button,
@@ -195,7 +195,12 @@ export const styles = StyleSheet.create({
   block: { gap: 8, minWidth: 0 },
   heading: { fontSize: 16, fontWeight: '600' },
   hint: { fontSize: 13 },
-  fields: { flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 },
+  // Native misplaces the items of a wrapped row that is aligned to its end, so labels line up there.
+  fields: {
+    flexWrap: 'wrap',
+    alignItems: Platform.OS === 'web' ? 'flex-end' : 'flex-start',
+    gap: 12,
+  },
   select: { flexGrow: 1, flexShrink: 1, flexBasis: 200, minWidth: 0, maxWidth: 360 },
   surface: { gap: 12, minWidth: 0 },
   /** A table inside a surface drops its own boundary. */

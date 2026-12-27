@@ -256,9 +256,12 @@ export const SwitchPortMapper = forwardRef<
             style={styles.select}
             options={agents.map((agent) => ({ value: agent.id, label: agent.name }))}
           />
+        </Row>
+        <Row>
           <Button
             icon="add"
             title={translate('toolExports.addTarget')}
+            small
             variant="quiet"
             onPress={onAddTarget}
           />
@@ -464,7 +467,7 @@ const styles = StyleSheet.create({
   heading: { fontSize: 16, fontWeight: '600' },
   subheading: { fontSize: 15, fontWeight: '600' },
   hint: { fontSize: 13 },
-  fields: { flexWrap: 'wrap', alignItems: 'flex-end', gap: 8 },
+  fields: { gap: 8 },
   select: { flexGrow: 1, flexShrink: 1, flexBasis: 200, maxWidth: 360 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   probe: { gap: 6 },
