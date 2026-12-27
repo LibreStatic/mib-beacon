@@ -673,12 +673,7 @@ const styles = StyleSheet.create({
   heading: { fontSize: 16, fontWeight: '600' },
   hint: { fontSize: 13 },
   wrap: { flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  // Native misplaces the items of a wrapped row that is aligned to its end, so labels line up there.
-  fields: {
-    flexWrap: 'wrap',
-    alignItems: Platform.OS === 'web' ? 'flex-end' : 'flex-start',
-    gap: 12,
-  },
+  fields: { flexWrap: 'wrap', alignItems: 'flex-end', gap: 12 },
   between: { justifyContent: 'space-between', gap: 8 },
   flush: { borderWidth: 0, borderRadius: 0 },
   override: { gap: 8, paddingVertical: 8 },
