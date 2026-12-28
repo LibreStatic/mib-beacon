@@ -1,6 +1,6 @@
 import { ENGLISH_CATALOG } from '../i18n/types';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
 import type {
   DiagnosticSectionId,
   DiagnosticsArtifact,
@@ -9,7 +9,18 @@ import type {
   EngineInfo,
   RedactionOptions,
 } from '@mibbeacon/core/client';
-import { Button, Chip, Field, Label, Mono, Pill, Row, SectionTitle, useTheme } from '@mibbeacon/ui';
+import {
+  Button,
+  Chip,
+  Field,
+  Label,
+  Mono,
+  Pill,
+  Row,
+  SectionTitle,
+  useTheme,
+  FocusScrollView,
+} from '@mibbeacon/ui';
 import type { PacketCaptureExportReader } from '../AppRoot';
 import type { AppAction } from '../action-registry';
 import { useRegisteredActions } from '../action-registry-react';
@@ -371,7 +382,7 @@ export function DiagnosticsExport({
                       .join(' · ')}`}
                   </Label>
                 ) : null}
-                <ScrollView
+                <FocusScrollView
                   key={`${current.fileName}:${page}`}
                   nestedScrollEnabled
                   style={[styles.viewer, { borderColor: t.border }]}
@@ -379,7 +390,7 @@ export function DiagnosticsExport({
                   accessibilityLabel={current.fileName}
                 >
                   <Mono size={11}>{pages[page] ?? ''}</Mono>
-                </ScrollView>
+                </FocusScrollView>
                 {pages.length > 1 ? (
                   <Row style={styles.wrap}>
                     <Button

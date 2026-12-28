@@ -7,7 +7,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { View, FlatList, ScrollView, Share, StyleSheet } from 'react-native';
+import { View, ScrollView, Share, StyleSheet } from 'react-native';
 import {
   FocusPressable,
   a11yState,
@@ -33,6 +33,8 @@ import {
   Text,
   useTheme,
   rovingProps,
+  FocusFlatList,
+  FocusScrollView,
 } from '@mibbeacon/ui';
 import { editableVarbindValue, inferWireType } from '@mibbeacon/core/client';
 import { varbindInputError } from '../mib-set-editor';
@@ -940,9 +942,9 @@ export function QueryScreen({
           <Label tone="dim" size={11}>
             {translate('queryUi.pduLogHeader')}
           </Label>
-          <ScrollView horizontal style={styles.pduLogScroll}>
+          <FocusScrollView horizontal style={styles.pduLogScroll}>
             <Mono size={10}>{JSON.stringify(operationPduLog, null, 2)}</Mono>
-          </ScrollView>
+          </FocusScrollView>
         </View>
       ) : null}
       {error ? (
@@ -2167,7 +2169,7 @@ function TableViewResult() {
           />
         ))}
       </Row>
-      <ScrollView horizontal>
+      <FocusScrollView horizontal>
         <View>
           {!view.rotate ? (
             <>
@@ -2186,7 +2188,7 @@ function TableViewResult() {
                   </Text>
                 ) : null}
               </Row>
-              <FlatList
+              <FocusFlatList
                 style={{ width: gridWidth, height: tableViewportHeight(rows.length) }}
                 data={rows}
                 keyExtractor={(row) => row.key}
@@ -2225,7 +2227,7 @@ function TableViewResult() {
             ))
           )}
         </View>
-      </ScrollView>
+      </FocusScrollView>
     </View>
   );
 }

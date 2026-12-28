@@ -33,8 +33,9 @@ import {
   Tabs,
   Text,
   useTheme,
-  type StatusTone,
   useHardwareBack,
+  FocusFlatList,
+  type StatusTone,
 } from '@mibbeacon/ui';
 import type {
   AuthProtocol,
@@ -1574,7 +1575,7 @@ function ReceiveWorkspace({
       style={[styles.capturePane, { borderColor: t.components.divider }]}
       onLayout={(event) => setListWidth(event.nativeEvent.layout.width)}
     >
-      <FlatList
+      <FocusFlatList
         style={styles.captureList}
         // The header scrolls with the rows' width, so columns stay aligned.
         // Android detaches clipped rows by default, which drops the sticky header and new rows.

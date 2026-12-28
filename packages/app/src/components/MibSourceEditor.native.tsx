@@ -1,5 +1,15 @@
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { Button, Card, Field, Label, Mono, SectionTitle, Text, useTheme } from '@mibbeacon/ui';
+import { StyleSheet, View } from 'react-native';
+import {
+  Button,
+  Card,
+  Field,
+  Label,
+  Mono,
+  SectionTitle,
+  Text,
+  useTheme,
+  FocusScrollView,
+} from '@mibbeacon/ui';
 import { canEditNatively, NATIVE_MIB_EDITOR_MAX_BYTES } from '../mib-workspace/editor-types';
 import type { MibSourceEditorProps } from './MibSourceEditor.web';
 import { useTranslate } from '../i18n/context';
@@ -103,7 +113,7 @@ export function MibSourceEditor({
         </View>
       </View>
       {diagnostics.length > 0 ? (
-        <ScrollView style={styles.problems} contentContainerStyle={styles.problemsContent}>
+        <FocusScrollView style={styles.problems} contentContainerStyle={styles.problemsContent}>
           <Text style={{ color: theme.error, fontWeight: '800' }}>{t('mibEditor.problems')}</Text>
           {diagnostics.map((diagnostic, index) => (
             <Label
@@ -120,7 +130,7 @@ export function MibSourceEditor({
               {diagnostic.text}
             </Label>
           ))}
-        </ScrollView>
+        </FocusScrollView>
       ) : null}
     </Card>
   );

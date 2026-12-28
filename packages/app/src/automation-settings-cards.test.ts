@@ -19,6 +19,7 @@ vi.mock('@mibbeacon/ui', () => ({
   Card: 'Card',
   Chip: 'Chip',
   Field: 'Field',
+  FocusScrollView: 'FocusScrollView',
   Label: 'Label',
   Mono: 'Mono',
   Row: 'Row',

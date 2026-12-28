@@ -26,6 +26,7 @@ export {
   MotionProvider,
 } from './primitives';
 export { FocusPressable, type FocusPressableProps } from './focus-pressable';
+export { FocusFlatList, FocusScrollView } from './focus-scroll-view';
 export { resolveSwitchColors } from './switch-colors';
 export { resolveButtonState } from './button-state';
 export { Text, type TextTone } from './text';

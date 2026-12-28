@@ -1,5 +1,5 @@
-import { Linking, ScrollView, View } from 'react-native';
-import { Button, Label, Mono } from '@mibbeacon/ui';
+import { Linking, View } from 'react-native';
+import { Button, Label, Mono, FocusScrollView } from '@mibbeacon/ui';
 import { RELEASE_INFO } from '../../../generated/release-info';
 import licenseInventory from '../../../generated/third-party-licenses.json';
 import { styles } from '../shared';
@@ -36,7 +36,7 @@ export function AboutSettings({ model }: { model: SettingsModel }) {
           />
         </SettingActions>
         {showLicenses ? (
-          <ScrollView style={styles.licenseList} nestedScrollEnabled>
+          <FocusScrollView style={styles.licenseList} nestedScrollEnabled>
             {licenseInventory.packages.map((dependency) => (
               <View
                 key={`${dependency.name}@${dependency.version}`}
@@ -50,7 +50,7 @@ export function AboutSettings({ model }: { model: SettingsModel }) {
                 </Label>
               </View>
             ))}
-          </ScrollView>
+          </FocusScrollView>
         ) : null}
         {licenseInventory.buildOnlyExceptions.length ? (
           <Label tone="dim" size={9}>

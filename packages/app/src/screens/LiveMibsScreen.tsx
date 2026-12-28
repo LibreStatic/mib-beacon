@@ -23,6 +23,8 @@ import {
   Text,
   ThemedSwitch,
   useTheme,
+  FocusFlatList,
+  FocusScrollView,
   type StatusTone,
 } from '@mibbeacon/ui';
 import { editableVarbindValue, inferWireType, MibBeaconError } from '@mibbeacon/core/client';
@@ -737,7 +739,7 @@ export function LiveMibsScreen({
         </View>
       ) : null}
       {treeSearch.trim() ? (
-        <ScrollView nestedScrollEnabled={scrolls} keyboardShouldPersistTaps="handled">
+        <FocusScrollView nestedScrollEnabled={scrolls} keyboardShouldPersistTaps="handled">
           {treeSearchHits.map((hit) => (
             <FocusPressable
               key={`${hit.module ?? ''}:${hit.oid}:${hit.matched}`}
@@ -776,9 +778,9 @@ export function LiveMibsScreen({
           {treeSearchPhase === 'idle' && treeSearchHits.length === 0 ? (
             <EmptyState title={translate('liveMibs.noMatches')} />
           ) : null}
-        </ScrollView>
+        </FocusScrollView>
       ) : (
-        <FlatList
+        <FocusFlatList
           data={treeRows}
           nestedScrollEnabled={scrolls}
           keyExtractor={({ node }) => `${node.module ?? ''}:${node.oid}`}

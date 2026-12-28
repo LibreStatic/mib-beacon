@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type {
   EngineAPI,
   ResolverHealthSchedule,
@@ -17,6 +17,7 @@ import {
   SectionTitle,
   Text,
   useTheme,
+  FocusScrollView,
 } from '@mibbeacon/ui';
 import { useResolverUiCommands, type ResolverHealthCommands } from '../resolver-ui-commands';
 import { usePublishedCommands } from '../use-published-commands';
@@ -434,7 +435,7 @@ export function ResolverHealthDashboard({
               onPress={() => setHistorySourceId(null)}
             />
           </View>
-          <ScrollView style={styles.historyScroll} nestedScrollEnabled>
+          <FocusScrollView style={styles.historyScroll} nestedScrollEnabled>
             {history.length ? (
               history.map((record) => (
                 <View key={`${record.runId}-${record.revision}`} style={styles.historyRow}>
@@ -463,7 +464,7 @@ export function ResolverHealthDashboard({
             ) : (
               <EmptyHistory />
             )}
-          </ScrollView>
+          </FocusScrollView>
         </View>
       ) : null}
     </View>

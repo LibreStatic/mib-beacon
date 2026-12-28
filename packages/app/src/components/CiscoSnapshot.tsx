@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ScrollView, StyleSheet, View, type TextInput } from 'react-native';
+import { StyleSheet, View, type TextInput } from 'react-native';
 import { shareText } from '../share-text';
 import { activeLocale } from '../i18n/runtime';
 import { toolStateLabel } from './tool-state-label';
@@ -36,6 +36,7 @@ import {
   useTheme,
   Toolbar,
   directionalGlyph,
+  FocusScrollView,
 } from '@mibbeacon/ui';
 import { useTranslate } from '../i18n/context';
 
@@ -444,7 +445,11 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
         value={filter}
         onChangeText={setFilter}
       />
-      <ScrollView style={styles.results} contentContainerStyle={styles.root} nestedScrollEnabled>
+      <FocusScrollView
+        style={styles.results}
+        contentContainerStyle={styles.root}
+        nestedScrollEnabled
+      >
         {visibleSections.length ? (
           visibleSections.map((section) => (
             <Section key={section.section} framed collapsible defaultOpen title={section.section}>
@@ -505,7 +510,7 @@ export const CiscoSnapshot = forwardRef<CiscoSnapshotHandle, Props>(function Cis
               : translate('toolExports.runForSections')}
           </Label>
         )}
-      </ScrollView>
+      </FocusScrollView>
       {snapshots.length ? (
         <Card style={styles.surface}>
           {heading(translate('toolExports.history'))}
