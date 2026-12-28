@@ -87,6 +87,7 @@ export { SegmentedControl, SegmentedControl as Segmented, type SegmentedOption }
 export { Icon } from './icon';
 export { ICON_PATHS, type IconName } from './icon-paths';
 export { IconButton, type IconButtonProps } from './icon-button';
+export { useHardwareBack } from './hardware-back';
 export { PageHeader } from './page-header';
 export { Tabs, type TabItem } from './tabs';
 export { Toolbar, ToolbarDivider } from './toolbar';

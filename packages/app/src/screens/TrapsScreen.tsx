@@ -34,6 +34,7 @@ import {
   Text,
   useTheme,
   type StatusTone,
+  useHardwareBack,
 } from '@mibbeacon/ui';
 import type {
   AuthProtocol,
@@ -1859,6 +1860,7 @@ function TrapDetail({
 }) {
   const t = useTheme();
   const translate = useTranslate();
+  useHardwareBack(onBack);
   const [width, setWidth] = useState(0);
   const table = width >= VARBIND_TABLE_MIN_WIDTH;
   const share = (format: 'json' | 'text') =>
