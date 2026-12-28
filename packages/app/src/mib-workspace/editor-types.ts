@@ -88,6 +88,7 @@ export class MibEditorModel {
   private requestSequence = 0;
   private activeRequest: { id: number; text: string; expectedRevision: number } | undefined;
   private lastSubmittedRequest: { id: number; text: string; expectedRevision: number } | undefined;
+  private saving: Promise<unknown> = Promise.resolve();
 
   constructor(
     initial: MibEditorSnapshot,
@@ -185,6 +186,12 @@ export class MibEditorModel {
       });
       return this.snapshot();
     }
+    const saved = this.save();
+    this.saving = saved;
+    return saved;
+  }
+
+  private async save(): Promise<MibEditorSnapshot> {
     const request = {
       id: ++this.requestSequence,
       text: this.snapshotValue.draftText,
@@ -232,6 +239,23 @@ export class MibEditorModel {
     return this.snapshot();
   }
 
+  /**
+   * Leaves the document without losing text that autosave has not sent yet. Resolves to whether the
+   * server has all of it; a problem that was already on screen does not count as a new loss.
+   */
+  async close(): Promise<boolean> {
+    this.dispose();
+    const { state } = this.snapshotValue;
+    if (state !== 'queued' && state !== 'updating') return true;
+    await this.saving;
+    // A rejected save goes back to the last saved text, which would then look complete.
+    if (this.snapshotValue.state === 'error') return false;
+    // A save that just ended may have queued newer text again.
+    const { state: last } = await this.flush();
+    return last === 'confirmed' || last === 'success';
+  }
+
+  /** Drops the document and any text that was not sent. */
   dispose(): void {
     this.clearTimer();
     this.listeners.clear();

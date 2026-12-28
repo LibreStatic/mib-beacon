@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  BackHandler,
   Platform,
   StyleSheet,
   View,
@@ -9,7 +8,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { NativeDividerDrag } from './NativeDividerDrag';
-import { FocusPressable, Button, isRtlLayout, useTheme } from '@mibbeacon/ui';
+import { FocusPressable, Button, isRtlLayout, useHardwareBack, useTheme } from '@mibbeacon/ui';
 import {
   adjustSplitRatio,
   canFitSplit,
@@ -479,14 +478,7 @@ export function SplitWorkspace({
     return () => secondaryNode?.removeAttribute('inert');
   }, [active, drawerOpen, inactiveMode]);
 
-  useEffect(() => {
-    if (!drawerOpen || Platform.OS === 'web' || !primaryDrawer) return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      primaryDrawer.onClose();
-      return true;
-    });
-    return () => subscription.remove();
-  }, [drawerOpen, primaryDrawer]);
+  useHardwareBack(drawerOpen ? primaryDrawer?.onClose : undefined);
 
   return (
     <View

@@ -21,7 +21,8 @@ vi.mock('react-native', () => ({
   View: 'View',
 }));
 
-vi.mock('@mibbeacon/ui', () => ({
+vi.mock('@mibbeacon/ui', async () => ({
+  ...(await import('@mibbeacon/ui/hardware-back')),
   FocusPressable: 'Pressable',
   a11yState: (state: object) => ({ accessibilityState: state }),
   useMotionResolution: () => 'full',

@@ -1,6 +1,6 @@
 import type { EngineInfoStatus } from '../capabilities';
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
-import { BackHandler, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Label, PageHeader, Pill, SearchField, Text, useTheme } from '@mibbeacon/ui';
 import type { EngineInfo } from '@mibbeacon/core/client';
 import type { AppHostAdapter } from '../AppRoot';
@@ -76,14 +76,6 @@ export function SettingsScreen(props: {
     if (!compact) setDetailOpen(true);
   }, [compact]);
   const showDetail = !compact || (detailOpen && !query);
-  useEffect(() => {
-    if (Platform.OS !== 'android' || !compact || !detailOpen) return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      setDetailOpen(false);
-      return true;
-    });
-    return () => subscription.remove();
-  }, [compact, detailOpen]);
 
   const search = (
     <View style={[styles.search, { borderBottomColor: t.components.divider }]}>

@@ -14,6 +14,7 @@
     "./switch-colors": "./src/switch-colors.ts",
     "./breakpoints": "./src/breakpoints.ts",
     "./motion": "./src/motion.ts",
+    "./hardware-back": "./src/hardware-back.ts",
     "./icon-paths": "./src/icon-paths.ts"
   },
   "scripts": {

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { getResponsiveMode } from './breakpoints';
+import { useHardwareBack } from './hardware-back';
 import { IconButton } from './icon-button';
 import { Text } from './text';
 import { useTheme } from './theme';
@@ -20,12 +21,13 @@ export function PageHeader({
   subtitle?: string;
   /** Page-level controls at the end of the title line. */
   actions?: ReactNode;
-  /** Return from a detail view on phones. */
+  /** Return from a detail view on phones, also with Android's Back button. */
   back?: { label: string; onPress: () => void };
   /** Usually `Tabs`, attached under the title. */
   children?: ReactNode;
 }) {
   const t = useTheme();
+  useHardwareBack(back?.onPress);
   const { width } = useWindowDimensions();
   const mode = getResponsiveMode(width);
   const size = TITLE_SIZE[mode];
