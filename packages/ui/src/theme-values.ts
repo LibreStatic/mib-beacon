@@ -167,12 +167,6 @@ export const THEME_PALETTES = { light, dark } as const;
 const SPACE = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
 const TYPE = { caption: 11, label: 12, body: 13, base: 14, title: 16 } as const;
 
-/**
- * Focus colors aim above the required 3:1: Android darkens a focused control by about 7 %, which
- * took a ring at exactly 3:1 below it.
- */
-const FOCUS_CONTRAST = 3.3;
-
 /** Blends an opaque `#rrggbb` color toward black or white. */
 function mixToward(color: string, target: '#000000' | '#ffffff', amount: number): string {
   const end = target === '#ffffff' ? 255 : 0;
@@ -198,8 +192,9 @@ function readableOn(
   backgrounds: readonly string[],
   fallback: string,
   minimum: number,
+  worst = worstContrast,
 ): string {
-  const passes = (color: string) => worstContrast(color, backgrounds) >= minimum;
+  const passes = (color: string) => worst(color, backgrounds) >= minimum;
   if (passes(candidate)) return candidate;
   const opaque = opaqueColor(candidate, backgrounds[0] ?? '#000000');
   if (/^#[0-9a-f]{6}$/i.test(opaque)) {
@@ -249,6 +244,32 @@ function distinctBackgroundBehind(
   return null;
 }
 
+/** What Android's focus highlight leaves of a color: it covers the control with about 7 % black. */
+function underFocusHighlight(color: string): string {
+  const channels = [1, 3, 5].map((at) =>
+    Math.round(Number.parseInt(color.slice(at, at + 2), 16) * 0.926),
+  );
+  return `#${channels.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** The contrast of a focus ring, both as drawn and under Android's focus highlight. */
+function worstFocusContrast(color: string, backgrounds: readonly string[]): number {
+  const fills = backgrounds.map((background) => opaqueColor(background, '#000000'));
+  return Math.min(
+    ...fills.map((fill) => {
+      const ring = opaqueColor(color, fill);
+      return Math.min(
+        colorContrast(ring, fill),
+        colorContrast(underFocusHighlight(ring), underFocusHighlight(fill)),
+      );
+    }),
+  );
+}
+
+/** `readableOn` for focus colors. */
+const focusOn = (candidate: string, backgrounds: readonly string[], fallback: string): string =>
+  readableOn(candidate, backgrounds, fallback, 3, worstFocusContrast);
+
 /** Focusing a bordered control in the border's own color would only show as a thicker line. */
 function apartFromBorder(focus: string, border: string, backgrounds: readonly string[]): string {
   const channels = (color: string) =>
@@ -260,7 +281,7 @@ function apartFromBorder(focus: string, border: string, backgrounds: readonly st
   if (Math.max(...first.map((value, index) => Math.abs(value - second[index]!))) >= 48)
     return focus;
   const apart = readableOn(focus, [...backgrounds, border], focus, 3);
-  return worstContrast(apart, backgrounds) >= FOCUS_CONTRAST ? apart : focus;
+  return worstFocusContrast(apart, backgrounds) >= 3 ? apart : focus;
 }
 
 export function normalizeThemePaletteContrast(palette: ThemePalette): ThemePalette {
@@ -379,7 +400,7 @@ export function normalizeThemePaletteContrast(palette: ThemePalette): ThemePalet
     palette.workbench.inputBackground,
   ];
   const focus = apartFromBorder(
-    readableOn(palette.focus, focusBackgrounds, fallback.focus, FOCUS_CONTRAST),
+    focusOn(palette.focus, focusBackgrounds, fallback.focus),
     border,
     focusBackgrounds,
   );
@@ -564,12 +585,7 @@ function createComponentStates(
       mutedForeground: readableOn(palette.textDim, [selectedBackground], selectedForeground, 4.5),
       icon: readableOn(palette.accent, [selectedBackground], selectedForeground, 4.5),
       border: readableOn(palette.accent, [selectedBackground, surface], selectedForeground, 3),
-      focusInner: readableOn(
-        palette.focus,
-        [selectedBackground, surface],
-        selectedForeground,
-        FOCUS_CONTRAST,
-      ),
+      focusInner: focusOn(palette.focus, [selectedBackground, surface], selectedForeground),
     },
     primaryButton: {
       background: primaryBackground,
@@ -577,7 +593,7 @@ function createComponentStates(
       pressedBackground,
       pressedForeground,
       border: primaryBorder,
-      focusInner: readableOn(palette.focus, [primaryBackground], palette.focus, FOCUS_CONTRAST),
+      focusInner: focusOn(palette.focus, [primaryBackground], palette.focus),
       focusOuter: palette.focus,
     },
     badge: {
@@ -594,7 +610,7 @@ function createComponentStates(
       foreground: readableOn(palette.text, [hoverBackground], palette.text, 4.5),
       icon: readableOn(palette.accent, [hoverBackground], palette.text, 3),
       border: readableOn(palette.border, [hoverBackground], palette.text, 3),
-      focusInner: readableOn(palette.focus, [hoverBackground], palette.text, FOCUS_CONTRAST),
+      focusInner: focusOn(palette.focus, [hoverBackground], palette.text),
     },
     dangerButton: {
       background: dangerBackground,
@@ -602,13 +618,8 @@ function createComponentStates(
       pressedBackground: dangerPressedBackground,
       pressedForeground: dangerPressedForeground,
       border: readableOn(palette.border, [dangerBackground], dangerForeground, 3),
-      focusInner: readableOn(palette.focus, [dangerBackground], dangerForeground, FOCUS_CONTRAST),
-      pressedFocusInner: readableOn(
-        palette.focus,
-        [dangerPressedBackground],
-        dangerPressedForeground,
-        FOCUS_CONTRAST,
-      ),
+      focusInner: focusOn(palette.focus, [dangerBackground], dangerForeground),
+      pressedFocusInner: focusOn(palette.focus, [dangerPressedBackground], dangerPressedForeground),
     },
   };
 }

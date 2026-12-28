@@ -1423,6 +1423,7 @@ export function QueryScreen({
           const attention = item.pane === 'results' && Boolean(error);
           return (
             <FocusPressable
+              focusColor={selected ? t.components.primaryButton.focusInner : undefined}
               key={item.pane}
               accessibilityRole="tab"
               {...rovingProps(selected)}

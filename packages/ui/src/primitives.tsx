@@ -156,7 +156,8 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
   );
 }
 
-export function ThemedSwitch(props: SwitchProps) {
+/** `onValueChange` is the only change callback: the Android control has no native event to pass. */
+export function ThemedSwitch(props: Omit<SwitchProps, 'onChange'>) {
   const t = useTheme();
   const off = resolveSwitchColors(t, false);
   const on = resolveSwitchColors(t, true);
@@ -213,7 +214,7 @@ function AndroidSwitch({
   accessibilityLabel,
   accessibilityHint,
   testID,
-}: SwitchProps & { control: ReactElement<SwitchProps>; outline: string }) {
+}: Omit<SwitchProps, 'onChange'> & { control: ReactElement<SwitchProps>; outline: string }) {
   const t = useTheme();
   return (
     <FocusPressable

@@ -1,8 +1,9 @@
-import { act, createElement } from 'react';
+import { act, createElement, useEffect } from 'react';
 import { createRoot, type TestInstance } from 'test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const platform = vi.hoisted(() => ({ OS: 'android' }));
+const press = vi.hoisted(() => ({ held: false }));
 vi.mock('react-native', async () => {
   const React = await import('react');
   return {
@@ -12,7 +13,7 @@ vi.mock('react-native', async () => {
       React.createElement(
         'Pressable',
         props,
-        typeof children === 'function' ? children({ pressed: false }) : children,
+        typeof children === 'function' ? children({ pressed: press.held }) : children,
       ),
     StyleSheet: {
       absoluteFill: { position: 'absolute' },
@@ -23,7 +24,10 @@ vi.mock('react-native', async () => {
   };
 });
 vi.mock('./theme', () => ({
-  useTheme: () => ({ focus: '#00f', components: { selected: { focusInner: '#ff0' } } }),
+  useTheme: () => ({
+    focus: '#00f',
+    components: { selected: { focusInner: '#ff0' }, hover: { focusInner: '#f0f' } },
+  }),
 }));
 
 import { FocusPressable, type FocusPressableProps } from './focus-pressable';
@@ -48,6 +52,7 @@ function mount(props: FocusPressableProps) {
 describe('FocusPressable', () => {
   beforeEach(() => {
     platform.OS = 'android';
+    press.held = false;
   });
 
   it('draws a ring over the control only while it has the focus', () => {
@@ -68,6 +73,10 @@ describe('FocusPressable', () => {
     const fixed = mount({ accessibilityState: { selected: true }, focusColor: '#0f0' });
     fixed.send('onFocus');
     expect(fixed.ring()).toMatchObject({ borderColor: '#0f0' });
+    press.held = true;
+    const pressed = mount({});
+    pressed.send('onFocus');
+    expect(pressed.ring()).toMatchObject({ borderColor: '#f0f' });
   });
 
   it('keeps the ring of a control that becomes disabled until the focus leaves it', () => {
@@ -77,6 +86,18 @@ describe('FocusPressable', () => {
     expect(ring()).not.toBeNull();
     send('onBlur');
     expect(ring()).toBeNull();
+  });
+
+  it('keeps its children mounted when the focus comes and goes', () => {
+    const mounts = vi.fn();
+    const Child = () => {
+      useEffect(() => mounts(), []);
+      return null;
+    };
+    const { send } = mount({ children: [createElement(Child, { key: 'a' }), 'text'] });
+    send('onFocus');
+    send('onBlur');
+    expect(mounts).toHaveBeenCalledOnce();
   });
 
   it('leaves the outline to the browser on the web', () => {

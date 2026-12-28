@@ -578,6 +578,7 @@ export function BrowseScreen({
         {selected ? <DetailPanel unified={unified} stacked /> : navigator}
         {selected ? (
           <FocusPressable
+            focusColor={t.components.primaryButton.focusInner}
             accessibilityRole="button"
             accessibilityLabel={translate('queryUi.openControls')}
             onPress={() => {

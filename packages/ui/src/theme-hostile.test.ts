@@ -133,6 +133,29 @@ describe('hostile imported themes', () => {
     },
   );
 
+  it('keeps a button focus visible under the Android focus highlight for any gray fill', () => {
+    const dimmed = (color: string) =>
+      `#${[1, 3, 5]
+        .map((at) =>
+          Math.round(Number.parseInt(color.slice(at, at + 2), 16) * 0.926)
+            .toString(16)
+            .padStart(2, '0'),
+        )
+        .join('')}`;
+    for (let level = 0; level < 256; level += 5) {
+      const gray = `#${level.toString(16).padStart(2, '0').repeat(3)}`;
+      const descriptor = createVscodeThemeDescriptor(
+        { name: gray, type: 'dark', colors: { 'button.background': gray, focusBorder: gray } },
+        undefined,
+        { id: gray, fallback: THEME_PALETTES.dark },
+      );
+      const { background, focusInner } = createTheme('dark', 'comfortable', descriptor).components
+        .primaryButton;
+      expect(colorContrast(focusInner, background), gray).toBeGreaterThanOrEqual(3);
+      expect(colorContrast(dimmed(focusInner), dimmed(background)), gray).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it('keeps dim copy readable on the selection tint over every surface', () => {
     for (const descriptor of CODE_OSS_DEFAULT_THEMES) {
       const theme = createTheme(descriptor.scheme, 'comfortable', descriptor);

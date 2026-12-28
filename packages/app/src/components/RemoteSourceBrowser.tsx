@@ -425,6 +425,7 @@ export function RemoteSourceBrowser({
             const selected = source.id === selectedSource?.id;
             return (
               <FocusPressable
+                focusColor={selected ? t.components.selected.focusInner : undefined}
                 key={source.id}
                 accessibilityRole="radio"
                 {...rovingProps(selected || (!selectedSource && source === remoteSources[0]))}
@@ -590,6 +591,9 @@ export function RemoteSourceBrowser({
                   </FocusPressable>
                 ) : (
                   <FocusPressable
+                    focusColor={
+                      entry.path === selectedPath ? t.components.selected.focusInner : undefined
+                    }
                     key={`${entry.kind}:${entry.path}`}
                     accessibilityRole="radio"
                     {...rovingProps(entry.path === selectedPath || !selectedPath)}

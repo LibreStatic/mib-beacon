@@ -26,8 +26,11 @@ export function FocusRing({ color, borderRadius = 0 }: { color?: string; borderR
 }
 
 export interface FocusPressableProps extends PressableProps {
-  /** Ring color on a surface the theme does not own, such as the always-dark packet console. */
-  focusColor?: string;
+  /**
+   * Ring color for a fill other than the page, selected or pressed ones: an accent button, or the
+   * always-dark packet console.
+   */
+  focusColor?: string | undefined;
 }
 
 /**
@@ -51,18 +54,26 @@ export const FocusPressable = forwardRef<View, FocusPressableProps>(function Foc
     onBlur?.(event);
   };
   const selected = props.accessibilityState?.selected === true;
-  const color = focusColor ?? (selected ? t.components.selected.focusInner : t.focus);
   const overlay = (state: PressableStateCallbackType): ReactNode => {
     const resolved = StyleSheet.flatten(typeof style === 'function' ? style(state) : style);
+    // Pressed controls fill with the hover color, selected ones with the selection color.
+    const color =
+      focusColor ??
+      (selected
+        ? t.components.selected.focusInner
+        : state.pressed
+          ? t.components.hover.focusInner
+          : t.focus);
     return <FocusRing color={color} borderRadius={Number(resolved?.borderRadius ?? 0)} />;
   };
   return (
     <Pressable {...props} ref={ref} style={style} onFocus={handleFocus} onBlur={handleBlur}>
-      {native && ring.focused
+      {/* The same structure with and without the ring, so focusing never remounts the children. */}
+      {native
         ? (state) => (
             <>
               {typeof children === 'function' ? children(state) : children}
-              {overlay(state)}
+              {ring.focused ? overlay(state) : null}
             </>
           )
         : children}
