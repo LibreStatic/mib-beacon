@@ -4,7 +4,6 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -12,6 +11,7 @@ import {
   type TextInput,
 } from 'react-native';
 import {
+  FocusPressable,
   Icon,
   a11yState,
   Card,
@@ -155,7 +155,8 @@ function PaletteWindow({
         style={styles.backdrop}
         accessibilityViewIsModal
       >
-        <Pressable
+        <FocusPressable
+          focusColor="#ffffff"
           style={StyleSheet.absoluteFill}
           accessibilityRole="button"
           accessibilityLabel={backdropLabel}
@@ -425,7 +426,7 @@ function CommandPaletteCommands({
                     {paletteGroupLabel(entry.section)}
                   </Text>
                   {entry.section === 'Recents' && recents.length ? (
-                    <Pressable
+                    <FocusPressable
                       accessibilityRole="button"
                       accessibilityLabel={translate('shellUi.palette.clearRecentsLabel')}
                       onPress={() => controller.clear()}
@@ -433,7 +434,7 @@ function CommandPaletteCommands({
                       <Text style={[styles.clearText, { color: t.accent }]}>
                         {translate('shellUi.palette.clearRecents')}
                       </Text>
-                    </Pressable>
+                    </FocusPressable>
                   ) : null}
                 </View>
               ) : null}
@@ -779,7 +780,7 @@ function ThemeCommandPalette({
                   </Text>
                 </View>
               ) : null}
-              <Pressable
+              <FocusPressable
                 nativeID={rowId(index)}
                 accessibilityRole="button"
                 accessibilityLabel={label}
@@ -854,7 +855,7 @@ function ThemeCommandPalette({
                 {entry.kind === 'catalog' && entry.listing.verified ? (
                   <Pill text={translate('shellUi.theme.verified')} color={t.ok} />
                 ) : null}
-              </Pressable>
+              </FocusPressable>
             </View>
           );
         })}
@@ -919,7 +920,7 @@ function PaletteRow({
       ? t.components.selected.mutedForeground
       : t.textDim;
   return (
-    <Pressable
+    <FocusPressable
       nativeID={id}
       accessibilityRole="button"
       accessibilityLabel={
@@ -964,7 +965,7 @@ function PaletteRow({
       </View>
       {oid?.module ? <Pill text={oid.module} /> : null}
       {entry.recent ? <Icon name="history" size={15} color={secondaryForeground} /> : null}
-    </Pressable>
+    </FocusPressable>
   );
 }
 

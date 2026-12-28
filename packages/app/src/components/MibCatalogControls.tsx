@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
 import {
+  FocusPressable,
   a11yState,
   Button,
   Dialog,
@@ -99,6 +100,7 @@ function ModuleItem({ module, selected }: { module: ModuleInfo; selected: boolea
         <IconButton
           icon={warning ? 'warning' : 'info'}
           label={translate('mibEditor.parseDiagnostics', { name: module.name })}
+          onSelection={selected}
           onPress={() => setShowDetails(true)}
         />
       ) : null}
@@ -106,6 +108,7 @@ function ModuleItem({ module, selected }: { module: ModuleInfo; selected: boolea
         <IconButton
           icon="delete"
           label={translate('mibEditor.unload', { name: module.name })}
+          onSelection
           onPress={() => unload.request(module.name)}
         />
       ) : null}
@@ -138,7 +141,7 @@ function ModuleChoice({
   const t = useTheme();
   const colors = t.components.selected;
   return (
-    <Pressable
+    <FocusPressable
       accessibilityRole="button"
       accessibilityLabel={translate('mibEditor.focusName', { name })}
       {...a11yState({ selected })}
@@ -177,7 +180,7 @@ function ModuleChoice({
       <Mono size={12}>
         <Text style={{ color: selected ? colors.mutedForeground : t.textDim }}>{count}</Text>
       </Mono>
-    </Pressable>
+    </FocusPressable>
   );
 }
 

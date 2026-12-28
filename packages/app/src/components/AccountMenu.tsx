@@ -3,8 +3,17 @@
  * navigation on wide layouts and in the header on phones; nothing renders without a server.
  */
 import { useContext, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { a11yState, Icon, IconButton, Menu, Text, useTheme, type MenuItem } from '@mibbeacon/ui';
+import { StyleSheet, View } from 'react-native';
+import {
+  a11yState,
+  FocusPressable,
+  Icon,
+  IconButton,
+  Menu,
+  Text,
+  useTheme,
+  type MenuItem,
+} from '@mibbeacon/ui';
 import { ApplianceSessionContext, type ApplianceSessionContextValue } from '../appliance-context';
 
 function tenantItems(session: ApplianceSessionContextValue): MenuItem[] {
@@ -81,7 +90,7 @@ function Trigger({
       <IconButton icon={icon} label={label} testID={testID} expanded={expanded} onPress={onPress} />
     );
   return (
-    <Pressable
+    <FocusPressable
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -103,7 +112,7 @@ function Trigger({
         {text}
       </Text>
       <Icon name="chevron-down" size={14} color={t.workbench.sideBarForeground} />
-    </Pressable>
+    </FocusPressable>
   );
 }
 

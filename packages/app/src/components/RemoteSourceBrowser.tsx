@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import type { SourceConfig } from '@mibbeacon/core/client';
 import {
+  FocusPressable,
   a11yState,
   Button,
   EmptyState,
@@ -423,7 +424,8 @@ export function RemoteSourceBrowser({
           {remoteSources.map((source) => {
             const selected = source.id === selectedSource?.id;
             return (
-              <Pressable
+              <FocusPressable
+                focusColor={selected ? t.components.selected.focusInner : undefined}
                 key={source.id}
                 accessibilityRole="radio"
                 {...rovingProps(selected || (!selectedSource && source === remoteSources[0]))}
@@ -451,7 +453,7 @@ export function RemoteSourceBrowser({
                   {source.name}
                 </Text>
                 <Pill text={remoteSourceKindLabel(source.kind)} />
-              </Pressable>
+              </FocusPressable>
             );
           })}
         </ScrollView>
@@ -565,7 +567,7 @@ export function RemoteSourceBrowser({
                 const modified = formatModifiedAt(entry.modifiedAt);
                 const detail = [entry.kind, size, modified].filter(Boolean).join(' · ');
                 return entry.kind === 'directory' ? (
-                  <Pressable
+                  <FocusPressable
                     key={`${entry.kind}:${entry.path}`}
                     accessibilityRole="button"
                     accessibilityLabel={tr('sourcesUi.openDir', { name: entry.name })}
@@ -586,9 +588,12 @@ export function RemoteSourceBrowser({
                         {detail}
                       </Label>
                     </View>
-                  </Pressable>
+                  </FocusPressable>
                 ) : (
-                  <Pressable
+                  <FocusPressable
+                    focusColor={
+                      entry.path === selectedPath ? t.components.selected.focusInner : undefined
+                    }
                     key={`${entry.kind}:${entry.path}`}
                     accessibilityRole="radio"
                     {...rovingProps(entry.path === selectedPath || !selectedPath)}
@@ -622,7 +627,7 @@ export function RemoteSourceBrowser({
                         {detail}
                       </Label>
                     </View>
-                  </Pressable>
+                  </FocusPressable>
                 );
               })}
             </ScrollView>

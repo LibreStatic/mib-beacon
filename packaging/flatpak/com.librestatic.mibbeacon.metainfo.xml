@@ -18,6 +18,10 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.9.2" date="2026-12-27" type="stable">
+      <url>https://github.com/LibreStatic/mib-beacon/releases/tag/v0.9.2</url>
+      <description><p>On Android, every control shows the keyboard focus, and imported themes keep it visible.</p></description>
+    </release>
     <release version="0.9.1" date="2026-12-26" type="stable">
       <url>https://github.com/LibreStatic/mib-beacon/releases/tag/v0.9.1</url>
       <description><p>Each tool opens at its top, and on Android a line separates the lists in Tools and Settings from their content.</p></description>

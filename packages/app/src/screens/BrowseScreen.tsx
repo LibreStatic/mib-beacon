@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   View,
-  Pressable,
   FlatList,
   Platform,
   Share,
@@ -12,6 +11,7 @@ import {
   type TextStyle,
 } from 'react-native';
 import {
+  FocusPressable,
   a11yState,
   Button,
   Dialog,
@@ -357,7 +357,7 @@ export function BrowseScreen({
             )
           }
           renderItem={({ item }) => (
-            <Pressable
+            <FocusPressable
               onPress={() => pickHit(item.oid)}
               {...contextProps(item)}
               disabled={searchPhase === 'opening'}
@@ -378,7 +378,7 @@ export function BrowseScreen({
                 </Mono>
               </View>
               {item.module ? <Pill text={item.module} /> : null}
-            </Pressable>
+            </FocusPressable>
           )}
         />
       ) : (
@@ -433,7 +433,7 @@ export function BrowseScreen({
                     style={[styles.guide, { borderStartColor: t.components.divider }]}
                   />
                 ))}
-                <Pressable
+                <FocusPressable
                   onPress={() =>
                     node.hasChildren
                       ? toggle(node)
@@ -446,14 +446,15 @@ export function BrowseScreen({
                       : translate('queryUi.selectNode', { name: treeNodeName(node) })
                   }
                   {...a11yState(node.hasChildren ? { expanded: isExpanded } : undefined)}
+                  focusColor={isSel ? t.components.selected.focusInner : undefined}
                   style={styles.branchTrigger}
                 >
                   <View style={styles.chevron}>
                     {disclosure ? <Icon name={disclosure} size={16} color={mutedColor} /> : null}
                   </View>
                   <KindGlyph kind={node.kind} />
-                </Pressable>
-                <Pressable
+                </FocusPressable>
+                <FocusPressable
                   onPress={() =>
                     void selectNode(engine, node.oid, ownsEngine).catch(() => undefined)
                   }
@@ -484,7 +485,7 @@ export function BrowseScreen({
                   <Text style={[styles.count, { color: mutedColor }]}>
                     {node.hasChildren ? node.childCount : ''}
                   </Text>
-                </Pressable>
+                </FocusPressable>
               </View>
             );
           }}
@@ -577,7 +578,8 @@ export function BrowseScreen({
         {browseHeader}
         {selected ? <DetailPanel unified={unified} stacked /> : navigator}
         {selected ? (
-          <Pressable
+          <FocusPressable
+            focusColor={t.components.primaryButton.focusInner}
             accessibilityRole="button"
             accessibilityLabel={translate('queryUi.openControls')}
             onPress={() => {
@@ -598,7 +600,7 @@ export function BrowseScreen({
             >
               {translate('queryUi.runShort')}
             </Text>
-          </Pressable>
+          </FocusPressable>
         ) : null}
         <Dialog
           visible={Boolean(selected && consoleOpen)}
@@ -973,6 +975,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingEnd: 12,
+    // Room for the focus ring without moving the name.
+    paddingStart: 4,
+    marginStart: -4,
   },
   treeName: { flexShrink: 1, fontSize: 14 },
   strong: { fontWeight: '600' },

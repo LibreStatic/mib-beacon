@@ -2,13 +2,12 @@ import { translateNow } from '../i18n/runtime';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Platform,
-  Pressable,
   StyleSheet,
   View,
   type PointerEvent as NativePointerEvent,
   type ViewStyle,
 } from 'react-native';
-import { useTheme } from '@mibbeacon/ui';
+import { FocusPressable, useTheme } from '@mibbeacon/ui';
 import { NativeDividerDrag } from './NativeDividerDrag';
 import { clampSplitRatio, getWindowScopedStorageKey } from '../responsive-layout';
 
@@ -176,7 +175,7 @@ export function VerticalDockWorkspace({
           if (height > 0) updateRatio(dragStart.current.ratio + distance / height);
         }}
       >
-        <Pressable
+        <FocusPressable
           accessibilityRole="adjustable"
           accessibilityLabel={translateNow('shellUi.misc.resizeConsole')}
           accessibilityValue={{ min: 0, max: 100, now: Math.round((1 - ratio) * 100) }}
@@ -195,7 +194,7 @@ export function VerticalDockWorkspace({
         >
           <View style={[styles.divider, { backgroundColor: t.components.divider }]} />
           <View style={[styles.grip, { backgroundColor: t.border }]} />
-        </Pressable>
+        </FocusPressable>
       </NativeDividerDrag>
       <View style={[styles.pane, styles.dock]}>{dock}</View>
     </View>

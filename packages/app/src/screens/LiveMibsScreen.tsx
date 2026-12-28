@@ -1,8 +1,9 @@
 import { sentenceCase } from '../sentence-case';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, ScrollView, StyleSheet, View } from 'react-native';
 import type { TextInput } from 'react-native';
 import {
+  FocusPressable,
   a11yState,
   Button,
   Chip,
@@ -738,7 +739,7 @@ export function LiveMibsScreen({
       {treeSearch.trim() ? (
         <ScrollView nestedScrollEnabled={scrolls} keyboardShouldPersistTaps="handled">
           {treeSearchHits.map((hit) => (
-            <Pressable
+            <FocusPressable
               key={`${hit.module ?? ''}:${hit.oid}:${hit.matched}`}
               accessibilityRole="button"
               accessibilityLabel={translate('liveMibs.useAsScope', {
@@ -770,7 +771,7 @@ export function LiveMibsScreen({
                 <Mono size={9}>{hit.oid}</Mono>
               </View>
               {hit.module ? <Pill text={hit.module} /> : null}
-            </Pressable>
+            </FocusPressable>
           ))}
           {treeSearchPhase === 'idle' && treeSearchHits.length === 0 ? (
             <EmptyState title={translate('liveMibs.noMatches')} />
@@ -785,7 +786,7 @@ export function LiveMibsScreen({
             const selected = scope?.oid === node.oid;
             const color = selected ? t.components.selected.foreground : t.text;
             return (
-              <Pressable
+              <FocusPressable
                 accessibilityRole="button"
                 {...a11yState({ selected })}
                 onPress={() =>
@@ -825,7 +826,7 @@ export function LiveMibsScreen({
                   </Text>
                   <Mono size={10}>{node.oid}</Mono>
                 </View>
-              </Pressable>
+              </FocusPressable>
             );
           }}
           ListEmptyComponent={
@@ -1201,7 +1202,7 @@ function LiveMibDocumentTree({
           if (item.kind === 'branch') {
             const branchIsCollapsed = isCollapsed(item.id, item.depth, item.count);
             return (
-              <Pressable
+              <FocusPressable
                 accessibilityRole="button"
                 {...a11yState({ expanded: !branchIsCollapsed })}
                 accessibilityLabel={translate(
@@ -1230,7 +1231,7 @@ function LiveMibDocumentTree({
                 <Label tone="dim" size={12}>
                   {item.count}
                 </Label>
-              </Pressable>
+              </FocusPressable>
             );
           }
           return (

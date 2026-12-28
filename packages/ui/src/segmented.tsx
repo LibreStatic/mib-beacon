@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { a11yState } from './a11y';
-import { focusBorder } from './focus-ring';
+import { disablingDropsFocus, focusBorder } from './focus-ring';
 import { Icon } from './icon';
 import type { IconName } from './icon-paths';
 import { rovingProps } from './roving';
@@ -47,8 +47,11 @@ export function SegmentedControl<T extends string | number>({
     options.length <= 4 &&
     !(largeText && longLabels && options.length > 2);
   const [focused, setFocused] = useState<T | null>(null);
-  // A segment that becomes disabled loses focus without a blur event.
-  if (focused !== null && (disabled || options.find((item) => item.value === focused)?.disabled)) {
+  if (
+    focused !== null &&
+    disablingDropsFocus() &&
+    (disabled || options.find((item) => item.value === focused)?.disabled)
+  ) {
     setFocused(null);
   }
   return (

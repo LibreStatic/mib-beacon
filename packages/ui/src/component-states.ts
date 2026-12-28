@@ -27,8 +27,8 @@ export function resolveButtonVisualState(
       background: variant === 'text' ? 'transparent' : theme.components.disabled.background,
       foreground: theme.components.disabled.foreground,
       border: variant === 'text' ? 'transparent' : theme.components.disabled.border,
-      focusInner: 'transparent',
-      focusOuter: 'transparent',
+      focusInner: state.focused ? theme.focus : 'transparent',
+      focusOuter: state.focused ? theme.focus : 'transparent',
     };
   }
 
@@ -41,7 +41,11 @@ export function resolveButtonVisualState(
         ? theme.components.primaryButton.pressedForeground
         : theme.components.primaryButton.foreground,
       border: theme.components.primaryButton.border,
-      focusInner: state.focused ? theme.components.primaryButton.focusInner : 'transparent',
+      focusInner: state.focused
+        ? state.pressed
+          ? theme.components.primaryButton.pressedFocusInner
+          : theme.components.primaryButton.focusInner
+        : 'transparent',
       focusOuter: state.focused ? theme.components.primaryButton.focusOuter : 'transparent',
     };
   }

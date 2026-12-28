@@ -4,12 +4,12 @@ import {
   FlatList,
   PanResponder,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
 import {
+  FocusPressable,
   a11yState,
   Button,
   Chip,
@@ -491,7 +491,8 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
   return (
     <View nativeID="packet-console" style={shellStyle} pointerEvents="box-none">
       <View {...pan.panHandlers} style={[styles.dragZone, { height: dockHeight }]}>
-        <Pressable
+        <FocusPressable
+          focusColor={consolePalette.ok}
           accessibilityRole="button"
           accessibilityLabel={translate(open ? 'shellUi.packet.collapse' : 'shellUi.packet.open')}
           {...a11yState({ expanded: open })}
@@ -503,7 +504,7 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
           <Text style={styles.pullLabel}>{translate('shellUi.packet.tab')}</Text>
           <PacketActivityLights compact />
           <Text style={styles.packetCount}>{packets.length}</Text>
-        </Pressable>
+        </FocusPressable>
       </View>
       {open ? (
         // The console is dark in every theme, so its controls take dark tokens too.
@@ -570,7 +571,8 @@ function PacketRow({
         ? consolePalette.pending
         : CONSOLE_OK;
   return (
-    <Pressable
+    <FocusPressable
+      focusColor={consolePalette.ok}
       onPress={onPress}
       style={[styles.packetRow, selected ? styles.packetRowSelected : null]}
     >
@@ -588,7 +590,7 @@ function PacketRow({
           {packet.byteLength} B
         </LtrText>
       </View>
-    </Pressable>
+    </FocusPressable>
   );
 }
 

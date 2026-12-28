@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type {
   PatternTraceSession,
   PollChart,
@@ -7,6 +7,7 @@ import type {
   PollSeries,
 } from '@mibbeacon/core/client';
 import {
+  FocusPressable,
   a11yState,
   Button,
   DataTable,
@@ -766,7 +767,7 @@ function SeriesTable({
               style={[local.seriesBlock, { borderBottomColor: t.components.divider }]}
             >
               <View style={local.tableRow}>
-                <Pressable
+                <FocusPressable
                   accessibilityRole="checkbox"
                   {...a11yState({ checked: plotted }, 'checkbox')}
                   aria-checked={plotted}
@@ -786,7 +787,7 @@ function SeriesTable({
                       <StatusPill tone={tone} label={translate(`toolsUi.${state}`)} />
                     )}
                   </View>
-                </Pressable>
+                </FocusPressable>
                 {(columns ? stats : stats.slice(0, 1)).map((value, index) => (
                   <View key={index} style={local.valueCell}>
                     <Text style={[local.value, { color: t.text }]}>{value}</Text>

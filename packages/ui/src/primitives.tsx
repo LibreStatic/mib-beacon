@@ -1,4 +1,5 @@
 import {
+  cloneElement,
   createContext,
   forwardRef,
   useContext,
@@ -6,6 +7,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type ReactElement,
   type ReactNode,
 } from 'react';
 import {
@@ -29,6 +31,7 @@ import { useTheme } from './theme';
 import { isRtlLayout, LtrText } from './direction';
 import { resolveButtonState } from './button-state';
 import { focusBorder, useFocusRing } from './focus-ring';
+import { FocusPressable } from './focus-pressable';
 import {
   resolveButtonVisualState,
   resolveChipVisualState,
@@ -153,7 +156,8 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
   );
 }
 
-export function ThemedSwitch(props: SwitchProps) {
+/** `onValueChange` is the only change callback: the Android control has no native event to pass. */
+export function ThemedSwitch(props: Omit<SwitchProps, 'onChange'>) {
   const t = useTheme();
   const off = resolveSwitchColors(t, false);
   const on = resolveSwitchColors(t, true);
@@ -172,6 +176,8 @@ export function ThemedSwitch(props: SwitchProps) {
   );
   // react-native-web draws a 40x22 input: the surrounding area toggles it too, so the
   // touch target follows the density without stretching the track.
+  if (Platform.OS === 'android')
+    return <AndroidSwitch {...props} control={control} outline={current.outline} />;
   const targetProps = web
     ? {
         onClick: (event: { target: unknown; currentTarget: unknown }) => {
@@ -192,6 +198,43 @@ export function ThemedSwitch(props: SwitchProps) {
         {control}
       </View>
     </View>
+  );
+}
+
+/**
+ * React Native's Android switch never reports focus, so it cannot show it. The surrounding
+ * control takes the focus, the touch and the switch role, and the native one only draws the state.
+ */
+function AndroidSwitch({
+  control,
+  outline,
+  value,
+  disabled,
+  onValueChange,
+  accessibilityLabel,
+  accessibilityHint,
+  testID,
+}: Omit<SwitchProps, 'onChange'> & { control: ReactElement<SwitchProps>; outline: string }) {
+  const t = useTheme();
+  return (
+    <FocusPressable
+      testID={testID}
+      accessibilityRole="switch"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+      {...a11yState({ checked: Boolean(value), disabled: Boolean(disabled) }, 'switch')}
+      disabled={disabled}
+      onPress={() => void onValueChange?.(!value)}
+      style={[styles.switchTarget, styles.androidSwitch, { minHeight: t.density.controlMinHeight }]}
+    >
+      <View
+        pointerEvents="none"
+        importantForAccessibility="no-hide-descendants"
+        style={[styles.nativeSwitchOutline, { borderColor: outline }]}
+      >
+        {cloneElement(control, { disabled: true })}
+      </View>
+    </FocusPressable>
   );
 }
 
@@ -247,6 +290,7 @@ export const Field = forwardRef<TextInput, { label?: string } & TextInputProps>(
             backgroundColor: t.workbench.inputBackground,
             minHeight: t.density.controlMinHeight,
           },
+          focusBorder(focused, 10, 8),
           multiline ? styles.inputMultiline : null,
           style,
         ]}
@@ -539,6 +583,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     minWidth: 44,
   },
+  // Keeps the focus ring clear of the track without moving it.
+  androidSwitch: { paddingHorizontal: 4, marginHorizontal: -4, borderRadius: 8 },
   nativeSwitchOutline: {
     alignSelf: 'flex-start',
     borderWidth: 1,

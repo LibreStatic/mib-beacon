@@ -75,6 +75,7 @@ describe('hostile imported themes', () => {
           colors: {
             foreground: accent,
             focusBorder,
+            'sideBar.border': accent,
             'button.background': accent,
             'editor.background': page,
             'sideBar.background': page,
@@ -91,6 +92,119 @@ describe('hostile imported themes', () => {
         const row = resolveRowVisualState(theme, state);
         expect(colorContrast(theme.focus, row.background)).toBeLessThan(3);
         expect(colorContrast(row.focusInner, row.background)).toBeGreaterThanOrEqual(3);
+      }
+    },
+  );
+
+  it.each(['light', 'dark'] as const)(
+    'gives a %s theme whose focus repeats its border a focus color of its own',
+    (scheme) => {
+      const page = scheme === 'light' ? '#ffffff' : '#000000';
+      const descriptor = createVscodeThemeDescriptor(
+        {
+          name: 'One gray',
+          type: scheme,
+          colors: {
+            focusBorder: '#888888',
+            'sideBar.border': '#888888',
+            'button.background': '#888888',
+            'editor.background': page,
+            'sideBar.background': page,
+            'input.background': page,
+          },
+        },
+        undefined,
+        { id: 'one-gray', fallback: THEME_PALETTES[scheme] },
+      );
+      const theme = createTheme(scheme, 'comfortable', descriptor);
+      expect(colorContrast(theme.focus, theme.border)).toBeGreaterThanOrEqual(3);
+      expect(colorContrast(theme.focus, theme.bg)).toBeGreaterThanOrEqual(3);
+      // Android darkens the focused control, ring and fill alike, by about 7 %.
+      const dimmed = (color: string) =>
+        `#${[1, 3, 5]
+          .map((at) =>
+            Math.round(Number.parseInt(color.slice(at, at + 2), 16) * 0.926)
+              .toString(16)
+              .padStart(2, '0'),
+          )
+          .join('')}`;
+      const { background, focusInner } = theme.components.primaryButton;
+      expect(colorContrast(dimmed(focusInner), dimmed(background))).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  it('moves the focus away from the border even when no color stands out from both', () => {
+    const colors = Object.fromEntries(
+      ['editor.background', 'sideBar.background', 'input.background'].map((key) => [
+        key,
+        '#999999',
+      ]),
+    );
+    const descriptor = createVscodeThemeDescriptor(
+      {
+        name: 'Mid gray',
+        type: 'light',
+        colors: { ...colors, focusBorder: '#111111', 'sideBar.border': '#111111' },
+      },
+      undefined,
+      { id: 'mid-gray', fallback: THEME_PALETTES.light },
+    );
+    const theme = createTheme('light', 'comfortable', descriptor);
+    expect(colorContrast(theme.focus, theme.bg)).toBeGreaterThanOrEqual(3);
+    expect(colorContrast(theme.focus, theme.border)).toBeGreaterThanOrEqual(1.5);
+  });
+
+  it.each(['light', 'dark'] as const)(
+    'keeps a button focus visible under the Android focus highlight for any gray %s theme',
+    (scheme) => {
+      const page = scheme === 'light' ? '#ffffff' : '#000000';
+      const dimmed = (color: string) =>
+        `#${[1, 3, 5]
+          .map((at) =>
+            Math.round(Number.parseInt(color.slice(at, at + 2), 16) * 0.926)
+              .toString(16)
+              .padStart(2, '0'),
+          )
+          .join('')}`;
+      // Every third gray keeps this fast. It includes #666666, which a fixed margin once failed.
+      for (let level = 0; level < 256; level += 3) {
+        const gray = `#${level.toString(16).padStart(2, '0').repeat(3)}`;
+        const descriptor = createVscodeThemeDescriptor(
+          {
+            name: gray,
+            type: scheme,
+            colors: {
+              focusBorder: gray,
+              'sideBar.border': gray,
+              'button.background': gray,
+              errorForeground: gray,
+              'editor.background': page,
+              'sideBar.background': page,
+              'input.background': page,
+            },
+          },
+          undefined,
+          { id: gray, fallback: THEME_PALETTES[scheme] },
+        );
+        const { primaryButton, dangerButton } = createTheme(
+          scheme,
+          'comfortable',
+          descriptor,
+        ).components;
+        const pairs = [
+          [primaryButton.focusInner, primaryButton.background],
+          [primaryButton.pressedFocusInner, primaryButton.pressedBackground],
+          [dangerButton.focusInner, dangerButton.background],
+          [dangerButton.pressedFocusInner, dangerButton.pressedBackground],
+        ] as const;
+        for (const [ring, fill] of pairs) {
+          expect(colorContrast(ring, fill), `${gray} ${ring} on ${fill}`).toBeGreaterThanOrEqual(3);
+          expect(
+            colorContrast(dimmed(ring), dimmed(fill)),
+            // A screen rounds the tinted channels its own way, so exactly 3:1 is not enough.
+            `${gray} ${ring} on ${fill}, dimmed`,
+          ).toBeGreaterThanOrEqual(3.05);
+        }
       }
     },
   );

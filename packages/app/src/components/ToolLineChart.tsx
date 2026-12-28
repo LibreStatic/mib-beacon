@@ -1,5 +1,5 @@
 import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { Platform, Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native';
+import { Platform, StyleSheet, View, type GestureResponderEvent } from 'react-native';
 import Svg, {
   Circle,
   ClipPath,
@@ -11,7 +11,7 @@ import Svg, {
   Text as SvgText,
 } from 'react-native-svg';
 import type { PatternTraceEvent, PatternTraceSession, PollSample } from '@mibbeacon/core/client';
-import { a11yState, Mono, Row, Text, useTheme } from '@mibbeacon/ui';
+import { FocusPressable, a11yState, Mono, Row, Text, useTheme } from '@mibbeacon/ui';
 import {
   chartPoints,
   formatAxisTime,
@@ -362,7 +362,7 @@ export function ToolLineChart({
           {series.map((item) => {
             const isHidden = hiddenSeriesIds.includes(item.id);
             return (
-              <Pressable
+              <FocusPressable
                 key={item.id}
                 accessibilityRole="button"
                 accessibilityLabel={translate(
@@ -370,6 +370,7 @@ export function ToolLineChart({
                   { name: item.name },
                 )}
                 {...a11yState({ selected: !isHidden })}
+                focusColor={t.focus}
                 onPress={() => onToggleSeries?.(item.id)}
                 style={[
                   styles.legendItem,
@@ -388,13 +389,13 @@ export function ToolLineChart({
                 >
                   {item.name}
                 </Text>
-              </Pressable>
+              </FocusPressable>
             );
           })}
           {patternSessions.map((session) => {
             const isHidden = hiddenPatternSessionIds.includes(session.id);
             return (
-              <Pressable
+              <FocusPressable
                 key={session.id}
                 accessibilityRole="button"
                 accessibilityLabel={translate(
@@ -404,6 +405,7 @@ export function ToolLineChart({
                   },
                 )}
                 {...a11yState({ selected: !isHidden })}
+                focusColor={t.focus}
                 onPress={() => onTogglePatternSession?.(session.id)}
                 style={[
                   styles.legendItem,
@@ -422,7 +424,7 @@ export function ToolLineChart({
                 >
                   {translate('toolsUi.traceName', { name: session.name })}
                 </Text>
-              </Pressable>
+              </FocusPressable>
             );
           })}
         </Row>

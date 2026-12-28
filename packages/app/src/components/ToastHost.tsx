@@ -1,6 +1,14 @@
 import { useEffect, useRef } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
-import { Button, Icon, Label, MotionView, useTheme, type Theme } from '@mibbeacon/ui';
+import { AccessibilityInfo, StyleSheet, View } from 'react-native';
+import {
+  FocusPressable,
+  Button,
+  Icon,
+  Label,
+  MotionView,
+  useTheme,
+  type Theme,
+} from '@mibbeacon/ui';
 import type { MotionResolution } from '@mibbeacon/ui/motion';
 import { useAppStore } from '../store';
 import type { ToastItem, ToastTone } from '../toast-queue';
@@ -79,7 +87,7 @@ function ToastCard({
   const isError = toast.tone === 'error';
   return (
     <MotionView transition="toast" motionResolution={motionResolution}>
-      <Pressable
+      <FocusPressable
         onPress={() => onDismiss(toast.id)}
         accessibilityRole={isError ? 'alert' : 'text'}
         accessibilityLiveRegion={isError ? 'assertive' : 'polite'}
@@ -134,7 +142,7 @@ function ToastCard({
             }}
           />
         ) : null}
-      </Pressable>
+      </FocusPressable>
     </MotionView>
   );
 }

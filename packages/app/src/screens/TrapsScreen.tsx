@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { Dispatch, SetStateAction } from 'react';
 import {
   View,
-  Pressable,
   FlatList,
   StyleSheet,
   ScrollView,
@@ -11,6 +10,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import {
+  FocusPressable,
   a11yState,
   Button,
   Card,
@@ -1783,7 +1783,7 @@ function TrapSummaryRow({
   );
   const cell = [styles.cellText, { color: foreground }];
   return (
-    <Pressable
+    <FocusPressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={translate('trapsUi.inspect', { name: name, source: rec.sourceAddress })}
@@ -1838,7 +1838,7 @@ function TrapSummaryRow({
           <SeverityPill severity={rec.severity} />
         </>
       )}
-    </Pressable>
+    </FocusPressable>
   );
 }
 
