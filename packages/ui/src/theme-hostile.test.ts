@@ -133,6 +133,27 @@ describe('hostile imported themes', () => {
     },
   );
 
+  it('moves the focus away from the border even when no color stands out from both', () => {
+    const colors = Object.fromEntries(
+      ['editor.background', 'sideBar.background', 'input.background'].map((key) => [
+        key,
+        '#999999',
+      ]),
+    );
+    const descriptor = createVscodeThemeDescriptor(
+      {
+        name: 'Mid gray',
+        type: 'light',
+        colors: { ...colors, focusBorder: '#111111', 'sideBar.border': '#111111' },
+      },
+      undefined,
+      { id: 'mid-gray', fallback: THEME_PALETTES.light },
+    );
+    const theme = createTheme('light', 'comfortable', descriptor);
+    expect(colorContrast(theme.focus, theme.bg)).toBeGreaterThanOrEqual(3);
+    expect(colorContrast(theme.focus, theme.border)).toBeGreaterThanOrEqual(1.5);
+  });
+
   it.each(['light', 'dark'] as const)(
     'keeps a button focus visible under the Android focus highlight for any gray %s theme',
     (scheme) => {

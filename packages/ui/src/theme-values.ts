@@ -279,7 +279,23 @@ function apartFromBorder(focus: string, border: string, backgrounds: readonly st
   if (Math.max(...first.map((value, index) => Math.abs(value - second[index]!))) >= 48)
     return focus;
   const apart = readableOn(focus, [...backgrounds, border], focus, 3);
-  return worstFocusContrast(apart, backgrounds) >= 3 ? apart : focus;
+  if (worstFocusContrast(apart, backgrounds) >= 3 && colorContrast(apart, border) >= 3)
+    return apart;
+  // No color stands out from the fills and the border alike. The fills come first, so of the shades
+  // that do stand out from them, take the one furthest from the border.
+  const base = opaqueColor(focus, border);
+  let furthest = focus;
+  for (let step = 1; step <= 20; step += 1) {
+    for (const target of ['#ffffff', '#000000'] as const) {
+      const shade = mixToward(base, target, step / 20);
+      if (
+        worstFocusContrast(shade, backgrounds) >= 3 &&
+        colorContrast(shade, border) > colorContrast(furthest, border)
+      )
+        furthest = shade;
+    }
+  }
+  return furthest;
 }
 
 export function normalizeThemePaletteContrast(palette: ThemePalette): ThemePalette {
