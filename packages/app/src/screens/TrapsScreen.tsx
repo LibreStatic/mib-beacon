@@ -1677,7 +1677,7 @@ function ReceiveWorkspace({
       rec={selected}
       disabled={clearPending}
       pending={pendingRecordIds.includes(selected.id)}
-      onBack={phone ? () => setSelectedId(null) : undefined}
+      onBack={inbox && inspecting ? () => setSelectedId(null) : undefined}
       onDelete={() => removeRecord(selected.id)}
       onMark={(read) =>
         runRecordMutation(selected.id, () => markTrapRead(engine, selected.id, read, ownsEngine))

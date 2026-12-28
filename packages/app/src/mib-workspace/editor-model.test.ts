@@ -141,6 +141,54 @@ describe('MibEditorModel', () => {
     uncertain.dispose();
   });
 
+  it('sends text that autosave still holds when the document is left', async () => {
+    const saveDraft = vi.fn().mockResolvedValue({ draftRevision: 4 });
+    const model = new MibEditorModel(initial, { saveDraft }, 10_000);
+    const listener = vi.fn();
+    model.subscribe(listener);
+    model.edit('last words');
+    listener.mockClear();
+    await expect(model.close()).resolves.toBe(true);
+    expect(saveDraft).toHaveBeenCalledExactlyOnceWith('last words', 3);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('sends newer text after the save in flight when the document is left', async () => {
+    const first = deferred<{ draftRevision: number }>();
+    const saveDraft = vi
+      .fn()
+      .mockImplementationOnce(() => first.promise)
+      .mockResolvedValueOnce({ draftRevision: 5 });
+    const model = new MibEditorModel(initial, { saveDraft }, 10_000);
+    model.edit('first');
+    void model.flush();
+    model.edit('second');
+    const closed = model.close();
+    first.resolve({ draftRevision: 4 });
+    await expect(closed).resolves.toBe(true);
+    expect(saveDraft.mock.calls).toEqual([
+      ['first', 3],
+      ['second', 4],
+    ]);
+  });
+
+  it('reports a last save that fails and stays quiet without pending text', async () => {
+    const saveDraft = vi.fn().mockRejectedValue(new Error('offline'));
+    const model = new MibEditorModel(initial, { saveDraft }, 10_000);
+    await expect(model.close()).resolves.toBe(true);
+    expect(saveDraft).not.toHaveBeenCalled();
+    model.edit('lost');
+    await expect(model.close()).resolves.toBe(false);
+
+    const rejected = deferred<{ draftRevision: number }>();
+    const inFlight = new MibEditorModel(initial, { saveDraft: () => rejected.promise }, 10_000);
+    inFlight.edit('refused');
+    void inFlight.flush();
+    const closed = inFlight.close();
+    rejected.reject(Object.assign(new Error('too large'), { code: 'INVALID_INPUT' }));
+    await expect(closed).resolves.toBe(false);
+  });
+
   it('enforces the native size cap and preserves the confirmed/draft split', () => {
     expect(canEditNatively('a'.repeat(NATIVE_MIB_EDITOR_MAX_BYTES))).toMatchObject({
       allowed: true,

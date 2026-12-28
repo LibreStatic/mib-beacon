@@ -69,6 +69,20 @@ type PreviewBinding = {
   text: string;
 };
 
+/** Last saves of documents that were left, so that opening one again waits for its text. */
+const closingDocuments = new Map<string, Promise<void>>();
+
+function closeDocument(documentId: string, model: MibEditorModel): void {
+  const closing = model.close().then((saved) => {
+    if (closingDocuments.get(documentId) === closing) closingDocuments.delete(documentId);
+    if (!saved)
+      useAppStore
+        .getState()
+        .pushToast({ tone: 'error', message: translateNow('mibEditor.lastEditNotSaved') });
+  });
+  closingDocuments.set(documentId, closing);
+}
+
 export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
   const engine = useEngine();
   const fileImport = useFileImportAdapter();
@@ -184,6 +198,8 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
     if (!selectedId) return;
     let active = true;
     void (async () => {
+      await closingDocuments.get(selectedId);
+      if (!active) return;
       const [nextRecord, nextHistory] = await Promise.all([
         engine.mibs.workspace.get(selectedId),
         engine.mibs.workspace.history(selectedId),
@@ -196,7 +212,7 @@ export function MibWorkspaceScreen({ onClose }: { onClose?: () => void }) {
     });
     return () => {
       active = false;
-      modelRef.current?.dispose();
+      if (modelRef.current) closeDocument(selectedId, modelRef.current);
       modelRef.current = null;
     };
   }, [createModel, engine, selectedId]);

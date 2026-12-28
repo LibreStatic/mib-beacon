@@ -244,6 +244,7 @@ export interface MibEditorUiMessages {
   severity_warning: string;
   severity_info: string;
   remoteDraftDiffers: string;
+  lastEditNotSaved: string;
   droppedFiles: string;
   filesFoldersZip: string;
   reviewLocally: string;
@@ -625,6 +626,7 @@ export const mibEditorUiEn: MibEditorUiMessages = {
   severity_warning: 'WARNING',
   severity_info: 'INFO',
   remoteDraftDiffers: 'Remote draft differs.',
+  lastEditNotSaved: 'The last edit of the MIB source may not have been saved.',
   droppedFiles: 'Dropped files',
   filesFoldersZip: 'Files, folders, or ZIP archives',
   reviewLocally: 'Review everything locally before it is sent to the engine.',
@@ -842,7 +844,8 @@ export const mibEditorUiEs: MibEditorUiMessages = {
   openTree: 'Abrir el árbol de {{name}}',
   importRunning: 'Importación: {{state}}…',
   running: 'en curso',
-  wireOid: 'El OID debe ser un OID numérico válido, incluido el sufijo de instancia que corresponda.',
+  wireOid:
+    'El OID debe ser un OID numérico válido, incluido el sufijo de instancia que corresponda.',
   wireWhole: 'El valor debe ser un número entero.',
   wireInt32: 'El entero está fuera del rango de 32 bits con signo.',
   wireUnsigned: 'El valor debe ser un número entero entre 0 y 4294967295.',
@@ -1016,6 +1019,7 @@ export const mibEditorUiEs: MibEditorUiMessages = {
   severity_warning: 'ADVERTENCIA',
   severity_info: 'INFORMACIÓN',
   remoteDraftDiffers: 'El borrador remoto es distinto.',
+  lastEditNotSaved: 'Es posible que la última edición del código MIB no se haya guardado.',
   droppedFiles: 'Archivos soltados',
   filesFoldersZip: 'Archivos, carpetas o ZIP',
   reviewLocally: 'Revisá todo localmente antes de enviarlo al motor.',
@@ -1406,6 +1410,7 @@ export const mibEditorUiPt: MibEditorUiMessages = {
   severity_warning: 'AVISO',
   severity_info: 'INFORMAÇÃO',
   remoteDraftDiffers: 'O rascunho remoto é diferente.',
+  lastEditNotSaved: 'A última edição do código MIB pode não ter sido salva.',
   droppedFiles: 'Arquivos soltos',
   filesFoldersZip: 'Arquivos, pastas ou ZIP',
   reviewLocally: 'Revise tudo localmente antes de enviar ao mecanismo.',
@@ -1800,6 +1805,7 @@ export const mibEditorUiFr: MibEditorUiMessages = {
   severity_warning: 'AVERTISSEMENT',
   severity_info: 'INFORMATION',
   remoteDraftDiffers: 'Le brouillon distant diffère.',
+  lastEditNotSaved: 'La dernière modification du code MIB n’a peut-être pas été enregistrée.',
   droppedFiles: 'Fichiers déposés',
   filesFoldersZip: 'Fichiers, dossiers ou archives ZIP',
   reviewLocally: 'Vérifiez tout en local avant l’envoi au moteur.',
@@ -2185,6 +2191,7 @@ export const mibEditorUiAr: MibEditorUiMessages = {
   severity_warning: 'تحذير',
   severity_info: 'معلومة',
   remoteDraftDiffers: 'المسودة البعيدة مختلفة.',
+  lastEditNotSaved: 'ربما لم يتم حفظ آخر تعديل على مصدر MIB.',
   droppedFiles: 'ملفات مُفلتة',
   filesFoldersZip: 'ملفات أو مجلدات أو أرشيفات ZIP',
   reviewLocally: 'راجع كل شيء محليًا قبل إرساله إلى المحرك.',
