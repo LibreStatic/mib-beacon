@@ -100,6 +100,7 @@ function ModuleItem({ module, selected }: { module: ModuleInfo; selected: boolea
         <IconButton
           icon={warning ? 'warning' : 'info'}
           label={translate('mibEditor.parseDiagnostics', { name: module.name })}
+          onSelection={selected}
           onPress={() => setShowDetails(true)}
         />
       ) : null}
@@ -107,6 +108,7 @@ function ModuleItem({ module, selected }: { module: ModuleInfo; selected: boolea
         <IconButton
           icon="delete"
           label={translate('mibEditor.unload', { name: module.name })}
+          onSelection
           onPress={() => unload.request(module.name)}
         />
       ) : null}

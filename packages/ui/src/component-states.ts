@@ -41,7 +41,11 @@ export function resolveButtonVisualState(
         ? theme.components.primaryButton.pressedForeground
         : theme.components.primaryButton.foreground,
       border: theme.components.primaryButton.border,
-      focusInner: state.focused ? theme.components.primaryButton.focusInner : 'transparent',
+      focusInner: state.focused
+        ? state.pressed
+          ? theme.components.primaryButton.pressedFocusInner
+          : theme.components.primaryButton.focusInner
+        : 'transparent',
       focusOuter: state.focused ? theme.components.primaryButton.focusOuter : 'transparent',
     };
   }

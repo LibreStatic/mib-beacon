@@ -782,6 +782,7 @@ export function QueryScreen({
                   accessibilityRole="button"
                   accessibilityLabel={presentation.pinLabel}
                   {...a11yState({ selected: presentation.pinned })}
+                  focusColor={presentation.selected ? tint.focusInner : t.focus}
                   onPress={() => useAppStore.getState().toggleQueryResultTabPin(tab.id)}
                   style={({ pressed }) => [
                     styles.resultTabAction,
@@ -821,6 +822,7 @@ export function QueryScreen({
                   accessibilityLabel={presentation.closeLabel}
                   {...a11yState({ disabled: presentation.closeDisabled })}
                   disabled={presentation.closeDisabled}
+                  focusColor={presentation.selected ? tint.focusInner : t.focus}
                   onPress={() => useAppStore.getState().closeQueryResultTab(tab.id)}
                   style={({ pressed }) => [
                     styles.resultTabAction,

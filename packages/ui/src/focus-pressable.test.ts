@@ -26,7 +26,11 @@ vi.mock('react-native', async () => {
 vi.mock('./theme', () => ({
   useTheme: () => ({
     focus: '#00f',
-    components: { selected: { focusInner: '#ff0' }, hover: { focusInner: '#f0f' } },
+    components: {
+      disabled: { background: '#444' },
+      selected: { focusInner: '#ff0' },
+      hover: { background: '#222', focusInner: '#f0f' },
+    },
   }),
 }));
 
@@ -73,10 +77,34 @@ describe('FocusPressable', () => {
     const fixed = mount({ accessibilityState: { selected: true }, focusColor: '#0f0' });
     fixed.send('onFocus');
     expect(fixed.ring()).toMatchObject({ borderColor: '#0f0' });
+  });
+
+  it('uses the hover ring only for a control that takes the hover fill', () => {
     press.held = true;
-    const pressed = mount({});
-    pressed.send('onFocus');
-    expect(pressed.ring()).toMatchObject({ borderColor: '#f0f' });
+    const row = mount({ style: ({ pressed }) => (pressed ? { backgroundColor: '#222' } : null) });
+    row.send('onFocus');
+    expect(row.ring()).toMatchObject({ borderColor: '#f0f' });
+    // An action inside a selected row has the row's ring color until it takes the hover fill.
+    const action = mount({
+      focusColor: '#0f0',
+      style: ({ pressed }) => (pressed ? { backgroundColor: '#222' } : null),
+    });
+    action.send('onFocus');
+    expect(action.ring()).toMatchObject({ borderColor: '#f0f' });
+    action.render({ focusColor: '#0f0' });
+    expect(action.ring()).toMatchObject({ borderColor: '#0f0' });
+    const card = mount({ style: { backgroundColor: '#333' } });
+    card.send('onFocus');
+    expect(card.ring()).toMatchObject({ borderColor: '#00f' });
+  });
+
+  it('ignores the selection of a control that takes the disabled fill', () => {
+    const row = mount({
+      accessibilityState: { selected: true },
+      style: { backgroundColor: '#444' },
+    });
+    row.send('onFocus');
+    expect(row.ring()).toMatchObject({ borderColor: '#00f' });
   });
 
   it('keeps the ring of a control that becomes disabled until the focus leaves it', () => {

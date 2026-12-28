@@ -27,8 +27,8 @@ export function FocusRing({ color, borderRadius = 0 }: { color?: string; borderR
 
 export interface FocusPressableProps extends PressableProps {
   /**
-   * Ring color for a fill other than the page, selected or pressed ones: an accent button, or the
-   * always-dark packet console.
+   * Ring color for a fill this control cannot tell from its own style: an accent button, a selected
+   * row behind it, or the always-dark packet console. The hover fill keeps its own ring color.
    */
   focusColor?: string | undefined;
 }
@@ -56,14 +56,15 @@ export const FocusPressable = forwardRef<View, FocusPressableProps>(function Foc
   const selected = props.accessibilityState?.selected === true;
   const overlay = (state: PressableStateCallbackType): ReactNode => {
     const resolved = StyleSheet.flatten(typeof style === 'function' ? style(state) : style);
-    // Pressed controls fill with the hover color, selected ones with the selection color.
+    // Each focus color is only checked against its own fill, and not every pressed control takes
+    // the hover fill, so the resolved background decides.
+    const { disabled, hover, selected: selection } = t.components;
+    const fill = resolved?.backgroundColor;
     const color =
-      focusColor ??
-      (selected
-        ? t.components.selected.focusInner
-        : state.pressed
-          ? t.components.hover.focusInner
-          : t.focus);
+      fill === hover.background
+        ? hover.focusInner
+        : (focusColor ??
+          (selected && fill !== disabled.background ? selection.focusInner : t.focus));
     return <FocusRing color={color} borderRadius={Number(resolved?.borderRadius ?? 0)} />;
   };
   return (

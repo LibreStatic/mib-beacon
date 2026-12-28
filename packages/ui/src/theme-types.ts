@@ -42,6 +42,7 @@ export interface ThemeComponentStates {
     /** Boundary for a theme fill that is too close to the page; otherwise transparent. */
     border: string;
     focusInner: string;
+    pressedFocusInner: string;
     focusOuter: string;
   };
   badge: { background: string; foreground: string };

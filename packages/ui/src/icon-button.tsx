@@ -18,6 +18,8 @@ export interface IconButtonProps {
   disabled?: boolean;
   /** A pressed toggle: accent tint. */
   selected?: boolean;
+  /** The button sits on a selected row, so its colors must suit that fill. */
+  onSelection?: boolean;
   /** Set when the button opens a menu or panel. */
   expanded?: boolean;
   /** Count or dot drawn over the corner. */
@@ -34,6 +36,7 @@ export function IconButton({
   variant = 'text',
   disabled = false,
   selected,
+  onSelection = false,
   expanded,
   badge,
   testID,
@@ -54,7 +57,10 @@ export function IconButton({
     disabled,
   });
   const size = t.density.controlMinHeight;
-  const foreground = selected ? t.components.selected.icon : visual.foreground;
+  const foreground =
+    selected || (onSelection && !disabled && !hovered)
+      ? t.components.selected.icon
+      : visual.foreground;
   return (
     <View ref={host} style={styles.host}>
       <Pressable
@@ -87,7 +93,9 @@ export function IconButton({
                 ? t.components.selected.focusInner
                 : (pressed || hovered) && !disabled && variant !== 'primary'
                   ? t.components.hover.focusInner
-                  : t.focus
+                  : onSelection
+                    ? t.components.selected.focusInner
+                    : t.focus
               : visual.border,
             borderWidth: focused ? 2 : 1,
           },

@@ -172,6 +172,7 @@ describe('hostile imported themes', () => {
         ).components;
         const pairs = [
           [primaryButton.focusInner, primaryButton.background],
+          [primaryButton.pressedFocusInner, primaryButton.pressedBackground],
           [dangerButton.focusInner, dangerButton.background],
           [dangerButton.pressedFocusInner, dangerButton.pressedBackground],
         ] as const;

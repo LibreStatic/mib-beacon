@@ -446,6 +446,7 @@ export function BrowseScreen({
                       : translate('queryUi.selectNode', { name: treeNodeName(node) })
                   }
                   {...a11yState(node.hasChildren ? { expanded: isExpanded } : undefined)}
+                  focusColor={isSel ? t.components.selected.focusInner : undefined}
                   style={styles.branchTrigger}
                 >
                   <View style={styles.chevron}>

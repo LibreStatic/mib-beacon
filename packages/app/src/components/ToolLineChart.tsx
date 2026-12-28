@@ -370,6 +370,7 @@ export function ToolLineChart({
                   { name: item.name },
                 )}
                 {...a11yState({ selected: !isHidden })}
+                focusColor={t.focus}
                 onPress={() => onToggleSeries?.(item.id)}
                 style={[
                   styles.legendItem,
@@ -404,6 +405,7 @@ export function ToolLineChart({
                   },
                 )}
                 {...a11yState({ selected: !isHidden })}
+                focusColor={t.focus}
                 onPress={() => onTogglePatternSession?.(session.id)}
                 style={[
                   styles.legendItem,

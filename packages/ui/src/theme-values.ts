@@ -206,9 +206,7 @@ function readableOn(
     }
   }
   if (passes(fallback)) return fallback;
-  return worstContrast('#ffffff', backgrounds) >= worstContrast('#000000', backgrounds)
-    ? '#ffffff'
-    : '#000000';
+  return worst('#ffffff', backgrounds) >= worst('#000000', backgrounds) ? '#ffffff' : '#000000';
 }
 
 function backgroundBehind(
@@ -594,6 +592,7 @@ function createComponentStates(
       pressedForeground,
       border: primaryBorder,
       focusInner: focusOn(palette.focus, [primaryBackground], palette.focus),
+      pressedFocusInner: focusOn(palette.focus, [pressedBackground], pressedForeground),
       focusOuter: palette.focus,
     },
     badge: {
