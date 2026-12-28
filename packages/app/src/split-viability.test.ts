@@ -71,6 +71,6 @@ describe('container-aware split activation', () => {
     expect(source).toContain("if (event.key !== 'Tab') return");
     expect(source).toContain('restoreDrawerFocus({');
     expect(source).toContain('divider: dividerRef.current');
-    expect(source).toContain("BackHandler.addEventListener('hardwareBackPress'");
+    expect(source).toContain('useHardwareBack(drawerOpen ? primaryDrawer?.onClose : undefined)');
   });
 });

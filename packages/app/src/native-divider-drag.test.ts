@@ -20,7 +20,8 @@ vi.mock('react-native', () => ({
   StyleSheet: { create: <T>(styles: T) => styles, hairlineWidth: 1 },
   View: 'View',
 }));
-vi.mock('@mibbeacon/ui', () => ({
+vi.mock('@mibbeacon/ui', async () => ({
+  ...(await import('@mibbeacon/ui/hardware-back')),
   FocusPressable: 'Pressable',
   Button: 'Button',
   isRtlLayout: () => false,
