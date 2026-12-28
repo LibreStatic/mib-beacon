@@ -133,28 +133,58 @@ describe('hostile imported themes', () => {
     },
   );
 
-  it('keeps a button focus visible under the Android focus highlight for any gray fill', () => {
-    const dimmed = (color: string) =>
-      `#${[1, 3, 5]
-        .map((at) =>
-          Math.round(Number.parseInt(color.slice(at, at + 2), 16) * 0.926)
-            .toString(16)
-            .padStart(2, '0'),
-        )
-        .join('')}`;
-    for (let level = 0; level < 256; level += 5) {
-      const gray = `#${level.toString(16).padStart(2, '0').repeat(3)}`;
-      const descriptor = createVscodeThemeDescriptor(
-        { name: gray, type: 'dark', colors: { 'button.background': gray, focusBorder: gray } },
-        undefined,
-        { id: gray, fallback: THEME_PALETTES.dark },
-      );
-      const { background, focusInner } = createTheme('dark', 'comfortable', descriptor).components
-        .primaryButton;
-      expect(colorContrast(focusInner, background), gray).toBeGreaterThanOrEqual(3);
-      expect(colorContrast(dimmed(focusInner), dimmed(background)), gray).toBeGreaterThanOrEqual(3);
-    }
-  });
+  it.each(['light', 'dark'] as const)(
+    'keeps a button focus visible under the Android focus highlight for any gray %s theme',
+    (scheme) => {
+      const page = scheme === 'light' ? '#ffffff' : '#000000';
+      const dimmed = (color: string) =>
+        `#${[1, 3, 5]
+          .map((at) =>
+            Math.round(Number.parseInt(color.slice(at, at + 2), 16) * 0.926)
+              .toString(16)
+              .padStart(2, '0'),
+          )
+          .join('')}`;
+      // Every third gray keeps this fast. It includes #666666, which a fixed margin once failed.
+      for (let level = 0; level < 256; level += 3) {
+        const gray = `#${level.toString(16).padStart(2, '0').repeat(3)}`;
+        const descriptor = createVscodeThemeDescriptor(
+          {
+            name: gray,
+            type: scheme,
+            colors: {
+              focusBorder: gray,
+              'sideBar.border': gray,
+              'button.background': gray,
+              errorForeground: gray,
+              'editor.background': page,
+              'sideBar.background': page,
+              'input.background': page,
+            },
+          },
+          undefined,
+          { id: gray, fallback: THEME_PALETTES[scheme] },
+        );
+        const { primaryButton, dangerButton } = createTheme(
+          scheme,
+          'comfortable',
+          descriptor,
+        ).components;
+        const pairs = [
+          [primaryButton.focusInner, primaryButton.background],
+          [dangerButton.focusInner, dangerButton.background],
+          [dangerButton.pressedFocusInner, dangerButton.pressedBackground],
+        ] as const;
+        for (const [ring, fill] of pairs) {
+          expect(colorContrast(ring, fill), `${gray} ${ring} on ${fill}`).toBeGreaterThanOrEqual(3);
+          expect(
+            colorContrast(dimmed(ring), dimmed(fill)),
+            `${gray} ${ring} on ${fill}, dimmed`,
+          ).toBeGreaterThanOrEqual(3);
+        }
+      }
+    },
+  );
 
   it('keeps dim copy readable on the selection tint over every surface', () => {
     for (const descriptor of CODE_OSS_DEFAULT_THEMES) {
