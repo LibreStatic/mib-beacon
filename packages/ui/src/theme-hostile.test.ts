@@ -201,8 +201,9 @@ describe('hostile imported themes', () => {
           expect(colorContrast(ring, fill), `${gray} ${ring} on ${fill}`).toBeGreaterThanOrEqual(3);
           expect(
             colorContrast(dimmed(ring), dimmed(fill)),
+            // A screen rounds the tinted channels its own way, so exactly 3:1 is not enough.
             `${gray} ${ring} on ${fill}, dimmed`,
-          ).toBeGreaterThanOrEqual(3);
+          ).toBeGreaterThanOrEqual(3.05);
         }
       }
     },

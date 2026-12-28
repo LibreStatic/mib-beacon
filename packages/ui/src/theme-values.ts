@@ -264,9 +264,12 @@ function worstFocusContrast(color: string, backgrounds: readonly string[]): numb
   );
 }
 
+/** The required 3:1, plus what a screen loses by rounding the tinted channels: a modeled 3.02 drew 2.99. */
+const FOCUS_CONTRAST = 3.05;
+
 /** `readableOn` for focus colors. */
 const focusOn = (candidate: string, backgrounds: readonly string[], fallback: string): string =>
-  readableOn(candidate, backgrounds, fallback, 3, worstFocusContrast);
+  readableOn(candidate, backgrounds, fallback, FOCUS_CONTRAST, worstFocusContrast);
 
 /** Focusing a bordered control in the border's own color would only show as a thicker line. */
 function apartFromBorder(focus: string, border: string, backgrounds: readonly string[]): string {
@@ -278,8 +281,8 @@ function apartFromBorder(focus: string, border: string, backgrounds: readonly st
   ];
   if (Math.max(...first.map((value, index) => Math.abs(value - second[index]!))) >= 48)
     return focus;
-  const apart = readableOn(focus, [...backgrounds, border], focus, 3);
-  if (worstFocusContrast(apart, backgrounds) >= 3 && colorContrast(apart, border) >= 3)
+  const apart = readableOn(focus, [...backgrounds, border], focus, FOCUS_CONTRAST);
+  if (worstFocusContrast(apart, backgrounds) >= FOCUS_CONTRAST && colorContrast(apart, border) >= 3)
     return apart;
   // No color stands out from the fills and the border alike. The fills come first, so of the shades
   // that do stand out from them, take the one furthest from the border.
@@ -289,7 +292,7 @@ function apartFromBorder(focus: string, border: string, backgrounds: readonly st
     for (const target of ['#ffffff', '#000000'] as const) {
       const shade = mixToward(base, target, step / 20);
       if (
-        worstFocusContrast(shade, backgrounds) >= 3 &&
+        worstFocusContrast(shade, backgrounds) >= FOCUS_CONTRAST &&
         colorContrast(shade, border) > colorContrast(furthest, border)
       )
         furthest = shade;
