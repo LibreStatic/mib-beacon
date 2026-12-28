@@ -1,6 +1,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type TestInstance } from 'test-renderer';
 import { expect, it, vi } from 'vitest';
+import type * as ThemeValues from './theme-values';
 
 vi.mock('react-native', () => ({
   Platform: { OS: 'android' },
@@ -12,7 +13,7 @@ vi.mock('./text', () => ({ Text: 'Text' }));
 vi.mock('./icon', () => ({ Icon: 'Icon' }));
 vi.mock('./direction', () => ({ LtrText: 'LtrText' }));
 vi.mock('./theme', async () => {
-  const { createTheme } = await vi.importActual<typeof import('./theme-values')>('./theme-values');
+  const { createTheme } = await vi.importActual<typeof ThemeValues>('./theme-values');
   return { useTheme: () => createTheme('dark', 'comfortable') };
 });
 
