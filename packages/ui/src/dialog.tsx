@@ -5,7 +5,6 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -13,6 +12,7 @@ import {
 import { getResponsiveMode } from './breakpoints';
 import { FocusPressable, FocusRing } from './focus-pressable';
 import { useFocusRing } from './focus-ring';
+import { FocusScrollView } from './focus-scroll-view';
 import { IconButton } from './icon-button';
 import { Card, Label, MotionView, SectionTitle, useMotionResolution } from './primitives';
 import type { MotionResolution } from './motion';
@@ -213,13 +213,13 @@ export function Dialog({
                 />
               </View>
               {scrollable ? (
-                <ScrollView
+                <FocusScrollView
                   style={styles.body}
                   contentContainerStyle={styles.bodyContent}
                   keyboardShouldPersistTaps="handled"
                 >
                   {children}
-                </ScrollView>
+                </FocusScrollView>
               ) : (
                 <View style={[styles.bodyStatic, fillHeight ? styles.bodyFill : null]}>
                   {children}

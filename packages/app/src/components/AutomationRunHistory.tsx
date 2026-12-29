@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { AutomationEvent, AutomationRun } from '@mibbeacon/core/client';
-import { Button, Label, Mono, Row, Select, Text, useTheme } from '@mibbeacon/ui';
+import { Button, Label, Mono, Row, Select, Text, useTheme, FocusScrollView } from '@mibbeacon/ui';
 import { useEngine } from '../engine-context';
 import { useTranslate } from '../i18n/context';
 import { filterRuns, RUN_STATES, type RunFilter } from '../automation/run-status';
@@ -155,7 +155,7 @@ export function AutomationRunHistory({
           {translate('trapsUi.historyEmpty')}
         </Label>
       ) : null}
-      <ScrollView style={styles.list} nestedScrollEnabled>
+      <FocusScrollView style={styles.list} nestedScrollEnabled>
         {shown.map((item) => (
           <View key={item.id} style={[styles.item, { borderTopColor: t.border }]}>
             <Text style={{ color: t.text, fontSize: 12, fontWeight: '700' }}>
@@ -243,7 +243,7 @@ export function AutomationRunHistory({
             ) : null}
           </View>
         ))}
-      </ScrollView>
+      </FocusScrollView>
     </View>
   );
 }
@@ -255,5 +255,10 @@ const styles = StyleSheet.create({
   select: { flexGrow: 1, flexBasis: 150, minWidth: 0 },
   wrap: { flexWrap: 'wrap' },
   list: { maxHeight: 420 },
-  item: { gap: 3, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth },
+  item: {
+    gap: 3,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
 });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
-  FlatList,
+  type FlatList,
   PanResponder,
   Platform,
   ScrollView,
@@ -20,6 +20,8 @@ import {
   LtrText,
   Text,
   useMotionResolution,
+  FocusFlatList,
+  FocusScrollView,
 } from '@mibbeacon/ui';
 import type { PacketTraceEvent } from '@mibbeacon/core/client';
 import { useEngine, useEngineOwnership } from '../engine-context';
@@ -472,15 +474,19 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
               {translate(`shellUi.packet.status_${selected.status}`)}
             </Text>
           </View>
-          <ScrollView
+          <FocusScrollView
             style={styles.hexViewport}
             contentContainerStyle={styles.hexViewportContent}
             nestedScrollEnabled
           >
-            <ScrollView horizontal contentContainerStyle={styles.hexScroll} nestedScrollEnabled>
+            <FocusScrollView
+              horizontal
+              contentContainerStyle={styles.hexScroll}
+              nestedScrollEnabled
+            >
               <LtrText style={styles.hexDump}>{formatPacketHexDump(selected.rawHex)}</LtrText>
-            </ScrollView>
-          </ScrollView>
+            </FocusScrollView>
+          </FocusScrollView>
           {selected.error ? <Text style={styles.packetError}>{selected.error}</Text> : null}
         </>
       ) : (
@@ -514,8 +520,8 @@ export function PacketConsole({ host }: { host?: AppHostAdapter }) {
             <View style={[styles.workspace, stacked ? styles.workspaceMobile : null]}>
               {/* Android does not draw an end border on a list, so the frame carries it. */}
               <View style={[styles.packetList, stacked ? styles.packetListMobile : null]}>
-                <FlatList
-                  ref={packetList}
+                <FocusFlatList
+                  listRef={packetList}
                   data={[...filtered].reverse()}
                   keyExtractor={({ id }) => id}
                   ListHeaderComponent={

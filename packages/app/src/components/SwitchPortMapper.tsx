@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ScrollView, StyleSheet, View, type TextInput } from 'react-native';
+import { StyleSheet, View, type TextInput } from 'react-native';
 import { shareText } from '../share-text';
 import { activeLocale } from '../i18n/runtime';
 import { toolStateLabel } from './tool-state-label';
@@ -34,6 +34,7 @@ import {
   Text,
   Toolbar,
   useTheme,
+  FocusScrollView,
 } from '@mibbeacon/ui';
 import { useTranslate } from '../i18n/context';
 
@@ -351,7 +352,7 @@ export const SwitchPortMapper = forwardRef<
         value={filter}
         onChangeText={setFilter}
       />
-      <ScrollView style={styles.results} nestedScrollEnabled>
+      <FocusScrollView style={styles.results} nestedScrollEnabled>
         {rows.length ? (
           <DataTable
             label={translate('toolExports.switchTitle')}
@@ -431,7 +432,7 @@ export const SwitchPortMapper = forwardRef<
               : translate('toolExports.runToSee')}
           </Label>
         )}
-      </ScrollView>
+      </FocusScrollView>
       {snapshots.length ? (
         <Label tone="dim" size={12}>
           {translate('toolExports.snapshots', {

@@ -1,6 +1,6 @@
 import { sentenceCase } from '../sentence-case';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, FlatList, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import type { TextInput } from 'react-native';
 import {
   FocusPressable,
@@ -23,6 +23,9 @@ import {
   Text,
   ThemedSwitch,
   useTheme,
+  FocusFlatList,
+  FocusScrollView,
+  readerGroup,
   type StatusTone,
 } from '@mibbeacon/ui';
 import { editableVarbindValue, inferWireType, MibBeaconError } from '@mibbeacon/core/client';
@@ -737,7 +740,7 @@ export function LiveMibsScreen({
         </View>
       ) : null}
       {treeSearch.trim() ? (
-        <ScrollView nestedScrollEnabled={scrolls} keyboardShouldPersistTaps="handled">
+        <FocusScrollView nestedScrollEnabled={scrolls} keyboardShouldPersistTaps="handled">
           {treeSearchHits.map((hit) => (
             <FocusPressable
               key={`${hit.module ?? ''}:${hit.oid}:${hit.matched}`}
@@ -776,9 +779,9 @@ export function LiveMibsScreen({
           {treeSearchPhase === 'idle' && treeSearchHits.length === 0 ? (
             <EmptyState title={translate('liveMibs.noMatches')} />
           ) : null}
-        </ScrollView>
+        </FocusScrollView>
       ) : (
-        <FlatList
+        <FocusFlatList
           data={treeRows}
           nestedScrollEnabled={scrolls}
           keyExtractor={({ node }) => `${node.module ?? ''}:${node.oid}`}
@@ -1043,7 +1046,7 @@ function StepTitle({ number, title }: { number: number; title: string }) {
   return (
     <View
       style={styles.step}
-      accessible
+      {...readerGroup()}
       accessibilityRole="header"
       accessibilityLabel={`${translate('liveMibs.stepNumber', { number })}: ${title}`}
     >
@@ -1191,7 +1194,7 @@ function LiveMibDocumentTree({
           ))}
         </View>
       ) : null}
-      <FlatList
+      <FocusFlatList
         data={items}
         nestedScrollEnabled={nestedScrollEnabled}
         keyExtractor={({ id }) => id}

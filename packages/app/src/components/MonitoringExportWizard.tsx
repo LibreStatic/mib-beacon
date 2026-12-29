@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import type {
   EngineAPI,
   MonitoringExportArtifact,
@@ -26,6 +26,7 @@ import {
   Toolbar,
   useTheme,
   directionalGlyph,
+  FocusScrollView,
 } from '@mibbeacon/ui';
 import type { PacketCaptureExportReader } from '../AppRoot';
 import type { AppAction } from '../action-registry';
@@ -611,14 +612,14 @@ export function MonitoringExportWizard({
         {preview?.files.map((file) => (
           <View key={file.name} style={styles.file}>
             <Label size={12}>{file.name}</Label>
-            <ScrollView
+            <FocusScrollView
               nestedScrollEnabled
               style={[styles.viewer, { borderColor: t.components.divider }]}
               contentContainerStyle={styles.viewerContent}
               accessibilityLabel={file.name}
             >
               <Mono size={11}>{file.content}</Mono>
-            </ScrollView>
+            </FocusScrollView>
           </View>
         ))}
         <Label

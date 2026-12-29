@@ -1,6 +1,13 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, StyleSheet, View } from 'react-native';
-import { a11yState, isRtlLayout, Text, useTheme, useMotionResolution } from '@mibbeacon/ui';
+import {
+  a11yState,
+  isRtlLayout,
+  Text,
+  useTheme,
+  useMotionResolution,
+  readerGroup,
+} from '@mibbeacon/ui';
 import { useTranslate } from '../i18n/context';
 
 export function SwipeActionRow({
@@ -53,7 +60,7 @@ export function SwipeActionRow({
   }, [disabled, onSwipeLeft, onSwipeRight, translateX, reduced]);
   return (
     <View
-      accessible
+      {...readerGroup()}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={
         disabled

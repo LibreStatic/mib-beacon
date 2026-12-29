@@ -26,6 +26,7 @@ export {
   MotionProvider,
 } from './primitives';
 export { FocusPressable, type FocusPressableProps } from './focus-pressable';
+export { FocusFlatList, FocusScrollView } from './focus-scroll-view';
 export { resolveSwitchColors } from './switch-colors';
 export { resolveButtonState } from './button-state';
 export { Text, type TextTone } from './text';
@@ -83,6 +84,7 @@ export {
   type MotionTransitionName,
 } from './motion';
 export { a11yState, type ControlState, type ControlAriaProps } from './a11y';
+export { readerGroup } from './reader-group';
 export { SegmentedControl, SegmentedControl as Segmented, type SegmentedOption } from './segmented';
 export { Icon } from './icon';
 export { ICON_PATHS, type IconName } from './icon-paths';

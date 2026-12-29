@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   View,
-  FlatList,
+  type FlatList,
   Platform,
   Share,
   ScrollView,
@@ -27,6 +27,7 @@ import {
   StatusPill,
   Text,
   useTheme,
+  FocusFlatList,
 } from '@mibbeacon/ui';
 import { normalizeNumericOid } from '@mibbeacon/core/client';
 import type { EngineInfo, MibNodeSummary, MibSearchHit } from '@mibbeacon/core/client';
@@ -338,7 +339,7 @@ export function BrowseScreen({
       </View>
 
       {searching ? (
-        <FlatList
+        <FocusFlatList
           data={hits}
           keyExtractor={(h) => h.oid + h.matched}
           keyboardShouldPersistTaps="handled"
@@ -382,8 +383,8 @@ export function BrowseScreen({
           )}
         />
       ) : (
-        <FlatList
-          ref={treeRef}
+        <FocusFlatList
+          listRef={treeRef}
           data={rows}
           refreshing={refreshing}
           onRefresh={() => void dispatchAction('browse:refresh')}

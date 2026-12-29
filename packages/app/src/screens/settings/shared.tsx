@@ -29,6 +29,7 @@ import {
   useSafeAreaBottomInset,
   useSafeAreaSidePadding,
   useSafeAreaTopInset,
+  readerGroup,
 } from '@mibbeacon/ui';
 import type {
   EngineInfo,
@@ -226,7 +227,7 @@ export function SourceRow({
           <>
             <View
               {...dragResponder.panHandlers}
-              accessible
+              {...readerGroup()}
               accessibilityLabel={tr('settingsPages.dragSource', { name: source.name })}
               accessibilityHint={tr('settingsPages.dragSourceHint')}
               style={styles.dragHandle}
@@ -1532,7 +1533,12 @@ export const styles = StyleSheet.create({
     backgroundColor: 'rgba(127,127,127,0.08)',
   },
   licenseList: { maxHeight: 360 },
-  licenseRow: { borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 5, gap: 1 },
+  licenseRow: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 5,
+    paddingHorizontal: 4,
+    gap: 1,
+  },
   editorRoot: { flex: 1 },
   editorHead: {
     paddingTop: Platform.OS === 'ios' ? 52 : 16,

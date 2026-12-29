@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { DataTable, Label, Mono, useTheme, type DataColumn } from '@mibbeacon/ui';
+import { StyleSheet, View } from 'react-native';
+import { DataTable, Label, Mono, useTheme, FocusScrollView, type DataColumn } from '@mibbeacon/ui';
 import type { DecodedVarbind } from '@mibbeacon/core/client';
 import { useTranslate } from '../../i18n/context';
 import { resultRowKey, resultValueText, resultsLayout } from '../../query-result-view';
@@ -71,9 +71,9 @@ export function QueryResultsTable({
         <View
           style={sideDetail ? [styles.side, { borderColor: t.components.divider }] : styles.below}
         >
-          <ScrollView contentContainerStyle={styles.detailContent}>
+          <FocusScrollView contentContainerStyle={styles.detailContent}>
             {renderDetail(sideDetail, wide)}
-          </ScrollView>
+          </FocusScrollView>
         </View>
       </View>
     </View>
@@ -95,7 +95,14 @@ export function DetailField({ label, value }: { label: string; value: string }) 
 
 const styles = StyleSheet.create({
   // Clipped so that a short pane can never draw the table over the toolbar above it.
-  host: { flex: 1, flexShrink: 1, minHeight: 0, paddingHorizontal: 12, paddingVertical: 8, overflow: 'hidden' },
+  host: {
+    flex: 1,
+    flexShrink: 1,
+    minHeight: 0,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    overflow: 'hidden',
+  },
   body: { flex: 1, flexShrink: 1, minHeight: 0, gap: 8 },
   bodySide: { flexDirection: 'row' },
   table: { flex: 1, minWidth: 0, minHeight: 120 },
