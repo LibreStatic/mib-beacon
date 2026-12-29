@@ -255,5 +255,10 @@ const styles = StyleSheet.create({
   select: { flexGrow: 1, flexBasis: 150, minWidth: 0 },
   wrap: { flexWrap: 'wrap' },
   list: { maxHeight: 420 },
-  item: { gap: 3, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth },
+  item: {
+    gap: 3,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
 });

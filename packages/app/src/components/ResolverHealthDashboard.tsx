@@ -509,5 +509,10 @@ const styles = StyleSheet.create({
   actions: { flexWrap: 'wrap' },
   history: { borderTopWidth: 1, gap: 8, marginTop: 12, paddingVertical: 10 },
   historyScroll: { maxHeight: 240 },
-  historyRow: { borderBottomWidth: StyleSheet.hairlineWidth, gap: 4, paddingVertical: 8 },
+  historyRow: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+  },
 });
