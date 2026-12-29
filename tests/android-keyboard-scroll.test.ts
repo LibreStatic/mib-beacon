@@ -60,6 +60,19 @@ describe('leaving a scroll view with Tab on Android', () => {
     ).toEqual([]);
   });
 
+  it('keeps the controls of a row together when rounding makes two rows overlap', () => {
+    for (const [file, row] of [
+      ['packages/app/src/screens/BrowseScreen.tsx', 'styles.treeRow'],
+      ['packages/app/src/components/MibCatalogControls.tsx', 'styles.moduleRow'],
+    ]) {
+      const source = fs.readFileSync(file!, 'utf8');
+      const start = source.lastIndexOf('<View', source.indexOf(`${row},`));
+      expect(source.slice(start, source.indexOf(row!, start)), file).toContain(
+        'collapsable={false}',
+      );
+    }
+  });
+
   it('finds a list that detaches its rows, also a generic one', () => {
     expect(detachingLists('<FlatList data={rows} />')).toHaveLength(1);
     expect(detachingLists('<FlatList<Row> data={rows} />')).toHaveLength(1);

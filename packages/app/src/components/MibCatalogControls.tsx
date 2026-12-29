@@ -81,6 +81,8 @@ function ModuleItem({ module, selected }: { module: ModuleInfo; selected: boolea
   const warning = !module.isBase && module.parseStatus !== 'ok';
   return (
     <View
+      // Keeps the controls of each row together in the Tab order on Android.
+      collapsable={false}
       style={[
         styles.moduleRow,
         {
