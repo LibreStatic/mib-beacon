@@ -2,7 +2,7 @@
   "expo": {
     "name": "MIB Beacon",
     "slug": "mib-beacon",
-    "version": "0.9.3",
+    "version": "0.9.4",
     "icon": "../../assets/brand/mib-beacon.png",
     "orientation": "default",
     "scheme": "mibbeacon",
@@ -18,7 +18,7 @@
     },
     "android": {
       "package": "com.librestatic.mibbeacon",
-      "versionCode": 11,
+      "versionCode": 12,
       "adaptiveIcon": {
         "foregroundImage": "../../assets/brand/mib-beacon-adaptive-foreground.png",
         "backgroundColor": "#F8FAFC"
