@@ -72,6 +72,7 @@
       "expo-sqlite",
       "expo-secure-store",
       "expo-updates",
+      "./plugins/with-keyboard-scroll.cjs",
       "./plugins/with-native-effects-audit.cjs",
       "./plugins/with-release-signing.cjs"
     ]

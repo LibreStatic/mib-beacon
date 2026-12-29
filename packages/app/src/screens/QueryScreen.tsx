@@ -2202,7 +2202,6 @@ function TableViewResult() {
                 maxToRenderPerBatch={20}
                 windowSize={7}
                 nestedScrollEnabled
-                removeClippedSubviews
               />
             </>
           ) : (

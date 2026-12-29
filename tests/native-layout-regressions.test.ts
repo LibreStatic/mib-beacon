@@ -105,7 +105,10 @@ describe('native and browser layout regressions', () => {
 
   it('keeps the trap table header and new rows attached on Android', () => {
     expect(read('packages/app/src/screens/TrapsScreen.tsx')).toMatch(
-      /removeClippedSubviews=\{false\}\s+stickyHeaderIndices=/,
+      /<FocusFlatList\s+style=\{styles\.captureList\}/,
+    );
+    expect(read('packages/ui/src/focus-scroll-view.tsx')).toContain(
+      'removeClippedSubviews={false}',
     );
   });
 

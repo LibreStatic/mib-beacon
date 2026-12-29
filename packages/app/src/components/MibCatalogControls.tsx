@@ -52,6 +52,8 @@ export function MibCatalogPane() {
       </View>
       <ImportFailureNotice />
       <FlatList
+        // Tab skips the rows that Android detaches while they are off the screen.
+        removeClippedSubviews={false}
         data={modules}
         keyExtractor={(module) => module.name}
         ListHeaderComponent={

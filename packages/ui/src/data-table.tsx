@@ -255,6 +255,8 @@ export function DataTable<Row>({
           {virtualized ? (
             <FlatList
               ref={list}
+              // Tab skips the rows that Android detaches while they are off the screen.
+              removeClippedSubviews={false}
               style={styles.list}
               data={rows as Row[]}
               keyExtractor={rowKey}
