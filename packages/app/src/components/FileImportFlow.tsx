@@ -24,6 +24,7 @@ import {
   useSafeAreaSidePadding,
   useSafeAreaTopInset,
   useTheme,
+  readerGroup,
 } from '@mibbeacon/ui';
 import { useEngine, useEngineOwnership } from '../engine-context';
 import { useAppStore } from '../store';
@@ -296,7 +297,7 @@ export function FileImportReviewModal() {
               ref={reviewHeading}
               tabIndex={-1}
               style={styles.headingText}
-              accessible
+              {...readerGroup()}
               accessibilityRole="header"
               accessibilityLabel={translate('mibEditor.reviewImportTitle')}
             >

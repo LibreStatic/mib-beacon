@@ -1,6 +1,6 @@
 import { sentenceCase } from '../sentence-case';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, FlatList, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 import type { TextInput } from 'react-native';
 import {
   FocusPressable,
@@ -25,6 +25,7 @@ import {
   useTheme,
   FocusFlatList,
   FocusScrollView,
+  readerGroup,
   type StatusTone,
 } from '@mibbeacon/ui';
 import { editableVarbindValue, inferWireType, MibBeaconError } from '@mibbeacon/core/client';
@@ -1045,7 +1046,7 @@ function StepTitle({ number, title }: { number: number; title: string }) {
   return (
     <View
       style={styles.step}
-      accessible
+      {...readerGroup()}
       accessibilityRole="header"
       accessibilityLabel={`${translate('liveMibs.stepNumber', { number })}: ${title}`}
     >
@@ -1193,7 +1194,7 @@ function LiveMibDocumentTree({
           ))}
         </View>
       ) : null}
-      <FlatList
+      <FocusFlatList
         data={items}
         nestedScrollEnabled={nestedScrollEnabled}
         keyExtractor={({ id }) => id}

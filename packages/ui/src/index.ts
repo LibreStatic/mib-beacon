@@ -84,6 +84,7 @@ export {
   type MotionTransitionName,
 } from './motion';
 export { a11yState, type ControlState, type ControlAriaProps } from './a11y';
+export { readerGroup } from './reader-group';
 export { SegmentedControl, SegmentedControl as Segmented, type SegmentedOption } from './segmented';
 export { Icon } from './icon';
 export { ICON_PATHS, type IconName } from './icon-paths';

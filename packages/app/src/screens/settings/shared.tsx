@@ -29,6 +29,7 @@ import {
   useSafeAreaBottomInset,
   useSafeAreaSidePadding,
   useSafeAreaTopInset,
+  readerGroup,
 } from '@mibbeacon/ui';
 import type {
   EngineInfo,
@@ -226,7 +227,7 @@ export function SourceRow({
           <>
             <View
               {...dragResponder.panHandlers}
-              accessible
+              {...readerGroup()}
               accessibilityLabel={tr('settingsPages.dragSource', { name: source.name })}
               accessibilityHint={tr('settingsPages.dragSourceHint')}
               style={styles.dragHandle}
