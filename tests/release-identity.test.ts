@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 const APP_ID = 'com.librestatic.mibbeacon';
 const PRODUCT_NAME = 'MIB Beacon';
-const RELEASE_VERSION = '0.9.3';
+const RELEASE_VERSION = '0.9.4';
 
 function read(path: string): string {
   return readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -120,6 +120,8 @@ describe('release identity', () => {
       'apps/mobile/package.json',
       'apps/server/package.json',
       'packages/app/package.json',
+      'packages/appliance-client/package.json',
+      'packages/control-plane/package.json',
       'packages/core/package.json',
       'packages/resolver/package.json',
       'packages/smi/package.json',

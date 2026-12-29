@@ -1578,8 +1578,6 @@ function ReceiveWorkspace({
       <FocusFlatList
         style={styles.captureList}
         // The header scrolls with the rows' width, so columns stay aligned.
-        // Android detaches clipped rows by default, which drops the sticky header and new rows.
-        removeClippedSubviews={false}
         stickyHeaderIndices={table && records.length ? [0] : undefined}
         ListHeaderComponent={
           table && records.length ? (
@@ -1901,6 +1899,8 @@ function TrapDetail({
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     >
       <FlatList
+        // Tab skips the rows that Android detaches while they are off the screen.
+        removeClippedSubviews={false}
         contentContainerStyle={styles.trapDetailContent}
         data={rec.varbinds}
         keyExtractor={(vb, index) => `${vb.oid}-${index}`}
@@ -2120,6 +2120,8 @@ function SendWorkspace({
 
   return (
     <FlatList
+      // Tab skips the rows that Android detaches while they are off the screen.
+      removeClippedSubviews={false}
       style={styles.list}
       contentContainerStyle={[styles.content, supportsSplitView ? styles.sendDesktopContent : null]}
       data={history}

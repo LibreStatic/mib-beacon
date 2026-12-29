@@ -419,6 +419,9 @@ export function BrowseScreen({
             const mutedColor = isSel ? t.components.selected.mutedForeground : t.textDim;
             return (
               <View
+                // Without its own view on Android, a row that overlaps the next one by a rounded
+                // pixel mixes its controls with those of that row in the Tab order.
+                collapsable={false}
                 style={[
                   styles.treeRow,
                   {

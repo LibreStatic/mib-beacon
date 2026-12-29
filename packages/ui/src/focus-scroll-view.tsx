@@ -14,6 +14,7 @@ import { contentFits, isOwnFocus } from './scroll-focus';
 
 type Size = readonly [width: number, height: number];
 type FocusProps = 'scrollEnabled' | 'onLayout' | 'onContentSizeChange' | 'onFocus' | 'onBlur';
+type ListProps = FocusProps | 'removeClippedSubviews';
 
 interface RingProps {
   /** Ring color for a background that is not the theme's own. */
@@ -73,13 +74,18 @@ export function FocusScrollView({
   );
 }
 
-/** A `FlatList` whose rows are not controls, or that can be empty. See `useScrollFocus`. */
+/**
+ * A `FlatList` whose rows are not controls, or that can be empty. See `useScrollFocus`.
+ *
+ * It keeps the rows that are off the screen attached, which Android does not do by default. Tab
+ * skips a detached row, and a list can lose its sticky header and its new rows.
+ */
 export function FocusFlatList<Item>({
   style,
   focusColor,
   listRef,
   ...props
-}: Omit<FlatListProps<Item>, FocusProps> &
+}: Omit<FlatListProps<Item>, ListProps> &
   RingProps & { listRef?: RefObject<FlatList<Item> | null> }) {
   const own = useRef<FlatList<Item>>(null);
   const list = listRef ?? own;
@@ -90,7 +96,13 @@ export function FocusFlatList<Item>({
   if (Platform.OS !== 'android') return <FlatList {...props} ref={list} style={style} />;
   return (
     <View style={[styles.frame, style]}>
-      <FlatList {...props} {...focus.props} ref={list} style={styles.frame} />
+      <FlatList
+        {...props}
+        {...focus.props}
+        ref={list}
+        style={styles.frame}
+        removeClippedSubviews={false}
+      />
       {focus.focused ? <Ring color={focusColor} style={style} /> : null}
     </View>
   );
