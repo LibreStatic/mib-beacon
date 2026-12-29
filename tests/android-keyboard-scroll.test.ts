@@ -39,7 +39,8 @@ describe('leaving a scroll view with Tab on Android', () => {
       .flatMap((file) =>
         fs
           .readFileSync(file, 'utf8')
-          .split(/<FlatList(?=\s)/)
+          // Also `<FlatList<Row>`, but not a type such as `useRef<FlatList<Row>>`.
+          .split(/(?<!\w)<FlatList(?=[\s<])/)
           .slice(1)
           .map((after) => ({ file, props: after.slice(0, 200) })),
       );

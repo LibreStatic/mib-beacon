@@ -120,6 +120,8 @@ describe('release identity', () => {
       'apps/mobile/package.json',
       'apps/server/package.json',
       'packages/app/package.json',
+      'packages/appliance-client/package.json',
+      'packages/control-plane/package.json',
       'packages/core/package.json',
       'packages/resolver/package.json',
       'packages/smi/package.json',
