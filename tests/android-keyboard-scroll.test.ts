@@ -9,6 +9,23 @@ const { registerPackage } = createRequire(import.meta.url)(path.resolve('apps/mo
   registerPackage: (source: string) => string;
 };
 
+/** The start of the props of each list. A type such as `useRef<FlatList<Row>>` is not a list. */
+const lists = (source: string) =>
+  source
+    .split(/(?<!\w)<FlatList(?=[\s<])/)
+    .slice(1)
+    .map((after) => after.slice(0, 200));
+
+/** The branch of `FocusFlatList` for the web and iOS, which do not detach rows. */
+const OTHER_PLATFORMS = '{...props} ref={list} style={style} />;';
+
+const detachingLists = (source: string) =>
+  lists(source).filter(
+    (props) =>
+      !props.includes('removeClippedSubviews={false}') &&
+      !props.trimStart().startsWith(OTHER_PLATFORMS),
+  );
+
 describe('leaving a scroll view with Tab on Android', () => {
   it('registers its scroll views before those of React Native, once', () => {
     const generated =
@@ -33,24 +50,20 @@ describe('leaving a scroll view with Tab on Android', () => {
     const files = execFileSync('git', ['ls-files', 'packages/*.tsx', 'apps/*.tsx'], {
       encoding: 'utf8',
     });
-    const lists = files
+    const sources = files
       .split('\n')
       .filter(Boolean)
-      .flatMap((file) =>
-        fs
-          .readFileSync(file, 'utf8')
-          // Also `<FlatList<Row>`, but not a type such as `useRef<FlatList<Row>>`.
-          .split(/(?<!\w)<FlatList(?=[\s<])/)
-          .slice(1)
-          .map((after) => ({ file, props: after.slice(0, 200) })),
-      );
-    expect(lists.length).toBeGreaterThan(3);
-    const web = '{...props} ref={list} style={style} />;';
+      .map((file) => ({ file, source: fs.readFileSync(file, 'utf8') }));
+    expect(sources.flatMap(({ source }) => lists(source)).length).toBeGreaterThan(3);
     expect(
-      lists.filter(
-        ({ props }) =>
-          !props.includes('removeClippedSubviews={false}') && !props.trimStart().startsWith(web),
-      ),
+      sources.filter(({ source }) => detachingLists(source).length).map(({ file }) => file),
     ).toEqual([]);
+  });
+
+  it('finds a list that detaches its rows, also a generic one', () => {
+    expect(detachingLists('<FlatList data={rows} />')).toHaveLength(1);
+    expect(detachingLists('<FlatList<Row> data={rows} />')).toHaveLength(1);
+    expect(detachingLists('<FlatList<Row> removeClippedSubviews={false} />')).toEqual([]);
+    expect(detachingLists('const list = useRef<FlatList<Row>>(null);')).toEqual([]);
   });
 });
