@@ -20,7 +20,7 @@
   <releases>
     <release version="0.9.3" date="2026-12-29" type="stable">
       <url>https://github.com/LibreStatic/mib-beacon/releases/tag/v0.9.3</url>
-      <description><p>On Android, the Tab key skips what is not a control, and lists and logs that scroll show the keyboard focus.</p></description>
+      <description><p>On Android, the Tab key skips empty lists, step titles and drag handles, and lists and logs that scroll show the keyboard focus.</p></description>
     </release>
     <release version="0.9.2" date="2026-12-27" type="stable">
       <url>https://github.com/LibreStatic/mib-beacon/releases/tag/v0.9.2</url>
